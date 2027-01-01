@@ -256,9 +256,9 @@ class WPCPM_Institution_Application {
 	/**
 	 * Post meta: the cleaned answers kept on the site only, keyed by field key (1.123.29).
 	 *
-	 * Apart from `META_FIELDS` because approval writes every key of that one to Airtable under its
-	 * own name, with no typecast, and the base has no column for any of these: one of them in it
-	 * would make Airtable refuse the whole record. Immutable after insert, as the fields are.
+	 * Apart from `META_FIELDS` because approval writes every key of that one onto the school's row in
+	 * the index under its own name, and the row has no column for any of these. Immutable after
+	 * insert, as the fields are.
 	 */
 	const META_SITE = '_wpcpm_app_site';
 
@@ -739,9 +739,9 @@ class WPCPM_Institution_Application {
 	 * what the form's field name is hashed from (`form_key()`), so a key that moved would be a
 	 * column the base does not have and a field name an open page does not post.
 	 *
-	 * **Five answers never reach Airtable** (1.123.29): the contact's role, the languages the
+	 * **Five answers are the site's own** (1.123.29): the contact's role, the languages the
 	 * students study in, who signs the agreement, their title and the institution's page about the
-	 * program. The base has no column for any of them, so each carries `'site' => true`, `store()`
+	 * program. The index's row has no column for any of them, so each carries `'site' => true`, `store()`
 	 * keeps them under `META_SITE` and never in the fields approval writes, and the check that every
 	 * column exists in `bin/fixtures/institutions-table-fields.json` reads only the others. Their
 	 * keys are the plugin's own and posted the same way, hashed (`form_key()`).
@@ -1043,7 +1043,7 @@ class WPCPM_Institution_Application {
 
 		if ( null === $spec ) {
 			// A key nobody asked about. Refused rather than stored: the fields meta is what an
-			// approval writes to Airtable, and a column this form does not offer is either a
+			// approval writes onto the school's row, and a column this form does not offer is either a
 			// hand-made request or a name that has drifted.
 			return array(
 				'ok'      => false,
@@ -1401,10 +1401,7 @@ class WPCPM_Institution_Application {
 		}
 
 		if ( empty( $countries ) ) {
-			// The run and its tab by the names they have on the Institutions screen in each state.
-			return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.', 'wpcredits-program-manager' )
-				: __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
+			return __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.', 'wpcredits-program-manager' );
 		}
 
 		return '';
@@ -2694,12 +2691,11 @@ class WPCPM_Institution_Application {
 	 * **Three columns never reach the stored fields.** `Country` is held as a record ID on its
 	 * own key, `Privacy Policy Compliance` is held as evidence rather than as an answer, and
 	 * `Current Stage` is the program's word about an institution and is set at approval. The
-	 * fields meta is what an approval writes to Airtable unchanged, so anything in it is a cell
-	 * the site is claiming an applicant typed.
+	 * fields meta is what an approval writes onto the school's row unchanged, so anything in it is a
+	 * value the site is claiming an applicant typed.
 	 *
 	 * **Nor do the five answers kept on the site** (1.123.29). They are split off here, into
-	 * `META_SITE`, keyed by field key: the base has no column for any of them, and one key of
-	 * them in the fields meta would make Airtable refuse the whole record at approval. A title
+	 * `META_SITE`, keyed by field key: the school's row has no column for any of them. A title
 	 * with no signer's name is not kept, whatever state the row is filed under.
 	 *
 	 * The words are written as slashed copies (`wp_slash()`): `wp_insert_post()` and post meta
@@ -2849,8 +2845,8 @@ class WPCPM_Institution_Application {
 	 *
 	 * Open means new, held or waiting for information: a rejected or approved row is not
 	 * something a new submission duplicates. Compared on the hashed address and on the
-	 * trimmed, lowercased name, which is the comparison the live duplicate search on the queue
-	 * makes against Airtable, so the two agree about what "the same institution" means.
+	 * trimmed, lowercased name, which is the comparison the duplicate search on the queue makes
+	 * against the site's list, so the two agree about what "the same institution" means.
 	 *
 	 * @param string $email The contact address.
 	 * @param string $name  The institution's name.

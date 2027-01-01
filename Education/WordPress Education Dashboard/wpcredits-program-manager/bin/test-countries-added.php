@@ -107,12 +107,28 @@ $GLOBALS['settings'] = array();
 
 echo "=== Other names of one that is there ===\n";
 given();
-foreach ( array( "Ivory Coast (Côte d\u{2019}Ivoire)", 'United States', 'United Kingdom', 'United Arab Emirates', 'Democratic Republic of the Congo', 'Republic of the Congo', 'Myanmar (Burma)' ) as $n => $name ) {
+foreach ( array( "Ivory Coast (Côte d\u{2019}Ivoire)", 'United States', 'United Kingdom', 'United Arab Emirates', 'Democratic Republic of the Congo', 'Republic of the Congo', 'Myanmar (Burma)', 'Turkey' ) as $n => $name ) {
 	$GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ]['rows'][ sprintf( 'recOTHERNAME%05d', $n ) ] = array( 'name' => $name, 'manager' => '', 'email' => '', 'calendly' => '' );
 }
-foreach ( array( 'Ivory Coast' => 'Ivory Coast', "Côte d'Ivoire" => 'Ivory Coast', 'Burma' => 'Myanmar', 'USA' => 'United States', 'U.S.A.' => 'United States', 'usa' => 'United States', 'United States of America' => 'United States', 'UK' => 'United Kingdom', 'UAE' => 'United Arab Emirates', 'DRC' => 'Democratic Republic of the Congo' ) as $typed => $starts ) {
+foreach ( array( 'Ivory Coast' => 'Ivory Coast', "Côte d'Ivoire" => 'Ivory Coast', 'Burma' => 'Myanmar', 'USA' => 'United States', 'U.S.A.' => 'United States', 'usa' => 'United States', 'United States of America' => 'United States', 'UK' => 'United Kingdom', 'UAE' => 'United Arab Emirates', 'DRC' => 'Democratic Republic of the Congo', 'Türkiye' => 'Turkey', 'TURKIYE' => 'Turkey' ) as $typed => $starts ) {
 	ck( 'is not added beside the one the list has: ' . $typed, array( WPCPM_Countries_Added::add( $typed, 'africa' ), strpos( WPCPM_Countries_Added::known( $typed ), $starts ) ), array( 'listed', 0 ) );
 }
+WPCPM_Countries_Added::add( 'Exampleland (Examplia)', 'asia' );
+$two = key_of( 'Exampleland (Examplia)' );
+WPCPM_Countries_Added::remove( $two );
+ck( 'one with two names that was taken off comes back under its key when one of the two is typed', array( WPCPM_Countries_Added::add( 'Examplia', 'asia' ), count( WPCPM_Countries_Added::every() ), key_of( 'Exampleland (Examplia)' ) ), array( 'added', 1, $two ) );
+given();
+WPCPM_Countries_Added::add( "T\u{fc}rkiye", 'europe' );
+ck( 'an added country is known by its other name whichever of the two was added', array( WPCPM_Countries_Added::add( 'Turkey', 'europe' ), WPCPM_Countries_Added::known( 'Turkey' ), count( WPCPM_Countries_Added::every() ) ), array( 'listed', "T\u{fc}rkiye", 1 ) );
+WPCPM_Countries_Added::remove( key_of( "T\u{fc}rkiye" ) );
+WPCPM_Countries_Added::add( 'Turkey', 'asia' );
+ck( 'and one that comes back under its other name keeps the name its records have', array_column( WPCPM_Countries_Added::every(), 'name' ), array( "T\u{fc}rkiye" ) );
+given();
+WPCPM_Countries_Added::add( 'Turkiye', 'asia' );
+WPCPM_Countries_Added::remove( key_of( 'Turkiye' ) );
+WPCPM_Countries_Added::add( "T\u{fc}rkiye", 'asia' );
+ck( 'while the same name typed again, now with its accent, corrects it', array_column( WPCPM_Countries_Added::every(), 'name' ), array( "T\u{fc}rkiye" ) );
+given();
 ck( 'a country whose name only begins like another is its own', array( WPCPM_Countries_Added::known( 'Congo Example' ), WPCPM_Countries_Added::known( 'United' ) ), array( '', '' ) );
 given();
 WPCPM_Countries_Added::add( 'Djibouti', 'africa' );

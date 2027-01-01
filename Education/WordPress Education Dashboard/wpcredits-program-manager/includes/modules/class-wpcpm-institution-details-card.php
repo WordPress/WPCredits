@@ -39,7 +39,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **What a post does.**
  *
  * - The first group saves at once, for a member and for an Administrator: `WPCPM_Institution_Details::write()`
- *   (Airtable first, then the site), one email to the people "Who is emailed about institutions" names,
+ *   (the site's list, then the record), one email to the people "Who is emailed about institutions" names,
  *   and a line on the card.
  * - The second group, from a member, raises a request and writes nothing. From an Administrator it is
  *   written at once like the first: they are the checker, so nobody would approve their own change. Not
@@ -52,10 +52,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   keeps the typing and says "Someone else is saving your institution's details at this moment"
  *   (`WPCPM_Institution_Request::saving_message()`).
  * - A refusal gives back what was typed (`WPCPM_Typed_Text`, as the sponsors' profile card does), with the
- *   problem under the field that has one. An Airtable refusal writes nothing on the site, keeps every typed
+ *   problem under the field that has one. A save the site could not keep writes nothing, keeps every typed
  *   value and says so.
  * - A value posted back as it was drawn is not a change, even one the cleaner would have altered: a name
- *   Airtable holds with a percent octet in it is the program's to correct, not a reason to refuse the
+ *   on record with a percent octet in it is the program's to correct, not a reason to refuse the
  *   school's other answers.
  *
  * The outcome of a post is flashed on the channel the request's own withdrawal uses
@@ -103,7 +103,6 @@ class WPCPM_Institution_Details_Card {
 		add_action( 'admin_post_' . self::ACTION_SAVE, array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_' . self::ACTION_ASK, array( __CLASS__, 'handle_ask' ) );
 		add_action( 'admin_post_' . WPCPM_Institution_Tracks::ACTION_SAVE, array( 'WPCPM_Institution_Tracks', 'handle_save' ) );
-		add_action( 'admin_post_' . WPCPM_Institution_Assignment::ACTION_SAVE, array( 'WPCPM_Institution_Assignment', 'handle_save' ) );
 	}
 
 	/**
@@ -127,8 +126,6 @@ class WPCPM_Institution_Details_Card {
 			'tracks-saved'    => array( 'success', __( 'The tracks offered are saved.', 'wpcredits-program-manager' ) ),
 			// A representative's save that changed no track: it is the school's answer too.
 			'tracks-kept'        => array( 'success', __( 'The tracks are kept as they are. This is your institution\'s answer.', 'wpcredits-program-manager' ) ),
-			'assignment-emailed' => array( 'success', __( 'The assigned Administrator is saved, and they have been emailed.', 'wpcredits-program-manager' ) ),
-			'assignment-saved'   => array( 'success', __( 'The assigned Administrator is saved.', 'wpcredits-program-manager' ) ),
 			// A save at once that found the school's lock held: the store's words for a raise that found it so.
 			'saving-busy'     => array( 'error', WPCPM_Institution_Request::saving_message() ),
 		);
@@ -242,14 +239,14 @@ class WPCPM_Institution_Details_Card {
 	 */
 
 	/**
-	 * The outcome the card prints at its head: an outcome of the Tracks offered or the Assigned Administrator form is
-	 * read under that section's heading instead.
+	 * The outcome the card prints at its head: an outcome of the Tracks offered form is read under that section's heading
+	 * instead.
 	 *
 	 * @param array $flash What `take_flash()` returned.
 	 * @return array{0: string, 1: string}|null Tone and sentence, or null.
 	 */
 	private static function card_message( array $flash ) {
-		return null !== $flash['message'] && ! in_array( $flash['section'], array( 'tracks', 'assignment' ), true ) ? $flash['message'] : null;
+		return null !== $flash['message'] && 'tracks' !== $flash['section'] ? $flash['message'] : null;
 	}
 
 	/**
@@ -281,11 +278,11 @@ class WPCPM_Institution_Details_Card {
 	}
 
 	/**
-	 * The outcome a section of the card reads under its own heading: the Tracks offered or the Assigned Administrator
-	 * form's, by the section the handler flashed it for.
+	 * The outcome a section of the card reads under its own heading: the Tracks offered form's, by the section the handler
+	 * flashed it for.
 	 *
 	 * @param array  $flash   What `take_flash()` returned.
-	 * @param string $section `tracks` or `assignment`.
+	 * @param string $section `tracks`.
 	 * @return array{0: string, 1: string}|null Tone and sentence, or null.
 	 */
 	private static function section_message( array $flash, $section ) {
@@ -637,11 +634,7 @@ class WPCPM_Institution_Details_Card {
 
 		WPCPM_Institution_Tracks::render( $record, $checker ? WPCPM_Institution_Policy::GROUND_MANAGER : WPCPM_Institution_Policy::GROUND_MEMBER, self::section_message( $flash, 'tracks' ) );
 
-		// Once the site keeps the record (Institutions off Airtable, release 2), who follows the school up is changed on its
-		// Partnership card, with the rest of the talks.
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			WPCPM_Institution_Assignment::render( $record, $checker, self::section_message( $flash, 'assignment' ) );
-		}
+		// Who follows the school up is changed on its Partnership card, with the rest of the talks.
 
 		WPCPM_Dashboard_Card::close();
 	}
@@ -1030,7 +1023,7 @@ class WPCPM_Institution_Details_Card {
 			}
 		}
 
-		if ( isset( $flash['section'] ) && in_array( $flash['section'], array( 'tracks', 'assignment' ), true ) ) {
+		if ( isset( $flash['section'] ) && 'tracks' === $flash['section'] ) {
 			$out['section'] = $flash['section'];
 		}
 
@@ -1078,11 +1071,11 @@ class WPCPM_Institution_Details_Card {
 	 * a field the application's rules refuse, a post that changes nothing; and last the write, or the request.
 	 *
 	 * **A value posted back as it was drawn is left as it is.** The program may hold a value that
-	 * the cleaner would alter (Airtable holds what it holds), and the school is told about, and held to the
+	 * the cleaner would alter (the record holds what it holds), and the school is told about, and held to the
 	 * rules for, only what it has typed.
 	 *
 	 * **A refusal gives back what was typed**, by key, for the form's redraw, and flashes what was wrong; an
-	 * Airtable refusal, the details class's own refusals, and a save or a request that found the school's
+	 * save the site could not keep, the details class's own refusals, and a save or a request that found the school's
 	 * lock held keep it too. A second request, refused by the store because one truly waits, does not: the
 	 * group draws no form while one waits.
 	 *
@@ -1256,7 +1249,7 @@ class WPCPM_Institution_Details_Card {
 	 * Two tabs, or two accounts, posting the same correction both find a change before either has written
 	 * it. The school's lock (`WPCPM_Institution_Request::school_lock_name()`, the one a request is raised
 	 * under, through the shared `WPCPM_Lock`) lets one write at a time, and the second, reading again under
-	 * it what the program has on record, finds nothing left to change: no second write to Airtable, no
+	 * it what the program has on record, finds nothing left to change: no second write, no
 	 * second history row, no second email. The lock is let go in a `finally`, on every path, and the caller
 	 * says what came of it once it is let go, since the redirect that ends a request runs no `finally`.
 	 *
@@ -1301,7 +1294,7 @@ class WPCPM_Institution_Details_Card {
 	 *
 	 * Its own refusals (an institution the program records do not hold, a record the site could not keep,
 	 * a value that no longer meets its rules) carry sentences that say what happened; anything else is the
-	 * base turning the change down, and is the one Airtable sentence.
+	 * site not keeping the change, and is the one general sentence.
 	 *
 	 * **This does not return**, for the reason `finish()` gives.
 	 *
@@ -1403,7 +1396,7 @@ class WPCPM_Institution_Details_Card {
 	 * @param string $record Institutions record ID the outcome is about.
 	 * @param string $status A key of `messages()`, or `said` with the sentence in `$extra['text']`.
 	 * @param array  $extra  `group` and `problems` of a refused post, or `text`; `more`, a sentence to say after the
-	 *                       status's own words; `section` set to `tracks` or `assignment` for the section's form, whose
+	 *                       status's own words; `section` set to `tracks` for the section's form, whose
 	 *                       outcome is read under its own heading.
 	 * @param string $anchor The id to land on, the card's own by default: a section's form lands on its outcome line, and
 	 *                       a refusal that kept a group's typing on that group's fold, where the refusal is drawn

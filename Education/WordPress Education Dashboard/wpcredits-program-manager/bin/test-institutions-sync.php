@@ -1,20 +1,17 @@
 <?php
 /**
- * Does one run of the institutions sync produce the index, rebuild every gate, and close
- * the ones that have left the pipeline, and nothing else?
+ * Does one run of the accounts check rebuild every gate from the site's own list, give a school its
+ * first account, and take the accounts of one that has left the pipeline, and nothing else?
  *
- * The Airtable client is stood in for by a pager over bin/fixtures/institutions-index-seed.json,
- * so the run reads whatever the seed fixture last read from the base. The other pieces of
- * the module are stood in for at their contracts and record what they were asked, which
- * is what most of the assertions read: the countries map refreshed once and first, the
- * columns requested (and the prose columns not), `rebuild()` called once per record with
- * the Drive link the index must not hold, `detach()` called for the members of an
- * institution at `Not Moving Forward` and of one the base no longer has, and not for the
- * member of a Confirmed one.
+ * The site's list is bin/fixtures/institutions-index-seed.json, written into the index before each run
+ * (`keep_record()`). The other pieces of the module are stood in for at their contracts and record what
+ * they were asked, which is what most of the assertions read: `rebuild()` called once per record with the
+ * Drive link the index must not hold, `detach()` called for the members of an institution at `Not Moving
+ * Forward` and of one the list does not hold, and not for the member of a Confirmed one. No Airtable
+ * client is loaded or stood in for, so a run that made one would stop with a fatal error.
  *
- * The failure this pins hardest is the half-written index: a page that errors must leave
- * the previous run's index in place, because a manager screen drawn from half a table would
- * show institutions as gone and the revoke phase would act on it.
+ * The failure this pins hardest is the list lost: an index that reads as empty while agreements or
+ * accounts stand must stop the run, or the revoke phase would take everybody's account.
  *
  * And the one invitation the sync sends at once, as the Students and Mentors syncs do for an
  * accounts list's row: refused for an account that is not there, one without the Institution
@@ -259,93 +256,6 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
 define( 'WPCPM_VERSION', 'test' );
 
-/* ---- the Airtable client: a pager over the fixture ------------------------- */
-
-/**
- * Returns pages from `$GLOBALS['pages'][ $table ]`, records what it was asked, and fails
- * on the page named in `$GLOBALS['fail_page']` (1-based) with a WP_Error.
- */
-class WPCPM_Airtable {
-	public function __construct( $settings = null ) {}
-
-	public function fetch_page( $table, array $args = array() ) {
-		$GLOBALS['calls']['fetch_page'][] = array( 'table' => $table, 'args' => $args );
-
-		$pages  = isset( $GLOBALS['pages'][ $table ] ) ? $GLOBALS['pages'][ $table ] : array();
-		$number = ! empty( $args['offset'] ) ? (int) substr( $args['offset'], 4 ) : 1;
-
-		if ( ! empty( $GLOBALS['fail_page'] ) && (int) $GLOBALS['fail_page'] === $number ) {
-			return isset( $GLOBALS['fail_error'] ) ? $GLOBALS['fail_error'] : new WP_Error( 'wpcpm_airtable_http', 'Airtable said 503 on page ' . $number );
-		}
-
-		$records = isset( $pages[ $number - 1 ] ) ? $pages[ $number - 1 ] : array();
-
-		return array(
-			'records' => $records,
-			'offset'  => isset( $pages[ $number ] ) ? 'page' . ( $number + 1 ) : null,
-		);
-	}
-
-	public function fetch_all( $table, array $args = array() ) {
-		$GLOBALS['calls']['fetch_all'][] = array( 'table' => $table, 'args' => $args );
-		$records = array();
-		$offset  = null;
-		do {
-			$args['offset'] = $offset;
-			$page           = $this->fetch_page( $table, $args );
-			if ( is_wp_error( $page ) ) {
-				return $page;
-			}
-			$records = array_merge( $records, $page['records'] );
-			$offset  = $page['offset'];
-		} while ( $offset );
-		return $records;
-	}
-
-	/** One record's read, recorded: no path of the sync makes one, and site mode must not. */
-	public function get_record( $table, $record_id ) {
-		$GLOBALS['calls']['get_record'][] = array( 'table' => $table, 'args' => array( 'id' => $record_id ) );
-		return new WP_Error( 'wpcpm_airtable_http', 'Not modeled.' );
-	}
-
-	/* Copied from the real client: the sync leans on both. */
-	public static function flatten( $value, $glue = ', ' ) {
-		if ( is_array( $value ) ) {
-			if ( isset( $value['name'] ) && is_scalar( $value['name'] ) ) {
-				return (string) $value['name'];
-			}
-			$parts = array();
-			foreach ( $value as $item ) {
-				if ( is_scalar( $item ) ) {
-					$parts[] = (string) $item;
-				} elseif ( is_array( $item ) && isset( $item['name'] ) && is_scalar( $item['name'] ) ) {
-					$parts[] = (string) $item['name'];
-				}
-			}
-			return implode( $glue, array_filter( $parts, 'strlen' ) );
-		}
-		if ( is_scalar( $value ) ) {
-			return (string) $value;
-		}
-		return '';
-	}
-
-	public static function link_ids( $value ) {
-		if ( ! is_array( $value ) ) {
-			return array();
-		}
-		$ids = array();
-		foreach ( $value as $item ) {
-			if ( is_string( $item ) && 0 === strpos( $item, 'rec' ) ) {
-				$ids[] = $item;
-			} elseif ( is_array( $item ) && ! empty( $item['id'] ) ) {
-				$ids[] = (string) $item['id'];
-			}
-		}
-		return $ids;
-	}
-}
-
 /* ---- stand-ins for the other pieces, at their contracts -------------------- */
 
 if ( ! class_exists( 'WPCPM_Mentors_Sync' ) ) {
@@ -365,14 +275,6 @@ require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-sync-guard.php'
 if ( ! class_exists( 'WPCPM_Countries' ) ) {
 	class WPCPM_Countries {
 		const OPT_NAME = 'wpcpm_countries';
-		public static function refresh( $airtable = null ) {
-			$GLOBALS['calls']['countries_refresh'][] = $airtable instanceof WPCPM_Airtable;
-			if ( ! empty( $GLOBALS['countries_error'] ) ) {
-				return 'no-table' === $GLOBALS['countries_error'] ? new WP_Error( 'wpcpm_countries_no_table', 'No Countries table is set.' ) : new WP_Error( 'wpcpm_countries_http', 'Countries unreadable' );
-			}
-			update_option( self::OPT_NAME, array( 'v' => 1, 'read' => time(), 'rows' => $GLOBALS['countries'] ), false );
-			return true;
-		}
 		public static function all() {
 			$stored = get_option( self::OPT_NAME );
 			return isset( $stored['rows'] ) ? $stored['rows'] : array();
@@ -395,22 +297,6 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 		public static function option( $record_id ) {
 			$option = get_option( self::option_name( $record_id ) );
 			return is_array( $option ) ? $option : null;
-		}
-		/**
-		 * The retry, run every three hours, at the two things this file cares about: it is
-		 * called, its answer is a count, and a mark it clears ends in a `rebuild()` that writes
-		 * the agreement option back. `retry_cleared` is how many cells a run had to finish and
-		 * `retry_rebuilds` names the institution whose option the real method would rewrite,
-		 * which is what makes the order of this phase provable rather than assumed.
-		 *
-		 * @return int
-		 */
-		public static function retry_airtable() {
-			$GLOBALS['calls']['retry_airtable'] = ( isset( $GLOBALS['calls']['retry_airtable'] ) ? (int) $GLOBALS['calls']['retry_airtable'] : 0 ) + 1;
-			if ( ! empty( $GLOBALS['retry_rebuilds'] ) ) {
-				self::rebuild( (string) $GLOBALS['retry_rebuilds'], array( 'status' => 'Accepted', 'document' => '' ) );
-			}
-			return isset( $GLOBALS['retry_cleared'] ) ? (int) $GLOBALS['retry_cleared'] : 0;
 		}
 		public static function rebuild( $record_id, array $airtable ) {
 			$GLOBALS['calls']['rebuild'][ $record_id ] = $airtable;
@@ -589,35 +475,8 @@ if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
 	}
 }
 
-/*
- * The four pieces the records phase reaches for when it gives a school new to the index its area's
- * Administrator (1.123.84), at their contracts: the areas as a map the check sets
- * (`$GLOBALS['areas']`, country record ID => user ID), the school's lock by its real name, the record's
- * cache, and the assignment as the institution's record holds it (`$GLOBALS['assigned']`, record ID =>
- * user ID, 0 for Nobody chosen). `assign()` answers as the real one does: false for the same
- * Administrator, true for a change, and an email to the new Administrator unless the caller asked for
- * none, the email naming the school as the index holds it at that moment. Each call notes whether the
- * school's lock was held while it ran.
- */
-if ( ! class_exists( 'WPCPM_Institution_Areas' ) ) {
-	class WPCPM_Institution_Areas {
-		public static function administrator_for( $country_id ) {
-			$GLOBALS['calls']['administrator_for'][] = (string) $country_id;
-			return isset( $GLOBALS['areas'][ (string) $country_id ] ) ? (int) $GLOBALS['areas'][ (string) $country_id ] : 0;
-		}
-	}
-}
-
-if ( ! class_exists( 'WPCPM_Institution_Request' ) ) {
-	class WPCPM_Institution_Request {
-		const LOCK_TTL = 300;
-		public static function school_lock_name( $institution ) { return 'wpcpm_req_lock_details_' . trim( (string) $institution ); }
-	}
-}
-
 if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
 	class WPCPM_Institution_Record {
-		public static function forget_cached( $record_id ) { $GLOBALS['calls']['record_forgotten'][] = (string) $record_id; }
 		/** The answers kept on the site, from `$GLOBALS['site_answers']`, for the IDs asked that have some; each ask noted. */
 		public static function answers_for( array $record_ids ) {
 			$GLOBALS['calls']['answers_for'][] = count( $record_ids );
@@ -628,44 +487,6 @@ if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
 				}
 			}
 			return $out;
-		}
-	}
-}
-
-if ( ! class_exists( 'WPCPM_Institution_Assignment' ) ) {
-	class WPCPM_Institution_Assignment {
-		public static function stored_of( $record_id ) {
-			return isset( $GLOBALS['assigned'][ $record_id ] ) ? (int) $GLOBALS['assigned'][ $record_id ] : 0;
-		}
-		public static function has_choice( $record_id ) {
-			return isset( $GLOBALS['assigned'] ) && array_key_exists( $record_id, $GLOBALS['assigned'] );
-		}
-		public static function label( $user_id ) { return 'Administrator ' . (int) $user_id; }
-		public static function assign( $record_id, $user_id, $actor, $notify = true, &$emailed = null ) {
-			$emailed = false;
-			$GLOBALS['calls']['assign'][] = array(
-				'record' => (string) $record_id,
-				'user'   => (int) $user_id,
-				'actor'  => (int) $actor,
-				'notify' => (bool) $notify,
-				'locked' => WPCPM_Lock::until( WPCPM_Institution_Request::school_lock_name( $record_id ) ) > time(),
-			);
-			if ( ! empty( $GLOBALS['assign_refuses'] ) ) {
-				return new WP_Error( 'wpcpm_assign_not_kept', 'The assignment could not be kept. Try again.' );
-			}
-			if ( self::stored_of( $record_id ) === (int) $user_id ) {
-				return false;
-			}
-			$GLOBALS['assigned'][ $record_id ] = (int) $user_id;
-			if ( $notify && $user_id > 0 && (int) $user_id !== (int) $actor ) {
-				if ( ! empty( $GLOBALS['assign_mail_fails'] ) ) {
-					return true;
-				}
-				$row                                = WPCPM_Institutions_Index::row( $record_id );
-				$GLOBALS['calls']['assigned_mail'][] = array( (int) $user_id, is_array( $row ) ? trim( $row['name'] ) : (string) $record_id );
-				$emailed                            = true;
-			}
-			return true;
 		}
 	}
 }
@@ -717,53 +538,55 @@ function seed() {
 }
 
 /**
- * The fixture as Airtable would return it: records with `id`, `createdTime` and `fields`
- * holding only the cells that are set, the way the API omits empty ones.
+ * Keep the fixture as the site's own record: a row per school in the index, the countries map, and the
+ * Drive link of a school that has one in its record.
  *
  * @param array $seed     The fixture.
- * @param array $override Per record ID, cells to add or replace.
- * @return array Pages of 100 records.
+ * @param array $override Per record ID, what to change: a key of the row, a key of its agreement block
+ *                        under `agreement`, or the link under `document`.
  */
-function airtable_pages( array $seed, array $override = array() ) {
-	$records = array();
+function keep_record( array $seed, array $override = array() ) {
+	$countries = array();
+	$rows      = array();
 
-	foreach ( $seed['institutions'] as $inst ) {
-		$fields = array();
-
-		if ( '' !== $inst['name'] ) {
-			$fields['Name'] = $inst['name'];
-		}
-		if ( '' !== $inst['stage'] ) {
-			$fields['Current Stage'] = $inst['stage'];
-		}
-		if ( ! empty( $inst['country'] ) ) {
-			$fields['Country'] = $inst['country'];
-		}
-		foreach ( array( 'City' => 'city', 'Website' => 'website', 'Confirmed on' => 'confirmed_on' ) as $column => $key ) {
-			if ( '' !== $inst[ $key ] ) {
-				$fields[ $column ] = $inst[ $key ];
-			}
-		}
-		if ( ! empty( $inst['consent'] ) ) {
-			$fields['Privacy Policy Compliance'] = true;
-		}
-		foreach ( array( 'Agreement Status' => 'status', 'Agreement Kind' => 'kind', 'Agreement Accepted On' => 'accepted_on', 'Agreement Signed On' => 'signed_on', 'Agreement Accepted By' => 'accepted_by', 'Agreement Submitted On' => 'submitted_on', 'Agreement Template Version' => 'template_version' ) as $column => $key ) {
-			if ( '' !== $inst['agreement'][ $key ] ) {
-				$fields[ $column ] = $inst['agreement'][ $key ];
-			}
-		}
-		if ( isset( $override[ $inst['id'] ] ) ) {
-			$fields = array_merge( $fields, $override[ $inst['id'] ] );
-		}
-
-		$records[] = array(
-			'id'          => $inst['id'],
-			'createdTime' => $inst['createdTime'],
-			'fields'      => $fields,
-		);
+	foreach ( $seed['countries'] as $c ) {
+		$countries[ $c['id'] ] = array( 'name' => $c['name'], 'manager' => '', 'email' => '', 'calendly' => '' );
 	}
 
-	return array_chunk( $records, 100 );
+	foreach ( $seed['institutions'] as $inst ) {
+		$id      = $inst['id'];
+		$change  = isset( $override[ $id ] ) ? $override[ $id ] : array();
+		$block   = array_merge( $inst['agreement'], isset( $change['agreement'] ) ? $change['agreement'] : array() );
+		$link    = isset( $change['document'] ) ? $change['document'] : '';
+		$country = ! empty( $inst['country'] ) ? (string) $inst['country'][0] : '';
+
+		unset( $change['agreement'], $change['document'] );
+
+		$block['has_document'] = '' !== $link;
+		$rows[ $id ]           = array_merge(
+			array(
+				'record_id'    => $id,
+				'name'         => $inst['name'],
+				'stage'        => $inst['stage'],
+				'country'      => $country,
+				'country_name' => isset( $countries[ $country ] ) ? $countries[ $country ]['name'] : '',
+				'city'         => $inst['city'],
+				'website'      => $inst['website'],
+				'created'      => substr( $inst['createdTime'], 0, 10 ),
+				'consent'      => ! empty( $inst['consent'] ),
+				'confirmed_on' => $inst['confirmed_on'],
+			),
+			$change,
+			array( 'agreement' => $block )
+		);
+
+		if ( '' !== $link ) {
+			$GLOBALS['site_answers'][ $id ] = array( WPCPM_Institution_Agreement::RECORD_DOCUMENT => $link );
+		}
+	}
+
+	$GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ] = array( 'v' => 1, 'read' => 1000, 'rows' => $countries );
+	WPCPM_Institutions_Index::write( $rows, 1000 );
 }
 
 /**
@@ -785,10 +608,10 @@ function run_to_end() {
 }
 
 /**
- * A clean site: settings connected, the fixture loaded into the client, no members.
+ * A clean site: no connection to anything saved, the fixture kept as the site's record, no members.
  *
  * @param array $seed     The fixture.
- * @param array $override Cells to add to particular records.
+ * @param array $override What to change in particular records (`keep_record()`).
  */
 function reset_site( array $seed, array $override = array() ) {
 	$GLOBALS['opts']            = array();
@@ -801,32 +624,16 @@ function reset_site( array $seed, array $override = array() ) {
 	$GLOBALS['umeta']           = array();
 	$GLOBALS['members']         = array();
 	$GLOBALS['former']          = array();
-	$GLOBALS['fail_page']       = 0;
-	$GLOBALS['countries_error'] = false;
 	$GLOBALS['insert_fails']    = 0;
 	$GLOBALS['insert_dies']     = 0;
 	$GLOBALS['attach_fails']    = false;
-	$GLOBALS['retry_cleared']   = 0;
-	$GLOBALS['retry_rebuilds']  = '';
-	$GLOBALS['areas']           = array();
-	$GLOBALS['assigned']        = array();
-	$GLOBALS['assign_refuses']  = false;
 	$GLOBALS['site_answers']    = array();
 
-	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array_merge(
-		WPCPM_Settings::defaults(),
-		array(
-			'api_token' => 'patTESTTOKEN',
-			'base_id'   => 'appIzQKfwTn5dyPVp',
-		)
-	);
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = WPCPM_Settings::defaults();
 
-	$GLOBALS['countries'] = array();
-	foreach ( $seed['countries'] as $c ) {
-		$GLOBALS['countries'][ $c['id'] ] = array( 'name' => $c['name'], 'manager' => '', 'email' => '', 'calendly' => '' );
-	}
+	keep_record( $seed, $override );
 
-	$GLOBALS['pages'] = array( 'tbl4V0FEbzRP7I2w2' => airtable_pages( $seed, $override ) );
+	$GLOBALS['calls'] = array();
 }
 
 /**
@@ -848,12 +655,15 @@ ck( 'the fixture loaded', array( $SEEDED > 0, $SEEDED === (int) $seed['counts'][
 
 echo "=== One full run ===\n";
 
-reset_site( $seed );
-
 $not_moving = 'recSEED0000000010'; // Institution 5, Not Moving Forward.
 $confirmed  = 'recSEED0000000008'; // Institution 4, Confirmed.
-$gone       = 'recGONE0000000001'; // Not in the base.
+$gone       = 'recGONE0000000001'; // Not on the site's list.
 $spam       = 'recSEED0000000118'; // SPAM.
+
+// An agreement accepted, as a school's row holds it.
+$accepted = array( 'agreement' => array( 'status' => 'Accepted', 'kind' => 'Template', 'accepted_on' => '2026-10-01' ) );
+
+reset_site( $seed, array( $not_moving => $accepted, $confirmed => $accepted, $spam => $accepted ) );
 
 member( 40, $not_moving );
 member( 41, $confirmed );
@@ -868,7 +678,9 @@ foreach ( array( $not_moving, $confirmed, $gone, $spam ) as $record ) {
 	$GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $record ) ] = array( 'v' => 1, 'settled' => true );
 }
 
-ck( 'start() accepts a connected site', WPCPM_Institutions_Sync::start(), true );
+$index_kept = serialize( get_option( WPCPM_Institutions_Index::OPT_NAME ) );
+
+ck( 'start() accepts a site with no token and no base saved', array( WPCPM_Settings::is_connected(), WPCPM_Institutions_Sync::start(), get_option( WPCPM_Institutions_Sync::OPT_ERROR, '' ) ), array( false, true, '' ) );
 ck( 'a tick is queued as the safety net', isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] ), true );
 ck( 'the run begins with the countries', WPCPM_Institutions_Sync::progress()['phase'], 'countries' );
 
@@ -877,49 +689,16 @@ $ticks = run_to_end();
 ck( 'the run finished', WPCPM_Institutions_Sync::is_running(), false );
 ck( 'in a handful of ticks', array( $ticks > 0 && $ticks < 50 ), array( true ) );
 
-// Countries: once, first, with the run's own client.
-ck( 'the countries map was refreshed once', count( $GLOBALS['calls']['countries_refresh'] ), 1 );
-ck( 'with the run\'s Airtable client', $GLOBALS['calls']['countries_refresh'][0], true );
-
-// The read: the Institutions table, an explicit column list, no prose.
-$reads = array_filter( $GLOBALS['calls']['fetch_page'], static function ( $call ) { return 'tbl4V0FEbzRP7I2w2' === $call['table']; } );
-$reads = array_values( $reads );
-ck( 'the Institutions table was paged twice', count( $reads ), 2 );
-ck( 'each page asked for the seventeen columns and only those',
-	$reads[0]['args']['fields'],
-	array( 'Name', 'Current Stage', 'Country', 'City', 'Website', 'Contact Person', 'Contact Email', 'Confirmed on', 'Privacy Policy Compliance', 'Agreement Status', 'Agreement Kind', 'Agreement Accepted On', 'Agreement Signed On', 'Agreement Accepted By', 'Agreement Document', 'Agreement Submitted On', 'Agreement Template Version' ) );
-ck( 'the second page carried the offset', $reads[1]['args']['offset'], 'page2' );
-
-$prose = array( 'Why are you interested in offering WordPress Credits to your students?', 'Comments', 'Notes', 'Department', 'Anything else you’d like us to know?', 'Feedback', 'Students', 'Mentors', 'Tutors' );
-ck( 'no prose or link column was requested', array_values( array_intersect( $reads[0]['args']['fields'], $prose ) ), array() );
-
 // The index.
 $rows = WPCPM_Institutions_Index::rows();
 ck( 'the index holds every record', count( $rows ), $SEEDED );
-ck( 'read at the run\'s start time', array( WPCPM_Institutions_Index::read()['read'] > 0 ), array( true ) );
+ck( 'and the run writes nothing to it: it is byte for byte as it was', serialize( get_option( WPCPM_Institutions_Index::OPT_NAME ) ) === $index_kept, true );
 
 $counts = array_map( 'count', WPCPM_Institutions_Index::by_stage() );
 $want   = $seed['counts']['by_stage'];
 ksort( $counts, SORT_STRING );
 ksort( $want, SORT_STRING );
 ck( 'with the fixture\'s stage counts', $counts, $want );
-
-$built = $rows[ $confirmed ];
-ck( 'a row is built from the cells', array( $built['name'], $built['stage'], $built['city'], $built['confirmed_on'], $built['created'], $built['consent'] ), array( 'Institution 4', 'Confirmed', 'City 4', '2025-06-26', '2025-07-17', false ) );
-ck( 'the country resolves to a name through the map', array( $built['country'], $built['country_name'] ), array( 'recSEED0000000009', 'Italy' ) );
-ck( 'the contact columns are empty because the fixture has none', array( $built['contact_person'], $built['contact_email'] ), array( '', '' ) );
-
-$trailing = 0;
-$nameless = 0;
-foreach ( $rows as $row ) {
-	if ( '' === $row['name'] ) {
-		++$nameless;
-	} elseif ( rtrim( $row['name'] ) !== $row['name'] ) {
-		++$trailing;
-	}
-}
-ck( 'names keep their trailing spaces', $trailing, $seed['counts']['trailing_space_names'] );
-ck( 'the nameless records are kept', $nameless, $seed['counts']['nameless'] );
 
 $drive = 0;
 foreach ( $rows as $row ) {
@@ -940,8 +719,8 @@ ck( 'each with the eight agreement values',
 	array_keys( $GLOBALS['calls']['rebuild'][ $confirmed ] ),
 	array( 'status', 'kind', 'accepted_on', 'signed_on', 'accepted_by', 'document', 'submitted_on', 'template_version' ) );
 
-// Revoke: the member of a terminal-stage institution, of a SPAM one, and of one the base
-// no longer has; not the member of a Confirmed one; not the account with no membership.
+// Revoke: the member of a terminal-stage institution, of a SPAM one, and of one the list
+// does not hold; not the member of a Confirmed one; not the account with no membership.
 $detached = array();
 foreach ( $GLOBALS['calls']['detach'] as $call ) {
 	$detached[] = $call[0];
@@ -973,50 +752,28 @@ foreach ( $seed['institutions'] as $row ) {
 		++$outside;
 	}
 }
-ck( 'the report counts the run', array( $report['stats']['records_seen'], $report['stats']['rebuilt'], $report['stats']['countries'], $report['stats']['revoked'], $report['stats']['nameless'], $report['stats']['provisioned'] ), array( $SEEDED, $SEEDED, 196, 3, (int) $seed['counts']['nameless'], 0 ) );
+ck( 'the report counts the run', array( $report['stats']['records_seen'], $report['stats']['rebuilt'], $report['stats']['countries'], $report['stats']['revoked'], $report['stats']['provisioned'] ), array( $SEEDED, $SEEDED, 196, 3, 0 ) );
 // Provisioning is off by default, and off means the phase does not even look: the first run
 // of a sync that mails people is a decision for a human, as it is for the welcome email.
 ck( 'and with provisioning off nothing was created or even considered', array( isset( $GLOBALS['calls']['wp_insert_user'] ), $report['stats']['provision_skipped'], $report['stats']['conflicts'] ), array( false, 0, 0 ) );
 // `locked` counts institutions whose gate was closed: every seeded row outside the active
-// stages, plus the one this scenario removes from the base altogether.
+// stages, plus the one the list does not hold.
 ck( 'and locks every institution that has left the active stages', $report['stats']['locked'], $outside + 1 );
-// The first thing the last phase does. On a run with nothing owed it writes nothing, counts
-// nothing and says nothing, which is every run but the rare one.
-ck( 'the run finishes the writes an earlier request could not make', array( $GLOBALS['calls']['retry_airtable'], $report['stats']['agreements'] ), array( 1, 0 ) );
-ck( 'a nameless record would be named in the notices', count( $report['notices'] ), (int) $seed['counts']['nameless'] );
+ck( 'and has nothing to say to a person', $report['notices'], array() );
 ck( 'the last-run time is stamped', array( WPCPM_Institutions_Sync::last_read() > 0 ), array( true ) );
 ck( 'the state and lock are gone', array( get_option( WPCPM_Institutions_Sync::OPT_STATE ), get_option( WPCPM_Institutions_Sync::OPT_LOCK ) ), array( false, false ) );
 ck( 'the tick event is cleared', isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] ), false );
 ck( 'every option was written with autoload off',
-	array( $GLOBALS['autoload'][ WPCPM_Institutions_Sync::OPT_REPORT ], $GLOBALS['autoload'][ WPCPM_Institutions_Sync::OPT_LAST ], $GLOBALS['autoload'][ WPCPM_Institutions_Index::OPT_NAME ] ),
-	array( false, false, false ) );
-
-/* ---- a nameless record ---------------------------------------------------- */
-
-echo "\n=== A record with no name ===\n";
-
-// Proven with a record the suite empties rather than one the base happens to hold: the two that
-// were nameless on 2 September were deleted by a program manager the same day, and this
-// behavior has to keep working the next time somebody adds a blank row.
-reset_site( $seed, array( $confirmed => array( 'Name' => '' ) ) );
-
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-$rows = WPCPM_Institutions_Index::rows();
-ck( 'a nameless record is kept, under its own ID', array( isset( $rows[ $confirmed ] ), $rows[ $confirmed ]['name'] ), array( true, '' ) );
-ck( 'and the index is not one row short', count( $rows ), $SEEDED );
-$notices = get_option( WPCPM_Institutions_Sync::OPT_REPORT )['notices'];
-ck( 'the run names it so a manager can find it in the grid', array( 1, false !== strpos( implode( "\n", $notices ), $confirmed ) ), array( count( $notices ), true ) );
-ck( 'and counts it', get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['nameless'], 1 );
+	array( $GLOBALS['autoload'][ WPCPM_Institutions_Sync::OPT_REPORT ], $GLOBALS['autoload'][ WPCPM_Institutions_Sync::OPT_LAST ] ),
+	array( false, false ) );
 
 /* ---- provisioning --------------------------------------------------------- */
 
 echo "\n=== Provisioning: one institution, one account ===\n";
 
 /**
- * The cells that make an institution ready for an account: a contact, an address, and an
- * agreement Airtable calls On file with a Drive link behind it.
+ * What makes an institution ready for an account: a contact, an address, and an
+ * agreement On file with a Drive link behind it.
  *
  * @param string $email  Contact address.
  * @param string $person Contact person.
@@ -1024,17 +781,19 @@ echo "\n=== Provisioning: one institution, one account ===\n";
  */
 function ready_cells( $email, $person = 'A Rector' ) {
 	return array(
-		'Contact Email'      => $email,
-		'Contact Person'     => $person,
-		'Agreement Status'   => 'On file',
-		'Agreement Kind'     => 'Legacy',
-		'Agreement Document' => 'https://drive.google.com/drive/folders/seed',
+		'contact_email'  => $email,
+		'contact_person' => $person,
+		'agreement'      => array(
+			'status' => 'On file',
+			'kind'   => 'Legacy',
+		),
+		'document'       => 'https://drive.google.com/drive/folders/seed',
 	);
 }
 
 $CONFIRMED_ROWS = (int) $seed['counts']['by_stage']['Confirmed'];
 
-reset_site( $seed, array( $confirmed => ready_cells( 'Rector@Example.EDU' ) ) );
+reset_site( $seed, array( $confirmed => ready_cells( 'rector@example.edu' ) ) );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_provision'] = true;
 
 WPCPM_Institutions_Sync::start();
@@ -1043,9 +802,7 @@ run_to_end();
 $rows   = WPCPM_Institutions_Index::rows();
 $report = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
 
-ck( 'the contact email is lowercased', $rows[ $confirmed ]['contact_email'], 'rector@example.edu' );
-ck( 'the agreement columns reach the index, the link only as a flag', $rows[ $confirmed ]['agreement'], array( 'status' => 'On file', 'kind' => 'Legacy', 'accepted_on' => '', 'signed_on' => '', 'accepted_by' => '', 'submitted_on' => '', 'template_version' => '', 'has_document' => true ) );
-ck( 'and the link itself went to rebuild()', $GLOBALS['calls']['rebuild'][ $confirmed ]['document'], 'https://drive.google.com/drive/folders/seed' );
+ck( 'the school\'s link, which its row does not hold, went to rebuild()', $GLOBALS['calls']['rebuild'][ $confirmed ]['document'], 'https://drive.google.com/drive/folders/seed' );
 
 ck( 'exactly one account was created', count( $GLOBALS['calls']['wp_insert_user'] ), 1 );
 $made = $GLOBALS['calls']['wp_insert_user'][0];
@@ -1072,7 +829,7 @@ echo "\n=== An address that already has an account is a conflict ===\n";
 
 reset_site( $seed, array( $confirmed => ready_cells( 'rector@example.edu' ) ) );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_provision'] = true;
-// Somebody who registered here for something else, in the case the base does not use.
+// Somebody who registered here for something else, in a case the record does not use.
 $GLOBALS['users'][9] = array( 'roles' => array( 'subscriber' ), 'email' => 'Rector@Example.EDU', 'login' => 'rector' );
 
 WPCPM_Institutions_Sync::start();
@@ -1097,7 +854,7 @@ ck( 'an institution with a former member is skipped, not provisioned again',
 	array( isset( $GLOBALS['calls']['wp_insert_user'] ), get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['provisioned'], get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['provision_skipped'] ),
 	array( false, 0, $CONFIRMED_ROWS ) );
 
-reset_site( $seed, array( $confirmed => array( 'Contact Email' => 'rector@example.edu', 'Contact Person' => 'A Rector' ) ) );
+reset_site( $seed, array( $confirmed => array( 'contact_email' => 'rector@example.edu', 'contact_person' => 'A Rector' ) ) );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_provision'] = true;
 WPCPM_Institutions_Sync::start();
 run_to_end();
@@ -1114,42 +871,14 @@ ck( 'and the no-agreement wording names the Drive link, which is what a manager 
 	false !== strpos( WPCPM_Institutions_Sync::provision_message( WPCPM_Institutions_Sync::BLOCK_NO_AGREEMENT ), 'Drive link' ),
 	'' === WPCPM_Institutions_Sync::provision_message( 'something else' ),
 ), array( true, true ) );
-// F3 (c): once the site keeps the record, a school is Confirmed by its agreement, not by a stage set in Airtable.
-$f3_was = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] ?? null;
-$f3_off = WPCPM_Institutions_Sync::provision_message( WPCPM_Institutions_Sync::BLOCK_NOT_CONFIRMED );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
-$f3_on = WPCPM_Institutions_Sync::provision_message( WPCPM_Institutions_Sync::BLOCK_NOT_CONFIRMED );
-if ( null === $f3_was ) {
-	unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] );
-} else {
-	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = $f3_was;
-}
-ck( 'F3: the not-Confirmed refusal names the agreement in site mode, and Airtable with the setting off', array( $f3_on, $f3_off ), array(
-	'Only a Confirmed institution is given an account. It is Confirmed once its Collaboration Agreement is accepted or recorded as on file.',
-	'Only a Confirmed institution is given an account. Move it to Confirmed in Airtable first.',
-) );
-// 1.123.102, Part A, items 17 and 18: in site mode the school's contact email is changed in Your institution's details on its
-// Institution Dashboard, and a school the list does not hold is said as one the site does not have; no sync is asked for.
-$a17_was = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] ?? null;
-$a17_off = array_map( array( 'WPCPM_Institutions_Sync', 'provision_message' ), array( WPCPM_Institutions_Sync::BLOCK_NOT_INDEXED, WPCPM_Institutions_Sync::BLOCK_NO_EMAIL, WPCPM_Institutions_Sync::BLOCK_CONFLICT ) );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
-$a17_on = array_map( array( 'WPCPM_Institutions_Sync', 'provision_message' ), array( WPCPM_Institutions_Sync::BLOCK_NOT_INDEXED, WPCPM_Institutions_Sync::BLOCK_NO_EMAIL, WPCPM_Institutions_Sync::BLOCK_CONFLICT ) );
-if ( null === $a17_was ) {
-	unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] );
-} else {
-	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = $a17_was;
-}
-ck( 'A17 and A18: in site mode the three refusals name the site\'s institutions and the details card, and with the setting off read as before', array( $a17_on, $a17_off ), array(
-	array(
-		'That institution is not among the site\'s institutions.',
-		'It has no contact email, and WordPress cannot create an account without an address. Add one in Your institution\'s details, on its Institution Dashboard.',
-		'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.',
-	),
-	array(
-		'The pipeline index does not hold that institution. Run the institutions sync, then try again.',
-		'Airtable holds no Contact Email for it, and WordPress cannot create an account without an address.',
-		'The Contact Email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor\'s; for any other, correct the Contact Email in Airtable or the account\'s address first.',
-	),
+// F3 (c): a school is Confirmed by its agreement. And 1.123.102, Part A, items 17 and 18: its contact email is changed in
+// Your institution's details on its Institution Dashboard, and a school the list does not hold is said as one the site
+// does not have; no sync is asked for.
+ck( 'F3: the not-Confirmed refusal names the agreement', WPCPM_Institutions_Sync::provision_message( WPCPM_Institutions_Sync::BLOCK_NOT_CONFIRMED ), 'Only a Confirmed institution is given an account. It is Confirmed once its Collaboration Agreement is accepted or recorded as on file.' );
+ck( 'A17 and A18: the three refusals name the site\'s institutions and the details card', array_map( array( 'WPCPM_Institutions_Sync', 'provision_message' ), array( WPCPM_Institutions_Sync::BLOCK_NOT_INDEXED, WPCPM_Institutions_Sync::BLOCK_NO_EMAIL, WPCPM_Institutions_Sync::BLOCK_CONFLICT ) ), array(
+	'That institution is not among the site\'s institutions.',
+	'It has no contact email, and WordPress cannot create an account without an address. Add one in Your institution\'s details, on its Institution Dashboard.',
+	'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.',
 ) );
 ck( 'provision() refuses the same way, with the reason in the error data', array(
 	is_wp_error( WPCPM_Institutions_Sync::provision( $confirmed ) ),
@@ -1181,7 +910,7 @@ reset_site(
 		$confirmed => ready_cells( 'rector@example.edu' ),
 		// A second Confirmed institution with an address and no agreement: the one the gate
 		// exists for, so the assertions below can tell the two rows apart.
-		$second    => array( 'Contact Email' => 'dean@example.edu', 'Contact Person' => 'A Dean' ),
+		$second    => array( 'contact_email' => 'dean@example.edu', 'contact_person' => 'A Dean' ),
 	)
 );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_provision'] = true;
@@ -1226,13 +955,13 @@ $GLOBALS['former'][101] = $confirmed; // The stand-in detach() drops the stamp; 
 ck( 'and once that member is removed it is an institution with no recorded agreement first, its former member notwithstanding',
 	WPCPM_Institutions_Sync::provision_block( $confirmed ), WPCPM_Institutions_Sync::BLOCK_NO_AGREEMENT );
 
-// Airtable's own half of T8, so the next run rebuilds the gate as Revoked rather than as the
-// `On file` the fixture holds: neither institution may be given an account by it.
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] = airtable_pages(
+// The record's own half of T8, so the next run rebuilds the gate as Revoked rather than as the
+// `On file` it held: neither institution may be given an account by it.
+keep_record(
 	$seed,
 	array(
-		$confirmed => array_merge( ready_cells( 'rector@example.edu' ), array( 'Agreement Status' => 'Revoked' ) ),
-		$second    => array( 'Contact Email' => 'dean@example.edu', 'Contact Person' => 'A Dean' ),
+		$confirmed => array_merge( ready_cells( 'rector@example.edu' ), array( 'agreement' => array( 'status' => 'Revoked', 'kind' => 'Legacy' ) ) ),
+		$second    => array( 'contact_email' => 'dean@example.edu', 'contact_person' => 'A Dean' ),
 	)
 );
 
@@ -1403,21 +1132,118 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_on_inactive'] = 'keep'
 member( 40, $not_moving );
 $GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $not_moving ) ] = array( 'v' => 1, 'settled' => true );
 
-// Two agreement cells an earlier request could not write, finished by this run.
-$GLOBALS['retry_cleared'] = 2;
-
 WPCPM_Institutions_Sync::start();
 run_to_end();
 
 ck( 'the membership is kept', array( isset( $GLOBALS['calls']['detach'] ), isset( $GLOBALS['members'][40] ) ), array( false, true ) );
 ck( 'but the gate still closes', array_key_exists( WPCPM_Institution_Agreement::option_name( $not_moving ), $GLOBALS['opts'] ), false );
 ck( 'and the report says so', array( get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['locked'], get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['revoked'] ), array( $outside, 0 ) );
-ck( 'the agreements the base had not been told about are counted and named',
-	array(
-		get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['agreements'],
-		false !== strpos( implode( "\n", get_option( WPCPM_Institutions_Sync::OPT_REPORT )['notices'] ), '2 Collaboration Agreements the base had not been told about were written in this sync run.' ),
-	),
-	array( 2, true ) );
+
+/* ---- every stage: the accounts given, kept and taken ------------------------ */
+
+echo "\n=== Every stage: the accounts given, kept and taken ===\n";
+
+/**
+ * One run over five schools at one stage, and whose accounts it gave, kept and took.
+ *
+ * A has an account. B is ready for one: an address, a settled agreement, nobody yet. C is ready too, but
+ * somebody was its member once. D has an address and no agreement. E is ready but for its address.
+ *
+ * @param string $stage The stage.
+ * @param string $rule  `institution_on_inactive`: `revoke` or `keep`.
+ * @param bool   $gives `institution_provision`.
+ * @return string The schools whose accounts were given, kept and taken, those left open, and the invitations queued.
+ */
+function accounts_at( $stage, $rule, $gives ) {
+	$letters = array();
+	$rows    = array();
+	$ready   = ready_cells( 'x@example.org' );
+
+	foreach ( array( 'A', 'B', 'C', 'D', 'E' ) as $letter ) {
+		$id             = 'recSTAGE00000000' . $letter;
+		$letters[ $id ] = $letter;
+		$rows[]         = array(
+			'id'           => $id,
+			'name'         => 'Example School ' . $letter,
+			'stage'        => $stage,
+			'country'      => array(),
+			'city'         => '',
+			'website'      => '',
+			'createdTime'  => '2026-09-01T10:00:00.000Z',
+			'consent'      => false,
+			'confirmed_on' => '',
+			'agreement'    => array( 'status' => '', 'kind' => '', 'accepted_on' => '', 'signed_on' => '', 'accepted_by' => '', 'submitted_on' => '', 'template_version' => '' ),
+		);
+	}
+
+	reset_site(
+		array( 'countries' => array(), 'institutions' => $rows ),
+		array(
+			'recSTAGE00000000A' => array_merge( $ready, array( 'contact_email' => 'a@example.org' ) ),
+			'recSTAGE00000000B' => array_merge( $ready, array( 'contact_email' => 'b@example.org' ) ),
+			'recSTAGE00000000C' => array_merge( $ready, array( 'contact_email' => 'c@example.org' ) ),
+			'recSTAGE00000000D' => array( 'contact_email' => 'd@example.org' ),
+			'recSTAGE00000000E' => array_merge( $ready, array( 'contact_email' => '' ) ),
+		)
+	);
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_on_inactive'] = $rule;
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_provision']   = $gives;
+	member( 90, 'recSTAGE00000000A' );
+	$GLOBALS['former'][91] = 'recSTAGE00000000C';
+
+	WPCPM_Institutions_Sync::start();
+	run_to_end();
+
+	$given = array();
+	$taken = array();
+	$open  = array();
+
+	foreach ( isset( $GLOBALS['calls']['attach'] ) ? $GLOBALS['calls']['attach'] : array() as $call ) {
+		$given[] = $letters[ $call[1] ];
+	}
+	foreach ( isset( $GLOBALS['calls']['detach'] ) ? $GLOBALS['calls']['detach'] : array() as $call ) {
+		$taken[] = 90 === (int) $call[0] ? 'A' : '?';
+	}
+	foreach ( $letters as $id => $letter ) {
+		if ( WPCPM_Institution_Agreement::is_settled( $id ) ) {
+			$open[] = $letter;
+		}
+	}
+
+	return sprintf(
+		'given %s, kept %s, taken %s, open %s, invited %d',
+		$given ? implode( '', $given ) : '-',
+		isset( $GLOBALS['members'][90] ) ? 'A' : '-',
+		$taken ? implode( '', $taken ) : '-',
+		$open ? implode( '', $open ) : '-',
+		count( isset( $GLOBALS['calls']['queue_invites'] ) ? $GLOBALS['calls']['queue_invites'] : array() )
+	);
+}
+
+// Every stage by name, so a stage that changes sides is seen here: what a run does to the five schools where
+// members are taken off a school that left the pipeline, where they are kept, and where no account is made.
+$stays = 'given -, kept A, taken -, open ABCE, invited 0';
+foreach ( array(
+	'First Contact Made'  => array( $stays, $stays, $stays ),
+	'Call Scheduled'      => array( $stays, $stays, $stays ),
+	'Info Sent'           => array( $stays, $stays, $stays ),
+	'Waiting on Reply'    => array( $stays, $stays, $stays ),
+	'Under Review'        => array( $stays, $stays, $stays ),
+	'Agreement Sent'      => array( $stays, $stays, $stays ),
+	'Confirmed'           => array( 'given B, kept A, taken -, open ABCE, invited 1', 'given B, kept A, taken -, open ABCE, invited 1', $stays ),
+	'Student'             => array( $stays, $stays, $stays ),
+	'Not Moving Forward'  => array( 'given -, kept -, taken A, open -, invited 0', 'given -, kept A, taken -, open -, invited 0', 'given -, kept -, taken A, open -, invited 0' ),
+	'SPAM'                => array( 'given -, kept -, taken A, open -, invited 0', 'given -, kept A, taken -, open -, invited 0', 'given -, kept -, taken A, open -, invited 0' ),
+	'Revisit Later'       => array( 'given -, kept -, taken A, open -, invited 0', 'given -, kept A, taken -, open -, invited 0', 'given -, kept -, taken A, open -, invited 0' ),
+	'A stage of no list'  => array( 'given -, kept -, taken A, open -, invited 0', 'given -, kept A, taken -, open -, invited 0', 'given -, kept -, taken A, open -, invited 0' ),
+	''                    => array( $stays, $stays, $stays ),
+) as $stage => $want ) {
+	ck(
+		'accounts at ' . ( '' === $stage ? 'no stage' : $stage ) . ': given, kept and taken, with members revoked, members kept, and no account made',
+		array( accounts_at( (string) $stage, 'revoke', true ), accounts_at( (string) $stage, 'keep', true ), accounts_at( (string) $stage, 'revoke', false ) ),
+		$want
+	);
+}
 
 /* ---- a school with no stage is left alone --------------------------------- */
 
@@ -1505,182 +1331,6 @@ ck( 'the member of the Not Moving Forward institution is detached, the Confirmed
 	array( isset( $GLOBALS['calls']['detach'] ) ? array_column( $GLOBALS['calls']['detach'], 0 ) : array(), isset( $GLOBALS['members'][41] ), get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['revoked'], $row_warnings ),
 	array( array( 40 ), true, 1, array() ) );
 
-/* ---- the gate has the last word ------------------------------------------- */
-
-echo "\n=== The retry cannot reopen a gate this phase closes ===\n";
-
-// Clearing a mark ends in a `rebuild()`, and the option that writes is the only thing
-// `is_settled()` reads. Run after the gate lock-down, that rebuild would hand a settled option
-// back to an institution the program had just dropped, and it would stand there until the next
-// run came round. So it runs first, and the lock-down has the last word.
-reset_site( $seed );
-$GLOBALS['retry_cleared']  = 1;
-$GLOBALS['retry_rebuilds'] = $not_moving;
-
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'an institution outside the active stages whose mark was finished in this run still ends locked',
-	array(
-		array_key_exists( WPCPM_Institution_Agreement::option_name( $not_moving ), $GLOBALS['opts'] ),
-		WPCPM_Institution_Agreement::is_settled( $not_moving ),
-		$GLOBALS['calls']['retry_airtable'],
-		get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['agreements'],
-	),
-	array( false, false, 1, 1 ) );
-
-/* ---- an error mid-records ------------------------------------------------- */
-
-echo "\n=== A page fails ===\n";
-
-reset_site( $seed );
-$GLOBALS['fail_page'] = 2;
-member( 40, $not_moving );
-
-// The previous run's index: one row, an old read time.
-WPCPM_Institutions_Index::write( array( 'recLASTRUN0000001' => array( 'record_id' => 'recLASTRUN0000001', 'name' => 'Last run', 'stage' => 'Confirmed' ) ), 1000 );
-
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'the run stopped', array( WPCPM_Institutions_Sync::is_running(), WPCPM_Institutions_Sync::progress()['phase'] ), array( true, 'records' ) );
-ck( 'with the error recorded', WPCPM_Institutions_Sync::progress()['error'], 'Airtable said 503 on page 2' );
-ck( 'the previous index is untouched', array( count( WPCPM_Institutions_Index::rows() ), WPCPM_Institutions_Index::read()['read'] ), array( 1, 1000 ) );
-ck( 'no gate was rebuilt', isset( $GLOBALS['calls']['rebuild'] ), false );
-ck( 'and nobody was detached', isset( $GLOBALS['calls']['detach'] ), false );
-ck( 'the countries were still refreshed, because they come first', count( $GLOBALS['calls']['countries_refresh'] ), 1 );
-
-// Every poll retried the failed page and nothing else: the first page was not read again.
-$retries = array_filter( $GLOBALS['calls']['fetch_page'], static function ( $call ) { return 'page2' === $call['args']['offset']; } );
-ck( 'every tick retried the failed page', array( count( $retries ) > 1, count( $retries ) + 1 === count( $GLOBALS['calls']['fetch_page'] ) ), array( true, true ) );
-
-// Once the error clears, a tick resumes from the failed page rather than from the top.
-$GLOBALS['fail_page']           = 0;
-$GLOBALS['calls']['fetch_page'] = array();
-run_to_end();
-ck( 'the next tick resumed from page two, not page one',
-	array_map( static function ( $call ) { return $call['args']['offset']; }, $GLOBALS['calls']['fetch_page'] ),
-	array( 'page2' ) );
-ck( 'and the run finished', array( WPCPM_Institutions_Sync::is_running(), count( WPCPM_Institutions_Index::rows() ) ), array( false, $SEEDED ) );
-
-// A refusal the base takes back is waited out (LOG-06, 1.123.58), as the students sync waits one out:
-// the tick is booked for after the wait, and the run says once that it waited.
-reset_site( $seed );
-$GLOBALS['fail_page'] = 2;
-WPCPM_Institutions_Sync::start();
-unset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] );
-$refused_at = time();
-WPCPM_Institutions_Sync::tick( WPCPM_Institutions_Sync::BUDGET_AJAX );
-WPCPM_Institutions_Sync::tick( WPCPM_Institutions_Sync::BUDGET_AJAX );
-$waited = get_option( WPCPM_Institutions_Sync::OPT_STATE );
-ck( 'a passing refusal books the tick after the wait and says so in the run\'s notices',
-	array( isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] ) && $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] >= $refused_at + 30 && $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] <= $refused_at + 31, $waited['notices'], $waited['retried'] ),
-	array( true, array( 'A read was refused during this run (Airtable said 503 on page 2). The run waited and carried on from where it stopped.' ), 2 ) );
-$GLOBALS['fail_page'] = 0;
-run_to_end();
-ck( 'and the run that waited finishes with no error left for the screen, the wait in its report', array( WPCPM_Institutions_Sync::is_running(), get_option( WPCPM_Institutions_Sync::OPT_ERROR, '' ), in_array( 'A read was refused during this run (Airtable said 503 on page 2). The run waited and carried on from where it stopped.', get_option( WPCPM_Institutions_Sync::OPT_REPORT )['notices'], true ) ), array( false, '', true ) );
-
-reset_site( $seed );
-$GLOBALS['fail_page'] = 2;
-WPCPM_Institutions_Sync::start();
-unset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] );
-$GLOBALS['fail_error'] = new WP_Error( 'wpcpm_airtable_error', 'Airtable request failed (HTTP 403): NOT_AUTHORIZED', array( 'status' => 403 ) );
-WPCPM_Institutions_Sync::tick( WPCPM_Institutions_Sync::BUDGET_AJAX );
-ck( 'a refusal that will not pass books nothing and says nothing of a wait', array( isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] ), get_option( WPCPM_Institutions_Sync::OPT_STATE )['notices'] ), array( false, array() ) );
-unset( $GLOBALS['fail_error'] );
-$GLOBALS['fail_page'] = 0;
-
-reset_site( $seed );
-$GLOBALS['countries_error'] = true;
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'a failed countries read stops the run before the table is touched', array( WPCPM_Institutions_Sync::is_running(), isset( $GLOBALS['calls']['fetch_page'] ), WPCPM_Institutions_Sync::progress()['error'] ), array( true, false, 'Countries unreadable' ) );
-
-// No Countries table set is a setting to put right, not a refusal to wait out (1.123.58).
-reset_site( $seed );
-$GLOBALS['countries_error'] = 'no-table';
-WPCPM_Institutions_Sync::start();
-unset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] );
-WPCPM_Institutions_Sync::tick( WPCPM_Institutions_Sync::BUDGET_AJAX );
-ck( 'a countries read with no Countries table set books no tick and says nothing of a wait',
-	array( isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] ), get_option( WPCPM_Institutions_Sync::OPT_STATE )['notices'], WPCPM_Institutions_Sync::progress()['error'] ),
-	array( false, array(), 'No Countries table is set.' ) );
-$GLOBALS['countries_error'] = false;
-
-// A read that comes back with records carrying no fields is Airtable's answer to an
-// unknown field name, not an empty table.
-reset_site( $seed );
-$blank = array();
-foreach ( $GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] as $page ) {
-	$stripped = array();
-	foreach ( $page as $record ) {
-		$stripped[] = array( 'id' => $record['id'], 'createdTime' => $record['createdTime'], 'fields' => array() );
-	}
-	$blank[] = $stripped;
-}
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] = $blank;
-WPCPM_Institutions_Index::write( array( 'recLASTRUN0000001' => array( 'record_id' => 'recLASTRUN0000001', 'name' => 'Last run', 'stage' => 'Confirmed' ) ), 1000 );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'records with no fields at all do not replace the index', array( count( WPCPM_Institutions_Index::rows() ), WPCPM_Institutions_Sync::is_running() ), array( 1, true ) );
-ck( 'and the error names the settings to check', array( false !== strpos( WPCPM_Institutions_Sync::progress()['error'], 'name field' ) ), array( true ) );
-
-/* ---- test institutions are remembered where the index is written -------------- */
-
-echo "\n=== Test institutions are remembered where the index is written ===\n";
-
-$seed_test = 'recSEED0000000001'; // "TEST - Institution 20", Under Review, in the seed.
-$renamed   = 'recSEED0000000008'; // Institution 4, Confirmed.
-
-reset_site( $seed );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'a full run remembers the seed\'s TEST record, not autoloaded', array( WPCPM_Test_Institutions::remembered(), $GLOBALS['autoload'][ WPCPM_Test_Institutions::OPTION ] ), array( array( $seed_test ), false ) );
-
-// Renamed in Airtable between two runs: the one leaves the list, the other joins it at the write
-// that renames it in the index.
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] = airtable_pages( $seed, array( $seed_test => array( 'Name' => 'Institution 20' ), $renamed => array( 'Name' => 'TEST - Institution 4' ) ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'a second run with the names swapped leaves the renamed-away record off the list and puts the renamed one on it', WPCPM_Test_Institutions::remembered(), array( $renamed ) );
-ck( 'and the helper reads the same: the first is real, the second a test', array( WPCPM_Test_Institutions::is_test( $seed_test ), WPCPM_Test_Institutions::is_test( $renamed ) ), array( false, true ) );
-
-// The test row removed from Airtable after testing: the run that drops it from the index remembers it.
-$kept = array();
-foreach ( airtable_pages( $seed, array( $seed_test => array( 'Name' => 'Institution 20' ), $renamed => array( 'Name' => 'TEST - Institution 4' ) ) ) as $page ) {
-	foreach ( $page as $record ) {
-		if ( $renamed !== $record['id'] ) {
-			$kept[] = $record;
-		}
-	}
-}
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] = array_chunk( $kept, 100 );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'a third run without the record leaves the index without it', WPCPM_Institutions_Index::row( $renamed ), null );
-ck( 'the list still holds it', WPCPM_Test_Institutions::remembered(), array( $renamed ) );
-ck( 'and it is still a test institution', WPCPM_Test_Institutions::is_test( $renamed ), true );
-
-// A read the no-fields guard refuses changes neither the index nor the list.
-$index_before = WPCPM_Institutions_Index::rows();
-$list_before  = WPCPM_Test_Institutions::remembered();
-$blank        = array();
-foreach ( $GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] as $page ) {
-	$stripped = array();
-	foreach ( $page as $record ) {
-		$stripped[] = array( 'id' => $record['id'], 'createdTime' => $record['createdTime'], 'fields' => array() );
-	}
-	$blank[] = $stripped;
-}
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2'] = $blank;
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'a run the no-fields guard refuses changes neither the index nor the list', array( WPCPM_Institutions_Index::rows() === $index_before, WPCPM_Test_Institutions::remembered() === $list_before, WPCPM_Institutions_Sync::is_running() ), array( true, true, true ) );
-
 /* ---- cancel, lock, start ------------------------------------------------- */
 
 echo "\n=== cancel(), the lock, start() ===\n";
@@ -1696,18 +1346,11 @@ WPCPM_Institutions_Sync::start();
 // The lock's row holds the time it runs to (1.123.58, `WPCPM_Lock`): one another tick took just now.
 $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_LOCK ] = (string) ( time() + WPCPM_Institutions_Sync::LOCK_TIMEOUT );
 WPCPM_Institutions_Sync::tick();
-ck( 'a fresh lock held elsewhere makes a tick do nothing', array( WPCPM_Institutions_Sync::progress()['phase'], isset( $GLOBALS['calls']['countries_refresh'] ) ), array( 'countries', false ) );
+ck( 'a fresh lock held elsewhere makes a tick do nothing', array( WPCPM_Institutions_Sync::progress()['phase'], get_option( WPCPM_Institutions_Sync::OPT_STATE )['steps'] ), array( 'countries', array() ) );
 
 $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_LOCK ] = time() - WPCPM_Institutions_Sync::LOCK_TIMEOUT - 1;
 WPCPM_Institutions_Sync::tick( 1 );
-ck( 'a stale lock is taken over', array( isset( $GLOBALS['calls']['countries_refresh'] ) ), array( true ) );
-
-reset_site( $seed );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
-$result = WPCPM_Institutions_Sync::start();
-ck( 'start() refuses an unconnected site', array( is_wp_error( $result ), WPCPM_Institutions_Sync::is_running() ), array( true, false ) );
-ck( 'and records why', array( '' !== get_option( WPCPM_Institutions_Sync::OPT_ERROR ) ), array( true ) );
-ck( 'in the words that say what to add', $result->get_error_message(), 'Add an Airtable Personal Access Token and Base ID before syncing.' );
+ck( 'a stale lock is taken over', array( 'countries' !== WPCPM_Institutions_Sync::progress()['phase'] ), array( true ) );
 
 /* ---- the progress payload ------------------------------------------------- */
 
@@ -1729,34 +1372,17 @@ ck( 'the keys admin.js reads are typed as it expects',
 	array( is_bool( $progress['running'] ), is_string( $progress['label'] ), is_string( $progress['step_label'] ), is_int( $progress['percent'] ), is_string( $progress['detail'] ), is_int( $progress['elapsed'] ), is_bool( $progress['stalled'] ) ),
 	array( true, true, true, true, true, true, true ) );
 ck( 'running, on step two of four', array( $progress['running'], $progress['step'], $progress['step_total'], $progress['step_label'], $progress['phase'] ), array( true, 2, 4, 'Step 2 of 4', 'records' ) );
-ck( 'the label names the phase and the detail counts it', array( $progress['label'], $progress['detail'] ), array( 'Reading the Institutions table…', '100 institutions read · 0 agreement records rebuilt' ) );
+ck( 'the label names the phase and the detail counts it', array( $progress['label'], $progress['detail'] ), array( 'Reading the site\'s institutions…', '100 institutions read · 0 agreement records rebuilt' ) );
 ck( 'the percent is the countries\' weight once they are done', $progress['percent'], 15 );
 
 $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ]['steps'] = array( 'countries' => 1, 'records' => 3 );
 ck( 'and climbs through the records phase by its slices', WPCPM_Institutions_Sync::progress()['percent'], 34 );
 ck( 'the phase weights are the design\'s', array_map( static function ( $p ) { return $p['weight']; }, WPCPM_Institutions_Sync::phases() ), array( 'countries' => 15, 'records' => 45, 'provision' => 25, 'revoke' => 15 ) );
-// 1.123.102, Part A, item 22: in site mode the countries step reads nothing, so it shows no label and no detail, and the
-// records step says it reads the site's institutions; the weights and the steps are the same.
-$a22_state = $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ];
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
-$a22_records = WPCPM_Institutions_Sync::progress();
+// 1.123.102, Part A, item 22, and round 6, G2: the countries step reads nothing and only counts the countries the site
+// keeps, so it is Starting, and its detail says what it counts: the progress line has no empty part between its separators.
 $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ]['phase'] = 'countries';
 $a22_countries = WPCPM_Institutions_Sync::progress();
-$a22_phases    = WPCPM_Institutions_Sync::phases();
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-$a22_off = WPCPM_Institutions_Sync::progress();
-$GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ] = $a22_state;
-// Round 6, G2: the countries step reads nothing then and only counts the countries the site keeps, so it is Starting, and
-// its detail says what it counts: the progress line has no empty part between its separators.
-ck( 'A22: in site mode the records step reads the site\'s institutions, the countries step is Starting and counts the site\'s countries, with the same weights and steps; off, the countries step reads as before', array(
-	$a22_records['label'], $a22_countries['label'], $a22_countries['detail'], $a22_countries['step_label'],
-	array_map( static function ( $p ) { return $p['weight']; }, $a22_phases ),
-	array( $a22_off['label'], $a22_off['detail'] ),
-), array(
-	'Reading the site\'s institutions…', 'Starting…', 'Counting the countries the site keeps…', 'Step 1 of 4',
-	array( 'countries' => 15, 'records' => 45, 'provision' => 25, 'revoke' => 15 ),
-	array( 'Reading the Countries table…', 'Reading the country routing map…' ),
-) );
+ck( 'A22: the countries step is Starting and counts the site\'s countries', array( $a22_countries['label'], $a22_countries['detail'], $a22_countries['step_label'] ), array( 'Starting…', 'Counting the countries the site keeps…', 'Step 1 of 4' ) );
 
 // The provision phase says what it is doing rather than what it would do, and counts both
 // halves a manager cares about: the accounts made, and the addresses that stopped one.
@@ -1777,7 +1403,7 @@ ck( 'a finished run reports 100 and not running', array( WPCPM_Institutions_Sync
 
 echo "\n=== The schedule ===\n";
 
-// Since 1.98.2 every Airtable sync runs on the one three-hour recurrence, staggered by the
+// Since 1.98.2 every sync runs on the one three-hour recurrence, staggered by the
 // minute of the cycle each takes so that no two of them start in the same WP-Cron request:
 // students at +0:30, mentors at +1:00, institutions at +1:30, sponsors at +2:00. The cycle's
 // origin is the students sync's next run less its own offset, so the four positions are
@@ -1797,7 +1423,7 @@ ck( 'and no daily event is left behind', 'daily' === wp_get_schedule( WPCPM_Inst
 ck( 'the offset is read from the class rather than copied', WPCPM_Institutions_Sync::SCHEDULE_OFFSET_MINUTES, 90 );
 // The mentors run is named here too, because it is the neighbor this one is nearest to: it
 // takes +1:00 and this takes +1:30. Its offset is read from the source rather than the class -
-// this suite carries a two-method stand-in for WPCPM_Mentors_Sync and the real one needs an
+// this suite carries a one-method stand-in for WPCPM_Mentors_Sync and the real one needs an
 // Airtable stand-in that is not here - and every offset of the cycle is held apart from the
 // others in bin/test-sync-schedule.php, where every class that takes one is loaded.
 $mentors_src = file_get_contents( dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentors-sync.php' );
@@ -1896,7 +1522,7 @@ reset_site( $seed );
 // site comes up with no event at all and nothing saying so.
 $GLOBALS['filters'] = array();
 WPCPM_Institutions_Sync::activate();
-ck( 'activate() schedules and refreshes the countries', array( isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_DAILY ] ), count( $GLOBALS['calls']['countries_refresh'] ) ), array( true, 1 ) );
+ck( 'activate() schedules the run', isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_DAILY ] ), true );
 // A fresh activation goes straight onto the three-hour recurrence: there is no daily event to
 // migrate from, and the site must not spend a day on the old cadence waiting for one.
 ck( 'and a fresh activation schedules the three-hour event directly', wp_get_schedule( WPCPM_Institutions_Sync::CRON_DAILY ), WPCPM_Students_Sync::EVERY_THREE_HOURS );
@@ -1906,7 +1532,7 @@ ck( 'and registered it once, however many times schedule() runs', count( isset( 
 WPCPM_Institutions_Sync::deactivate();
 ck( 'deactivate() unschedules', isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_DAILY ] ), false );
 
-// **Only the Airtable syncs moved.** The housekeeping runs sweep the site's own tables and the
+// **Only the syncs moved.** The housekeeping runs sweep the site's own tables and the
 // mentor checker scrapes WordPress.org profiles; neither reads Airtable, so neither has a
 // reason to run eight times a day. Read from the source, because the classes that schedule
 // them are not loaded here and the point is that the recurrence in the code did not change.
@@ -1927,11 +1553,10 @@ ck( 'and the mentor checker runs daily, not on the syncs\' three hours', 1 === p
 
 echo "\n=== One run at a time, on the atomic lock (LOG-05, LOG-07, 1.123.58) ===\n";
 
-/** A run part of the way through the Institutions table, last moved on `$ago` seconds ago. */
+/** A run part of the way through the site's list, last moved on `$ago` seconds ago. */
 function going_state( $ago ) {
 	return array(
 		'phase'     => 'records',
-		'offset'    => 'page2',
 		'started'   => time() - $ago - 60,
 		'touched'   => time() - $ago,
 		'steps'     => array( 'countries' => 1 ),
@@ -1992,27 +1617,16 @@ institutions_lock( 'release_lock' );
 ck( 'a tick whose lock was taken over does not let go of its successor\'s', WPCPM_Lock::until( WPCPM_Institutions_Sync::OPT_LOCK ), time() + 500 );
 unset( $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_LOCK ] );
 
+// Every slice holds the lock for longer, so a run of many slices in one tick is not taken over by another.
 reset_site( $seed );
-$three                                     = array_slice( airtable_pages( $seed )[0], 0, 3 );
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2']     = array( array( $three[0] ), array( $three[1] ), array( $three[2] ) );
-$records_step                              = new ReflectionMethod( 'WPCPM_Institutions_Sync', 'phase_records' );
-if ( PHP_VERSION_ID < 80100 ) {
-	$records_step->setAccessible( true );
-}
-$state           = going_state( 0 );
-$state['offset'] = null;
-institutions_lock( 'acquire_lock' );
-$untils = array( WPCPM_Lock::until( WPCPM_Institutions_Sync::OPT_LOCK ) );
-for ( $page = 1; $page <= 3; $page++ ) {
-	$records_step->invokeArgs( null, array( &$state, new WPCPM_Airtable(), WPCPM_Settings::get() ) );
-	$untils[] = WPCPM_Lock::until( WPCPM_Institutions_Sync::OPT_LOCK );
-}
-institutions_lock( 'release_lock' );
-ck( 'a long read refreshes its lock after every page',
-	array( $untils[1] > $untils[0], $untils[2] > $untils[1], $untils[3] > $untils[2], count( $GLOBALS['calls']['fetch_page'] ), ! empty( $state['indexed'] ) ),
-	array( true, true, true, 3, true ) );
+$GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
+update_option( WPCPM_Institutions_Sync::OPT_STATE, array_merge( going_state( 0 ), array( 'indexed' => true, 'rebuild' => array_map( static function ( $n ) { return sprintf( 'recNOTREAD%07d', $n ); }, range( 1, 3 * WPCPM_Institutions_Sync::REBUILD_BATCH ) ) ) ) );
+WPCPM_Institutions_Sync::tick( 60 );
+ck( 'the lock is held for longer after every slice: three of the agreements, one of the accounts given, one of those taken',
+	array( count( preg_grep( '/^UPDATE wp_options .*wpcpm_institutions_lock/', $GLOBALS['wpdb']->statements ) ), WPCPM_Institutions_Sync::is_running() ),
+	array( 5, false ) );
 
-// A restart while a tick rebuilds the agreements, a phase that reads no pages: the restart lets the
+// A restart while a tick rebuilds the agreements: the restart lets the
 // lock go, and the old tick finds it gone before its next state write, and stops.
 reset_site( $seed );
 $GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
@@ -2024,234 +1638,16 @@ $GLOBALS['after_write'][ WPCPM_Institutions_Sync::OPT_STATE ] = static function 
 	$GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_LOCK ]  = (string) ( time() + 900 );
 };
 WPCPM_Institutions_Sync::tick( 60 );
-ck( 'a tick whose lock was taken over in a non-paging phase stops before its next state write',
+ck( 'a tick whose lock was taken over stops before its next state write',
 	array( isset( $GLOBALS['after_write'][ WPCPM_Institutions_Sync::OPT_STATE ] ), get_option( WPCPM_Institutions_Sync::OPT_STATE ) === $restarted_run, WPCPM_Lock::until( WPCPM_Institutions_Sync::OPT_LOCK ) ),
 	array( false, true, time() + 900 ) );
 unset( $GLOBALS['after_write'], $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_LOCK ] );
 
-/* ---- a school new to the index is given its area's Administrator (1.123.84) ---- */
+/* ---- the record on the site (R2) ------------------------------------------- */
 
-echo "\n=== A school added in Airtable is given its area's Administrator ===\n";
+echo "\n=== The record on the site ===\n";
 
-/**
- * The seed's pages with records the base has gained since, on the last page.
- *
- * @param array $seed The fixture.
- * @param array $new  Record ID => its cells.
- * @return array
- */
-function pages_with( array $seed, array $new ) {
-	$pages = airtable_pages( $seed );
-	$last  = count( $pages ) - 1;
-
-	foreach ( $new as $id => $fields ) {
-		$pages[ $last ][] = array(
-			'id'          => $id,
-			'createdTime' => '2026-11-11T10:00:00.000Z',
-			'fields'      => $fields,
-		);
-	}
-
-	return $pages;
-}
-
-/** A school typed into the Institutions table, in a country. */
-function new_school( $name, $country ) {
-	return array( 'Name' => $name, 'Current Stage' => 'First Contact Made', 'Country' => array( $country ) );
-}
-
-$italy = 'recSEED0000000009';
-$other = '';
-foreach ( $seed['countries'] as $c ) {
-	if ( $italy !== $c['id'] ) {
-		$other = $c['id'];
-		break;
-	}
-}
-$known      = 'recSEED0000000008'; // Institution 4, in Italy, read by the first run.
-$covered    = 'recNEW00000000001';
-$uncovered  = 'recNEW00000000002';
-$held_by    = 'recNEW00000000003';
-$nobody     = 'recNEW00000000004';
-$no_country = 'recNEW00000000005';
-$table      = 'tbl4V0FEbzRP7I2w2';
-
-reset_site( $seed );
-$GLOBALS['areas'] = array( $italy => 11 );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'the first read, with no index before it, assigns nobody, though an area covers Italy',
-	array( WPCPM_Institutions_Sync::is_running(), isset( $GLOBALS['calls']['assign'] ), isset( $GLOBALS['calls']['assigned_mail'] ), $GLOBALS['assigned'], isset( $GLOBALS['calls']['administrator_for'] ) ),
-	array( false, false, false, array(), false ) );
-
-// The second run finds five records the first did not: one in a covered country, one in a country no
-// area covers, one an Administrator assigned already, one whose card says Nobody, and one with no country.
-$GLOBALS['assigned'][ $held_by ] = 12;
-$GLOBALS['assigned'][ $nobody ]  = 0;
-$GLOBALS['calls']                = array();
-$five                            = array(
-	$covered    => new_school( 'New School One ', $italy ),
-	$uncovered  => new_school( 'New School Two', $other ),
-	$held_by    => new_school( 'New School Three', $italy ),
-	$nobody     => new_school( 'New School Four', $italy ),
-	$no_country => array( 'Name' => 'New School Five', 'Current Stage' => 'First Contact Made' ),
-);
-$GLOBALS['pages'][ $table ] = pages_with( $seed, $five );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$report  = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
-$notices = implode( "\n", $report['notices'] );
-
-ck( 'a new row in a covered country is assigned to its area\'s Administrator by the site, with the email asked for, under the school\'s lock',
-	isset( $GLOBALS['calls']['assign'] ) ? $GLOBALS['calls']['assign'] : array(),
-	array( array( 'record' => $covered, 'user' => 11, 'actor' => 0, 'notify' => true, 'locked' => true ) ) );
-ck( 'and its Administrator is emailed once, naming the school as the index holds it once written',
-	isset( $GLOBALS['calls']['assigned_mail'] ) ? $GLOBALS['calls']['assigned_mail'] : array(),
-	array( array( 11, 'New School One' ) ) );
-ck( 'the record is read again under the lock, and the lock is let go',
-	array( in_array( $covered, isset( $GLOBALS['calls']['record_forgotten'] ) ? $GLOBALS['calls']['record_forgotten'] : array(), true ), WPCPM_Lock::until( 'wpcpm_req_lock_details_' . $covered ) ),
-	array( true, 0 ) );
-ck( 'a new row in a country no area covers, and one with no country, stay unassigned',
-	array( WPCPM_Institution_Assignment::has_choice( $uncovered ), WPCPM_Institution_Assignment::has_choice( $no_country ) ),
-	array( false, false ) );
-ck( 'a new row assigned already keeps its Administrator, and one whose card says Nobody keeps Nobody',
-	array( $GLOBALS['assigned'][ $held_by ], $GLOBALS['assigned'][ $nobody ] ),
-	array( 12, 0 ) );
-ck( 'a row the index held before is untouched, though it is in Italy and has nobody',
-	array( WPCPM_Institution_Assignment::has_choice( $known ), in_array( $known, array_column( isset( $GLOBALS['calls']['assign'] ) ? $GLOBALS['calls']['assign'] : array(), 'record' ), true ) ),
-	array( false, false ) );
-ck( 'the areas are asked about the new rows with a country, and no other', count( isset( $GLOBALS['calls']['administrator_for'] ) ? $GLOBALS['calls']['administrator_for'] : array() ), 4 );
-ck( 'the index is read from the table, not this request\'s copy, before it is compared', in_array( 'options:' . WPCPM_Institutions_Index::OPT_NAME, isset( $GLOBALS['calls']['cache_delete'] ) ? $GLOBALS['calls']['cache_delete'] : array(), true ), true );
-ck( 'the report counts it and names it', array( isset( $report['stats']['assigned'] ) ? $report['stats']['assigned'] : null, false !== strpos( $notices, 'New School One is new in the pipeline and is assigned to Administrator 11, the Administrator of its area, who was emailed.' ) ), array( 1, true ) );
-
-// The same table again: nothing is new.
-$GLOBALS['calls'] = array();
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'a run that finds nothing new assigns nothing and mails nobody', array( isset( $GLOBALS['calls']['assign'] ), isset( $GLOBALS['calls']['assigned_mail'] ), get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['assigned'] ), array( false, false, 0 ) );
-
-// Six at once: five emails, and the sixth assigned without one.
-$six = array();
-for ( $n = 1; $n <= 6; $n++ ) {
-	$six[ sprintf( 'recSIX%011d', $n ) ] = new_school( 'Six School ' . $n, $italy );
-}
-$GLOBALS['calls']           = array();
-$GLOBALS['pages'][ $table ] = pages_with( $seed, array_merge( $five, $six ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$sixth = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
-ck( 'six new rows in a covered country: six assigned, five emails, the sixth asked for none',
-	array( count( isset( $GLOBALS['calls']['assign'] ) ? $GLOBALS['calls']['assign'] : array() ), count( isset( $GLOBALS['calls']['assigned_mail'] ) ? $GLOBALS['calls']['assigned_mail'] : array() ), array_column( isset( $GLOBALS['calls']['assign'] ) ? $GLOBALS['calls']['assign'] : array(), 'notify' ) ),
-	array( 6, 5, array( true, true, true, true, true, false ) ) );
-ck( 'all six to the area\'s Administrator', array_map( array( 'WPCPM_Institution_Assignment', 'stored_of' ), array_keys( $six ) ), array( 11, 11, 11, 11, 11, 11 ) );
-ck( 'and the report says the sixth was not emailed, and why', array( $sixth['stats']['assigned'], false !== strpos( implode( "\n", $sixth['notices'] ), 'Six School 6 is new in the pipeline and is assigned to Administrator 11, the Administrator of its area. No email was sent: this run had sent 5 already.' ) ), array( 6, true ) );
-
-// A rebuild: the stored index is of another version, so it reads as empty, and nothing is compared.
-$GLOBALS['calls']                                             = array();
-$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['v'] = 0;
-$GLOBALS['pages'][ $table ]                                   = pages_with( $seed, array_merge( $five, $six, array( 'recNEW00000000006' => new_school( 'New School Six', $italy ) ) ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'an index rebuilt from nothing assigns nothing, though a row is new and its country covered', array( isset( $GLOBALS['calls']['assign'] ), WPCPM_Institution_Assignment::has_choice( 'recNEW00000000006' ), WPCPM_Institutions_Index::has( 'recNEW00000000006' ) ), array( false, false, true ) );
-
-// A school whose record somebody is changing at that moment, and one whose assignment the site refuses.
-$busy  = 'recNEW00000000007';
-$taken = WPCPM_Lock::take( 'wpcpm_req_lock_details_' . $busy, 300 );
-$GLOBALS['calls']           = array();
-$GLOBALS['pages'][ $table ] = pages_with( $seed, array_merge( $five, $six, array( 'recNEW00000000006' => new_school( 'New School Six', $italy ), $busy => new_school( 'Busy School', $italy ) ) ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'a new row whose school lock another request holds is left unassigned, and the report says so',
-	array( '' !== $taken, WPCPM_Institution_Assignment::has_choice( $busy ), isset( $GLOBALS['calls']['assign'] ), false !== strpos( implode( "\n", get_option( WPCPM_Institutions_Sync::OPT_REPORT )['notices'] ), 'Busy School is new in the pipeline, but its record was being changed, so it was not given its area\'s Administrator. Assign it on its details card.' ) ),
-	array( true, false, false, true ) );
-WPCPM_Lock::release( 'wpcpm_req_lock_details_' . $busy, $taken );
-
-$GLOBALS['calls']             = array();
-$GLOBALS['assign_mail_fails'] = true;
-$GLOBALS['pages'][ $table ]   = pages_with( $seed, array_merge( $five, $six, array( 'recNEW00000000006' => new_school( 'New School Six', $italy ), $busy => new_school( 'Busy School', $italy ), 'recNEW00000000009' => new_school( 'Quiet School', $italy ) ) ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$GLOBALS['assign_mail_fails'] = false;
-ck( 'an email the mail host would not take is not called sent',
-	array( WPCPM_Institution_Assignment::stored_of( 'recNEW00000000009' ), false !== strpos( implode( "\n", get_option( WPCPM_Institutions_Sync::OPT_REPORT )['notices'] ), 'Quiet School is new in the pipeline and is assigned to Administrator 11, the Administrator of its area. The email to them could not be sent.' ) ),
-	array( 11, true ) );
-ck( 'and a school whose lock was held when it was new is not new to a later run: the report was its one mention', WPCPM_Institution_Assignment::has_choice( $busy ), false );
-
-$GLOBALS['calls']           = array();
-$GLOBALS['assign_refuses']  = true;
-$GLOBALS['pages'][ $table ] = pages_with( $seed, array_merge( $five, $six, array( 'recNEW00000000006' => new_school( 'New School Six', $italy ), $busy => new_school( 'Busy School', $italy ), 'recNEW00000000009' => new_school( 'Quiet School', $italy ), 'recNEW00000000008' => new_school( 'Refused School', $italy ) ) ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$GLOBALS['assign_refuses'] = false;
-ck( 'a refused assignment stops nothing else, and the report gives the reason',
-	array( WPCPM_Institutions_Sync::is_running(), false !== strpos( implode( "\n", get_option( WPCPM_Institutions_Sync::OPT_REPORT )['notices'] ), 'Refused School is new in the pipeline, but it was not assigned: The assignment could not be kept. Try again.' ) ),
-	array( false, true ) );
-
-// Everything the base has gained so far, so each run below adds only what it names.
-$so_far = array_merge( $five, $six, array( 'recNEW00000000006' => new_school( 'New School Six', $italy ), $busy => new_school( 'Busy School', $italy ), 'recNEW00000000009' => new_school( 'Quiet School', $italy ), 'recNEW00000000008' => new_school( 'Refused School', $italy ) ) );
-
-// A test institution new in a covered country (1.123.84): assigned, never emailed, and the five not touched.
-$test_school                = 'recTST00000000001';
-$so_far[ $test_school ]     = new_school( 'TEST - New School Seven', $italy );
-$GLOBALS['calls']           = array();
-$GLOBALS['pages'][ $table ] = pages_with( $seed, $so_far );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$test_report = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
-ck( 'a new test institution in a covered country is assigned without the email, and the run\'s email count stays 0',
-	array(
-		WPCPM_Institution_Assignment::stored_of( $test_school ),
-		array_column( isset( $GLOBALS['calls']['assign'] ) ? $GLOBALS['calls']['assign'] : array(), 'notify' ),
-		isset( $GLOBALS['calls']['assigned_mail'] ),
-		$test_report['stats']['assign_emails'],
-		false !== strpos( implode( "\n", $test_report['notices'] ), 'TEST - New School Seven is new in the pipeline and is assigned to Administrator 11, the Administrator of its area. No email was sent: it is a test institution.' ),
-	),
-	array( 11, array( false ), false, 0, true ) );
-
-// More than ten new in one read is a switched table or a lost index, not a busy week: nobody is assigned.
-$eleven = array();
-for ( $n = 1; $n <= 11; $n++ ) {
-	$eleven[ sprintf( 'recELV%011d', $n ) ] = new_school( 'Eleven School ' . $n, $italy );
-}
-$GLOBALS['calls']           = array();
-$GLOBALS['pages'][ $table ] = pages_with( $seed, array_merge( $so_far, $eleven ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$eleven_report = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
-ck( 'eleven new records in a covered country: none assigned, nobody emailed, and the report says why',
-	array(
-		isset( $GLOBALS['calls']['assign'] ),
-		isset( $GLOBALS['calls']['assigned_mail'] ),
-		array_filter( array_map( array( 'WPCPM_Institution_Assignment', 'has_choice' ), array_keys( $eleven ) ) ),
-		$eleven_report['stats']['assigned'],
-		false !== strpos( implode( "\n", $eleven_report['notices'] ), '11 schools are new in the pipeline in this read, more than 10, so none was given an Administrator. Assign them on their details cards.' ),
-	),
-	array( false, false, array(), 0, true ) );
-$so_far = array_merge( $so_far, $eleven );
-
-// Ten is still a busy week: all ten assigned, five emailed.
-$ten = array();
-for ( $n = 1; $n <= 10; $n++ ) {
-	$ten[ sprintf( 'recTEN%011d', $n ) ] = new_school( 'Ten School ' . $n, $italy );
-}
-$GLOBALS['calls']           = array();
-$GLOBALS['pages'][ $table ] = pages_with( $seed, array_merge( $so_far, $ten ) );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'ten new records in a covered country: all ten assigned, five emailed',
-	array(
-		count( isset( $GLOBALS['calls']['assign'] ) ? $GLOBALS['calls']['assign'] : array() ),
-		count( isset( $GLOBALS['calls']['assigned_mail'] ) ? $GLOBALS['calls']['assigned_mail'] : array() ),
-		array_map( array( 'WPCPM_Institution_Assignment', 'stored_of' ), array_keys( $ten ) ),
-	),
-	array( 10, 5, array_fill( 0, 10, 11 ) ) );
-
-/* ---- the record on the site: a run that reads nothing of Institutions or Countries (R2) ---- */
-
-echo "\n=== Site mode: the record on the site, and no read of Institutions or Countries ===\n";
-
-// A site the Airtable mode has filled: the index and the countries map as the last read left them, and
-// the agreement options that read wrote.
+// A site that has run once: its index, its countries map, and the agreement options that run wrote.
 reset_site( $seed );
 WPCPM_Institutions_Sync::start();
 run_to_end();
@@ -2260,18 +1656,12 @@ $site_rows = WPCPM_Institutions_Index::rows();
 $with_doc  = 'recSEED0000000008'; // Confirmed: its Drive link is in its record on the site.
 $opt_doc   = 'recSEED0000000010'; // Not Moving Forward: the link only its agreement option holds.
 
-ck( 'the Airtable-mode run left an index and a countries map to keep', array( count( $site_rows ) > 0, count( WPCPM_Countries::all() ) > 0 ), array( true, true ) );
 
-// What a school is part of (`WPCPM_Institution_Groups`) is on its row and nowhere in the base: a run that builds its
-// rows from the base keeps it, and so does the run below that reads the site's own list.
+// What a school is part of (`WPCPM_Institution_Groups`) is on its row, and the run below keeps it.
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'][ $opt_doc ]['part_of'] = $with_doc;
 WPCPM_Institutions_Index::forget_cached();
-WPCPM_Institutions_Sync::start();
-run_to_end();
-ck( 'a run that reads the base keeps what a school is part of', WPCPM_Institutions_Index::row( $opt_doc )['part_of'] ?? null, $with_doc );
 $site_rows = WPCPM_Institutions_Index::rows();
 
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 $GLOBALS['site_answers'][ $with_doc ] = array( WPCPM_Institution_Agreement::RECORD_DOCUMENT => ' https://drive.google.com/file/d/SITEDOC0001/view ' );
 $GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $opt_doc ) ]['drive_url'] = 'https://drive.google.com/file/d/OPTDOC0001/view';
 
@@ -2279,41 +1669,16 @@ member( 50, $not_moving );
 member( 51, $confirmed );
 member( 52, $gone );
 
-// Were Airtable read, this run would meet a school new to the index in a country with an Administrator,
-// and would assign it and mail them. It is not read, so nothing of that happens.
-$GLOBALS['areas'] = array();
-foreach ( $seed['countries'] as $c ) {
-	$GLOBALS['areas'][ $c['id'] ] = 11;
-}
-$GLOBALS['pages']['tbl4V0FEbzRP7I2w2'][0][] = array( 'id' => 'recNEWSITE0000001', 'createdTime' => '2026-11-19T10:00:00.000Z', 'fields' => array( 'Name' => 'New School', 'Current Stage' => 'Info Sent', 'Country' => array( $seed['countries'][0]['id'] ) ) );
-
 $index_before     = serialize( get_option( WPCPM_Institutions_Index::OPT_NAME ) );
 $countries_before = serialize( get_option( WPCPM_Countries::OPT_NAME ) );
 $tests_before     = serialize( get_option( WPCPM_Test_Institutions::OPTION ) );
 $GLOBALS['calls'] = array();
 
-// And no connection is saved, in the whole of this section: a run that reads nothing from Airtable needs none.
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id']   = '';
-
-ck( 'the setting is what on_site() says, and Airtable is not connected', array( WPCPM_Institutions_Index::on_site(), WPCPM_Settings::is_connected() ), array( true, false ) );
-ck( 'start() accepts a site-mode run with no token and no base saved', array( WPCPM_Institutions_Sync::start(), WPCPM_Institutions_Sync::is_running(), get_option( WPCPM_Institutions_Sync::OPT_ERROR, '' ) ), array( true, true, '' ) );
+WPCPM_Institutions_Sync::start();
 run_to_end();
 $site_report = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
 
-$site_reads = array();
-foreach ( array( 'fetch_page', 'fetch_all', 'get_record' ) as $site_kind ) {
-	foreach ( isset( $GLOBALS['calls'][ $site_kind ] ) ? $GLOBALS['calls'][ $site_kind ] : array() as $site_call ) {
-		$site_reads[] = $site_kind . ' ' . $site_call['table'];
-	}
-}
-$named_tables = array_values( array_filter( $site_reads, static function ( $read ) {
-	$settings = WPCPM_Settings::get();
-	return false !== strpos( $read, (string) $settings['institutions_table'] ) || false !== strpos( $read, (string) $settings['countries_table'] );
-} ) );
-ck( 'Review Focus 2: the whole run makes no fetch_page, fetch_all or get_record of any table, none naming Institutions or Countries, and refreshes no countries map',
-	array( $site_reads, $named_tables, isset( $GLOBALS['calls']['countries_refresh'] ) ),
-	array( array(), array(), false ) );
+ck( 'Review Focus 2: the whole run asks Airtable nothing: its client is not even loaded', class_exists( 'WPCPM_Airtable', false ), false );
 ck( 'the index, the countries map and the remembered test institutions are left byte for byte as they were',
 	array( serialize( get_option( WPCPM_Institutions_Index::OPT_NAME ) ) === $index_before, serialize( get_option( WPCPM_Countries::OPT_NAME ) ) === $countries_before, serialize( get_option( WPCPM_Test_Institutions::OPTION ) ) === $tests_before ),
 	array( true, true, true ) );
@@ -2343,10 +1708,6 @@ ck( 'every agreement option is rebuilt from the index row\'s agreement block and
 ck( 'the revoke phase runs as today: the members of the school at Not Moving Forward and of the one the index does not hold are detached, the Confirmed one\'s member kept',
 	array( array_map( static function ( $call ) { return $call[0]; }, isset( $GLOBALS['calls']['detach'] ) ? $GLOBALS['calls']['detach'] : array() ), isset( $GLOBALS['members'][51] ) ),
 	array( array( 50, 52 ), true ) );
-ck( 'and retry_agreements() runs as today', isset( $GLOBALS['calls']['retry_airtable'] ) ? $GLOBALS['calls']['retry_airtable'] : 0, 1 );
-ck( 'no school is given an Administrator and no assignment email goes',
-	array( isset( $GLOBALS['calls']['assign'] ), isset( $GLOBALS['calls']['assigned_mail'] ), WPCPM_Institutions_Index::has( 'recNEWSITE0000001' ) ),
-	array( false, false, false ) );
 ck( 'the run pays the index changes the agreement path owes, once, and asks of every school rebuilt whether one is still owed',
 	array( $GLOBALS['calls']['pay_index_debts'] ?? 0, count( $GLOBALS['calls']['owes_index'] ?? array() ) ),
 	array( 1, count( $site_rows ) ) );
@@ -2363,7 +1724,7 @@ $GLOBALS['calls']  = array();
 $GLOBALS['write_meanwhile'] = array( $meanwhile => array( 'agreement' => array_merge( $meanwhile_block, array( 'status' => 'Revoked' ) ) ) );
 WPCPM_Institutions_Sync::start();
 run_to_end();
-ck( 'in site mode a school still owed an index change keeps the option its agreement write left, and is not rebuilt',
+ck( 'a school still owed an index change keeps the option its agreement write left, and is not rebuilt',
 	array( array_key_exists( $owed_school, $GLOBALS['calls']['rebuild'] ?? array() ), get_option( WPCPM_Institution_Agreement::option_name( $owed_school ) ) === $owed_option ),
 	array( false, true ) );
 ck( 'and a row an agreement write changed after the records phase read it is rebuilt as it is now',
@@ -2372,8 +1733,7 @@ ck( 'and a row an agreement write changed after the records phase read it is reb
 $GLOBALS['owed'] = array();
 WPCPM_Institutions_Index::patch( $meanwhile, array( 'agreement' => $meanwhile_block ) );
 
-// The outside review, O1: a row behind its school's option (an agreement decided in the instant the setting was turned
-// on, or a change to the row that was lost) never takes the school's access away. The option stays, the school is
+// The outside review, O1: a row behind its school's option (a change to the row that was lost) never takes the school's access away. The option stays, the school is
 // counted and named; a school whose option and row agree is rebuilt as today; one with a change owed is passed over
 // without the notice.
 $o1_school = $confirmed;
@@ -2453,7 +1813,7 @@ ck( 'r1_refused_upload: an option at Awaiting review over a row at Awaiting revi
 ck( 'r1_settled_over_settled: a settled option over a settled row with another status (Accepted over On file) is rebuilt, no notice', array_slice( $r1_run( array( 'settled' => true, 'airtable_status' => 'Accepted' ), 'On file' ), 0, 3 ), array( true, 0, false ) );
 
 // Round 3, P3: the Institutions screen draws one warning notice naming each school the rule protects now, found by the
-// one predicate the run uses; read only when the last finished run counted one, and never outside site mode.
+// one predicate the run uses; read only when the last finished run counted one.
 // The reads of the changes owed are counted whichever way they are asked: per school (`owes_index()`) or once for the
 // list (`records_owing_index()`, 1.123.102, Part C1). The third answer is how many of them were per school.
 $p3_notice = static function () {
@@ -2475,7 +1835,7 @@ $p3_second_stage = (string) WPCPM_Institutions_Index::row( $p3_second )['stage']
 WPCPM_Institutions_Index::patch( $p3_second, array( 'stage' => 'Confirmed' ) );
 $r1_run( array( 'settled' => true, 'airtable_status' => 'Accepted' ), 'Awaiting review' );
 list( $p3_one, $p3_one_reads ) = $p3_notice();
-ck( 'p3_one_school: in site mode the screen draws one warning notice in WordPress\'s markup, one line for the one school, as the sync says it',
+ck( 'p3_one_school: the screen draws one warning notice in WordPress\'s markup, one line for the one school, as the sync says it',
 	array( substr_count( $p3_one, '<div class="notice notice-warning' ), substr_count( $p3_one, '<li>' ), has_text( $p3_one, $p3_line( $o1_name ) ), $p3_one_reads > 0 ),
 	array( 1, 1, true, true ) );
 WPCPM_Institutions_Index::patch( $p3_second, array( 'agreement' => array_merge( $p3_second_block, array( 'status' => 'Sent' ) ) ) );
@@ -2501,10 +1861,6 @@ $p3_report = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
 $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_REPORT ]['stats']['behind'] = 0;
 ck( 'p3_report_none_reads_nothing: a report with behind at 0 reads no school and draws nothing', $p3_notice(), array( '', 0, 0 ) );
 $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_REPORT ] = $p3_report;
-// The setting off: nothing is read and nothing is drawn.
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-ck( 'p3_setting_off: with the setting off nothing is read and nothing is drawn', $p3_notice(), array( '', 0, 0 ) );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 ck( 'p3_one_predicate: rebuild_slice() and the screen ask the one public predicate, and the screen draws it above the tabs',
 	array( 1 === preg_match( '/function rebuild_slice\(.*?self::is_behind\(/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php' ) ), 1 === preg_match( '/render_not_connected\(\);\s*WPCPM_Institutions_Sync::render_behind_notice\(\);\s*WPCPM_Screen_Tabs::render\(/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php' ) ) ),
 	array( true, true ) );
@@ -2520,16 +1876,18 @@ $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = array( 'v' => 99, 'read
 member( 53, $confirmed );
 $GLOBALS['calls'] = array();
 WPCPM_Institutions_Sync::start();
+unset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] );
 run_to_end();
-ck( 'in site mode an index that reads as empty while agreement options stand stops the run with its sentence, before any rebuild or detach, and is not retried',
+ck( 'an index that reads as empty while agreement options stand stops the run with its sentence, before any rebuild or detach, and books no tick to try again',
 	array(
 		get_option( WPCPM_Institutions_Sync::OPT_ERROR ),
 		isset( $GLOBALS['calls']['rebuild'] ),
 		isset( $GLOBALS['calls']['detach'] ),
 		isset( $GLOBALS['members'][53] ),
-		WPCPM_Students_Sync::retry_delay( new WP_Error( 'wpcpm_institutions_empty_index', 'x' ) ),
+		isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_TICK ] ),
+		get_option( WPCPM_Institutions_Sync::OPT_STATE )['notices'],
 	),
-	array( 'The site\'s list of institutions reads as empty, but agreements or accounts are still held for institutions, so the run stopped and nobody\'s access was changed. The list may have been lost: restore it before the next run.', false, false, true, 0 ) );
+	array( 'The site\'s list of institutions reads as empty, but agreements or accounts are still held for institutions, so the run stopped and nobody\'s access was changed. The list may have been lost: restore it before the next run.', false, false, true, false, array() ) );
 WPCPM_Institutions_Sync::cancel();
 
 // And with no agreement option at all: an account that still holds a membership is the other witness.
@@ -2560,33 +1918,6 @@ $GLOBALS['members'] = $members_were;
 $GLOBALS['opts']    = array_merge( $GLOBALS['opts'], $kept_options );
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = $kept_index;
 
-$GLOBALS['calls'] = array();
-WPCPM_Institutions_Sync::activate();
-ck( 'activate() in site mode schedules and reads no countries', array( isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_DAILY ] ), isset( $GLOBALS['calls']['countries_refresh'] ) ), array( true, false ) );
-
-// Off again, and connected again: the sync reads Airtable again and rewrites the site's list, the new school with it.
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token']            = 'patTESTTOKEN';
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id']              = 'appIzQKfwTn5dyPVp';
-// O1 with the setting off: an option whose status is not the one read is rebuilt as today, nothing counted or said.
-$GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $o1_school ) ]['airtable_status'] = 'Some other status';
-$GLOBALS['calls'] = array();
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$o1_off = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
-ck( 'o1_off_unchanged: with the setting off a school whose option differs from the read is rebuilt as today, none counted behind, no notice',
-	array( array_key_exists( $o1_school, $GLOBALS['calls']['rebuild'] ?? array() ), $o1_off['stats']['behind'] ?? null, $o1_off['stats']['rebuilt'] === count( $GLOBALS['calls']['rebuild'] ?? array() ), array() === preg_grep( '/is behind on the agreement of/', (array) $o1_off['notices'] ) ),
-	array( true, 0, true, true ) );
-ck( 'with the setting off, the run refreshes the countries and pages the Institutions table again, and the index holds what it read',
-	array( count( isset( $GLOBALS['calls']['countries_refresh'] ) ? $GLOBALS['calls']['countries_refresh'] : array() ), count( isset( $GLOBALS['calls']['fetch_page'] ) ? $GLOBALS['calls']['fetch_page'] : array() ) > 0, WPCPM_Institutions_Index::has( 'recNEWSITE0000001' ), WPCPM_Institutions_Index::on_site() ),
-	array( 1, true, true, false ) );
-ck( 'and pays no index change and asks of no school whether one is owed: the base is the record again',
-	array( isset( $GLOBALS['calls']['pay_index_debts'] ), isset( $GLOBALS['calls']['owes_index'] ) ),
-	array( false, false ) );
-$GLOBALS['calls'] = array();
-WPCPM_Institutions_Sync::activate();
-ck( 'and activate() reads the countries again', count( isset( $GLOBALS['calls']['countries_refresh'] ) ? $GLOBALS['calls']['countries_refresh'] : array() ), 1 );
-
 /* ---- the gate closed and opened for one school (R2, Task 15) ---------------- */
 
 echo "\n=== close_gate() and open_gate(), for the Partnership card ===\n";
@@ -2594,7 +1925,6 @@ echo "\n=== close_gate() and open_gate(), for the Partnership card ===\n";
 reset_site( $seed );
 WPCPM_Institutions_Sync::start();
 run_to_end();
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 $gate_school = $confirmed;
 $other       = 'recSEED0000000118';
 member( 70, $gate_school );
@@ -2654,7 +1984,6 @@ $GLOBALS['stale'] = array();
 // the members, each half the step close_gate() takes for one school.
 $revoke_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php' );
 ck( 'phase_revoke() and close_gate() share the two halves, delete_gate() and revoke_member()', array( 1 === preg_match( '/function phase_revoke\(.*?self::delete_gate\(.*?self::revoke_member\(/s', $revoke_source ), 1 === preg_match( '/function close_school\(.*?self::delete_gate\(.*?self::revoke_member\(/s', $revoke_source ) ), array( true, true ) );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site']    = false;
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_on_inactive'] = 'revoke';
 reset_site( $seed );
 member( 80, $not_moving );
@@ -2668,7 +1997,7 @@ run_to_end();
 $order = array_values( array_filter( $GLOBALS['calls']['order'] ?? array(), static function ( $step ) use ( $not_moving, $spam ) {
 	return in_array( $step, array( 'delete ' . WPCPM_Institution_Agreement::option_name( $not_moving ), 'delete ' . WPCPM_Institution_Agreement::option_name( $spam ), 'detach 80', 'detach 81', 'detach 82' ), true );
 } ) );
-ck( 'with the setting off the revoke phase deletes both schools\' options first and detaches their members after, as before', array( array_slice( $order, 0, 2 ) == array( 'delete ' . WPCPM_Institution_Agreement::option_name( $not_moving ), 'delete ' . WPCPM_Institution_Agreement::option_name( $spam ) ) || array_slice( $order, 0, 2 ) == array( 'delete ' . WPCPM_Institution_Agreement::option_name( $spam ), 'delete ' . WPCPM_Institution_Agreement::option_name( $not_moving ) ), array_slice( $order, 2 ) ), array( true, array( 'detach 80', 'detach 81', 'detach 82' ) ) );
+ck( 'the revoke phase deletes both schools\' options first and detaches their members after, as before', array( array_slice( $order, 0, 2 ) == array( 'delete ' . WPCPM_Institution_Agreement::option_name( $not_moving ), 'delete ' . WPCPM_Institution_Agreement::option_name( $spam ) ) || array_slice( $order, 0, 2 ) == array( 'delete ' . WPCPM_Institution_Agreement::option_name( $spam ), 'delete ' . WPCPM_Institution_Agreement::option_name( $not_moving ) ), array_slice( $order, 2 ) ), array( true, array( 'detach 80', 'detach 81', 'detach 82' ) ) );
 $locked_counted = get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['locked'];
 // Fix wave, F1: locked counts every closing school, as at 122136b8, also one whose option another request deleted
 // between the read and the delete (delete_option() then answers false).
@@ -2680,145 +2009,8 @@ $GLOBALS['deleted_elsewhere'] = array( WPCPM_Institution_Agreement::option_name(
 WPCPM_Institutions_Sync::start();
 run_to_end();
 $GLOBALS['deleted_elsewhere'] = array();
-ck( 'phase_revoke_counts_every_closing_school: with the setting off, locked is the old number, a delete another request made first counted too', get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['locked'], $locked_counted );
+ck( 'phase_revoke_counts_every_closing_school: locked is the old number, a delete another request made first counted too', get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['locked'], $locked_counted );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_on_inactive'] = 'revoke';
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site']   = false;
-
-/* ---- the whole-branch wave, W1: the switch's three questions ------------- */
-
-echo "\n=== The switch to the site's record asks three questions first (W1) ===\n";
-
-if ( ! function_exists( 'wp_sprintf_l' ) ) {
-	function wp_sprintf_l( $pattern, $args ) { $args = array_values( (array) $args ); if ( count( $args ) < 2 ) { return implode( '', $args ); } $last = array_pop( $args ); return implode( ', ', $args ) . ( count( $args ) > 1 ? ', and ' : ' and ' ) . $last; }
-}
-
-/**
- * What the switch's guard answers: true, or the code and the sentence of its refusal.
- *
- * @return true|array
- */
-function move_answer() {
-	$answer = WPCPM_Institutions_Index::may_turn_on();
-
-	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer;
-}
-
-/**
- * Set the time the Institutions table was last read into the site's list (the index's own `read`), or take it away.
- *
- * @param int|null $time Unix time, or null for none.
- */
-function listed_at( $time ) {
-	if ( null === $time ) {
-		unset( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['read'] );
-	} else {
-		$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['read'] = (int) $time;
-	}
-	WPCPM_Institutions_Index::forget_cached();
-}
-
-$move_running = 'The institutions\' record was not moved: the sync is running. Wait until it finishes, then save again.';
-$move_stale   = 'The institutions\' record was not moved: the site has not finished reading the Institutions table in the last 15 minutes. Run the sync on Institutions > Sync and storage, then save again.';
-
-reset_site( $seed );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$move_rows = WPCPM_Institutions_Index::rows();
-$move_ids  = array_keys( $move_rows );
-
-ck( 'switch_guard_clean: after a whole read, the sync idle and every option matching its row, the switch may be made', move_answer(), true );
-ck( 'switch_guard_minutes: the read may be at most 15 minutes old, a constant', WPCPM_Institutions_Index::MOVE_READ_MINUTES, 15 );
-
-$GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ] = going_state( 5 );
-ck( 'switch_guard_running: a run in flight refuses it, with its sentence', move_answer(), array( 'wpcpm_move_running', $move_running ) );
-$GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ] = going_state( 900 );
-ck( 'and a run that stalled is still in flight', move_answer(), array( 'wpcpm_move_running', $move_running ) );
-unset( $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ] );
-
-listed_at( time() - 15 * 60 );
-$at_limit   = move_answer();
-listed_at( time() - 15 * 60 - 1 );
-$past_limit = move_answer();
-listed_at( null );
-$never = move_answer();
-listed_at( 0 );
-ck( 'switch_guard_stale: a read 15 minutes old passes, one older, none or 0 refuses it, with its sentence',
-	array( $at_limit, $past_limit, $never, move_answer() ),
-	array( true, array( 'wpcpm_move_stale', $move_stale ), array( 'wpcpm_move_stale', $move_stale ), array( 'wpcpm_move_stale', $move_stale ) ) );
-listed_at( time() );
-
-// Question 3: an option whose Airtable status is not its row's, both trimmed.
-$move_first = $move_ids[0];
-$move_name  = trim( (string) $move_rows[ $move_first ]['name'] );
-$move_opt   = WPCPM_Institution_Agreement::option_name( $move_first );
-$move_held  = $GLOBALS['opts'][ $move_opt ];
-
-$GLOBALS['opts'][ $move_opt ]['airtable_status'] = ' ' . $move_rows[ $move_first ]['agreement']['status'] . ' ';
-$trimmed_same                                    = move_answer();
-$GLOBALS['opts'][ $move_opt ]['airtable_status'] = 'Accepted';
-$one_behind                                      = move_answer();
-unset( $GLOBALS['opts'][ $move_opt ] );
-$no_option                                       = move_answer();
-
-ck( 'switch_guard_behind_one: one school whose option is not its row\'s refuses it, naming the school; spaces are no difference, and a school with no option asks nothing',
-	array( $trimmed_same, $one_behind, $no_option ),
-	array( true, array( 'wpcpm_move_behind', 'The institutions\' record was not moved: the site\'s list is behind on the agreement of ' . $move_name . '. Run the sync on Institutions > Sync and storage, then save again.' ), true ) );
-
-// Seven behind, the second with no name: named by its record ID, the first five in the index's order.
-$GLOBALS['opts'][ $move_opt ] = $move_held;
-$behind_names                 = array();
-
-foreach ( array_slice( $move_ids, 0, 7 ) as $i => $record ) {
-	$GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $record ) ]['airtable_status'] = 'Revoked';
-
-	if ( 1 === $i ) {
-		WPCPM_Institutions_Index::patch( $record, array( 'name' => '   ' ) );
-	}
-
-	$behind_names[] = 1 === $i ? $record : trim( (string) $move_rows[ $record ]['name'] );
-}
-
-WPCPM_Institutions_Index::forget_cached();
-
-ck( 'switch_guard_behind_many: more than one names the count and the first five, a nameless school by its record ID',
-	move_answer(),
-	array( 'wpcpm_move_behind', 'The institutions\' record was not moved: the site\'s list is behind on the agreements of 7 institutions (' . wp_sprintf_l( '%l', array_slice( $behind_names, 0, 5 ) ) . '). Run the sync on Institutions > Sync and storage, then save again.' ) );
-
-// The order: running first, then the read, then the agreements.
-listed_at( 0 );
-$stale_and_behind                                        = move_answer();
-$GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ] = going_state( 5 );
-$all_three                                               = move_answer();
-unset( $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_STATE ] );
-listed_at( time() );
-
-ck( 'switch_guard_order: asked in order, the run before the read before the agreements',
-	array( $all_three[0], $stale_and_behind[0], move_answer()[0] ),
-	array( 'wpcpm_move_running', 'wpcpm_move_stale', 'wpcpm_move_behind' ) );
-
-// Round 2, point 4: the list question 3 builds is a method of its own, the schools the refusal names.
-ck( 'behind_on_agreements_alone: behind_on_agreements() answers the seven schools the refusal names, record ID to name, a nameless one by its record ID, in the index\'s order',
-	WPCPM_Institutions_Index::behind_on_agreements(),
-	array_combine( array_slice( $move_ids, 0, 7 ), $behind_names ) );
-
-// Round 2, point 3: question 2 reads the time the table was last read into the list, which a run in site mode does
-// not move, though it moves the time of the last completed run.
-reset_site( $seed );
-WPCPM_Institutions_Sync::start();
-run_to_end();
-listed_at( time() - 3600 );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
-WPCPM_Institutions_Sync::start();
-run_to_end();
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-$site_run_last = WPCPM_Institutions_Sync::last_read() >= time() - 5;
-$site_run      = move_answer();
-WPCPM_Institutions_Sync::start();
-run_to_end();
-
-ck( 'switch_guard_reads_list_clock: on, a run, off: the run in site mode moved the last run\'s time but not the list\'s, so the switch is refused as stale; a read of Airtable then makes it fresh',
-	array( $site_run_last, $site_run, move_answer() ),
-	array( true, array( 'wpcpm_move_stale', $move_stale ), true ) );
 
 // The outside review of the first fixes (ruling 3): a rebuild that answers nothing is not a school rebuilt. The run
 // asks for it, as for every school, and counts one fewer.

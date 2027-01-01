@@ -941,7 +941,7 @@ class WPCPM_Institution_Request {
 				'ground'      => self::ground_for( $ground, $actor_id ),
 				// Every subject this class decides on is a cached one: a roster index row on
 				// the way in, the request's own meta on the way out. Nothing here reads
-				// Airtable, so nothing here can claim live evidence.
+				// the record itself, so nothing here can claim live evidence.
 				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_CACHE,
 				'message'     => sprintf(
 					/* translators: %s: what was asked for, e.g. "A mentor is wanted". */
@@ -1814,8 +1814,7 @@ class WPCPM_Institution_Request {
 	 * it is called, what the program has on record now, and what the school asks for.
 	 *
 	 * **"On record now" is read when this is called, from the index, and not from what the school was
-	 * shown when it asked.** The program team can change a detail in Airtable while a request waits,
-	 * and the sync brings it in; an Administrator who approved against the old value would overwrite
+	 * shown when it asked.** The program team can change a detail while a request waits; an Administrator who approved against the old value would overwrite
 	 * the newer one unseen. So the column is the current value and the request's own `from` is not
 	 * read at all here. Approve still writes the asked value: it is what the Administrator is shown
 	 * beside it, and they have seen both.
@@ -2475,11 +2474,10 @@ class WPCPM_Institution_Request {
 	/**
 	 * What an Administrator is told when the details class would not write a request.
 	 *
-	 * Airtable's own refusal, in whatever shape it comes, and an answer of nothing written are one
-	 * sentence: nothing was changed here either, and the request stays open. The details class's
-	 * refusals of the institution and of a stored value are told apart because what to do about them
-	 * is not the same: a school the program records do not hold waits for the sync, and a value that no
-	 * longer meets its detail's rules is declined with a note.
+	 * The details class's refusals of the institution and of a stored value are told apart because what
+	 * to do about them is not the same: a school the program records do not hold is added there first,
+	 * and a value that no longer meets its detail's rules is declined with a note. Any other refusal is
+	 * one sentence: the site could not save the change, and the request stays open.
 	 *
 	 * @param WP_Error $error What `WPCPM_Institution_Details::write()` answered.
 	 * @return string A key of `messages()`.
@@ -3069,9 +3067,7 @@ class WPCPM_Institution_Request {
 			'details-declined-untold' => array( 'warning', __( 'The request is declined. The school was not told: the account that asked is gone, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
 			'details-airtable'        => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'The site could not save the change, so nothing was changed. The request stays open. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
-					: __( 'Airtable could not be updated, so nothing was changed here either. The request stays open.', 'wpcredits-program-manager' ),
+				__( 'The site could not save the change, so nothing was changed. The request stays open. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' ),
 			),
 			'details-index'           => array( 'error', __( 'This institution is not in the program records yet, so nothing was changed. The request stays open.', 'wpcredits-program-manager' ) ),
 			'details-refused'         => array( 'error', __( 'A value in this request no longer meets the rules for its detail, so nothing was changed. The request stays open: decline it with a note.', 'wpcredits-program-manager' ) ),

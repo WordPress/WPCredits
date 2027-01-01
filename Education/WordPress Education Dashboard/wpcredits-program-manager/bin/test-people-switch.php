@@ -355,8 +355,8 @@ if ( ! class_exists( 'WPCPM_People_Views' ) ) {
 }
 
 // A rehearsal copy or not, and whether the site fetches the screenshots, as a check says.
-if ( ! class_exists( 'WPCPM_Institutions_Move' ) ) {
-	class WPCPM_Institutions_Move {
+if ( ! class_exists( 'WPCPM_People_Move' ) ) {
+	class WPCPM_People_Move {
 		public static function rehearsal() { return ! empty( $GLOBALS['rehearsal'] ); }
 	}
 }
@@ -4597,8 +4597,8 @@ class WPCPM_Settings {
 	const OPT_NAME = 'wpcpm_settings';
 	public static function get_value( $key, $default = null ) { return $GLOBALS['opts'][ self::OPT_NAME ][ $key ] ?? $default; }
 }
-if ( ! class_exists( 'WPCPM_Institutions_Move' ) ) {
-	class WPCPM_Institutions_Move { public static function rehearsal() { return true; } }
+if ( ! class_exists( 'WPCPM_People_Move' ) ) {
+	class WPCPM_People_Move { public static function rehearsal() { return true; } }
 }
 if ( ! class_exists( 'WPCPM_People_Files' ) ) {
 	class WPCPM_People_Files { public static function may_fetch() { return true; } }

@@ -26,8 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **The log**, folded under the list: what happened to a report, when and by whom, as long as the site keeps it.
  *
  * Everything is read once a request: the schools as Partnerships reads them, the reports together
- * (`WPCPM_Semester_Report::all_rows()`). The view changes no record. It is there only once the site keeps the record of
- * institutions.
+ * (`WPCPM_Semester_Report::all_rows()`). The view changes no record.
  */
 final class WPCPM_Institution_Reports_View {
 
@@ -98,7 +97,7 @@ final class WPCPM_Institution_Reports_View {
 	}
 
 	/**
-	 * Whether the view is the page's: only once the site keeps the record of institutions.
+	 * Whether the view is the page's, as Partnerships.
 	 *
 	 * @return bool
 	 */
@@ -526,17 +525,13 @@ final class WPCPM_Institution_Reports_View {
 	/**
 	 * Send the list as a CSV file: the rows the address's choices leave, in its order, every page.
 	 *
-	 * In this order, before anything is read: the nonce, the capability, then the mode.
+	 * In this order, before anything is read: the nonce, then the capability.
 	 */
 	public static function handle_csv(): void {
 		check_admin_referer( self::ACTION_CSV );
 
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		if ( ! self::shown() ) {
-			wp_die( esc_html__( 'Semester reports are listed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ), 403 );
 		}
 
 		$show = self::show();

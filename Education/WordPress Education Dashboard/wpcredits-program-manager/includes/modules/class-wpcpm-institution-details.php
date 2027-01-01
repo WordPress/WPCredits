@@ -24,11 +24,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   the name on a public page, so a school asks and an Administrator decides. An Administrator's own
  *   correction needs no second pair of eyes and is written at once, through the same `write()`.
  *
- * **Where each lives.** Six are columns of the Institutions table, written there and in the pipeline
- * index; the contact person is one, which is why it saves at once yet reaches Airtable. The other five
- * are the site's: `WPCPM_Institution_Record`, which has no column in the base to keep them in. A
- * column is named here by the key of `WPCPM_Institutions_Sync::fields()` and never by its spelling,
- * so the sync, the approval and this class cannot disagree about what a column is called.
+ * **Where each lives.** Six are fields of the pipeline index (`WPCPM_Institutions_Index`), the contact
+ * person one of them. The other five are `WPCPM_Institution_Record`'s. A field is named here by the key of
+ * `WPCPM_Institutions_Sync::fields()`, so the approval and this class cannot disagree about what a field
+ * is called.
  *
  * **The application's rules, not a second copy.** An answer is a question the application form
  * asked (`WPCPM_Institution_Application::fields()`), and is cleaned and refused by that form's own
@@ -45,11 +44,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * a cleaned one and every correction is audited. It cleans each new value again, by the same
  * application rules a typed answer meets (the scheme rule and the 200 characters of a web address
  * among them), so a request stored and replayed later by an approval is refused the way a typed one
- * is, whoever built it. It writes Airtable first and the site after: a base that refuses leaves the
- * site as it was, and the program never shows a school a detail Airtable does not hold. Once the site
- * keeps the record (`WPCPM_Institutions_Index::on_site()`, release 2) the order turns round: the site
- * alone, and nothing is sent to Airtable. All static, in
- * the shape of `WPCPM_Institution_Record`.
+ * is, whoever built it. The site keeps the record of institutions, so the site's change is the change,
+ * and nothing is sent to Airtable. All static, in the shape of `WPCPM_Institution_Record`.
  */
 class WPCPM_Institution_Details {
 
@@ -159,9 +155,9 @@ class WPCPM_Institution_Details {
 	 * The details a school may correct: which group, what to call them, where they live, and what
 	 * kind of answer each is.
 	 *
-	 * `source` is `airtable` for a column of the Institutions table, written to Airtable and to the
-	 * pipeline index, and `record` for an answer only the site keeps. `column` names an Airtable
-	 * detail by its key in `WPCPM_Institutions_Sync::fields()` and is empty for a record one. `type`
+	 * `source` is `airtable` for a column of the pipeline index, by the name it had when the index was read
+	 * from the Institutions table, and `record` for an answer the school's record keeps. `column` names an
+	 * index detail by its key in `WPCPM_Institutions_Sync::fields()` and is empty for a record one. `type`
 	 * is the application form's own for the same question: `text`, `url`, `email`, `country` (a
 	 * Countries record ID) or `choices` (a list).
 	 *
@@ -204,11 +200,11 @@ class WPCPM_Institution_Details {
 	/**
 	 * What the program has on record for one institution, key by key.
 	 *
-	 * The Airtable details come from the pipeline index row and the rest from the institution's record
+	 * The index details come from the pipeline index row and the rest from the institution's record
 	 * on the site, and a detail that neither holds is empty: an institution the index has never read,
 	 * or approved before the record existed, has the empty value, never a missing key. The country is
 	 * its Countries record ID, the languages a list, and every other value text with no space around it
-	 * (the index keeps a name as Airtable holds it, trailing space and all, and a screen trims).
+	 * (the index may keep a name with a trailing space, and a screen trims).
 	 *
 	 * @param string $record_id The institution's Airtable record ID.
 	 * @return array Key => value, in the order of `fields()`.
@@ -398,31 +394,22 @@ class WPCPM_Institution_Details {
 	}
 
 	/**
-	 * Make a correction: Airtable first, then the index, then the record, then the history; once the site
-	 * keeps the record of institutions, the site first and Airtable's copy after (`write_on_site()`).
+	 * Make a correction: the index, then the record, then the history. Nothing is sent to Airtable.
 	 *
-	 * **In this order so a refusal costs nothing.** Airtable is the one write that can be turned
-	 * down for a reason the site cannot see (a column it does not take, a value it will not hold, a
-	 * token that lapsed), so it is made first, as one PATCH holding exactly the Airtable details that
-	 * changed, the country as a list of one record ID. If it fails, with an error or with nothing
-	 * written, the function returns that and the site is as it was: no index row, no record, no history,
-	 * and the caller says so and keeps what was typed. Only a base that took the change lets the site
-	 * follow, the index at once so a screen shows it without waiting for the next sync, then the
-	 * record for the answers the base has no column for, then one history row naming the details that
-	 * changed. A change of the record's answers alone sends nothing to Airtable.
-	 *
-	 * **The column is the sync's.** The name is written under the column the sync reads, which the
-	 * `institutions_name_field` setting may rename.
+	 * **In this order so a refusal costs nothing.** The index row is the record, so it is patched first, and a
+	 * patch that could not be made (another request held the index's lock past the wait) refuses the whole
+	 * correction before anything else is written or sent: the school sees an error and its typed values, never
+	 * half a change. Then the record's answers, for the ones the index has no column for, then one history row
+	 * naming the details that changed.
 	 *
 	 * **Names, never values.** The history row holds the details' keys and labels and none of what
 	 * they held or hold: the log is read by every Administrator, and a contact person and an email
 	 * are a person's.
 	 *
 	 * **Refused before the first write.** The institution must be one the program records hold: a
-	 * correction of an Airtable detail for an institution the index has not read is refused, since
-	 * the index could not follow it and the next sync would be the first the site heard of it. And a
-	 * correction of the record's answers alone, which sends nothing to Airtable, is refused when the
-	 * site could not keep them, rather than reported as saved and written to the history.
+	 * correction of a detail the index keeps, for an institution it does not hold, is refused. And a
+	 * correction of the record's answers alone is refused when the site could not keep them, rather than
+	 * reported as saved and written to the history.
 	 *
 	 * The caller has decided who may do this (`WPCPM_Institution_Policy`) and, for a school's request,
 	 * that an Administrator has approved it; this checks that what it is handed is well-formed, and
@@ -435,8 +422,7 @@ class WPCPM_Institution_Details {
 	 *                          `WPCPM_Institution_Audit::grounds()`.
 	 * @return true|WP_Error True when the change is made, and for a change with nothing in it; the
 	 *                       error when it is refused as malformed, for an institution the index does
-	 *                       not hold, or when the site could not keep a record-only correction, or
-	 *                       Airtable's own when the base turned it down.
+	 *                       not hold, or when the site could not keep the correction.
 	 */
 	public static function write( $record_id, array $changes, $actor, $ground ) {
 		if ( ! WPCPM_Airtable::is_record_id( $record_id ) ) {
@@ -463,89 +449,11 @@ class WPCPM_Institution_Details {
 			return true;
 		}
 
-		// The index follows an Airtable change at once, and can only follow a row it holds: an
-		// institution it has never read would be written to the base and be on the site in no
-		// screen until the next sync, with the history saying it was saved.
+		// The index can only change a row it holds.
 		if ( ! empty( $prepared['cells'] ) && ! WPCPM_Institutions_Index::has( $record_id ) ) {
 			return new WP_Error( 'wpcpm_details_index', __( 'This institution is not in the program records yet, so nothing was saved.', 'wpcredits-program-manager' ) );
 		}
 
-		// Once the site keeps the record (release 2) the site's change is the change.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			return self::write_on_site( $record_id, $prepared, $actor, $ground );
-		}
-
-		$settings = WPCPM_Settings::get();
-
-		if ( ! empty( $prepared['cells'] ) ) {
-			$columns = WPCPM_Institutions_Sync::fields();
-
-			if ( ! empty( $settings['institutions_name_field'] ) ) {
-				$columns['name'] = (string) $settings['institutions_name_field'];
-			}
-
-			$cells = array();
-
-			foreach ( $prepared['cells'] as $column => $value ) {
-				$cells[ $columns[ $column ] ] = $value;
-			}
-
-			$airtable = new WPCPM_Airtable( $settings );
-			$written  = $airtable->update_records(
-				isset( $settings['institutions_table'] ) ? (string) $settings['institutions_table'] : '',
-				array(
-					array(
-						'id'     => $record_id,
-						'fields' => $cells,
-					),
-				)
-			);
-
-			if ( is_wp_error( $written ) ) {
-				return $written;
-			}
-
-			// An empty result is a refusal too: `update_records()` drops a record it cannot send and
-			// answers with the ones it did, so "nothing was updated" must not read as saved.
-			if ( empty( $written ) ) {
-				return new WP_Error( 'wpcpm_details_airtable', __( 'Airtable did not take the change, so nothing was changed here either.', 'wpcredits-program-manager' ) );
-			}
-
-			WPCPM_Institutions_Index::patch( $record_id, $prepared['row'] );
-		}
-
-		if ( ! empty( $prepared['answers'] ) ) {
-			$kept = WPCPM_Institution_Record::set( $record_id, $prepared['answers'] );
-
-			// Alone, the answers are the whole correction, and a site that could not keep them has
-			// saved nothing. After an Airtable change they cannot be undone with it, so the change
-			// stands and the record is the next correction's to fill.
-			if ( ! $kept && empty( $prepared['cells'] ) ) {
-				return new WP_Error( 'wpcpm_details_record', __( 'The details could not be kept on the site, so nothing was saved. Try again in a while.', 'wpcredits-program-manager' ) );
-			}
-		}
-
-		self::log( $record_id, $prepared, $actor, $ground );
-
-		return true;
-	}
-
-	/**
-	 * Make a correction once the site keeps the record of institutions: the index, then the record, then
-	 * the history. Nothing is sent to Airtable.
-	 *
-	 * **The site first.** The index row is the record now, so it is patched first, and a patch that could
-	 * not be made (another request held the index's lock past the wait) refuses the whole correction
-	 * before anything else is written or sent: the school sees an error and its typed values, never half
-	 * a change. Then the record's answers, then one history row, as in Airtable mode.
-	 *
-	 * @param string $record_id The institution's Airtable record ID.
-	 * @param array  $prepared  What `prepare()` made of the change.
-	 * @param int    $actor     The user who made it.
-	 * @param string $ground    The ground the policy allowed it on.
-	 * @return true|WP_Error
-	 */
-	private static function write_on_site( $record_id, array $prepared, $actor, $ground ) {
 		if ( ! empty( $prepared['cells'] ) && ! WPCPM_Institutions_Index::patch( $record_id, $prepared['row'] ) ) {
 			return new WP_Error( 'wpcpm_details_index', __( 'The change could not be saved on the site, so nothing was changed. Try again in a while.', 'wpcredits-program-manager' ) );
 		}
@@ -553,8 +461,8 @@ class WPCPM_Institution_Details {
 		if ( ! empty( $prepared['answers'] ) ) {
 			$kept = WPCPM_Institution_Record::set( $record_id, $prepared['answers'] );
 
-			// As in Airtable mode: alone, the answers are the whole correction; after an index change
-			// they are the next correction's to fill, and the change stands.
+			// Alone, the answers are the whole correction, and a site that could not keep them has saved
+			// nothing. After an index change they are the next correction's to fill, and the change stands.
 			if ( ! $kept && empty( $prepared['cells'] ) ) {
 				return new WP_Error( 'wpcpm_details_record', __( 'The details could not be kept on the site, so nothing was saved. Try again in a while.', 'wpcredits-program-manager' ) );
 			}
@@ -817,7 +725,7 @@ class WPCPM_Institution_Details {
 	 * given".
 	 *
 	 * A country is named by the Countries map, and else by the name the pipeline index keeps beside the
-	 * same ID (`indexed_country_name()`): a country row added in Airtable after the map was last read, or a
+	 * same ID (`indexed_country_name()`): a country the map does not hold, or a
 	 * map that is empty, would otherwise read as its record ID on the card, in the Administrator's table and
 	 * in the emails. A country neither holds reads as its ID, which is at least something to search for.
 	 *

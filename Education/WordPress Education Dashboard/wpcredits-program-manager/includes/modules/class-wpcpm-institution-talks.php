@@ -1029,7 +1029,7 @@ class WPCPM_Institution_Talks {
 	/**
 	 * Save the card's fields for one school.
 	 *
-	 * Only once the site keeps the record (`WPCPM_Institutions_Index::on_site()`). For an institution, under the school's
+	 * For an institution, under the school's
 	 * lock (`WPCPM_Institution_Request::school_lock_name()`, the details card's) and then its agreement lock
 	 * (`WPCPM_Institution_Agreement::take_lock()`, the one acceptance and recording on file decide the stage under), in
 	 * this order: what the school holds read again under them, its agreement block among it; the fields checked, the stage
@@ -1059,16 +1059,11 @@ class WPCPM_Institution_Talks {
 	 *                        save: a promoted lead's record ID), `unsaved` (the fields the record could not keep); or the refusal, nothing written: `wpcpm_talks_fields` with `problems`
 	 *                        (field to sentence) as its data, `wpcpm_talks_leave` (the question, its sentence, `stage` its
 	 *                        data), `wpcpm_talks_busy`, `wpcpm_talks_index`, `wpcpm_talks_record`, a lead method's own (with
-	 *                        `also` in its data when the lead's other fields were saved), and `wpcpm_talks_not_on_site` and
-	 *                        `wpcpm_talks_gone`.
+	 *                        `also` in its data when the lead's other fields were saved), and `wpcpm_talks_gone`.
 	 */
 	public static function save( $key, array $posted, $actor, $notify = true ) {
 		$key   = self::clean_key( $key );
 		$actor = (int) $actor;
-
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return new WP_Error( 'wpcpm_talks_not_on_site', __( 'Partnerships are changed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ) );
-		}
 
 		if ( '' === $key ) {
 			return self::gone();
@@ -1143,7 +1138,6 @@ class WPCPM_Institution_Talks {
 					$saved['said'][] = __( 'Its Institution Dashboard is open again.', 'wpcredits-program-manager' );
 				}
 			} else {
-				// Said only once the site keeps the record (`save()` refuses before), where the run is the Institutions check.
 				$saved['said'][] = __( 'Its Institution Dashboard is still locked. It opens again with the next Institutions check.', 'wpcredits-program-manager' );
 			}
 
@@ -2019,15 +2013,15 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
-	 * Refuse a post with the policy's one refusal, and nothing written, unless its key is a record ID or a lead key, the
-	 * policy allowed the poster the talks (`ACT_TALKS`, decided by the handler before anything is read) and the site keeps
-	 * the record of institutions. **This does not return** on a refusal.
+	 * Refuse a post with the policy's one refusal, and nothing written, unless its key is a record ID or a lead key and the
+	 * policy allowed the poster the talks (`ACT_TALKS`, decided by the handler before anything is read). **This does not
+	 * return** on a refusal.
 	 *
 	 * @param string $key      The posted key.
 	 * @param array  $decision `WPCPM_Institution_Policy::decide()`'s answer for it.
 	 */
 	private static function refuse_unless_allowed( $key, array $decision ) {
-		if ( '' !== self::clean_key( $key ) && WPCPM_Institutions_Index::on_site() && ! empty( $decision['allowed'] ) ) {
+		if ( '' !== self::clean_key( $key ) && ! empty( $decision['allowed'] ) ) {
 			return;
 		}
 
@@ -2241,7 +2235,7 @@ class WPCPM_Institution_Talks {
 	 */
 
 	/**
-	 * Whether the card is drawn at all for this reader and this school: never outside site mode, for a reader the policy
+	 * Whether the card is drawn at all for this reader and this school: never for a reader the policy
 	 * refuses (`ACT_TALKS`, the Administrators alone) or for a school the index does not hold. Asked by `render()`, and
 	 * for the dashboard's row of links, which names no page the reader would find empty.
 	 *
@@ -2251,7 +2245,7 @@ class WPCPM_Institution_Talks {
 	public static function draws( $key ) {
 		$key = self::clean_key( $key );
 
-		if ( '' === $key || ! WPCPM_Institutions_Index::on_site() ) {
+		if ( '' === $key ) {
 			return false;
 		}
 

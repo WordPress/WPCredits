@@ -161,7 +161,7 @@ class WPCPM_Institution_People {
 		$contact = self::contact_email( $record_id );
 		$viewer  = get_current_user_id();
 
-		// The person Airtable names, when no account here holds their address. Forty of the
+		// The contact on record, when no account here holds their address. Forty of the
 		// forty-two confirmed institutions have a contact and no account at all, so without
 		// this row the card said "Institution representatives 0" directly under a header
 		// naming that very person - a card that contradicts the page it sits on.
@@ -1123,10 +1123,7 @@ class WPCPM_Institution_People {
 	 */
 	public static function how_label( $how ) {
 		$labels = array(
-			// Once the site keeps the record the run that adds a member by itself syncs with nothing: the Institutions check.
-			WPCPM_Institution_Members::HOW_PROVISIONED => class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'Added by the Institutions check', 'wpcredits-program-manager' )
-				: __( 'Added by the institutions sync', 'wpcredits-program-manager' ),
+			WPCPM_Institution_Members::HOW_PROVISIONED => __( 'Added by the Institutions check', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::HOW_APPROVED    => __( 'Added when the application was approved', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::HOW_MANAGER     => __( 'Added by an Administrator', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::HOW_INVITED     => __( 'Joined by invitation', 'wpcredits-program-manager' ),
@@ -1150,11 +1147,9 @@ class WPCPM_Institution_People {
 		$labels = array(
 			WPCPM_Institution_Members::REASON_REMOVED => __( 'Their access was removed', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::REASON_LEFT    => __( 'They removed their own access', 'wpcredits-program-manager' ),
-			// Once the site keeps the record (release 2), a school leaves the active stages on its Partnership card or in the
-			// sync's revoke phase, which then works from the site's list (the trial's round, T5).
-			WPCPM_Institution_Members::REASON_REVOKED => class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'Ended when the institution left the active stages', 'wpcredits-program-manager' )
-				: __( 'Ended by the institutions sync', 'wpcredits-program-manager' ),
+			// A school leaves the active stages on its Partnership card, or in the revoke phase of the Institutions check,
+			// which works from the site's list (the trial's round, T5).
+			WPCPM_Institution_Members::REASON_REVOKED => __( 'Ended when the institution left the active stages', 'wpcredits-program-manager' ),
 		);
 
 		return isset( $labels[ $reason ] ) ? $labels[ $reason ] : __( 'Why this access ended was not recorded', 'wpcredits-program-manager' );
@@ -1170,7 +1165,7 @@ class WPCPM_Institution_People {
 	 * Accounts tab (`manager_url()`).
 	 *
 	 * Live members with the same facts the school sees, former members with a Re-add, whether
-	 * the address Airtable holds belongs to a member, and the Add account form. Every form here
+	 * the contact address on record belongs to a member, and the Add account form. Every form here
 	 * posts `RETURN_ADMIN`, so its handler lands back on this block, on the anchor it carries,
 	 * and the outcome prints at its top (`render_messages()`): the members' own, and the
 	 * invitations'. The Institutions screen draws no invitation control; that channel is printed
@@ -1256,12 +1251,8 @@ class WPCPM_Institution_People {
 				'<p class="wpcpm-people__contact-gap">%s</p>',
 				esc_html(
 					sprintf(
-						// Once the site keeps the record the contact is the institution's own (1.123.102).
-						class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-							/* translators: %s: the institution's contact email. */
-							? __( '%s is the institution\'s contact, and no member holds that address. Add it below if that person should see the school\'s students here.', 'wpcredits-program-manager' )
-							/* translators: %s: the contact email Airtable holds. */
-							: __( 'Airtable names %s as the contact, and no member holds that address. Add it below if that person should see the school\'s students here.', 'wpcredits-program-manager' ),
+						/* translators: %s: the institution's contact email. */
+						__( '%s is the institution\'s contact, and no member holds that address. Add it below if that person should see the school\'s students here.', 'wpcredits-program-manager' ),
 						self::contact_email_raw( $record_id )
 					)
 				)
@@ -1733,7 +1724,7 @@ class WPCPM_Institution_People {
 	 * Whether any live member holds an address.
 	 *
 	 * Compared lowercased and trimmed on both sides: addresses are not case-sensitive, and the
-	 * Airtable value regularly arrives with a space on the end.
+	 * contact address on record may have a space on the end.
 	 *
 	 * @param WP_User[] $members Live members.
 	 * @param string    $address Lowercased, trimmed address.
@@ -1788,7 +1779,7 @@ class WPCPM_Institution_People {
 	/**
 	 * The institution's name as printed, or its record ID.
 	 *
-	 * The index keeps the name as Airtable stores it, trailing space and all; every renderer
+	 * The index may keep the name with a trailing space; every renderer
 	 * trims. A record the index has not read yet is named by its ID rather than by nothing,
 	 * so a confirm never says "Remove Anna's access to 's students".
 	 *
@@ -1803,7 +1794,7 @@ class WPCPM_Institution_People {
 	}
 
 	/**
-	 * The contact's name as Airtable holds it, or ''.
+	 * The contact's name on record, or ''.
 	 *
 	 * @param string $record_id Airtable institution record ID.
 	 * @return string
@@ -1815,7 +1806,7 @@ class WPCPM_Institution_People {
 	}
 
 	/**
-	 * The address Airtable holds for the institution, lowercased for comparison.
+	 * The contact address on record for the institution, lowercased for comparison.
 	 *
 	 * @param string $record_id Airtable institution record ID.
 	 * @return string
@@ -1836,7 +1827,7 @@ class WPCPM_Institution_People {
 	}
 
 	/**
-	 * The address Airtable holds for the institution, as it is printed.
+	 * The contact address on record for the institution, as it is printed.
 	 *
 	 * @param string $record_id Airtable institution record ID.
 	 * @return string
@@ -2000,12 +1991,9 @@ class WPCPM_Institution_People {
 				__( 'An account already uses that address: %s. Nothing was created.', 'wpcredits-program-manager' ),
 			),
 			'bad-email'      => array( 'error', __( 'That is not an address WordPress can create an account with.', 'wpcredits-program-manager' ) ),
-			// Once the site keeps the record no sync can bring a school the list does not hold (1.123.102).
 			'unknown-record' => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'That institution is not among the site\'s institutions.', 'wpcredits-program-manager' )
-					: __( 'That institution is not in the pipeline index. Run the institutions sync, then try again.', 'wpcredits-program-manager' ),
+				__( 'That institution is not among the site\'s institutions.', 'wpcredits-program-manager' ),
 			),
 			'not-former'     => array( 'error', __( 'That account is not a former member of this institution, so there is nothing to put back.', 'wpcredits-program-manager' ) ),
 			'error'          => array( 'error', __( 'That could not be done.', 'wpcredits-program-manager' ) ),

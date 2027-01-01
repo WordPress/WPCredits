@@ -26,7 +26,6 @@ $GLOBALS['manage']  = array( 7, 11, 12 );
 $GLOBALS['uid']     = 0;
 $GLOBALS['members'] = array();
 $GLOBALS['detach']  = array();
-$GLOBALS['on_site'] = true;
 $GLOBALS['remote']  = array();
 
 class WP_Error {
@@ -313,7 +312,6 @@ class WPCPM_Settings {
 	public static $values = array();
 	public static function get() { return self::$values; }
 	public static function get_value( $key, $default = null ) {
-		if ( 'institutions_on_site' === $key ) { return $GLOBALS['on_site']; }
 		return array_key_exists( $key, self::$values ) ? self::$values[ $key ] : $default;
 	}
 }
@@ -509,7 +507,6 @@ function fresh() {
 	$GLOBALS['post_cache']   = false;
 	$GLOBALS['pcache']       = array();
 	$GLOBALS['mcache']       = array();
-	$GLOBALS['on_site']      = true;
 	$GLOBALS['manage']       = array( 7, 11, 12 );
 	$GLOBALS['members']      = array( 40 => S, 41 => S );
 	$GLOBALS['uid']          = 7;

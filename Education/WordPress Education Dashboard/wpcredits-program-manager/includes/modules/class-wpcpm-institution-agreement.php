@@ -15,29 +15,25 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every agreement document is a `wpcpm_agreement` post: a template the institution generated,
  * a signed copy it uploaded, or a legacy row standing for a copy that lives in the program's
  * Drive folder. The state of those posts is one half of the answer. The other half is the
- * `Agreement Status` column in the Airtable base, which the program treats as the system of
- * record. The gate opens only when both halves agree, and the predicate that decides it,
+ * agreement status in the institution's row of the site's index. The gate opens only when both halves agree, and the predicate that decides it,
  * `is_settled()`, reads one non-autoloaded option per institution and nothing else, so it can
  * sit inside the policy's member ground on every request without a query or an HTTP call.
  *
- * **Why two sources, and why fail closed both ways.** A manager who types `Revoked` into the
- * grid expects the account to lock on the next sync; a manager who revokes on the site expects
- * the next sync not to undo it. Requiring agreement means either side can close the gate and
- * neither can open it alone. An absent option, a malformed one, one at the wrong version, or
+ * **Why two sources, and why fail closed both ways.** Requiring agreement means either side can
+ * close the gate and neither can open it alone. An absent option, a malformed one, one at the wrong version, or
  * one whose two sides disagree is therefore locked, and the manager screen lists the
  * disagreements naming both sides through `discrepancies()`.
  *
  * **Why the option is rebuilt rather than edited.** `rebuild()` is T12 in the design: given
- * the Airtable agreement block for a record and this site's posts for it, it computes the
+ * the agreement block of a record's index row and this site's posts for it, it computes the
  * option from scratch under a per-institution lock. The institutions sync's `records` phase
  * calls it for every row, and every later site-side transition will call it for its own row
  * after writing its post. One function producing the option from the two sources is
  * what makes "an accepted one stands" have a single meaning everywhere.
  *
- * **Why a legacy post is materialized.** Every real Confirmed institution signed years ago,
- * so the fastest route to a settled row is a manager typing `On file` and the Drive link into
- * the grid. The rebuild turns such a row into a legacy post (author 0, event `recorded in
- * Airtable`) so the site side agrees with the grid side, and so the upload, return and replace
+ * **Why a legacy post is materialized.** A row at `On file` with a Drive link and no post is an
+ * agreement from before this site. The rebuild turns such a row into a legacy post (author 0, event
+ * `recorded in Airtable`) so the two sides agree, and so the upload, return and replace
  * paths of later phases can ask "does an accepted post stand?" without a special case for
  * agreements that were never uploaded here.
  *
@@ -110,9 +106,6 @@ class WPCPM_Institution_Agreement {
 	/** Post meta: the date of that decision, Y-m-d. */
 	const META_DECIDED_AT = '_wpcpm_agr_decided_at';
 
-	/** Post meta: set when an Airtable write failed and the sync should retry it. */
-	const META_AIRTABLE_PENDING = '_wpcpm_agr_airtable_pending';
-
 	/** Post meta, repeating: one row per event in the document's life. */
 	const META_EVENT = '_wpcpm_agr_event';
 
@@ -137,16 +130,14 @@ class WPCPM_Institution_Agreement {
 	const SUMMARY_ACCEPTED  = 'accepted';
 	const SUMMARY_ON_FILE   = 'on_file';
 
-	/** The two summary states that can settle a row, and only when Airtable agrees. */
+	/** The two summary states that can settle a row, and only when the index row agrees. */
 	const SETTLED_STATES = array( 'accepted', 'on_file' );
 
 	/**
 	 * The pipeline stages a stage write may move along, forward only and never off the end.
 	 *
-	 * `Student` is left alone by every write. Declared here rather than read from the base so
-	 * the spelling is asserted once, against the fixture, and a renamed choice fails a test
-	 * instead of a PATCH. The one stage write is the acceptance's: `handle_accept()` moves a
-	 * record to `Confirmed` when `precedes_confirmed()` finds its live stage before it.
+	 * `Student` is left alone by every write. An acceptance and a recording on file move a
+	 * record to `Confirmed` when `precedes_confirmed()` finds its stage before it.
 	 */
 	const STAGE_ORDER = array(
 		'First Contact Made',
@@ -164,19 +155,18 @@ class WPCPM_Institution_Agreement {
 	 *
 	 * Acceptance is the program saying yes, and it must not say yes to a record it has said no
 	 * to: an Administrator changes the stage first. `handle_accept()` reads the
-	 * record's live stage and refuses on any of these; declared here beside `STAGE_ORDER` so
+	 * record's stage and refuses on any of these; declared here beside `STAGE_ORDER` so
 	 * the two lists are read together.
 	 */
 	const TERMINAL_STAGES = array( 'Not Moving Forward', 'SPAM', 'Revisit Later' );
 
-	/** The `Agreement Status` values under which the base considers the agreement in force. */
+	/** The agreement statuses under which the agreement is in force. */
 	const AIRTABLE_SETTLED = array( 'Accepted', 'On file' );
 
 	/**
 	 * The key of the institution's record on the site (`WPCPM_Institution_Record`) that keeps the Drive
-	 * link of its agreement (Institutions off Airtable, release 2): the `Agreement Document` column's value,
-	 * kept where the site's own record is, since the index holds only whether there is one. Read through
-	 * `record_document()`, and by the institutions sync for every school at once in site mode.
+	 * link of its agreement: kept where the site's own record is, since the index holds only whether there
+	 * is one. Read through `record_document()`, and by the institutions sync for every school at once.
 	 */
 	const RECORD_DOCUMENT = 'agreement_document';
 
@@ -378,7 +368,7 @@ class WPCPM_Institution_Agreement {
 	 * The on-file handler is registered here, beside the method it names, because that is
 	 * the one arrangement `bin/test-institution-policy.php` can read: it resolves every
 	 * `admin_post_` registration in the institution classes to a method body in the same
-	 * file, and asserts that the body decides before it touches Airtable.
+	 * file, and asserts that the body decides before it writes.
 	 *
 	 * Download is the one action with a `nopriv` arm, and it is not an exception to that
 	 * rule: without one, a member following a link from an email that has signed them out
@@ -522,13 +512,12 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * Keep the school's index row in step with an agreement write, once the site keeps the record
-	 * (Institutions off Airtable, release 2).
+	 * Keep the school's index row in step with an agreement write.
 	 *
-	 * In site mode the index row is the record: the sync rebuilds every agreement option from the row's
-	 * agreement block (`WPCPM_Institutions_Index::rebuild_block()`), so a transition that told only Airtable
-	 * would be undone by the next run, an accepted school unsettled. Every path that writes the agreement
-	 * cells calls this after its Airtable write: `$changed` is what it wrote, in `rebuild()`'s words
+	 * The index row is the record: the sync rebuilds every agreement option from the row's agreement block
+	 * (`WPCPM_Institutions_Index::rebuild_block()`), so a transition that did not reach the row would be
+	 * undone by the next run, an accepted school unsettled. Every path that changes an agreement calls
+	 * this: `$changed` is what it changed, in `rebuild()`'s words
 	 * (`status`, `kind`, `accepted_on`, `signed_on`, `accepted_by`, `submitted_on`, `template_version`, and
 	 * `document`, which the row keeps as whether there is one). `$confirm` is the day, when the write moved
 	 * the stage to Confirmed: the row's stage moves too, forward only, and its `confirmed_on` is stamped when
@@ -540,8 +529,7 @@ class WPCPM_Institution_Agreement {
 	 * what the table holds then) and paid by the next call for the school and by the sync before it reads the
 	 * rows (`pay_index_debts()`); until then the sync leaves the school's option as this write left it
 	 * (`owes_index()`). A change owed that changed while it was paid keeps only what differs from what was paid. A school
-	 * the index does not hold owes nothing, unless the index reads as empty, which is a list lost. Outside site
-	 * mode nothing is written: the next sync brings the change from the base.
+	 * the index does not hold owes nothing, unless the index reads as empty, which is a list lost.
 	 *
 	 * **The list's lock held past its wait** (`INDEX_OWED_TRIES` asks, `INDEX_OWED_PAUSE` apart, about six
 	 * seconds): the change cannot be kept owed. It is said in the site's error log by record ID (`log()`), and
@@ -552,14 +540,10 @@ class WPCPM_Institution_Agreement {
 	 * @param array  $changed The cells written, in `rebuild()`'s words.
 	 * @param string $confirm `Y-m-d` when the stage moved to Confirmed, else ''.
 	 * @param string $ground  The ground the act was allowed on, for the `talks_stage` row of a move.
-	 * @return bool Whether the row was changed (true outside site mode, where there is nothing to change).
+	 * @return bool Whether the row was changed.
 	 */
 	public static function keep_index( $record, array $changed, $confirm = '', $ground = '' ) {
 		$record = trim( (string) $record );
-
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return true;
-		}
 
 		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
 			return false;
@@ -659,7 +643,7 @@ class WPCPM_Institution_Agreement {
 
 	/**
 	 * Write every index change the agreement path owes (`keep_index()`). The sync's records phase calls it
-	 * in site mode before it reads the rows, so no option is rebuilt from a row that lacks one. An index that
+	 * before it reads the rows, so no option is rebuilt from a row that lacks one. An index that
 	 * reads as empty pays and drops nothing: it is the state the sync's own empty-index guard stops on.
 	 *
 	 * Each school is paid under its agreement lock (`take_lock()`), as every agreement path calls `keep_index()`:
@@ -670,10 +654,6 @@ class WPCPM_Institution_Agreement {
 	 * @return int How many schools' rows were written.
 	 */
 	public static function pay_index_debts() {
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return 0;
-		}
-
 		WPCPM_Institutions_Index::forget_cached();
 
 		if ( array() === WPCPM_Institutions_Index::rows() ) {
@@ -740,45 +720,6 @@ class WPCPM_Institution_Agreement {
 		$entry = isset( $owed[ trim( (string) $record ) ] ) && is_array( $owed[ trim( (string) $record ) ] ) ? $owed[ trim( (string) $record ) ] : array();
 
 		return isset( $entry['block']['status'] ) && is_scalar( $entry['block']['status'] ) ? (string) $entry['block']['status'] : '';
-	}
-
-	/**
-	 * Empty the list of index changes owed (`OPT_INDEX_OWED`), under its own lock: what the settings screen's save
-	 * does before it stores a change of the setting `institutions_on_site`, in either direction (the whole-branch
-	 * wave of release 2, W2). Off, nothing adds to the list, and the sync writes every row from Airtable; a change
-	 * owed from an earlier time in site mode, paid after the setting is on again, would write its old values over
-	 * those rows.
-	 *
-	 * The lock held past its wait (`INDEX_OWED_TRIES` asks) does not keep the list: it is deleted all the same,
-	 * since a list kept across the switch is the harm. The list is then read again from the table, and the site's
-	 * error log says what is true of it: emptied without the lock, or still there and how many changes it holds.
-	 * The log names no cause, because an answer of false does not tell a lock another request held from a write
-	 * under the lock that the table did not keep.
-	 *
-	 * @return bool Whether the list was emptied under its lock.
-	 */
-	public static function forget_index_debts() {
-		$locked = self::with_debts(
-			static function () {
-				return array();
-			}
-		);
-
-		if ( ! $locked ) {
-			delete_option( self::OPT_INDEX_OWED );
-
-			$left = self::index_debts();
-
-			if ( empty( $left ) ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A list emptied without its lock has no other place to be said.
-				error_log( 'WPCredits: the list of index changes owed was emptied without its lock at a change of the institutions\' record: it could not be emptied under the lock.' );
-			} else {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A list that could not be emptied has no other place to be said.
-				error_log( sprintf( 'WPCredits: the list of index changes owed could not be emptied at a change of the institutions\' record, under its lock or without it. Changes still owed: %d.', count( $left ) ) );
-			}
-		}
-
-		return $locked;
 	}
 
 	/**
@@ -1023,30 +964,23 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * The cells with `Current Stage` set to Confirmed when the stage before it precedes Confirmed: the one stage
-	 * write of the plugin, for an acceptance and, in site mode, a recording on file (release 2).
+	 * Whether an acceptance or a recording on file moves the school's stage to Confirmed: when the stage it is at
+	 * precedes Confirmed.
 	 *
 	 * Forward only, and never off the end. An empty stage counts as preceding, because a record with no stage at
 	 * all is one nothing has moved yet. A test institution keeps its stage, so the public pages that list
 	 * Confirmed institutions never show it.
 	 *
-	 * @param array  $cells  The PATCH's cells.
 	 * @param string $stage  The stage the record is at.
 	 * @param string $record Institutions record ID.
-	 * @return array
+	 * @return bool
 	 */
-	private static function with_stage_cell( array $cells, $stage, $record ) {
-		$fields = WPCPM_Institutions_Sync::fields();
-
-		if ( self::precedes_confirmed( $stage ) && ! WPCPM_Test_Institutions::is_test( $record ) ) {
-			$cells[ $fields['stage'] ] = self::STAGE_CONFIRMED;
-		}
-
-		return $cells;
+	private static function confirms( $stage, $record ) {
+		return self::precedes_confirmed( $stage ) && ! WPCPM_Test_Institutions::is_test( $record );
 	}
 
 	/**
-	 * The audit row of a stage move an acceptance or a recording on file made on the index row, in site mode.
+	 * The audit row of a stage move an acceptance or a recording on file made on the index row.
 	 *
 	 * @param string $record Institutions record ID.
 	 * @param string $from   The stage the row was at.
@@ -1085,8 +1019,8 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * Whether an agreement status as Airtable's cells hold it (and, in site mode, the index row's block) is one that
-	 * settles an agreement (`AIRTABLE_SETTLED`), trimmed: the question the site-mode sync asks of a row behind its
+	 * Whether an agreement status as the index row's block holds it is one that
+	 * settles an agreement (`AIRTABLE_SETTLED`), trimmed: the question the sync asks of a row behind its
 	 * school's option (the outside review of release 2, round 2, R1), so the list is kept here alone.
 	 *
 	 * @param string $status An agreement status.
@@ -1101,8 +1035,8 @@ class WPCPM_Institution_Agreement {
 	 *
 	 * Reads one non-autoloaded option, `wpcpm_agreement_<record>`, and nothing else: no HTTP,
 	 * no post query, so it can sit inside the policy's member ground on every request. True
-	 * only when BOTH sources agree: an accepted post stands on the site, and Airtable's
-	 * `Agreement Status` as read by the last sync (or written by the last site transition) is
+	 * only when BOTH sources agree: an accepted post stands on the site, and the index row's
+	 * agreement status as read by the last sync (or written by the last site transition) is
 	 * `Accepted` or `On file`. Anything else, including a row this class cannot read, is
 	 * locked. Never throws.
 	 *
@@ -1153,8 +1087,8 @@ class WPCPM_Institution_Agreement {
 	 *
 	 * The site half is computed from the posts, not read back from the option, because the
 	 * option is deleted by a revoke and may be absent or unreadable after a lost write, and a
-	 * panel must still be able to say "revoked" or "returned" then. The Airtable half comes
-	 * from the option, since the posts know nothing about the base. `route` says which side
+	 * panel must still be able to say "revoked" or "returned" then. The index row's half comes
+	 * from the option. `route` says which side
 	 * produced the accepted row: `grid` for a legacy post the rebuild materialized from an
 	 * `On file` row, `site` for anything a person did here, empty when nothing is accepted.
 	 *
@@ -1270,9 +1204,9 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * Rebuild one institution's option from the base and the posts (T12).
+	 * Rebuild one institution's option from its index row's agreement block and the posts (T12).
 	 *
-	 * The Airtable block is what the sync read for the record: `status`, `kind`, `accepted_on`,
+	 * The block is what the sync read for the record: `status`, `kind`, `accepted_on`,
 	 * `signed_on`, `accepted_by`, `document` (the Drive link or empty), `submitted_on` and
 	 * `template_version`, every one a string. Missing keys read as empty, so a caller with a
 	 * partial block gets a locked row rather than a warning.
@@ -1284,7 +1218,7 @@ class WPCPM_Institution_Agreement {
 	 * it. The option is written last and the lock released after it.
 	 *
 	 * @param string $record_id Institutions record ID.
-	 * @param array  $airtable  The agreement block as read from the base.
+	 * @param array  $airtable  The agreement block.
 	 * @return array The option written, or an empty array when nothing was (a bad ID or a held lock).
 	 */
 	public static function rebuild( $record_id, array $airtable ) {
@@ -1349,185 +1283,15 @@ class WPCPM_Institution_Agreement {
 			return array();
 		}
 
-		// Once the site keeps the record (release 2), the link the option got is kept in the institution's record
-		// too, which is where the sync reads it from: the index row says only whether there is one.
-		if ( '' !== $drive_url && WPCPM_Institutions_Index::on_site() && self::record_document( $record_id ) !== $drive_url ) {
+		// The link the option got is kept in the institution's record too, which is where the sync reads it from:
+		// the index row says only whether there is one.
+		if ( '' !== $drive_url && self::record_document( $record_id ) !== $drive_url ) {
 			WPCPM_Institution_Record::set( $record_id, array( self::RECORD_DOCUMENT => $drive_url ) );
 		}
 
 		self::unlock( $record_id );
 
 		return $option;
-	}
-
-	/**
-	 * Write an agreement's columns to Airtable, while Airtable keeps the record of institutions.
-	 *
-	 * Once the site keeps it (`WPCPM_Institutions_Index::on_site()`) nothing is sent and this answers true: the
-	 * document, the index row (`keep_index()`) and the option (`rebuild()`) are the whole record, and an agreement
-	 * never waits for Airtable.
-	 *
-	 * An empty answer is a refusal too: `update_records()` drops a record it cannot send and answers with the ones
-	 * it did, so "nothing was updated" must not read as success where success opens or closes an account.
-	 *
-	 * @param string $record Institutions record ID.
-	 * @param array  $cells  Column name => value.
-	 * @return bool Whether the caller may go on.
-	 */
-	private static function write_base( $record, array $cells ) {
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			return true;
-		}
-
-		$settings = WPCPM_Settings::get();
-		$written  = ( new WPCPM_Airtable( $settings ) )->update_records(
-			$settings['institutions_table'],
-			array(
-				array(
-					'id'     => $record,
-					'fields' => $cells,
-				),
-			)
-		);
-
-		return ! is_wp_error( $written ) && ! empty( $written );
-	}
-
-	/**
-	 * Finish the Airtable writes an earlier request could not make. The institutions sync's step.
-	 *
-	 * `META_AIRTABLE_PENDING` is the mark T2 and T3 leave when the base was unreachable at
-	 * the moment the site's own state changed. Neither transition fails the institution's
-	 * action over it, which is only honest if something later finishes the write: this is
-	 * that something, and from the day the module shipped until this method the mark was a
-	 * promise nothing kept. The design's T2 row says it in as many words: "the sync retries".
-	 *
-	 * The cells come from the state the site holds now rather than from the write that
-	 * failed. A mark can be hours old, and the document it was left by may have been
-	 * accepted, returned or replaced since; the base wants what is true rather than what was
-	 * true. No stage is ever written: T5's `Current Stage` move needs the record's live stage
-	 * to stay forward-only, and T5 refuses outright on a failed PATCH, so no mark is ever
-	 * owed one.
-	 *
-	 * Fifty at a time, because one PATCH is one HTTP call and a run that cannot reach the
-	 * base at all should spend a bounded amount of a cron run finding that out.
-	 *
-	 * Each record is held under the rebuild lock from the read of its state to the PATCH,
-	 * which is the window a transition running at the same moment would otherwise lose: its
-	 * newer cells written first, then overwritten by cells this method derived a moment
-	 * before them.
-	 *
-	 * @return int How many documents the base was told about in this run.
-	 */
-	public static function retry_airtable() {
-		// Once the site keeps the record, a mark left from before is owed to nobody.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			delete_post_meta_by_key( self::META_AIRTABLE_PENDING );
-
-			return 0;
-		}
-
-		$pending = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				// Any status rather than `private` alone, so a mark is found wherever the
-				// document it sits on ended up. The cells are still derived from
-				// `posts_for()`, which reads `POST_STATUS` alone, so a row somebody moved by
-				// hand is answered by what stands rather than by itself. Core leaves the
-				// trash out of `any`, so a trashed one keeps its mark and is not written,
-				// which is the right way round.
-				'post_status'      => 'any',
-				'numberposts'      => 50,
-				'fields'           => 'ids',
-				'suppress_filters' => false,
-				'meta_key'         => self::META_AIRTABLE_PENDING,
-			)
-		);
-
-		$settings = WPCPM_Settings::get();
-		$fields   = WPCPM_Institutions_Sync::fields();
-		$airtable = new WPCPM_Airtable( $settings );
-		$cleared  = 0;
-
-		foreach ( (array) $pending as $post_id ) {
-			$post_id = absint( $post_id );
-			$record  = (string) get_post_meta( $post_id, self::META_INSTITUTION, true );
-
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
-				// There is no record to write to, so the mark is not a write that is owed. It
-				// goes, or this row is read again on every run for as long as the site stands.
-				delete_post_meta( $post_id, self::META_AIRTABLE_PENDING );
-				continue;
-			}
-
-			// The record's own lock, held across the read of the site's state and the PATCH
-			// that follows from it. Without it a manager accepting a document in those two
-			// hundred milliseconds would have their own newer cells overwritten by the ones
-			// derived a moment earlier. A lock somebody else holds means exactly that kind of
-			// write is in flight, so the mark stays and the next run tries again.
-			if ( ! self::lock( $record ) ) {
-				continue;
-			}
-
-			$cells = self::airtable_cells_for( $record );
-
-			if ( empty( $cells ) ) {
-				// Every document this institution had was withdrawn or superseded, and no
-				// transition writes a cell for that. Nothing is owed, so the mark goes rather
-				// than being carried forever.
-				self::unlock( $record );
-				delete_post_meta( $post_id, self::META_AIRTABLE_PENDING );
-				continue;
-			}
-
-			$written = $airtable->update_records(
-				$settings['institutions_table'],
-				array(
-					array(
-						'id'     => $record,
-						'fields' => $cells,
-					),
-				)
-			);
-
-			// Released before `rebuild()`, which takes this same lock for itself and would
-			// find it held and skip the record.
-			self::unlock( $record );
-
-			// An empty result is a refusal too: `update_records()` drops a record it cannot
-			// send and answers with the ones it did, so "nothing was updated" must not read
-			// as success and clear a mark that is still owed.
-			if ( is_wp_error( $written ) || empty( $written ) ) {
-				// Still unreachable. The mark stays and the next run tries again.
-				continue;
-			}
-
-			delete_post_meta( $post_id, self::META_AIRTABLE_PENDING );
-
-			// The option is rebuilt from what was just written, as every transition rebuilds
-			// it, so an acceptance whose PATCH only landed in this run opens its gate in the
-			// same run instead of waiting for the next records phase.
-			//
-			// A retry that wrote no status carries the status the base is known to hold, from
-			// the same reader T2 withheld the write by. Belt and braces since 1.99.0:
-			// `airtable_block()` defaults to `known_airtable_status()` itself (deep check
-			// FADMN-1), so passing nothing here would no longer write `airtable_status`
-			// empty. It did once, and empty counts as open - the very next generate would
-			// send `Template generated` over the `Accepted` or `Revoked` the base is really
-			// at, which is the one backwards move T2 exists to refuse. The pass stays because
-			// this is the path that knows the status is missing and why, and a rule a reader
-			// has to open another method to find is a rule that gets changed by accident.
-			// Either way the option ends up saying what the base says, and it settles nothing
-			// it should not: a generated document is not a settled site state.
-			$changed = isset( $cells[ $fields['agr_status'] ] )
-				? array( 'status' => $cells[ $fields['agr_status'] ] )
-				: array( 'status' => self::known_airtable_status( $record ) );
-
-			self::rebuild( $record, self::airtable_block( $record, $changed ) );
-			++$cleared;
-		}
-
-		return $cleared;
 	}
 
 	/**
@@ -1609,7 +1373,7 @@ class WPCPM_Institution_Agreement {
 	 * program already holds this one", and the account has to open without asking a partner
 	 * of several years to sign again.
 	 *
-	 * The order is the whole point, and it is the same order acceptance will use in Phase 3:
+	 * The order is the whole point, and it is the order acceptance uses:
 	 *
 	 * 1. capability, then nonce, then the policy. The capability is the cheap refusal, the
 	 *    nonce is keyed to the institution so a form for one record cannot be replayed at
@@ -1617,14 +1381,7 @@ class WPCPM_Institution_Agreement {
 	 *    when the capability has already answered.
 	 * 2. the Drive link, refused by name when it is not one. A recorded agreement with no
 	 *    link is a claim nobody can check later.
-	 * 3. **While Airtable keeps the record, Airtable first, and the whole thing refused when it fails**
-	 *    (`write_base()`; once the site keeps it nothing is sent). The base is then the
-	 *    program's record of this state. An institution opened on the site while the base
-	 *    still says `Not started` is exactly the shape this design exists to prevent, and a
-	 *    site that wrote its own record first would produce it on every failed PATCH.
-	 * 4. then the post, then the option through `rebuild()`. If the process dies between
-	 *    them, the next reconcile (T12) materializes the post from the `On file` row it now
-	 *    finds and settles the institution: the same end state, one sync later.
+	 * 3. then the post, the index row (`keep_index()`) and the option through `rebuild()`.
 	 *
 	 * No mail. Nobody at the institution asked for this and nothing about it is news to
 	 * them; what they notice is that the dashboard is there on the next page load.
@@ -1653,15 +1410,15 @@ class WPCPM_Institution_Agreement {
 		// What an earlier refusal kept is dropped, as every handler that keeps does first (`WPCPM_Flash::forget()`).
 		WPCPM_Flash::forget( self::KEPT_ON_FILE . $record );
 
-		// In site mode in words of its own (release 2): the index is the record, and no sync brings the school.
+		// The index is the record, and no sync brings a school it does not hold.
 		if ( ! WPCPM_Institutions_Index::has( $record ) ) {
 			self::keep_on_file( $record );
-			self::bounce_on_file( WPCPM_Institutions_Index::on_site() ? 'agreement-on-file-unlisted' : 'agreement-unknown' );
+			self::bounce_on_file( 'agreement-on-file-unlisted' );
 		}
 
 		// A link is a code, not prose: the one-line cleaner removes every `%XX`, which would rewrite a
 		// Drive link with one in its query. Read as typed, and through esc_url_raw(), which keeps
-		// them, so the base and the post hold the same link.
+		// them, so the record and the post hold the same link.
 		$drive = esc_url_raw( WPCPM_Request::posted_verbatim( 'wpcpm_agreement_drive' ) );
 
 		// Ahead of the lock, because this refusal needs nothing but the posted string: a
@@ -1705,10 +1462,8 @@ class WPCPM_Institution_Agreement {
 	/**
 	 * Record one institution's agreement as on file, and open its account.
 	 *
-	 * The write behind the on-file form, which has already read and checked its form. Airtable
-	 * first and refused outright on failure, then the legacy post, then the option: an
-	 * institution opened on the site while the base still says otherwise is the shape this
-	 * design exists to prevent. Answers with the outcome slug the caller flashes, and never
+	 * The write behind the on-file form, which has already read and checked its form: the legacy
+	 * post, then the index row, then the option. Answers with the outcome slug the caller flashes, and never
 	 * redirects itself, so the reading and the writing stay two methods a test can read apart.
 	 * Until 1.123.26 a bulk form looped this over every Confirmed institution with nothing
 	 * recorded, with one link and no date guard; it was retired, because an institution
@@ -1725,8 +1480,7 @@ class WPCPM_Institution_Agreement {
 		// The transition lock, taken here for the reason T5, T8 and T9 take theirs: the "no
 		// accepted post" test below and the insert that acts on it are one decision, and two
 		// managers pressing Record it in the same second would otherwise both find none and
-		// both insert one, leaving an institution with two accepted agreements and the base
-		// patched twice. `add_option()` is the test-and-set, and `lock()` clears one older
+		// both insert one, leaving an institution with two accepted agreements. `add_option()` is the test-and-set, and `lock()` clears one older
 		// than LOCK_TIMEOUT so a request that died holding it cannot lock a record forever.
 		// Every exit from here on releases it.
 		if ( ! self::lock( $record ) ) {
@@ -1743,76 +1497,37 @@ class WPCPM_Institution_Agreement {
 			return 'agreement-standing';
 		}
 
-		// In site mode a school the index does not hold is not one the program has, and one at a closed stage is
-		// one the program has said no to, or not now: nothing is recorded for either, as nothing is accepted
-		// (release 2). Recorded at a closed stage, the agreement would be taken away by the next sync's revoke
+		// A school the index does not hold is not one the program has, and one at a closed stage is
+		// one the program has said no to, or not now: nothing is recorded for either, as nothing is accepted.
+		// Recorded at a closed stage, the agreement would be taken away by the next sync's revoke
 		// phase, and nothing could make the school Confirmed after it.
-		$on_site = WPCPM_Institutions_Index::on_site();
-		$row     = null;
-		$stage   = '';
+		WPCPM_Institutions_Index::forget_cached();
 
-		if ( $on_site ) {
-			WPCPM_Institutions_Index::forget_cached();
-
-			$row     = WPCPM_Institutions_Index::row( $record );
-			$stage   = is_array( $row ) ? trim( (string) $row['stage'] ) : '';
-			$closed  = array(
-				'Revisit Later'      => 'agreement-on-file-revisit',
-				'Not Moving Forward' => 'agreement-on-file-not-moving',
-				'SPAM'               => 'agreement-on-file-spam',
-			);
-			$refusal = null === $row ? 'agreement-on-file-unlisted' : '';
-
-			if ( '' === $refusal && in_array( $stage, self::TERMINAL_STAGES, true ) ) {
-				$refusal = $closed[ $stage ];
-			}
-
-			if ( '' !== $refusal ) {
-				self::unlock( $record );
-				return $refusal;
-			}
-		}
-
-		$today    = wp_date( 'Y-m-d' );
-		$actor    = wp_get_current_user();
-		$fields = WPCPM_Institutions_Sync::fields();
-
-		// Named through the sync's field map so the base's spelling is asserted in one place
-		// and against one fixture. `update_records()` sends no `typecast`, so a choice spelled
-		// any other way is a 422 for the whole record.
-		$cells = array(
-			$fields['agr_status']      => self::AIRTABLE_ON_FILE,
-			$fields['agr_kind']        => self::AIRTABLE_KIND_LEGACY,
-			$fields['agr_document']    => $drive,
-			$fields['agr_accepted_on'] => $today,
-			$fields['agr_accepted_by'] => $actor instanceof WP_User ? $actor->display_name : '',
+		$row     = WPCPM_Institutions_Index::row( $record );
+		$stage   = is_array( $row ) ? trim( (string) $row['stage'] ) : '';
+		$closed  = array(
+			'Revisit Later'      => 'agreement-on-file-revisit',
+			'Not Moving Forward' => 'agreement-on-file-not-moving',
+			'SPAM'               => 'agreement-on-file-spam',
 		);
+		$refusal = null === $row ? 'agreement-on-file-unlisted' : '';
 
-		if ( '' !== $signed ) {
-			$cells[ $fields['agr_signed_on'] ] = $signed;
+		if ( '' === $refusal && in_array( $stage, self::TERMINAL_STAGES, true ) ) {
+			$refusal = $closed[ $stage ];
 		}
 
-		// Once the site keeps the record (release 2), recording an agreement on file is what confirms a school, as
-		// an acceptance is: nobody moves the stage in the base by hand any more. The stage is the index row's, read
-		// under this lock from the table, and it moves forward only, as an acceptance moves it; a test institution
-		// keeps its stage. The closed stages were refused above, before anything was written.
-		$moves = false;
-
-		if ( $on_site ) {
-			$cells = self::with_stage_cell( $cells, $stage, $record );
-			$moves = isset( $cells[ $fields['stage'] ] );
-
-			if ( $moves && '' === trim( (string) $row['confirmed_on'] ) ) {
-				$cells[ $fields['confirmed_on'] ] = $today;
-			}
-		}
-
-		$written = self::write_base( $record, $cells );
-
-		if ( ! $written ) {
+		if ( '' !== $refusal ) {
 			self::unlock( $record );
-			return 'agreement-airtable';
+			return $refusal;
 		}
+
+		$today = wp_date( 'Y-m-d' );
+		$actor = wp_get_current_user();
+
+		// Recording an agreement on file is what confirms a school, as an acceptance is. The stage is the index
+		// row's, read under this lock from the table, and it moves forward only, as an acceptance moves it; a test
+		// institution keeps its stage. The closed stages were refused above, before anything was written.
+		$moves = self::confirms( $stage, $record );
 
 		$post_id = wp_insert_post(
 			array(
@@ -1885,25 +1600,23 @@ class WPCPM_Institution_Agreement {
 			)
 		);
 
-		if ( $on_site ) {
-			self::keep_index(
-				$record,
-				array(
-					'status'      => self::AIRTABLE_ON_FILE,
-					'kind'        => self::AIRTABLE_KIND_LEGACY,
-					'accepted_on' => $today,
-					'signed_on'   => $signed,
-					'accepted_by' => $cells[ $fields['agr_accepted_by'] ],
-					'document'    => $drive,
-				),
-				$moves ? $today : '',
-				isset( $decision['ground'] ) ? (string) $decision['ground'] : ''
-			);
+		self::keep_index(
+			$record,
+			array(
+				'status'      => self::AIRTABLE_ON_FILE,
+				'kind'        => self::AIRTABLE_KIND_LEGACY,
+				'accepted_on' => $today,
+				'signed_on'   => $signed,
+				'accepted_by' => $actor instanceof WP_User ? $actor->display_name : '',
+				'document'    => $drive,
+			),
+			$moves ? $today : '',
+			isset( $decision['ground'] ) ? (string) $decision['ground'] : ''
+		);
 
-			// The link goes in the record here and not only through the rebuild below, which skips when a sync
-			// holds the lock: the record is where the next sync reads it from.
-			WPCPM_Institution_Record::set( $record, array( self::RECORD_DOCUMENT => $drive ) );
-		}
+		// The link goes in the record here and not only through the rebuild below, which skips when a sync
+		// holds the lock: the record is where the next sync reads it from.
+		WPCPM_Institution_Record::set( $record, array( self::RECORD_DOCUMENT => $drive ) );
 
 		// Released before the rebuild, which takes the same lock for its own critical
 		// section: a handler still holding it would make every successful recording report
@@ -1912,7 +1625,7 @@ class WPCPM_Institution_Agreement {
 		// refused by the standing-agreement test rather than by the lock.
 		self::unlock( $record );
 
-		// The block as the base now holds it, minus the name in `Agreement Accepted By`: the
+		// The block as the index row now holds it, minus the name of who accepted it: the
 		// option is read on every request by the policy and holds no prose about people.
 		$option = self::rebuild(
 			$record,
@@ -1948,11 +1661,6 @@ class WPCPM_Institution_Agreement {
 	 *   extension, the declared type, the magic bytes, `finfo` and the courtesy scan all run
 	 *   against PHP's temporary copy, and `store()` is called after the last of them. A file
 	 *   that fails any one of them was never in the store to have to be removed from it.
-	 *
-	 * Airtable comes after the post, not before, and a failure there does not fail the upload:
-	 * an institution that has sent its signed agreement has done its part, and telling it
-	 * otherwise because a third party was down would be the plugin's mistake presented as
-	 * theirs. The record carries `_wpcpm_agr_airtable_pending` and the sync retries.
 	 */
 	public static function handle_upload() {
 		if ( ! is_user_logged_in() ) {
@@ -2122,8 +1830,8 @@ class WPCPM_Institution_Agreement {
 		// The version travels with the program's own template and nothing else. It is what
 		// lets the reviewer's checklist say which template the copy in front of them was cut
 		// from; on an institution's own paper there is no such footer to compare, and
-		// `handle_accept()` would write it into `Agreement Template Version` beside
-		// `Agreement Kind` = `Institution-specific`, which is a sentence the base cannot mean.
+		// `handle_accept()` would write it beside the kind `Institution-specific`, which is a
+		// sentence the record cannot mean.
 		if ( self::KIND_TEMPLATE === $kind && '' !== $version ) {
 			update_post_meta( $post_id, self::META_TEMPLATE_VERSION, $version );
 		}
@@ -2134,27 +1842,9 @@ class WPCPM_Institution_Agreement {
 			update_post_meta( $post_id, self::META_NAME_ON_DOCUMENT, wp_slash( $printed['name'] ) );
 		}
 
-		$fields = WPCPM_Institutions_Sync::fields();
-		$cells    = array( $fields['agr_submitted_on'] => $today );
-
 		// T10: a replacement uploaded while an accepted agreement stands writes the date and
 		// nothing else. The kind and the status describe the copy that is in force, and a
 		// replacement that is never accepted must not have changed either of them.
-		if ( empty( $summary['agreement_id'] ) ) {
-			$cells[ $fields['agr_status'] ] = self::AIRTABLE_AWAITING;
-			$cells[ $fields['agr_kind'] ]   = self::airtable_kind( $kind );
-		}
-
-		$written = self::write_base( $record, $cells );
-
-		$landed = $written;
-
-		if ( ! $landed ) {
-			update_post_meta( $post_id, self::META_AIRTABLE_PENDING, 1 );
-		}
-
-		// In site mode the index row takes the same cells whether or not the base took them (release 2): the
-		// site is the record, and the copy is what the mark above retries.
 		self::keep_index(
 			$record,
 			empty( $summary['agreement_id'] )
@@ -2168,7 +1858,7 @@ class WPCPM_Institution_Agreement {
 
 		self::rebuild(
 			$record,
-			self::airtable_block( $record, ( $landed && empty( $summary['agreement_id'] ) ) ? array( 'status' => self::AIRTABLE_AWAITING ) : array() )
+			self::airtable_block( $record, empty( $summary['agreement_id'] ) ? array( 'status' => self::AIRTABLE_AWAITING ) : array() )
 		);
 
 		WPCPM_Institution_Audit::record(
@@ -2180,15 +1870,11 @@ class WPCPM_Institution_Agreement {
 				'ground'      => isset( $decision['ground'] ) ? (string) $decision['ground'] : '',
 				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_INDEX,
 				'message'     => __( 'A signed Collaboration Agreement was uploaded and is waiting for an Administrator to read it.', 'wpcredits-program-manager' ),
-				'data'        => array_merge(
-					array(
-						'kind'   => $kind,
-						'size'   => (int) $stored['size'],
-						'sha256' => (string) $stored['sha256'],
-						'flags'  => $scan['flags'],
-					),
-					// Whether the base was told is said only while it keeps the record.
-					WPCPM_Institutions_Index::on_site() ? array() : array( 'airtable' => $landed ? 'written' : 'pending' )
+				'data'        => array(
+					'kind'   => $kind,
+					'size'   => (int) $stored['size'],
+					'sha256' => (string) $stored['sha256'],
+					'flags'  => $scan['flags'],
 				),
 			)
 		);
@@ -2285,14 +1971,9 @@ class WPCPM_Institution_Agreement {
 	/**
 	 * Accept one submitted document, and open the institution's account (T5).
 	 *
-	 * The order is the on-file route's, with one addition: the record is read live before it
-	 * is written. Acceptance is the program saying yes, and it must not say yes to a record
-	 * it has said no to, so the stage is read from the base rather than from the index the
-	 * last sync left behind. A read that fails refuses the whole thing, because an acceptance
-	 * that cannot read the record must not write it.
-	 *
-	 * One PATCH, not two. The five agreement cells and, when the stage read precedes it,
-	 * `Current Stage`. A second call would be a second chance to half-succeed.
+	 * The order is the on-file route's. Acceptance is the program saying yes, and it must not say
+	 * yes to a record it has said no to, so the stage is read from the index row under the lock,
+	 * and a school the index does not hold is refused.
 	 *
 	 * The outcome is the on-file route's as well: `agreement-accepted` when the gate is open
 	 * by the end of the request, `agreement-later` when the rebuild found the lock held and
@@ -2339,37 +2020,19 @@ class WPCPM_Institution_Agreement {
 			self::bounce( 'agreement-gone' );
 		}
 
-		$settings     = WPCPM_Settings::get();
-		$fields       = WPCPM_Institutions_Sync::fields();
-		$airtable     = new WPCPM_Airtable( $settings );
-		$on_site      = WPCPM_Institutions_Index::on_site();
-		$confirmed_on = '';
+		// The stage is the index row's, read under the lock from the table and not this request's copy. A
+		// school the index does not hold is not one the program has, and nothing is accepted for it
+		// (`agreement-unlisted`).
+		WPCPM_Institutions_Index::forget_cached();
 
-		// Once the site keeps the record (release 2), the stage is the index row's, read under the lock
-		// from the table and not this request's copy, and the base is not read. A school the index does
-		// not hold is not one the program has, and nothing is accepted for it (`agreement-unlisted`).
-		if ( $on_site ) {
-			WPCPM_Institutions_Index::forget_cached();
+		$row = WPCPM_Institutions_Index::row( $record );
 
-			$row = WPCPM_Institutions_Index::row( $record );
-
-			if ( null === $row ) {
-				self::unlock( $record );
-				self::bounce( 'agreement-unlisted' );
-			}
-
-			$stage        = trim( (string) $row['stage'] );
-			$confirmed_on = trim( (string) $row['confirmed_on'] );
-		} else {
-			$live = $airtable->get_record( $settings['institutions_table'], $record );
-
-			if ( is_wp_error( $live ) ) {
-				self::unlock( $record );
-				self::bounce( 'agreement-airtable' );
-			}
-
-			$stage = isset( $live['fields'][ $fields['stage'] ] ) ? trim( (string) $live['fields'][ $fields['stage'] ] ) : '';
+		if ( null === $row ) {
+			self::unlock( $record );
+			self::bounce( 'agreement-unlisted' );
 		}
+
+		$stage = trim( (string) $row['stage'] );
 
 		if ( in_array( $stage, self::TERMINAL_STAGES, true ) ) {
 			self::unlock( $record );
@@ -2380,36 +2043,14 @@ class WPCPM_Institution_Agreement {
 		$actor = wp_get_current_user();
 		$kind  = (string) get_post_meta( $post_id, self::META_KIND, true );
 
-		// Only a signed copy of the program's own template has a template version. The cell is
+		// Only a signed copy of the program's own template has a template version. It is
 		// written on both kinds all the same, because an empty value is what clears a version
-		// the base is holding from an earlier upload: `Institution-specific` standing beside a
-		// template version is a contradiction a manager reading the grid cannot resolve.
+		// the row is holding from an earlier upload: `Institution-specific` standing beside a
+		// template version is a contradiction a manager cannot resolve.
 		$version = self::KIND_TEMPLATE === $kind ? (string) get_post_meta( $post_id, self::META_TEMPLATE_VERSION, true ) : '';
 
-		$cells = array(
-			$fields['agr_status']      => self::AIRTABLE_ACCEPTED,
-			$fields['agr_kind']        => self::airtable_kind( $kind ),
-			$fields['agr_accepted_on'] => $today,
-			$fields['agr_accepted_by'] => $actor instanceof WP_User ? $actor->display_name : '',
-			$fields['agr_template']    => $version,
-		);
-
-		// Forward only, never off the end, and never for a test institution (`with_stage_cell()`).
-		$cells = self::with_stage_cell( $cells, $stage, $record );
-		$moves = isset( $cells[ $fields['stage'] ] );
-
-		// In site mode a move to Confirmed stamps the day the school was confirmed, in the same PATCH, unless it
-		// was confirmed once already (release 2): the site keeps that date now, and the copy carries it.
-		if ( $on_site && $moves && '' === $confirmed_on ) {
-			$cells[ $fields['confirmed_on'] ] = $today;
-		}
-
-		$written = self::write_base( $record, $cells );
-
-		if ( ! $written ) {
-			self::unlock( $record );
-			self::bounce( 'agreement-airtable' );
-		}
+		// Forward only, never off the end, and never for a test institution (`confirms()`).
+		$moves = self::confirms( $stage, $record );
 
 		$previous = self::summary( $record );
 
@@ -2428,22 +2069,19 @@ class WPCPM_Institution_Agreement {
 		$option = array();
 
 		try {
-			// The site's record follows what the base was just told (release 2), under this lock still, so no other
-			// agreement write for the school comes between.
-			if ( $on_site ) {
-				self::keep_index(
-					$record,
-					array(
-						'status'           => self::AIRTABLE_ACCEPTED,
-						'kind'             => self::airtable_kind( $kind ),
-						'accepted_on'      => $today,
-						'accepted_by'      => $cells[ $fields['agr_accepted_by'] ],
-						'template_version' => $version,
-					),
-					$moves ? $today : '',
-					isset( $decision['ground'] ) ? (string) $decision['ground'] : ''
-				);
-			}
+			// The index row, under this lock still, so no other agreement write for the school comes between.
+			self::keep_index(
+				$record,
+				array(
+					'status'           => self::AIRTABLE_ACCEPTED,
+					'kind'             => self::airtable_kind( $kind ),
+					'accepted_on'      => $today,
+					'accepted_by'      => $actor instanceof WP_User ? $actor->display_name : '',
+					'template_version' => $version,
+				),
+				$moves ? $today : '',
+				isset( $decision['ground'] ) ? (string) $decision['ground'] : ''
+			);
 
 			// Released before the rebuild, which takes the same lock for its own critical
 			// section, exactly as `record_on_file()` does. Nothing is left unguarded: the post is
@@ -2475,8 +2113,8 @@ class WPCPM_Institution_Agreement {
 					'subject'     => (string) $post_id,
 					'actor'       => get_current_user_id(),
 					'ground'      => isset( $decision['ground'] ) ? (string) $decision['ground'] : '',
-					// The stage was read from the base, or in site mode from the index row (release 2).
-					'evidence'    => WPCPM_Institutions_Index::on_site() ? WPCPM_Institution_Audit::EVIDENCE_INDEX : WPCPM_Institution_Audit::EVIDENCE_LIVE,
+					// The stage was read from the index row.
+					'evidence'    => WPCPM_Institution_Audit::EVIDENCE_INDEX,
 					'message'     => empty( $option )
 						? __( 'A signed Collaboration Agreement was accepted.', 'wpcredits-program-manager' )
 						: __( 'A signed Collaboration Agreement was accepted, and the institution\'s account opened.', 'wpcredits-program-manager' ),
@@ -2581,18 +2219,6 @@ class WPCPM_Institution_Agreement {
 
 		$summary = self::summary( $record );
 
-		// T6: the status is `Returned` unless an accepted agreement stands. Sending a
-		// replacement back must not tell the base that the copy in force was returned.
-		if ( empty( $summary['agreement_id'] ) ) {
-			$fields = WPCPM_Institutions_Sync::fields();
-			$written = self::write_base( $record, array( $fields['agr_status'] => self::AIRTABLE_RETURNED ) );
-
-			if ( ! $written ) {
-				self::unlock( $record );
-				self::bounce( 'agreement-airtable' );
-			}
-		}
-
 		$today = wp_date( 'Y-m-d' );
 
 		update_post_meta( $post_id, self::META_STATE, self::STATE_RETURNED );
@@ -2615,7 +2241,8 @@ class WPCPM_Institution_Agreement {
 			)
 		);
 
-		// In site mode the index row says Returned too (release 2), when the base was told so.
+		// T6: the status is `Returned` unless an accepted agreement stands. Sending a
+		// replacement back must not say that the copy in force was returned.
 		if ( empty( $summary['agreement_id'] ) ) {
 			self::keep_index( $record, array( 'status' => self::AIRTABLE_RETURNED ) );
 		}
@@ -2635,17 +2262,8 @@ class WPCPM_Institution_Agreement {
 	/**
 	 * Take an accepted agreement out of force, and close the account with it (T8).
 	 *
-	 * The one action on this page that takes access away, and three things about it are
+	 * The one action on this page that takes access away, and two things about it are
 	 * different from every other transition here because of that.
-	 *
-	 * **While Airtable keeps the record, Airtable first, and the whole thing refused when it fails**
-	 * (`write_base()`; once the site keeps it nothing is sent). Acceptance's rule read
-	 * the other way round, for the same reason: the base is the program's record of this
-	 * state, and an institution locked out on the site while the base still says `Accepted`
-	 * is a partner whose access was removed by a system nobody at the program can see it in.
-	 * If the PATCH lands and this request dies before the post changes, the two sides
-	 * disagree, which the predicate reads as locked and the manager screen lists by name;
-	 * pressing Revoke again writes the same cell and completes.
 	 *
 	 * **The stage is not touched.** `Not Moving Forward` is the program saying the
 	 * partnership is over, and a revoked agreement is not that: it is one document out of
@@ -2664,8 +2282,8 @@ class WPCPM_Institution_Agreement {
 	 *
 	 * **A refused press gives the note back.** The form is drawn for every agreement in force on
 	 * the Institutions screen's Agreements tab, and a refusal there returns to it: a note the
-	 * cleaner would take words from, one too short or too long as typed, a base that would not
-	 * take the status and a lock another request holds each keep what was typed for that
+	 * cleaner would take words from, one too short or too long as typed
+	 * and a lock another request holds each keep what was typed for that
 	 * document's box (`kept_revoke_note()`), as the return's refusals do. A press the state check
 	 * turns away, a second tab's, keeps nothing: there is no box left to give it back to. The
 	 * note also goes into the audit row's data, so the institution's history can show why.
@@ -2739,18 +2357,6 @@ class WPCPM_Institution_Agreement {
 			self::bounce( 'agreement-not-accepted' );
 		}
 
-		$fields = WPCPM_Institutions_Sync::fields();
-		// T8: the status, and nothing else. Not the stage, not `Agreement Accepted On`, not
-		// the kind. The document is still the one the program accepted and still says what it
-		// said; what changed is that it is no longer in force.
-		$written = self::write_base( $record, array( $fields['agr_status'] => self::AIRTABLE_REVOKED ) );
-
-		if ( ! $written ) {
-			WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
-			self::unlock( $record );
-			self::bounce( 'agreement-airtable' );
-		}
-
 		$today = wp_date( 'Y-m-d' );
 
 		update_post_meta( $post_id, self::META_STATE, self::STATE_REVOKED );
@@ -2797,12 +2403,14 @@ class WPCPM_Institution_Agreement {
 			)
 		);
 
-		// In site mode the next sync writes the option from the index row, so the row says Revoked too
-		// (release 2), and the school stays revoked.
+		// The next sync writes the option from the index row, so the row says Revoked too, and the school
+		// stays revoked. T8: the status, and nothing else. Not the stage, not the day it was accepted, not
+		// the kind. The document is still the one the program accepted and still says what it said; what
+		// changed is that it is no longer in force.
 		self::keep_index( $record, array( 'status' => self::AIRTABLE_REVOKED ) );
 
 		// No rebuild, so the lock is released with nothing left to do under it: an option
-		// this handler deleted is one the next sync writes from the base, which now says
+		// this handler deleted is one the next sync writes from the index row, which now says
 		// `Revoked`, and rebuilding here would put a row back for the sake of putting one
 		// back.
 		self::unlock( $record );
@@ -2845,8 +2453,7 @@ class WPCPM_Institution_Agreement {
 
 	/**
 	 * What is said in place of Reinstate (1.123.102): for a school not in the site's list, that it is not; for one outside
-	 * the active stages, its stage and where the stage is moved, Airtable or, once the site keeps the record, the
-	 * school's Partnership card.
+	 * the active stages, its stage and where the stage is moved, the school's Partnership card.
 	 *
 	 * @param array $block `reinstate_block()`'s answer, with a reason.
 	 * @return string Plain text.
@@ -2857,11 +2464,8 @@ class WPCPM_Institution_Agreement {
 		}
 
 		return sprintf(
-			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				/* translators: %s: the institution's stage. */
-				? __( 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.', 'wpcredits-program-manager' )
-				/* translators: %s: the institution's Current Stage in Airtable. */
-				: __( 'At the stage "%s". Reinstate after it moves to an active stage in Airtable.', 'wpcredits-program-manager' ),
+			/* translators: %s: the institution's stage. */
+			__( 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.', 'wpcredits-program-manager' ),
 			(string) $block['stage']
 		);
 	}
@@ -2873,9 +2477,8 @@ class WPCPM_Institution_Agreement {
 	 * or revokes the right one and is then told the paperwork was in hand all along, has one
 	 * button that undoes it rather than an upload the institution has to be asked for again.
 	 *
-	 * While Airtable keeps the record, Airtable first, exactly as T8: the status goes back to what the document is, `On file`
-	 * for a legacy row and `Accepted` for anything this site accepted, and a failed PATCH
-	 * leaves both sides where they were. Then the post, then the option through `rebuild()`,
+	 * The status goes back to what the document is, `On file` for a legacy row and `Accepted` for
+	 * anything this site accepted: the post, then the index row, then the option through `rebuild()`,
 	 * which is what opens the gate on this request.
 	 *
 	 * Two things have to be true, and both are read from stored state rather than from the
@@ -2950,14 +2553,6 @@ class WPCPM_Institution_Agreement {
 		$kind   = (string) get_post_meta( $post_id, self::META_KIND, true );
 		$status = self::KIND_LEGACY === $kind ? self::AIRTABLE_ON_FILE : self::AIRTABLE_ACCEPTED;
 
-		$fields = WPCPM_Institutions_Sync::fields();
-		$written = self::write_base( $record, array( $fields['agr_status'] => $status ) );
-
-		if ( ! $written ) {
-			self::unlock( $record );
-			self::bounce( 'agreement-airtable' );
-		}
-
 		$today = wp_date( 'Y-m-d' );
 
 		update_post_meta( $post_id, self::META_STATE, self::STATE_ACCEPTED );
@@ -2987,7 +2582,7 @@ class WPCPM_Institution_Agreement {
 			)
 		);
 
-		// In site mode the index row says the status the base was told (release 2).
+		// The index row says the same status.
 		self::keep_index( $record, array( 'status' => $status ) );
 
 		// Released before the rebuild, which takes the same lock for its own critical
@@ -4122,8 +3717,8 @@ class WPCPM_Institution_Agreement {
 	 * to revoke, a revoked one to put back. The three questions are the same three, and each
 	 * has to be asked again here. Another post type is somebody else's row; a state that has
 	 * moved since the page was drawn is a second manager having pressed the button first; and
-	 * an institution meta that is not a record ID is a document this handler must not carry
-	 * into a PATCH, because that string is what names the row Airtable would write.
+	 * an institution meta that is not a record ID is a document this handler must not act
+	 * on, because that string is what names the row it would write.
 	 *
 	 * @param int    $post_id Post ID.
 	 * @param string $state   The `STATE_*` value the caller requires.
@@ -4385,128 +3980,16 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * The cells this institution's agreement state says the base should hold.
-	 *
-	 * Every transition builds its own `$cells` inline, because each one knows exactly what it
-	 * has just changed. A retry knows nothing of the sort: the request that owed the write is
-	 * hours gone, and the document it was about may have been accepted, returned or
-	 * replaced since. So the cells are derived here from what the site holds now, each branch
-	 * in the vocabulary of the transition that would have written it, and a state no
-	 * transition writes a cell for answers with no cells rather than with a guess.
-	 *
-	 * A cell the site holds no value for is left out rather than sent empty. `Agreement
-	 * Document` and `Agreement Accepted By` on a row this site did not accept itself are the
-	 * base's own, and a retry that blanked them would be a worse fault than the one it fixes.
-	 * The single cell sent empty on purpose is `Agreement Template Version`, for the reason
-	 * T5 gives: `Institution-specific` standing beside a version is a contradiction.
-	 *
-	 * @param string $record Institutions record ID.
-	 * @return array Cells for `update_records()`, keyed by the base's own column names.
-	 */
-	private static function airtable_cells_for( $record ) {
-		$fields = WPCPM_Institutions_Sync::fields();
-		$site   = self::site_summary( self::posts_for( $record ) );
-		$state  = $site['site_state'];
-
-		if ( self::SUMMARY_ACCEPTED === $state || self::SUMMARY_ON_FILE === $state ) {
-			$legacy  = self::KIND_LEGACY === $site['kind'];
-			$decided = (int) get_post_meta( $site['agreement_id'], self::META_DECIDED_BY, true );
-			$by      = $decided ? get_userdata( $decided ) : false;
-			$signed  = self::date_or_empty( get_post_meta( $site['agreement_id'], self::META_SIGNED_ON, true ) );
-
-			$cells = array(
-				$fields['agr_status']      => $legacy ? self::AIRTABLE_ON_FILE : self::AIRTABLE_ACCEPTED,
-				$fields['agr_kind']        => self::airtable_kind( $site['kind'] ),
-				$fields['agr_accepted_on'] => $site['accepted_at'],
-			);
-
-			// The account of the manager who decided, not whoever the cron is running as. A
-			// row the reconcile materialized from the grid records nobody, and the name the
-			// base already carries is then the only one anybody has.
-			if ( $by instanceof WP_User && '' !== trim( (string) $by->display_name ) ) {
-				$cells[ $fields['agr_accepted_by'] ] = $by->display_name;
-			}
-
-			if ( '' !== $site['drive_url'] ) {
-				$cells[ $fields['agr_document'] ] = $site['drive_url'];
-			}
-
-			if ( '' !== $signed ) {
-				$cells[ $fields['agr_signed_on'] ] = $signed;
-			}
-
-			// T5 writes the version on both kinds it can see, the empty value clearing one an
-			// earlier upload left. T7 never writes the cell at all, and a legacy post carries
-			// the version the base itself had, so a legacy row is left holding it.
-			if ( ! $legacy ) {
-				$cells[ $fields['agr_template'] ] = self::KIND_TEMPLATE === $site['kind']
-					? (string) get_post_meta( $site['agreement_id'], self::META_TEMPLATE_VERSION, true )
-					: '';
-			}
-
-			// T10: a replacement uploaded while an agreement stands owes the base its date
-			// and nothing else, and that date is still owed now.
-			if ( $site['pending_id'] ) {
-				$cells[ $fields['agr_submitted_on'] ] = self::submitted_on_of( $site['pending_id'] );
-			}
-
-			return $cells;
-		}
-
-		if ( self::SUMMARY_SUBMITTED === $state ) {
-			// T3 with nothing standing: the awaiting status, the kind of the copy in review,
-			// and the day it arrived.
-			return array(
-				$fields['agr_status']       => self::AIRTABLE_AWAITING,
-				$fields['agr_kind']         => self::airtable_kind( (string) get_post_meta( $site['pending_id'], self::META_KIND, true ) ),
-				$fields['agr_submitted_on'] => self::submitted_on_of( $site['pending_id'] ),
-			);
-		}
-
-		if ( self::SUMMARY_GENERATED === $state ) {
-			// T2: the kind and the version always, the status only over one the base has not
-			// moved past. `WPCPM_Agreement_Generate` owns that rule and those words and is
-			// loaded beside this class, so it is asked rather than spelled here a second
-			// time, and the status it compares against is read the way T2 reads it.
-			$cells = array(
-				$fields['agr_kind']     => self::airtable_kind( self::KIND_TEMPLATE ),
-				$fields['agr_template'] => (string) get_post_meta( $site['generated_id'], self::META_TEMPLATE_VERSION, true ),
-			);
-
-			if ( in_array( self::known_airtable_status( $record ), WPCPM_Agreement_Generate::AIRTABLE_STATUS_OPEN, true ) ) {
-				$cells[ $fields['agr_status'] ] = WPCPM_Agreement_Generate::AIRTABLE_STATUS;
-			}
-
-			return $cells;
-		}
-
-		if ( self::SUMMARY_RETURNED === $state ) {
-			return array( $fields['agr_status'] => self::AIRTABLE_RETURNED );
-		}
-
-		if ( self::SUMMARY_REVOKED === $state ) {
-			return array( $fields['agr_status'] => self::AIRTABLE_REVOKED );
-		}
-
-		// Nothing stands, nothing waits, nothing was generated and nothing was sent back or
-		// revoked: every document this institution ever had was withdrawn or superseded, and
-		// T4 writes no cell for that. There is nothing left to finish.
-		return array();
-	}
-
-	/**
-	 * What the base's `Agreement Status` said the last time this site read it.
+	 * What the institution's agreement status says on the site.
 	 *
 	 * `WPCPM_Agreement_Generate::airtable_status()` is the reader this mirrors, key for key,
-	 * because T2's "only over a status the base has not moved past" is worth nothing if the
+	 * because T2's "only over a status the record has not moved past" is worth nothing if the
 	 * two sides of that comparison read different sources. The option first, which every site
 	 * transition rewrites as well as every sync; the pipeline index when there is no readable
 	 * option, which is the case that matters here: a revoke and the sync's lock phase both
 	 * delete the option, and an empty status counts as open, so the option alone would send
-	 * `Template generated` over an `Awaiting review` or an `Accepted` the base already holds.
-	 * That backwards move is the one thing T2 exists to refuse. Never a live read: the sync's
-	 * retry is already one HTTP call per record and a second one to decide the first is a
-	 * run's budget spent on a cell almost nobody is owed.
+	 * `Template generated` over an `Awaiting review` or an `Accepted` the row already holds.
+	 * That backwards move is the one thing T2 exists to refuse.
 	 *
 	 * @param string $record Institutions record ID.
 	 * @return string
@@ -4524,41 +4007,23 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * The day a document in review arrived, `Y-m-d`.
-	 *
-	 * The post's own date, which is what T3 put in `Agreement Submitted On` on the day: the
-	 * upload sent `wp_date( 'Y-m-d' )`, and whenever the retry runs, that day is still the post's.
-	 *
-	 * @param int $post_id A document's post ID.
-	 * @return string
-	 */
-	private static function submitted_on_of( $post_id ) {
-		$post = get_post( (int) $post_id );
-
-		return $post instanceof WP_Post ? self::date_or_empty( substr( (string) $post->post_date, 0, 10 ) ) : '';
-	}
-
-	/**
-	 * The Airtable block to rebuild an option from, after a transition wrote part of one.
+	 * The agreement block to rebuild an option from, after a transition wrote part of one.
 	 *
 	 * `rebuild()` wants the record's whole agreement block and a handler knows only the cells
 	 * it just wrote. What the option already holds stands in for the rest, so a transition
 	 * that changed the status does not quietly forget the Drive link a legacy row settled on.
-	 * A handler whose Airtable write failed passes no changes at all and gets the state the
-	 * base is still in, which is the state the sync will find on its next pass.
 	 *
 	 * The status is `known_airtable_status()` rather than the option's own field, so that the
-	 * base's state is carried even when there is no option to read: the option is the ordinary
+	 * row's state is carried even when there is no option to read: the option is the ordinary
 	 * absence rather than the rare one, because `WPCPM_Institutions_Sync::phase_revoke()`
 	 * deletes it on every run for every institution outside `institution_active_stages` and a
 	 * manager's revoke deletes it too, while the agreement panel stays reachable there
 	 * (`WPCPM_Institution_Policy::ungated()` exempts `ACT_AGREEMENT` alone). An empty status
 	 * counts as open, so a block built from an absent option would let the next Generate send
-	 * `Template generated` over the `Accepted` or `Revoked` the base is really at, which is
+	 * `Template generated` over the `Accepted` or `Revoked` the row is really at, which is
 	 * the one backwards move T2 exists to refuse; and it settles nothing, so a replacement
 	 * sent back under an agreement in force would lock a settled institution out of every
-	 * gated action until the sync's next rebuild (deep check FADMN-1). `retry_airtable()`
-	 * still passes the status itself, because it knows whether its own PATCH carried one.
+	 * gated action until the sync's next rebuild (deep check FADMN-1).
 	 *
 	 * @param string $record  Institutions record ID.
 	 * @param array  $changed The cells this request wrote, in `rebuild()`'s vocabulary.
@@ -4577,7 +4042,7 @@ class WPCPM_Institution_Agreement {
 	}
 
 	/**
-	 * Whether a stage read from the base comes before `Confirmed`.
+	 * Whether a stage comes before `Confirmed`.
 	 *
 	 * Forward only, and never off the end: an institution already at `Student` is not moved
 	 * back to `Confirmed` by an acceptance. An empty stage counts as preceding, because a
@@ -4585,7 +4050,7 @@ class WPCPM_Institution_Agreement {
 	 * the list does not know is not moved at all: this class does not guess where somebody
 	 * else's word belongs.
 	 *
-	 * @param string $stage The `Current Stage` value read live.
+	 * @param string $stage The stage.
 	 * @return bool
 	 */
 	private static function precedes_confirmed( $stage ) {

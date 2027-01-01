@@ -14,12 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * One private post per lead: a school found, imported from the Outreach Tracker or added by an Administrator,
  * that the program has not talked to yet.
  *
- * **A store of its own until it is promoted.** Every institution is keyed by its Airtable record ID, and a
- * lead is never written to Airtable, so a lead has no record ID: it is keyed `lead-` and its post's ID
+ * **A store of its own until it is promoted.** Every institution is keyed by its record ID, and a
+ * lead has none: it is keyed `lead-` and its post's ID
  * (`key()`, the shape `WPCPM_Institution_Talks::is_lead_key()` reads). It is never in the institutions'
  * index, so it is never counted, never on a public page, never offered by a form and it has no accounts.
- * `promote()` takes its record ID from Airtable's create, and only then does it join the index, at the stage
- * the talks are at; a create Airtable refuses leaves a lead a lead.
+ * `promote()` makes its record ID, and only then does it join the index, at the stage the talks are at; an
+ * index that cannot take the row leaves a lead a lead.
  *
  * **What a lead holds** (`FIELDS`, in one post meta, `META_FIELDS`): its name, city and country, one contact
  * person and one contact address (the two columns an institution has; an Outreach Tracker cell naming several
@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the name it came with could not be resolved, that name as text (`country_text`), never both.
  *
  * **Closed, not moved to a closing stage (PROVISIONAL, owner question 3).** A lead that goes nowhere is closed
- * (`close()`) and can be reopened (`reopen()`); it keeps everything, is never written to Airtable, and the
+ * (`close()`) and can be reopened (`reopen()`); it keeps everything, and the
  * readers that list the talks leave it out of the stage groups, the follow-ups due and the weekly email, and
  * Find finds it, marked closed. `promote()` is only into a stage where the talks go on.
  *
@@ -59,18 +59,18 @@ class WPCPM_Institution_Leads {
 	const META_SOURCE = '_wpcpm_lead_source';
 
 	/**
-	 * Post meta: the record ID Airtable made for the lead, kept the moment the create answers, so a promotion
-	 * a request did not finish goes on with that record and never asks Airtable for a second one.
+	 * Post meta: the record ID made for the lead, kept the moment it is made, so a promotion a request did not
+	 * finish goes on with that record and never makes a second one.
 	 */
 	const META_PROMOTED = '_wpcpm_lead_promoted';
 
-	/** Post meta: the stage that promotion was asked for, so a resumed one is at the same stage as Airtable's record. */
+	/** Post meta: the stage that promotion was asked for, so a resumed one is at the same stage. */
 	const META_PROMOTED_STAGE = '_wpcpm_lead_promoted_stage';
 
 	/** The lock a lead is promoted under: the prefix, then the post's ID. */
 	const LOCK_PREFIX = 'wpcpm_lead_lock_';
 
-	/** How long a promotion may hold its lead's lock, in seconds: Airtable's create and the writes after it. */
+	/** How long a promotion may hold its lead's lock, in seconds: the record ID and the writes after it. */
 	const LOCK_TTL = 60;
 
 	/** The one lock leads are added under, so two leads of one name are never added at once. Swept with the prefix. */
@@ -437,7 +437,7 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * Add a lead from the Partnerships view's Add a lead (Task 16): the nonce, then an Administrator in site mode, else the
+	 * Add a lead from the Partnerships view's Add a lead (Task 16): the nonce, then an Administrator, else the
 	 * policy's one refusal (403) and nothing written. A refusal of `add()` stands over the form, linked to its box, the
 	 * typing kept; a lead made lands on its page (`WPCPM_Institution_Talks::land_added()`), with its first note when one
 	 * was typed. A note refused leaves the lead made, and says so over Add a note. **This does not return.**
@@ -447,7 +447,7 @@ class WPCPM_Institution_Leads {
 
 		$decision = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_TALKS, WPCPM_Institution_Policy::subject_institution( '' ) );
 
-		if ( empty( $decision['allowed'] ) || ! WPCPM_Institutions_Index::on_site() ) {
+		if ( empty( $decision['allowed'] ) ) {
 			wp_die( esc_html( WPCPM_Institution_Policy::refusal()->get_error_message() ), 403 );
 		}
 
@@ -1055,9 +1055,6 @@ class WPCPM_Institution_Leads {
 	/**
 	 * Promote a lead into the talks: the site makes its record ID, which is its key from then on.
 	 *
-	 * Only in site mode (`WPCPM_Institutions_Index::on_site()`), refused before any request otherwise: before
-	 * the switch the sync rewrites the index from Airtable and the site's talks would not hold.
-	 *
 	 * In this order, under the lead's lock: the name checked again against the institutions and the other
 	 * leads; a record ID made by the site (`WPCPM_People_Keys::mint_institution()`), kept with the stage on the
 	 * lead at once; the index row at the stage (`insert()`, under the index's lock); the record (the talks
@@ -1070,12 +1067,6 @@ class WPCPM_Institution_Leads {
 	 * index that already holds the row (a call that stopped after the insert) is left as it is, the name is not
 	 * checked again, and the stage row from Lead is written only when the record has none yet. An index whose lock cannot be taken is an error, and nothing is deleted.
 	 *
-	 * **What the site cannot prevent.** A request that dies between Airtable's answer and keeping the record
-	 * ID, or a create that times out after Airtable made the record, leaves a record the site never heard of;
-	 * the next try then creates a second one. The site cannot look for it, since in site mode it reads nothing
-	 * of the Institutions table, so a failed or timed-out create is logged with the lead's key (and never its
-	 * name or address) for an Administrator to look in Airtable.
-	 *
 	 * @param string $key   A lead key.
 	 * @param string $stage A stage before Confirmed (First Contact Made to Agreement Sent): not Confirmed or
 	 *                      Student, which the agreement leads to, and none of the three that close the
@@ -1084,10 +1075,6 @@ class WPCPM_Institution_Leads {
 	 * @return string|WP_Error The record ID, or why the lead is still a lead.
 	 */
 	public static function promote( $key, $stage, $actor ) {
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return new WP_Error( 'wpcpm_lead_not_on_site', __( 'A lead becomes an institution only once the site keeps the record of institutions.', 'wpcredits-program-manager' ) );
-		}
-
 		$actor   = (int) $actor;
 		$stage   = is_scalar( $stage ) ? trim( (string) $stage ) : '';
 		$post_id = self::post_of( $key );
@@ -1310,7 +1297,7 @@ class WPCPM_Institution_Leads {
 		$key       = $lead['key'];
 		$record_id = $lead['promoted'];
 
-		// A promotion that goes on is at the stage Airtable's record was made at.
+		// A promotion that goes on is at the stage it was begun at.
 		if ( '' !== $record_id && '' !== $lead['promoted_stage'] ) {
 			$stage = $lead['promoted_stage'];
 		} else {
@@ -1360,7 +1347,7 @@ class WPCPM_Institution_Leads {
 				return self::index_refused();
 			}
 
-			// A promotion happens only once the site keeps the record, so the site makes the school's ID.
+			// The site makes the school's ID.
 			$record_id = WPCPM_People_Keys::mint_institution();
 
 			// Kept before anything else, so a request that dies from here on is gone on with, not repeated. Read
@@ -1621,8 +1608,8 @@ class WPCPM_Institution_Leads {
 			return self::gone();
 		}
 
-		// A lead whose move into the talks did not finish has a record in Airtable the site does not hold yet: closed, it
-		// would stay there with nothing on the site to say so (the whole-branch wave of release 2, W5).
+		// A lead whose move into the talks did not finish has a record ID the index does not hold yet: closed, it
+		// would stay so with nothing on the site to say so (the whole-branch wave of release 2, W5).
 		if ( $closed && self::unfinished( $key ) ) {
 			return new WP_Error( 'wpcpm_lead_unfinished', self::unfinished_sentence() );
 		}
@@ -1648,7 +1635,7 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * Whether a lead's move into the talks began and did not finish: Airtable's record was made and kept on the lead
+	 * Whether a lead's move into the talks began and did not finish: its record ID was made and kept on the lead
 	 * (`META_PROMOTED`), and the lead is still a lead, so the index never took the row (the whole-branch wave of release
 	 * 2, W5). Choosing a stage on its Partnership card and saving goes on with that record (`promote()`).
 	 *

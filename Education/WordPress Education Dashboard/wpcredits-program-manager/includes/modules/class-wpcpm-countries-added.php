@@ -38,6 +38,7 @@ final class WPCPM_Countries_Added {
 		'dr congo'                 => 'democratic republic of congo',
 		'czechia'                  => 'czech republic',
 		'czech republic'           => 'czechia',
+		'turkiye'                  => 'turkey',
 	);
 
 	/** The words inside a name that take no capital. */
@@ -130,14 +131,16 @@ final class WPCPM_Countries_Added {
 		$key   = '';
 
 		foreach ( $every as $had => $row ) {
-			if ( self::fold( $row['name'] ) === self::fold( $name ) ) {
+			if ( self::same( $row['name'], $name ) ) {
 				$key = (string) $had;
 			}
 		}
 
+		// The same name typed again corrects how it is written. Another name of the country leaves the one its records show.
+		$keeps         = '' !== $key && self::fold( $every[ $key ]['name'] ) !== self::fold( $name );
 		$key           = '' === $key ? WPCPM_People_Keys::mint_country() : $key;
 		$every[ $key ] = array(
-			'name'   => self::written( $name ),
+			'name'   => $keeps ? $every[ $key ]['name'] : self::written( $name ),
 			'region' => $region,
 			'off'    => false,
 		);
@@ -187,23 +190,44 @@ final class WPCPM_Countries_Added {
 	 * @return string '' for one the forms lack.
 	 */
 	public static function known( string $name ): string {
-		$fold = self::fold( $name );
-		$fold = array( $fold, self::SHORT[ $fold ] ?? $fold );
-
 		foreach ( WPCPM_Countries::options() as $one ) {
-			$names = array( self::fold( (string) $one ) );
-
-			if ( 1 === preg_match( '/\A([^()]+)\(([^()]+)\)\z/u', trim( (string) $one ), $both ) ) {
-				$names[] = self::fold( $both[1] );
-				$names[] = self::fold( $both[2] );
-			}
-
-			if ( array() !== array_intersect( $fold, $names ) ) {
+			if ( self::same( (string) $one, $name ) ) {
 				return (string) $one;
 			}
 		}
 
 		return '';
+	}
+
+	/**
+	 * Whether a name is a country's: its whole name, one of the two of "Myanmar (Burma)", or another name of it,
+	 * whichever of the two the list has.
+	 *
+	 * @param string $country The country's name, as a list has it.
+	 * @param string $name    The name.
+	 * @return bool
+	 */
+	private static function same( string $country, string $name ): bool {
+		$names = self::both_names( $country );
+
+		if ( 1 === preg_match( '/\A([^()]+)\(([^()]+)\)\z/u', trim( $country ), $both ) ) {
+			$names[] = self::fold( $both[1] );
+			$names[] = self::fold( $both[2] );
+		}
+
+		return array() !== array_intersect( self::both_names( $name ), $names );
+	}
+
+	/**
+	 * A name as `fold()` leaves it, and the other one it has in `SHORT`.
+	 *
+	 * @param string $name The name.
+	 * @return string[]
+	 */
+	private static function both_names( string $name ): array {
+		$fold = self::fold( $name );
+
+		return array( $fold, self::SHORT[ $fold ] ?? $fold );
 	}
 
 	/**

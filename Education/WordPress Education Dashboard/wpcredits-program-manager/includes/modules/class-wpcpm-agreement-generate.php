@@ -34,7 +34,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * post's own meta, and can compare the two. It is also why the tests live on it. The
  * handler around it does the parts that cannot be pure, in the order the design fixes:
  * logged in, resolve the institution, nonce, `decide()`, the ceiling, T2's From set, the
- * name, the merge, the post, Airtable, and only then the document.
+ * name, the merge, the post, the institution's index row, and only then the document.
  *
  * **Three refusals that must not print a placeholder, and they are not one refusal.** An
  * empty name, a name with a square bracket in it, and a template carrying a bracketed token
@@ -48,10 +48,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **What a generate may be asked over.** T2's `From` set is `none`, `generated`, `returned`
  * and `revoked`: every state in which the institution still owes the program a signed
  * agreement. The panel only draws the form on those, and the three it leaves out are refused
- * here, because the panel is a courtesy and this is the fence. The reason is on the base
- * rather than on this site: the write below sets `Agreement Kind` to `Program template`, and
- * doing that over an institution whose accepted document is its own paper or a legacy copy
- * would leave the base saying it signed something it did not.
+ * here, because the panel is a courtesy and this is the fence: the write below sets the row's
+ * agreement kind to `Program template`, and doing that over an institution whose accepted
+ * document is its own paper or a legacy copy would leave the record saying it signed something
+ * it did not.
  *
  * **A manager generating on behalf.** The two bespoke agreements and many of the legacy ones
  * are handled by a program manager rather than by the institution, so a manager looking at an
@@ -59,14 +59,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * whichever one they would otherwise fall back to. Which institution that is has exactly one
  * answer here, `WPCPM_Institution_Roster::resolve_institution()`, and `record_for_request()`
  * says why that is the answer and what used to be the second one.
- *
- * **The one failure that must not stop the download.** Airtable is the program's record of
- * this state, and every transition that settles a gate writes it first and refuses when it
- * cannot (T5, T7, T8, T9). Generating settles nothing: it produces a piece of paper. So T2
- * writes the base after the post, and a failed write stamps `_wpcpm_agr_airtable_pending`
- * for the sync to retry and lets the institution have its document, because a base that is
- * one column behind for an hour is a much smaller problem than a partner who cannot get the
- * agreement they were asked to sign.
  */
 class WPCPM_Agreement_Generate {
 
@@ -78,7 +70,7 @@ class WPCPM_Agreement_Generate {
 	 *
 	 * A nuisance control, not an entitlement: generating is cheap, deterministic and
 	 * repeatable, and the only reason to bound it at all is that each one inserts a post and
-	 * patches a row in the base. Ten is more than any institution needs and few enough that
+	 * patches the institution's row. Ten is more than any institution needs and few enough that
 	 * a loop is stopped the same day.
 	 */
 	const CEILING_PER_DAY = 10;
@@ -129,7 +121,7 @@ class WPCPM_Agreement_Generate {
 	 * about yet refuses rather than prints. What is left out is `submitted`, `accepted` and
 	 * `on_file`: a signed copy waiting for review, an accepted agreement, and one the
 	 * program holds on file. In all three a document already stands for the institution and
-	 * generating another would rewrite the base's `Agreement Kind` to say it signed the
+	 * generating another would rewrite the recorded kind of agreement to say it signed the
 	 * program's template.
 	 */
 	const FROM_STATES = array(
@@ -222,7 +214,7 @@ class WPCPM_Agreement_Generate {
 	 *    refuse that the reader typed.
 	 * 8. the merge, which refuses any bracket that survives it. Anything it refuses from
 	 *    here is the template's own state, and the people who can fix it are mailed.
-	 * 9. the post, then Airtable per T2, then the document.
+	 * 9. the post, then the index row per T2, then the document.
 	 *
 	 * The work is in `generate()` and the sending is here, for one reason worth the extra
 	 * name: a method that ends in `exit` cannot be watched by anything that has to keep
@@ -334,23 +326,14 @@ class WPCPM_Agreement_Generate {
 		$today   = wp_date( 'Y-m-d' );
 		$post_id = self::insert_post( $record, $name, $language, $version, $decision );
 
-		// Nothing has been written anywhere at this point: the base is patched below, after
-		// the post, because T2 is the one transition allowed to fail. So this is not the
-		// on-file route's `agreement-not-saved`, which tells the reader Airtable was updated
-		// and the next institutions sync will finish the job. Both halves of that would be false
-		// here.
+		// Nothing has been written anywhere at this point: the index row is patched below, after
+		// the post.
 		if ( ! $post_id ) {
 			self::keep_name( $record );
 			self::bounce( 'agreement-generate-not-saved' );
 		}
 
-		// T2, and the one write in this module that is allowed to fail. See the class
-		// docblock: generating settles nothing, and an institution that cannot get the
-		// document it was asked to sign is a worse outcome than a column the sync fixes.
-		if ( ! self::write_airtable( $record, $version ) ) {
-			update_post_meta( $post_id, WPCPM_Institution_Agreement::META_AIRTABLE_PENDING, 1 );
-			WPCPM_Flash::set( WPCPM_Institutions::FLASH, 'agreement-generated-later' );
-		}
+		self::keep_row( $record, $version );
 
 		return self::document( $merged, $name, $today );
 	}
@@ -815,7 +798,7 @@ class WPCPM_Agreement_Generate {
 	}
 
 	/**
-	 * T2's Airtable write: the kind, the version, and the status when it is still open.
+	 * T2's write of the institution's index row: the kind, the version, and the status when it is still open.
 	 *
 	 * No stage write, deliberately: generating a template is not the program saying yes to
 	 * anything, and the pipeline stage is the program's to move. The status is only written
@@ -824,63 +807,25 @@ class WPCPM_Agreement_Generate {
 	 *
 	 * @param string $record  Institutions record ID.
 	 * @param string $version Template version.
-	 * @return bool Whether the base took the write.
 	 */
-	private static function write_airtable( $record, $version ) {
-		$settings = WPCPM_Settings::get();
-		$fields   = WPCPM_Institutions_Sync::fields();
-
-		// Named through the sync's field map, so the base's spelling is asserted in one
-		// place and against one fixture. `update_records()` sends no `typecast`, so a choice
-		// spelled any other way is a 422 for the whole record.
-		$cells = array(
-			$fields['agr_kind']     => self::AIRTABLE_KIND,
-			$fields['agr_template'] => $version,
+	private static function keep_row( $record, $version ) {
+		$changed = array(
+			'kind'             => self::AIRTABLE_KIND,
+			'template_version' => $version,
 		);
 
 		if ( in_array( self::airtable_status( $record ), self::AIRTABLE_STATUS_OPEN, true ) ) {
-			$cells[ $fields['agr_status'] ] = self::AIRTABLE_STATUS;
+			$changed['status'] = self::AIRTABLE_STATUS;
 		}
 
-		// Once the site keeps the record, its index row takes the same cells and nothing is sent to Airtable.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			$changed = array(
-				'kind'             => self::AIRTABLE_KIND,
-				'template_version' => $version,
-			);
-
-			if ( isset( $cells[ $fields['agr_status'] ] ) ) {
-				$changed['status'] = self::AIRTABLE_STATUS;
-			}
-
-			WPCPM_Institution_Agreement::keep_index( $record, $changed );
-
-			return true;
-		}
-
-		$airtable = new WPCPM_Airtable( $settings );
-		$written  = $airtable->update_records(
-			$settings['institutions_table'],
-			array(
-				array(
-					'id'     => $record,
-					'fields' => $cells,
-				),
-			)
-		);
-
-		// An empty result is a failure too: `update_records()` drops a record it cannot send
-		// and answers with the ones it did, so "nothing was updated" must not read as done.
-		return ! is_wp_error( $written ) && ! empty( $written );
+		WPCPM_Institution_Agreement::keep_index( $record, $changed );
 	}
 
 	/**
-	 * What the base's `Agreement Status` said the last time this site read it.
+	 * What the institution's agreement status says on the site.
 	 *
 	 * From the option first, which every site transition rewrites as well as every sync, and
-	 * from the pipeline index when there is no readable option. Never a live read: T2 is the
-	 * one transition allowed to fail, and an HTTP call to decide whether to make an HTTP call
-	 * is two chances to keep an institution waiting for a document.
+	 * from the pipeline index when there is no readable option.
 	 *
 	 * @param string $record Institutions record ID.
 	 * @return string
@@ -941,10 +886,8 @@ class WPCPM_Agreement_Generate {
 	/**
 	 * What state this institution's agreement is in, as the panel and the queue name it.
 	 *
-	 * The site half of `summary()`, computed from the posts. Deliberately not the base's
-	 * `Agreement Status`: the posts are what say whether a document stands here, the base is
-	 * a second opinion the reconcile is responsible for, and `write_airtable()` already
-	 * refuses to push that column backwards.
+	 * The posts' half of `summary()`. Deliberately not the agreement status in the site's list of
+	 * institutions: the posts are what say whether a document stands here.
 	 *
 	 * @param string $record Institutions record ID.
 	 * @return string A `WPCPM_Institution_Agreement::SUMMARY_*` value, or ''.

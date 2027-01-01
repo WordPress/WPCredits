@@ -45,23 +45,18 @@
 			"Fill the site's record from Airtable at each sync",
 			"From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students' and mentors' emails.",
 			"How the plugin reaches the program's Airtable base: the token it reads and writes with, the token that creates columns, and the base.",
-			"Off, the sync reads Airtable and rewrites the site's list. Once on, it stays on.",
 			"Off, the syncs read Airtable again and rewrite the site's copies.",
 			"Off, the syncs read Airtable as they do now and fill nothing.",
-			"On from the switch: the sync stops reading the Institutions and Countries tables, and no change is sent to Airtable.",
 			"Only mentors holding this Airtable status get an account.",
 			"Read Airtable on a schedule",
 			"Read the lists from Airtable again",
 			"Required for anything the site writes to Airtable",
 			"Set the scopes listed under %s on the token itself at airtable.com/create/tokens, and give it access to the WPCredits base.",
 			"Student registrations are written to Airtable only with it: without it they wait on this site. Listing the bases, tables, columns, statuses and stages Settings offers, and reading each column's description from Airtable. Without it each of those settings is typed, and the built-in descriptions are shown instead. It also lets the Mentors row a mentor made from an application gets carry the applicant's answers: without it the row holds the name, profile, email and Status alone, and the site never updates it later.",
-			"The Airtable stages of an institution's pipeline: the one an approved application starts at, and the ones that count as being in it.",
-			"The Current Stage an institution is created at in Airtable when its application is approved; the stage cannot be left blank.",
 			"The record went back to Airtable on %1$s. Account kept: %2$d.",
 			"The record went back to Airtable on %1$s. Accounts kept: %2$d."
 		],
 		"includes/class-wpcpm-settings.php": [
-			"An approved application's institution is created in Airtable at the starting stage, so there has to be one.",
 			"With nothing to filter by, a sync would read every row of the Airtable table and treat each one as current."
 		],
 		"includes/mail/templates/institutions.php": [
@@ -82,79 +77,19 @@
 		"includes/modules/class-wpcpm-enrollment-card.php": [
 			"Read only: the site does not keep the record now. Change students and mentors in Airtable."
 		],
-		"includes/modules/class-wpcpm-institution-agreement.php": [
-			"At the stage \"%s\". Reinstate after it moves to an active stage in Airtable."
-		],
-		"includes/modules/class-wpcpm-institution-details.php": [
-			"Airtable did not take the change, so nothing was changed here either."
-		],
-		"includes/modules/class-wpcpm-institution-history.php": [
-			"The partnership with the institution was brought over from Airtable."
-		],
 		"includes/modules/class-wpcpm-institution-members.php": [
 			"That is not an Airtable record ID."
 		],
-		"includes/modules/class-wpcpm-institution-panel.php": [
-			"Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later, in Agreements.",
-			"Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later, in Agreements.",
-			"Airtable and the site record were both written, but this institution's state was being rebuilt at that moment. The account opens after the next institutions sync.",
-			"Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.",
-			"Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen's Sync and storage tab: the next reconcile completes it.",
-			"For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.",
-			"Nothing was accepted. Airtable's Current Stage for this institution says the program is not going ahead with it. Change the stage in Airtable first: accepting is the program saying yes, and it must not say yes to a record it has said no to.",
-			"Nothing was reinstated. The institution's stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.",
-			"Record a signed agreement on file for %s? This opens their account on the site and sets Agreement Status to On file in Airtable.",
-			"The name on the document is %1$s. Airtable's Name for this institution is %2$s."
-		],
-		"includes/modules/class-wpcpm-institution-people.php": [
-			"Airtable names %s as the contact, and no member holds that address. Add it below if that person should see the school's students here."
-		],
 		"includes/modules/class-wpcpm-institution-request.php": [
-			"Airtable could not be updated, so nothing was changed here either. The request stays open.",
 			"Assigning a mentor happens in Airtable, and this site learns about it at the next students sync. Closing the row here only says the queue has dealt with it."
 		],
-		"includes/modules/class-wpcpm-institutions-dashboard.php": [
-			"Airtable records the Agreement Status as %s.",
-			"accepted on this site, which Airtable has not confirmed",
-			"on file according to this site, which Airtable has not confirmed"
-		],
-		"includes/modules/class-wpcpm-institutions-sync.php": [
-			"Add an Airtable Personal Access Token and Base ID before syncing.",
-			"Airtable holds no Contact Email for it, and WordPress cannot create an account without an address.",
-			"Only a Confirmed institution is given an account. Move it to Confirmed in Airtable first.",
-			"Record %s has no Name in Airtable. It is in the pipeline under its record ID.",
-			"The Contact Email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor's; for any other, correct the Contact Email in Airtable or the account's address first."
-		],
-		"includes/modules/class-wpcpm-institutions-table.php": [
-			"Creating an account emails a password-set link to the address Airtable holds for the institution. An invitation cannot be recalled once sent."
-		],
 		"includes/modules/class-wpcpm-institutions.php": [
-			"A Contact Email that belongs to no member is the address Airtable names for the institution and nobody who can act for it here.",
 			"A row above carries no usable Airtable record ID, so nothing here can address it. Set Educational Institutions on that row in Airtable.",
-			"Airtable is not connected yet, so no institutions can be synced.",
-			"Airtable is not connected, so no search was made.",
 			"Airtable refused the change, so the row is exactly where it was.",
-			"Airtable sync",
 			"Airtable would not answer, so the checks that keep this control from creating a second Students Reports row could not be run.",
-			"An earlier press of Approve created the institution's Airtable record and then stopped, so the record, and maybe the account, already exist.",
-			"An institution is settled only when the site's record and Airtable's Agreement Status agree. These are the ones where they do not; each is locked until they do.",
-			"Approving this application stopped partway: the institution's Airtable record, and maybe its account, already exist. Press Approve again to finish. Reject, Reject as spam and Put back in the queue are refused until it is.",
-			"At the stage \"%s\", which is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.",
-			"Create an Airtable record and a site account for %1$s, and email a password-set link to %2$s? The Airtable record cannot be removed from here.",
-			"Educational institution records from Airtable, the students each one has in the program, and the state of every Collaboration Agreement. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.",
-			"In Airtable",
 			"Link %s to the institution chosen here? This writes Educational Institutions onto the Students row in Airtable. The row is read again first and the write is refused if it would create a second Students Reports row.",
 			"Linking writes Educational Institutions onto the Students row in Airtable and nothing else. Two rows are refused rather than linked: one carrying a mentor at a status the automation watches, and one whose address already has a Students Reports row. Either write would create a second Students Reports row, which is the duplicate this card exists to stop making more of. A linked row stays on this list until the next sync rebuilds it.",
-			"Nothing happened. Approving this application stopped partway: the institution's Airtable record, and maybe its account, already exist. Press Approve again to finish.",
-			"Nothing was finished. Airtable or this site refused a write; whatever half landed is stamped, and pressing Approve again completes the rest.",
-			"The Name in Airtable has whitespace around it; it prints trimmed here.",
-			"The application is approved. Airtable already held a record for this institution, so it was adopted rather than created; the account is made and the invitation is queued.",
-			"The application is approved. The Airtable record, the pipeline row and the account are created, and the invitation is queued.",
-			"The site and Airtable agree on every agreement.",
-			"This record has no Name in Airtable.",
-			"This row carries a mentor and a status the Airtable automation watches, so writing an institution onto it now would create a second Students Reports row. Deal with the mentor or the status in the base first.",
-			"What Airtable already has",
-			"recorded in the Airtable grid"
+			"This row carries a mentor and a status the Airtable automation watches, so writing an institution onto it now would create a second Students Reports row. Deal with the mentor or the status in the base first."
 		],
 		"includes/modules/class-wpcpm-mentor-activation.php": [
 			"A mentor on this site already: nothing was sent, and nothing was written to Airtable.",
@@ -425,18 +360,6 @@
 		"includes/class-wpcpm-airtable.php": [
 			"That is not an Airtable record ID."
 		],
-		"includes/modules/class-wpcpm-institutions-move.php": [
-			"Airtable",
-			"Airtable refused the record comments, so nothing was brought over. Give the token the scope data.recordComments:read, or run with --skip-comments and bring the comments over later.",
-			"Changed in Airtable since it was brought, and not brought again: %1$s of %2$s.",
-			"Imported from Airtable",
-			"Imported from Airtable (Comments column)",
-			"Imported from Airtable (FreeScout column)",
-			"Imported from Airtable (a record comment)",
-			"That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.",
-			"That saved read is not from this site's last sync. Read Airtable again.",
-			"The comments of %s could not be read, as Airtable no longer has the record, so none of them comes over."
-		],
 		"includes/modules/class-wpcpm-mentor-airtable-row.php": [
 			"Airtable did not confirm that it deleted the row.",
 			"The search found no row yet, but Airtable may still store it: look for %s in the Mentors table in a minute and delete it by hand."
@@ -487,9 +410,6 @@
 			"Filled from Airtable.",
 			"Imported from Airtable",
 			"Imported from Airtable (a record comment)"
-		],
-		"includes/modules/class-wpcpm-institution-approval.php": [
-			"Airtable did not answer with a record ID, so nothing was created here either."
 		],
 		"includes/modules/class-wpcpm-mentor-application-queue.php": [
 			"A mentor on this site already: nothing was sent, and nothing was written to Airtable."

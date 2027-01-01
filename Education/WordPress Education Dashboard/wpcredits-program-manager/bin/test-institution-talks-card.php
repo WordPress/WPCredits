@@ -65,11 +65,8 @@ echo "\n=== Who ===\n";
 
 fresh();
 ck( 'a member, another account and nobody are drawn nothing', array( draw( 40 ), draw( 30 ), draw( 0 ) ), array( '', '', '' ) );
-$GLOBALS['on_site'] = false;
-ck( 'outside site mode an Administrator is drawn nothing', draw( 7 ), '' );
-$GLOBALS['on_site'] = true;
 $page = draw( 7 );
-ck( 'an Administrator in site mode is drawn the card in the shell, its anchor on the section', array( has( $page, '<section class="wpcpm-ui-fold-card" id="wpcpm-talks">' ), has( $page, 'Partnership' ) ), array( true, true ) );
+ck( 'an Administrator is drawn the card in the shell, its anchor on the section', array( has( $page, '<section class="wpcpm-ui-fold-card" id="wpcpm-talks">' ), has( $page, 'Partnership' ) ), array( true, true ) );
 
 $drawn  = as_drawn( $page );
 $before = array( $GLOBALS['opts'], $GLOBALS['posts'], $GLOBALS['pmeta'] );
@@ -77,9 +74,6 @@ $note   = array( 'action' => 'wpcpm_talks_note', 'key' => S, '_wpnonce' => 'nonc
 $close  = array( 'action' => 'wpcpm_talks_close', 'key' => 'lead-5', 'wpcpm_talks_lead_nonce' => 'nonce-wpcpm_talks_close_lead-5' );
 ck( 'a member\'s hand-made post with a valid nonce to each action answers 403', array( post_as( 40, 'handle_save', array_merge( $drawn, array( 'stage' => 'SPAM', 'leave' => '1' ) ) ), post_as( 40, 'handle_note', $note ), post_as( 40, 'handle_close', $close ), post_as( 40, 'handle_reopen', array_merge( $close, array( 'wpcpm_talks_lead_nonce' => 'nonce-wpcpm_talks_reopen_lead-5' ) ) ) ), array( $refusal, $refusal, $refusal, $refusal ) );
 ck( 'and nothing was written', array( $GLOBALS['opts'], $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['remote'], $GLOBALS['detach'] ), array_merge( $before, array( array(), array() ) ) );
-$GLOBALS['on_site'] = false;
-ck( 'outside site mode an Administrator\'s post is refused alike, nothing written', array( post_as( 7, 'handle_save', array_merge( $drawn, array( 'next_step' => 'Call' ) ) ), post_as( 7, 'handle_note', $note ), $GLOBALS['posts'] === $before[1] ), array( $refusal, $refusal, true ) );
-$GLOBALS['on_site'] = true;
 ck( 'a nonce for another school is refused, keyed to the posted key', post_as( 7, 'handle_save', array_merge( $drawn, array( 'key' => LONG ) ) ), 'nonce:wpcpm_talks_save_' . LONG );
 ck( 'a key of neither shape is refused with the policy\'s 403', post_as( 7, 'handle_save', array( 'key' => 'nope', '_wpnonce' => 'nonce-wpcpm_talks_save_nope' ) ), $refusal );
 
@@ -496,9 +490,6 @@ ob_start();
 WPCPM_Institution_Talks::render( $p4_lead, array( 'named' => false ) );
 $GLOBALS['admin_cases']['a lead\'s page, its help desk link and Open the help desk link'] = (string) ob_get_clean();
 WPCPM_UI::leave();
-$GLOBALS['on_site'] = false;
-ck( 'p4_off: outside site mode the card, and with it both boxes, is not drawn', draw( 7 ), '' );
-$GLOBALS['on_site'] = true;
 
 echo "\n=== Notes ===\n";
 
@@ -618,9 +609,8 @@ echo "\n=== Words (U9) ===\n";
 $talks_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php' );
 ck( 'the four sentences of fix round 1 are gone and their new words are there', array( has( $talks_source, 'The talks could not be kept on the site' ), has( $talks_source, 'opens again with the next sync.\', \'wpcredits' ) && ! has( $talks_source, 'is still locked. It opens again with the next sync.' ), has( $talks_source, 'Given as %s' ), has( $talks_source, 'The lead is in the talks now' ), has( $talks_source, 'That note is added already.' ), has( $talks_source, 'The country was given as %s, which is not in the program\\\'s list. Choose one from the list.' ) ), array( false, false, false, false, false, true ) );
 
-// The Institutions check (words only). The talks are changed here only once the site keeps the institutions' record
-// (`wpcpm_talks_not_on_site` above), so the sentence for a gate still locked is drawn in that state alone: it names the
-// run by the name it has then, and the class says sync in no sentence.
+// The Institutions check (words only): the sentence for a gate still locked names the run by its name, and the class
+// says sync in no sentence.
 preg_match_all( "/(?:__|esc_html__|esc_attr__|_n|_x)\\(\\s*'((?:[^'\\\\]|\\\\.)*)'/", $talks_source, $talks_said );
 ck( 'a gate still locked opens again with the next Institutions check, and no sentence of the talks says sync', array( has( $talks_source, "__( 'Its Institution Dashboard is still locked. It opens again with the next Institutions check.', 'wpcredits-program-manager' )" ), array_values( preg_grep( '/sync/i', $talks_said[1] ) ) ), array( true, array() ) );
 
@@ -637,10 +627,7 @@ ck( 'Program details is the last field before the action row, a textarea of four
 $pd_lead      = WPCPM_Institution_Leads::add( array( 'name' => 'Wyższa Szkoła Programowa', 'country' => PL, 'assigned' => 7, 'source' => 'test' ), 7, false );
 $pd_lead_page = draw( 7, $pd_lead );
 ck( 'and for a lead, after its own fields and the two that follow them', array( array_slice( field_order( $pd_lead_page ), -3 ), 1 === preg_match( '#id="wpcpm-talks-program-details-hint">[^<]*</p></div>(?:<input type="hidden"[^>]*>)*<div class="wpcpm-ui-actions">#', $pd_lead_page ) ), array( array( 'estimated-students', 'first-students', 'program-details' ), true ) );
-ck( 'a member of a school and a signed-out visitor never get it; outside site mode it is not drawn', array( has( draw( 40 ), 'Program details' ), has( draw( 0 ), 'Program details' ) ), array( false, false ) );
-$GLOBALS['on_site'] = false;
-ck( 'outside site mode nothing is drawn and a post is refused', array( draw( 7 ), post_as( 7, 'handle_save', array( 'action' => 'wpcpm_talks_save', 'key' => S, '_wpnonce' => 'nonce-wpcpm_talks_save_' . S, 'program_details' => 'x' ) ), WPCPM_Institution_Talks::facts( S )['program_details'] ), array( '', $refusal, '' ) );
-$GLOBALS['on_site'] = true;
+ck( 'a member of a school and a signed-out visitor never get it', array( has( draw( 40 ), 'Program details' ), has( draw( 0 ), 'Program details' ) ), array( false, false ) );
 ck( 'a save with text stores it with its line breaks, the history row names the field and not the text', array( save_as( 7, array( 'program_details' => str_replace( "\n", "\r\n", $details_text ) ) ), WPCPM_Institution_Talks::facts( S )['program_details'], rows_of( S, 'talks_saved' )[0]['message'] ?? null, false !== strpos( (string) json_encode( WPCPM_Institution_Audit::entries_for( S, 0 ) ), 'Hours: 120' ), $GLOBALS['remote'] ), array( back(), $details_text, 'The partnership was updated: Program details.', false, array() ) );
 ck( 'printed escaped, with its line breaks, inside the card\'s form', array( has( draw( 7 ), "rows=\"4\">\nHours: 120 a semester.\nReports: monthly, to the dean.\n" ), has( draw( 7 ), '<script' ) ), array( true, false ) );
 $pd_rows = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
@@ -858,9 +845,6 @@ ck( 'X4: the lead\'s lock held: the busy sentence, nothing written', array( post
 $GLOBALS['held'] = array();
 ck( 'X4: a member\'s hand-made post, and a school\'s key, answer the policy\'s 403, nothing written', array( post_as( 40, 'handle_delete', $x4_form ), post_as( 7, 'handle_delete', array( 'action' => 'wpcpm_talks_delete', 'key' => S, '_wpnonce' => 'nonce-wpcpm_talks_delete_' . S ) ), array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) === $x4_before ), array( $refusal, $refusal, true ) );
 ck( 'X4: a nonce for another lead is refused, keyed to the posted key', post_as( 7, 'handle_delete', array_merge( $x4_form, array( 'key' => $x4_n1 ) ) ), 'nonce:wpcpm_talks_delete_' . $x4_n1 );
-$GLOBALS['on_site'] = false;
-ck( 'X4: outside site mode a post is refused alike', array( post_as( 7, 'handle_delete', $x4_form ), lead_post( $x4_n0 )->post_status ), array( $refusal, 'private' ) );
-$GLOBALS['on_site'] = true;
 update_post_meta( (int) substr( $x4_n0, 5 ), WPCPM_Institution_Leads::META_PROMOTED, 'recEXA0000000X402' );
 ck( 'X4: a lead whose move into the talks did not finish is refused with the whole-branch wave\'s sentence', array( post_as( 7, 'handle_delete', delete_form( draw( 7, $x4_n0 ) ) ), flash_of( 7 )['text'] ?? null, lead_post( $x4_n0 )->post_status ), array( 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $x4_n0 . '#wpcpm-talks', 'This lead has not finished becoming an institution. Choose the stage again and save to finish it.', 'private' ) );
 ck( 'X4: init() hooks the delete handler, with no nopriv', array( 1 === preg_match( "/add_action\\( 'admin_post_' \\. self::ACTION_DELETE, array\\( __CLASS__, 'handle_delete' \\) \\);/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php' ) ), has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php' ), 'admin_post_nopriv_' ), WPCPM_Institution_Talks::ACTION_DELETE ), array( true, false, 'wpcpm_talks_delete' ) );
@@ -1164,10 +1148,7 @@ fresh();
 ck( 'Partnership is the form and the record, Notes the notes and Add a note under a card of its own; the whole card is both, as a lead\'s page draws it', array( parts_in( draw_part( 7, 'partnership' ) ), parts_in( draw_part( 7, 'notes' ) ), parts_in( draw( 7 ) ) ), array( array( 1, 1, 1, 0, 0, 0 ), array( 0, 0, 0, 1, 1, 0 ), array( 1, 1, 1, 0, 1, 1 ) ) );
 ck( 'nobody but an Administrator is drawn either, and draws() says so', array( draw_part( 40, 'partnership' ), draw_part( 40, 'notes' ), WPCPM_Institution_Talks::draws( S ) ), array( '', '', false ) );
 $GLOBALS['uid'] = 7;
-ck( 'draws(): a school of the index, no other record, no ID that is none, nothing outside site mode', array( WPCPM_Institution_Talks::draws( S ), WPCPM_Institution_Talks::draws( 'recEXA00000000099' ), WPCPM_Institution_Talks::draws( 'x' ) ), array( true, false, false ) );
-$GLOBALS['on_site'] = false;
-ck( 'draws() outside site mode', WPCPM_Institution_Talks::draws( S ), false );
-$GLOBALS['on_site'] = true;
+ck( 'draws(): a school of the index, no other record, no ID that is none', array( WPCPM_Institution_Talks::draws( S ), WPCPM_Institution_Talks::draws( 'recEXA00000000099' ), WPCPM_Institution_Talks::draws( 'x' ) ), array( true, false, false ) );
 
 // Each page takes its own form's outcome and typing, and leaves the other's where it is.
 $sp_page = draw_part( 7, 'partnership' );

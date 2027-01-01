@@ -1725,6 +1725,7 @@ echo "\n=== The instructions ===\n";
 
 $words_rules  = WPCPM_Handbook_Answer::words_instructions();
 $answer_rules = WPCPM_Handbook_Answer::answer_instructions();
+ck( 'the model is told that the person does not see the passages', false !== strpos( $answer_rules, 'The person does not see the passages, so never mention them.' ), true );
 
 foreach ( array(
 	'for the words: the question\'s language, named in English'          => array( $words_rules, 'the language the question is written in' ),

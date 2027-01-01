@@ -40,15 +40,6 @@ class WPCPM_Institution_Assignment {
 	/** The email that tells an Administrator an institution is assigned to them. */
 	const MAIL_ASSIGNED = 'institution-assigned';
 
-	/** The details card's Assigned Administrator form: the admin-post action, and its nonce's name before the record. */
-	const ACTION_SAVE = 'wpcpm_institution_assign';
-
-	/** The posted Administrator: a user ID, or 0 for nobody. */
-	const FIELD = 'wpcpm_assigned';
-
-	/** The id of the outcome line, where a save lands: in view, and given the focus by the script. */
-	const OUTCOME_ID = 'wpcpm-details-assignment-outcome';
-
 	/**
 	 * The stored Administrator, whoever that account is now.
 	 *
@@ -288,27 +279,18 @@ class WPCPM_Institution_Assignment {
 	}
 
 	/**
-	 * Where an Administrator opens an institution: its page on the Institution Dashboard, at the details
-	 * card on the Your institution view (`card_url()`), or the front page while the page has no address.
-	 * Once the site keeps the record (Institutions off Airtable, release 2), at its Partnership card on the For
-	 * Administrators view, where the assignment is changed. Not escaped: the assignment mail's link.
+	 * Where an Administrator opens an institution: its page on the Institution Dashboard, at its Partnership card on the
+	 * For Administrators view (`card_url()`), where the assignment is changed, or the front page while the page has no
+	 * address. Not escaped: the assignment mail's link.
 	 *
 	 * @param string $record_id The institution's record ID.
 	 * @return string An address.
 	 */
 	public static function page_url( $record_id ) {
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			$talks = WPCPM_Institutions_Dashboard::card_url( 'talks', trim( (string) $record_id ) );
+		$talks = WPCPM_Institutions_Dashboard::card_url( 'talks', trim( (string) $record_id ) );
 
-			if ( '' !== $talks ) {
-				return $talks;
-			}
-		}
-
-		$url = WPCPM_Institutions_Dashboard::card_url( 'details', trim( (string) $record_id ), WPCPM_Institution_Details_Card::ANCHOR );
-
-		if ( '' !== $url ) {
-			return $url;
+		if ( '' !== $talks ) {
+			return $talks;
 		}
 
 		$url = add_query_arg( WPCPM_Institution_Roster::ARG_VIEW, trim( (string) $record_id ), home_url( '/' ) );
@@ -357,242 +339,6 @@ class WPCPM_Institution_Assignment {
 		}
 
 		return isset( $snapshot['email'] ) ? trim( (string) $snapshot['email'] ) : '';
-	}
-
-	/**
-	 * Draw the Assigned Administrator section of the details card.
-	 *
-	 * Only an Administrator reads it: who follows an institution up is the program's business, not the
-	 * school's. It names the stored Administrator (or says nobody is assigned) and holds one closed fold
-	 * with the field to change it.
-	 *
-	 * @param string     $record_id The institution's record ID.
-	 * @param bool       $checker   Whether the reader is an Administrator.
-	 * @param array|null $message   The outcome of the last post as type and text, or null.
-	 */
-	public static function render( $record_id, $checker, $message = null ) {
-		$record = trim( (string) $record_id );
-
-		if ( ! $checker || ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
-			return;
-		}
-
-		// Drawn with the shared parts, as the card that draws this section is (Stage B, Task 19).
-		self::render_parts( $record, $message );
-	}
-
-	/**
-	 * Who the field offers: Nobody first, then every Administrator; one that lost the capability is not offered again.
-	 *
-	 * @return array<int, string>
-	 */
-	private static function options() {
-		return array( 0 => __( 'Nobody', 'wpcredits-program-manager' ) ) + self::choices();
-	}
-
-	/**
-	 * The option chosen in the field: the stored Administrator while they are offered, Nobody otherwise.
-	 *
-	 * @param int   $stored  The stored ID.
-	 * @param array $options What `options()` offers.
-	 * @return int
-	 */
-	private static function chosen( $stored, array $options ) {
-		return isset( $options[ $stored ] ) ? (int) $stored : 0;
-	}
-
-	/**
-	 * The words read while nobody is assigned.
-	 *
-	 * @return string
-	 */
-	private static function nobody_yet() {
-		return __( 'Nobody yet', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * The field's placeholder.
-	 *
-	 * @return string
-	 */
-	private static function find_words() {
-		return __( 'Type to find an Administrator', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * What the field's list says when no name matches.
-	 *
-	 * @return string
-	 */
-	private static function none_words() {
-		return __( 'No Administrator has that name.', 'wpcredits-program-manager' );
-	}
-
-	/**
-	 * The hidden fields the form posts after its nonce: its action and the institution.
-	 *
-	 * @param string $record The institution's record ID.
-	 * @return array<string, string>
-	 */
-	private static function form_fields( $record ) {
-		return array(
-			'action' => self::ACTION_SAVE,
-			'record' => (string) $record,
-		);
-	}
-
-	/**
-	 * The Assigned Administrator section on the shared parts (design 6.4), for an Administrator alone: an in-card heading,
-	 * the outcome of the last post under it, where its way back lands (its id on a wrapper, since the shell's message
-	 * takes none), a key and value row naming the stored Administrator (its words as they are, the sheet breaking a long one, or "Nobody yet" of the empty
-	 * kind), and the inner fold Change who follows it up: the one combobox and one primary.
-	 *
-	 * @param string     $record  The institution's record ID.
-	 * @param array|null $message The outcome of the last post as type and text, or null.
-	 */
-	private static function render_parts( $record, $message ) {
-		$heading = 'wpcpm-details-assignment-heading';
-
-		echo WPCPM_UI::heading( __( 'Assigned Administrator', 'wpcredits-program-manager' ), 'h4', $heading ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
-
-		// The outcome under the heading, where its way back lands; a refusal in the open fold, directly over the form it
-		// refused, its way back landing there with it (Gate B round 2, F2).
-		$outcome = is_array( $message ) ? sprintf( '<div id="%1$s">%2$s</div>', esc_attr( self::OUTCOME_ID ), WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-details__message' ) ) : '';
-		$refusal = is_array( $message ) && 'error' === $message[0];
-
-		if ( ! $refusal ) {
-			echo $outcome; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
-		}
-
-		$stored = self::stored_of( $record );
-		$name   = self::label( $stored );
-		$label  = array(
-			'key'    => 'label',
-			'label'  => '',
-			'kind'   => 'text',
-			'header' => true,
-		);
-		$text   = array(
-			'key'   => 'value',
-			'label' => '',
-			'kind'  => 'text',
-		);
-
-		$table = WPCPM_UI::table_open(
-			array( $label, $text ),
-			array(
-				'keyvalue'   => true,
-				'labelledby' => $heading,
-			)
-		)
-			. WPCPM_UI::row_open()
-			. WPCPM_UI::cell( $label, esc_html__( 'Administrator', 'wpcredits-program-manager' ) )
-			. WPCPM_UI::cell( $text, esc_html( '' !== $name ? $name : self::nobody_yet() ), '' !== $name ? '' : 'empty' )
-			. WPCPM_UI::row_close() . WPCPM_UI::table_close();
-
-		echo $table; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-
-		$options = self::options();
-		$fold    = WPCPM_UI::inner_open(
-			array(
-				'title' => __( 'Change who follows it up', 'wpcredits-program-manager' ),
-				'open'  => is_array( $message ),
-				'id'    => 'wpcpm-details-assignment',
-			)
-		);
-
-		echo $fold . ( $refusal ? $outcome : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in WPCPM_Dashboard_Card::message().
-		printf(
-			'<form method="post" action="%1$s" novalidate data-wpcpm-once data-wpcpm-busy="%2$s">',
-			esc_url( admin_url( 'admin-post.php' ) ),
-			esc_attr__( 'Saving', 'wpcredits-program-manager' )
-		);
-		echo WPCPM_UI::nonce( self::ACTION_SAVE . '_' . $record ) . WPCPM_Institution_Details_Card::hidden_html( self::form_fields( $record ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in hidden_html().
-		$field  = WPCPM_UI::field(
-			array(
-				'type'    => 'combo',
-				'id'      => 'wpcpm-details-assigned',
-				'name'    => self::FIELD,
-				'label'   => __( 'Administrator', 'wpcredits-program-manager' ),
-				'value'   => self::chosen( $stored, $options ),
-				'options' => $options,
-				'find'    => self::find_words(),
-				'none'    => self::none_words(),
-			)
-		);
-		$button = WPCPM_UI::button(
-			array(
-				'label' => __( 'Save', 'wpcredits-program-manager' ),
-				'side'  => 'front',
-			)
-		);
-
-		echo $field . WPCPM_UI::actions( array( $button ) ) . '</form>' . WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-	}
-
-	/**
-	 * Save the Administrator an Administrator posted from the details card.
-	 *
-	 * The order is the tracks form's: the nonce keyed to the posted record, the record's shape, the policy
-	 * against the institution the form names, then the manager ground (which the policy's details action
-	 * does not require, since members pass it), and only then `assign()`, under the school's lock. A value
-	 * that is no whole number is never read as nobody: it is refused as an account that is no
-	 * Administrator. Ends the request with the outcome flashed on the card's channel.
-	 */
-	public static function handle_save() {
-		$record = WPCPM_Request::posted_text( 'record' );
-
-		check_admin_referer( self::ACTION_SAVE . '_' . $record );
-
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
-			wp_die( esc_html( WPCPM_Institution_Policy::refusal()->get_error_message() ), 403 );
-		}
-
-		$decision = WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS, WPCPM_Institution_Policy::subject_institution( $record ) );
-
-		if ( empty( $decision['allowed'] ) || WPCPM_Institution_Policy::GROUND_MANAGER !== $decision['ground'] ) {
-			wp_die( esc_html( WPCPM_Institution_Policy::refusal()->get_error_message() ), 403 );
-		}
-
-		$posted  = WPCPM_Request::posted_text( self::FIELD );
-		$user_id = ctype_digit( $posted ) ? (int) $posted : -1;
-		$actor   = get_current_user_id();
-
-		// The record's whole answers are read and written under the school's lock, as the other card saves do.
-		$lock  = WPCPM_Institution_Request::school_lock_name( $record );
-		$token = WPCPM_Lock::take( $lock, WPCPM_Institution_Request::LOCK_TTL );
-
-		if ( '' === $token ) {
-			WPCPM_Institution_Details_Card::finish( $record, 'saving-busy', array( 'section' => 'assignment' ), self::OUTCOME_ID );
-		}
-
-		$emailed = false;
-
-		try {
-			WPCPM_Institution_Record::forget_cached( $record );
-
-			$saved = self::assign( $record, $user_id, $actor, true, $emailed );
-		} finally {
-			WPCPM_Lock::release( $lock, $token );
-		}
-
-		if ( is_wp_error( $saved ) ) {
-			WPCPM_Institution_Details_Card::finish(
-				$record,
-				'said',
-				array(
-					'text'    => $saved->get_error_message(),
-					'section' => 'assignment',
-				),
-				self::OUTCOME_ID
-			);
-		}
-
-		// The email goes to the new Administrator unless they made the change themselves, or nobody is assigned;
-		// the notice says they were emailed only when the email was handed off.
-		$status = $saved ? ( $emailed ? 'assignment-emailed' : 'assignment-saved' ) : 'nothing';
-
-		WPCPM_Institution_Details_Card::finish( $record, $status, array( 'section' => 'assignment' ), self::OUTCOME_ID );
 	}
 
 	/**

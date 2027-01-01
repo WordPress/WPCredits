@@ -338,7 +338,6 @@ echo "\n=== Who may, and the file ===\n";
 
 here();
 ck( 'a member is shown nothing', page( array(), 40 ), '' );
-ck( 'the view is there only once the site keeps the record', array( View::shown(), ( static function () { $GLOBALS['on_site'] = false; $shown = View::shown(); $GLOBALS['on_site'] = true; return $shown; } )() ), array( true, false ) );
 $file = ( static function () { $m = new ReflectionMethod( 'WPCPM_Institution_Agreements_View', 'matrix' ); $m->setAccessible( true ); $p = new ReflectionMethod( 'WPCPM_Institution_Agreements_View', 'picked' ); $p->setAccessible( true ); return static function ( $show ) use ( $m, $p ) { WPCPM_Institution_Talks_View::forget(); View::forget(); return $m->invoke( null, $p->invoke( null, $show, '', array() ), $show ); }; } )();
 ck( 'the file: seven columns, a row a school, a test one named so', array( $file( 'force' )[0], $file( 'force' )[2], $file( 'missing' )[2][0] ), array(
 	array( 'School', 'Country', 'Administrator', 'Stage', 'Agreement', 'Since', 'Template version' ),
@@ -346,7 +345,7 @@ ck( 'the file: seven columns, a row a school, a test one named so', array( $file
 	'Example Test College (Test)',
 ) );
 $ask = static function ( $uid, $nonce ) { $GLOBALS['uid'] = $uid; $_REQUEST = array( '_wpnonce' => $nonce ); $_POST = $_REQUEST; $_GET = $_REQUEST; try { View::handle_csv(); } catch ( Exception $e ) { $_GET = array(); $_POST = array(); return $e->getMessage(); } return 'sent'; };
-ck( 'without its nonce, for a member, and outside site mode it is refused', array( $ask( 7, 'x' ), 0 === strpos( $ask( 40, 'nonce-' . View::ACTION_CSV ), 'wp_die:' ), ( static function () use ( $ask ) { $GLOBALS['on_site'] = false; $end = $ask( 7, 'nonce-' . View::ACTION_CSV ); $GLOBALS['on_site'] = true; return 0 === strpos( $end, 'wp_die:' ); } )() ), array( 'nonce:' . View::ACTION_CSV, true, true ) );
+ck( 'without its nonce, and for a member, it is refused', array( $ask( 7, 'x' ), 0 === strpos( $ask( 40, 'nonce-' . View::ACTION_CSV ), 'wp_die:' ) ), array( 'nonce:' . View::ACTION_CSV, true ) );
 ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return page( array( 'wpcpm_agreements_show' => 'missing' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'institution-agreements', 'wpcpm_agreements_show' => 'missing' ) );
 ck( 'who else has this school open is asked for, once, and stands under the page\'s messages and above the item', wpcpm_test_presence( static function () { return page( array( 'wpcpm_institution' => HALF ) ); }, '<!--messages-->', '<article' ), array( array( 'school:' . HALF ), 1, true ) );
 ck( 'and not for a school that is not in the list, nor on the list of schools', array( wpcpm_test_presence( static function () { return page( array( 'wpcpm_institution' => 'recNOBODY00000000' ) ); } )[0], wpcpm_test_presence( static function () { return page(); } )[0] ), array( array(), array() ) );

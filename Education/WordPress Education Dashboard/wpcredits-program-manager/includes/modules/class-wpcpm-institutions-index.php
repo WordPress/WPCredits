@@ -10,13 +10,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The site's copy of the Institutions table, one row per Airtable record.
+ * The site's record of institutions, one row each, keyed by record ID.
  *
- * Written whole by the institutions sync's `records` phase and read by every screen that
- * lists institutions, so no page has to reach Airtable to draw the pipeline. It is also the
+ * The only list of them there is, read by every screen that lists institutions and written a row at a time
+ * (`insert()`, `patch()`, `patch_by()`). It is also the
  * fence's roll call: `WPCPM_Institution_Members::attach()` refuses a record this index does
  * not hold, which is why the approval handler inserts its row here before it stamps an
- * account. A record the site has never read cannot acquire members.
+ * account. A record the site does not hold cannot acquire members.
  *
  * What a row holds is deliberately short: the columns the pipeline table, the consent
  * report and the agreement column draw, and nothing else. No department, no prose, no
@@ -24,8 +24,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * read on ordinary admin requests and printed on a screen every program manager sees.
  *
  * Every read goes through `read()`, which discards a stored copy at the wrong version.
- * A shape change bumps `VERSION`, the next sync rewrites the option, and until then the
- * screens draw an empty pipeline rather than misread an old one.
+ * Nothing can build this option again, so a change of a row's shape has to bring the stored rows
+ * to the new shape itself: a bump of `VERSION` alone would leave every screen with an empty pipeline.
  */
 class WPCPM_Institutions_Index {
 
@@ -51,16 +51,10 @@ class WPCPM_Institutions_Index {
 	/** How long a patch waits between two asks for its lock, in microseconds: a tenth of a second. */
 	const LOCK_PAUSE = 100000;
 
-	/** How old, in minutes, the last complete read of the Institutions table may be when the setting is turned on. */
-	const MOVE_READ_MINUTES = 15;
-
-	/** How many schools a refusal of the switch names at most. */
-	const MOVE_NAMES = 5;
-
 	/**
-	 * The keys every row carries, with the value each takes when Airtable has none.
+	 * The keys every row carries, with the value each takes when there is none.
 	 *
-	 * `name` is stored as Airtable holds it, trailing space and all: ten records end in one,
+	 * `name` is stored as it was given, trailing space and all: ten records end in one,
 	 * and a comparison that trimmed on one side and not the other is the shape of bug this
 	 * module keeps meeting. Renderers trim.
 	 *
@@ -96,128 +90,12 @@ class WPCPM_Institutions_Index {
 	}
 
 	/**
-	 * Whether the site keeps the record of institutions (Institutions off Airtable, release 2).
-	 *
-	 * The setting `institutions_on_site`, off by default. On, nothing reads the Institutions or the
-	 * Countries table: the sync builds its run from these rows and the countries map as last read, the
-	 * queue's duplicate search and the approval's adoption search match these rows (`matching()`), the
-	 * acceptance reads the stage from its row, and the mentors sync names institutions from them. Off,
-	 * every one of those paths reads Airtable as it always did, and the next sync rewrites this index.
-	 *
-	 * @return bool
-	 */
-	public static function on_site() {
-		return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) );
-	}
-
-	/**
-	 * Whether the setting may be turned from off to on now (the whole-branch wave of release 2, W1).
-	 *
-	 * Off, the agreement paths write Airtable and the school's agreement option, never the index row: the next
-	 * sync brings the row. On, the first run rebuilds every option from its row, so a row behind its option would
-	 * lock a settled school out, and nothing reads Airtable again to repair it. Three questions, asked in this
-	 * order: a sync run in flight (stalled included, since it resumes); no complete read of the Institutions table
-	 * in the last `MOVE_READ_MINUTES` (the index's own `read`, which only `write()` sets, and only a read of Airtable
-	 * calls it: a run in site mode reads nothing and moves it not; `patch_by()` and `insert()` keep it); a row whose school's agreement
-	 * option exists with an Airtable status that is not the row's agreement status, both trimmed.
-	 *
-	 * Asked by the settings screen's save that turns the setting on, and by nothing that turns it off or saves it
-	 * already on. A write made another way (`WPCPM_Settings::patch()`, so `wp wpcredits setting`, or a direct
-	 * option write) does not ask it.
-	 *
-	 * @return true|WP_Error `wpcpm_move_running`, `wpcpm_move_stale` or `wpcpm_move_behind`, with its sentence.
-	 */
-	public static function may_turn_on() {
-		if ( WPCPM_Institutions_Sync::is_running() ) {
-			return new WP_Error( 'wpcpm_move_running', __( 'The institutions\' record was not moved: the sync is running. Wait until it finishes, then save again.', 'wpcredits-program-manager' ) );
-		}
-
-		// The time the Institutions table was last read into this list, not the time of the last completed run.
-		self::forget_cached();
-
-		$read = (int) self::read()['read'];
-
-		if ( $read <= 0 || time() - $read > self::MOVE_READ_MINUTES * 60 ) {
-			return new WP_Error(
-				'wpcpm_move_stale',
-				sprintf(
-					/* translators: %d: how many minutes old the last read of the Institutions table may be. */
-					__( 'The institutions\' record was not moved: the site has not finished reading the Institutions table in the last %d minutes. Run the sync on Institutions > Sync and storage, then save again.', 'wpcredits-program-manager' ),
-					self::MOVE_READ_MINUTES
-				)
-			);
-		}
-
-		$behind = array_values( self::behind_on_agreements() );
-		$count  = count( $behind );
-
-		if ( 0 === $count ) {
-			return true;
-		}
-
-		if ( 1 === $count ) {
-			return new WP_Error(
-				'wpcpm_move_behind',
-				sprintf(
-					/* translators: %s: an institution's name. */
-					__( 'The institutions\' record was not moved: the site\'s list is behind on the agreement of %s. Run the sync on Institutions > Sync and storage, then save again.', 'wpcredits-program-manager' ),
-					$behind[0]
-				)
-			);
-		}
-
-		return new WP_Error(
-			'wpcpm_move_behind',
-			sprintf(
-				/* translators: 1: how many institutions, 2: the names of the first five of them. */
-				_n( 'The institutions\' record was not moved: the site\'s list is behind on the agreements of %1$d institutions (%2$s). Run the sync on Institutions > Sync and storage, then save again.', 'The institutions\' record was not moved: the site\'s list is behind on the agreements of %1$d institutions (%2$s). Run the sync on Institutions > Sync and storage, then save again.', $count, 'wpcredits-program-manager' ),
-				$count,
-				wp_sprintf_l( '%l', array_slice( $behind, 0, self::MOVE_NAMES ) )
-			)
-		);
-	}
-
-	/**
-	 * The schools the site's list is behind on: those whose agreement option exists with an Airtable status that is not
-	 * their row's agreement status, both trimmed, in the index's order. The switch's third question
-	 * (`may_turn_on()`), and what is asked once more after the switch is saved.
-	 *
-	 * @return array<string, string> Record ID => the school's name, trimmed, or its record ID for a school with none.
-	 */
-	public static function behind_on_agreements() {
-		// The table's copy, not this request's.
-		self::forget_cached();
-
-		$behind = array();
-
-		foreach ( self::rows() as $record_id => $row ) {
-			$record_id = (string) $record_id;
-			$option    = WPCPM_Institution_Agreement::option( $record_id );
-
-			if ( ! is_array( $option ) ) {
-				continue;
-			}
-
-			$held   = isset( $option['airtable_status'] ) && is_scalar( $option['airtable_status'] ) ? trim( (string) $option['airtable_status'] ) : '';
-			$listed = isset( $row['agreement']['status'] ) && is_scalar( $row['agreement']['status'] ) ? trim( (string) $row['agreement']['status'] ) : '';
-
-			if ( $held !== $listed ) {
-				$name                 = isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
-				$behind[ $record_id ] = '' !== $name ? $name : $record_id;
-			}
-		}
-
-		return $behind;
-	}
-
-	/**
-	 * The rows that are this institution, by name or by contact address: what the base was asked before
-	 * the site kept the record (release 2), asked of the index instead.
+	 * The rows that are this institution, by name or by contact address.
 	 *
 	 * The rule: the row's name folded (`fold()`, the one fold the leads' search uses too, so a lead moved into the
 	 * talks is the institution the queue said the approval would adopt: the owner's wave, round 2, L2) equals the name
-	 * folded, or the row's contact address lowercase equals the address lowercase. Asked only in site mode (the
-	 * approval's search and the queue's), so nothing changes while the setting is off. An empty name or
+	 * folded, or the row's contact address lowercase equals the address lowercase. Asked by the approval's search
+	 * and the queue's. An empty name or
 	 * address matches nothing, so a nameless application never adopts a nameless record. The index's
 	 * order is kept, so "the first of them" is one row and always the same one.
 	 *
@@ -254,7 +132,7 @@ class WPCPM_Institutions_Index {
 	 * The block `WPCPM_Institution_Agreement::rebuild()` takes, from one row's agreement block and the
 	 * Drive link, which the row does not hold (it says only whether there is one).
 	 *
-	 * The sync's records phase rebuilds every option from this, and in site mode it is the whole of
+	 * The accounts check's records phase rebuilds every option from this, and it is the whole of
 	 * what the gate is rebuilt from: the row, and the link kept in the institution's record.
 	 *
 	 * @param array  $row      An index row.
@@ -311,7 +189,7 @@ class WPCPM_Institutions_Index {
 	 * The stored envelope, or the empty shape when there is none worth reading.
 	 *
 	 * A version mismatch reads as absent on purpose: a row shape this code does not know
-	 * is worse than no row, and the next sync writes a fresh copy anyway.
+	 * is worse than no row, and the accounts check then stops rather than act on an empty list.
 	 *
 	 * @return array `array( 'v' => int, 'read' => int, 'rows' => array )`.
 	 */
@@ -405,13 +283,12 @@ class WPCPM_Institutions_Index {
 	/**
 	 * Replace the whole index.
 	 *
-	 * The sync's only write, made once after the last page has been read, so a run that
-	 * fails halfway leaves the previous index in place rather than half of a new one.
+	 * Nothing on the site calls it: the site changes a row at a time. The suites write their lists through it, so
+	 * that a row in a test has the shape the readers take.
 	 * Rows without a well-formed record ID are dropped: they could never be looked up.
-	 * The sync remembers its test institutions (`WPCPM_Test_Institutions::remember()`) just before this write.
 	 *
 	 * @param array $rows Rows, keyed by or carrying their record ID.
-	 * @param int   $read Unix time the table was read.
+	 * @param int   $read Unix time the list is from.
 	 */
 	public static function write( array $rows, $read ) {
 		$clean = array();
@@ -449,9 +326,8 @@ class WPCPM_Institutions_Index {
 	 * Add or replace one row, keeping the read time.
 	 *
 	 * For the approval handler, which needs the new institution in the index before it
-	 * can attach an account to it and cannot wait for the institutions sync, and for a lead's
-	 * promotion (release 2). The read time is the table's, not this row's: the rest of the index
-	 * is still as old as it was.
+	 * can attach an account to it, and for a lead's promotion (release 2). The read time is the
+	 * list's, not this row's, and stays as it was.
 	 *
 	 * **Under the patches' lock** (release 2, Task 14's fix round): the whole index is read and written
 	 * back, so it is read from the table and not this request's copy, under `OPT_LOCK`, as `patch_by()`
@@ -571,10 +447,8 @@ class WPCPM_Institutions_Index {
 	/**
 	 * Change a few keys of one row in place, keeping the read time and every other key.
 	 *
-	 * For a school's details corrected on the site (`WPCPM_Institution_Details::write()`), once
-	 * Airtable has taken the same change: the row follows at once instead of waiting for the next
-	 * sync, which would write it again from the base and find nothing to disagree about. The read time
-	 * is the table's, and one row moving does not make the rest of the table any newer.
+	 * For a school's details corrected on the site (`WPCPM_Institution_Details::write()`). The read time
+	 * is the list's, and stays as it was.
 	 *
 	 * **Only a row the index holds.** A patch never makes a row (that is `insert()`'s, for an
 	 * approval), and an index of another version reads as empty (`read()`), so a patch on one finds no
@@ -586,13 +460,11 @@ class WPCPM_Institutions_Index {
 	 * schools, would each write the copy it read and drop the other's row. It reads and writes under a
 	 * short lock of its own (`OPT_LOCK`, through `WPCPM_Lock`), reading the table and not this request's
 	 * copy once it holds it. A lock it cannot take after a short wait (`LOCK_TRIES` asks, `LOCK_PAUSE`
-	 * apart) is a patch not made, said as a row the index does not hold is: the change is in Airtable
-	 * already, and the next sync brings it here.
+	 * apart) is a patch not made, said as a row the index does not hold is.
 	 *
-	 * **A sync reading meanwhile.** The institutions sync writes the whole index from what it read of the
-	 * base, and a tick that read the table before this patch writes the old values after it. So a patch
-	 * made while a tick holds the sync's lock asks for one more run a few minutes later
-	 * (`WPCPM_Institutions_Sync::read_again_soon()`), which reads the change from the base.
+	 * **An accounts check running meanwhile.** It rebuilds a school's agreement option from the row as its
+	 * tick read it, which may be from before this patch. So a patch made while a tick holds the check's
+	 * lock asks for one more run a few minutes later (`WPCPM_Institutions_Sync::read_again_soon()`).
 	 *
 	 * @param string $record_id Airtable record ID.
 	 * @param array  $fields    Keys of `empty_row()` and their new values.

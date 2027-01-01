@@ -7,7 +7,7 @@
  * - The card lists every live member with how they came by their access and since when,
  *   because "who can see our students" is the first question a school asks and a list
  *   without provenance cannot answer the second one.
- * - The member whose address is the one Airtable holds is marked, and the mark takes nothing
+ * - The member whose address is the contact's is marked, and the mark takes nothing
  *   away: it is information about who the program writes to, not a rank. It used to suppress
  *   that row's control on both surfaces, which left an institution whose contact had gone
  *   unrepairable by their colleagues, by a program manager and by themselves alike.
@@ -277,8 +277,6 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 		public static function rows() { return $GLOBALS['index']; }
 		public static function row( $r ) { return $GLOBALS['index'][ $r ] ?? null; }
 		public static function has( $r ) { return isset( $GLOBALS['index'][ $r ] ); }
-		// Whether the site keeps the record of institutions: off unless a check turns it on (1.123.102, Part A).
-		public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
 	}
 }
 if ( ! class_exists( 'WPCPM_Roster_Index' ) ) {
@@ -510,12 +508,7 @@ ck( 'and not the former member', has( $card, 'Frank Former' ), false );
 ck( 'and not a member of another institution', has( $card, 'Cleo Beta' ), false );
 ck( 'each address is printed', array( has( $card, 'anna@example.test' ), has( $card, 'contact@example.test' ) ), array( true, true ) );
 ck( 'how: added by an Administrator', has( $card, 'Added by an Administrator' ), true );
-ck( 'how: added by the institutions sync', has( $card, 'Added by the institutions sync' ), true );
-// The Institutions check (words only): once the site keeps the institutions' record the card names the run by that name.
-$GLOBALS['on_site'] = true;
-$card_site          = render_card( 7, $A );
-$GLOBALS['on_site'] = false;
-ck( 'how: added by the Institutions check once the site keeps the record, and by the institutions sync until then', array( has( $card_site, 'Added by the Institutions check' ), has( $card_site, 'Added by the institutions sync' ), has( $card, 'Added by the Institutions check' ) ), array( true, false, false ) );
+ck( 'how: added by the Institutions check', has( $card, 'Added by the Institutions check' ), true );
 ck( 'how: joined by invitation', has( $card, 'Joined by invitation' ), true );
 ck( 'since: the date the stamp was written, in the site\'s format', has( $card, gmdate( 'F j, Y' ) ), true );
 ck( 'and not as year-month-day', has( $card, gmdate( 'Y-m-d' ) ), false );
@@ -552,7 +545,7 @@ echo "\n=== The invite flow the module already had is what the card draws now ==
 ck( 'the stale sentence about a later release is gone', has( $card, 'Inviting a colleague from this page ships with a later release' ), false );
 ck( 'the invite form is drawn in its place', has( $card, 'name="action" value="' . WPCPM_Institution_Invite::ACTION_INVITE . '"' ), true );
 
-echo "\n=== The contact Airtable names is a representative, account or no account ===\n";
+echo "\n=== The institution's contact is a representative, account or no account ===\n";
 
 // The card used to count accounts and list accounts, so an institution whose contact has
 // never signed in read "Institution representatives 0" three lines under a header naming
@@ -585,11 +578,7 @@ ck( 'the manager screen lists the contact too', has( $block, 'Dana Dean' ), true
 // 1.123.98, A9: and counts the same way as the card, the members only: the contact with no account is listed, not counted.
 ck( 'and counts it the same way, the members only', has( $block, '<span class="wpcpm-people__count">0</span>' ), true );
 ck( 'and still names the gap it can close', has( $block, 'no member holds that address' ), true );
-// 1.123.102, Part A, item 19: with the setting off the gap is named as Airtable's contact; in site mode as the institution's.
-$GLOBALS['on_site'] = true;
-$a19_block          = render_manager_block( 1, $D );
-$GLOBALS['on_site'] = false;
-ck( 'A19: with the setting off the line names the contact Airtable names; in site mode the institution\'s contact, Airtable no longer', array( has( $block, 'Airtable names dana@example.test as the contact, and no member holds that address.' ), has( $a19_block, 'dana@example.test is the institution&#039;s contact, and no member holds that address. Add it below if that person should see the school&#039;s students here.' ), has( $a19_block, 'Airtable names' ) ), array( true, true, false ) );
+ck( 'A19: the line names the institution\'s contact, Airtable nowhere', array( has( $block, 'dana@example.test is the institution&#039;s contact, and no member holds that address. Add it below if that person should see the school&#039;s students here.' ), has( $block, 'Airtable names' ) ), array( true, false ) );
 ck( 'a manager\'s card holds Add an account itself, with no link to the Institutions screen', array( has( $named, 'id="wpcpm-people-add"' ), has( $named, 'Add or re-add an account on the Institutions screen</a>' ) ), array( true, false ) );
 
 echo "\n=== The institution's contact is marked, and the mark takes nothing away ===\n";
@@ -1010,7 +999,7 @@ WPCPM_Institution_People::render_manager( $B );
 $block = (string) ob_get_clean();
 
 ck( 'it lists the live members', has( $block, 'Hana Nowa' ), true );
-ck( 'it says when Airtable\'s contact is nobody here', has( $block, 'and no member holds that address' ), true );
+ck( 'it says when the institution\'s contact is nobody here', has( $block, 'and no member holds that address' ), true );
 ck( 'naming the address', has( $block, 'rector@example.test' ), true );
 ck( 'it offers the Add account form, its nonce keyed to the institution', array( has( $block, 'name="action" value="wpcpm_add_institution_account"' ), has( $block, 'name="_wpnonce" value="nonce-wpcpm_add_institution_account_' . $B . '"' ) ), array( true, true ) );
 ck( 'and says what that refuses', has( $block, 'only adopted when that account was a member of this institution or is a mentor' ), true );
@@ -1068,19 +1057,11 @@ $outcome = (string) ob_get_clean();
 
 ck( 'the outcome of a press on a view that draws no block is printed on its own, both channels, in the block\'s box on its anchor, and taken', array(
 	0 === strpos( $outcome, '<div class="wpcpm-people wpcpm-people--admin" id="wpcpm-people">' ),
-	has( $outcome, 'That institution is not in the pipeline index. Run the institutions sync, then try again.' ),
+	has( $outcome, 'That institution is not among the site&#039;s institutions.' ) && ! has( $outcome, 'Run the institutions sync' ),
 	has( $outcome, 'This institution is not in the program&#039;s index on this site yet' ),
 	$flash_waiting,
 	isset( $GLOBALS['umeta'][18][ WPCPM_Flash::META ] ),
 ), array( true, true, true, true, false ) );
-// 1.123.102, Part A, item 18: in site mode no sync can bring the school, so the outcome says it is not among the site's.
-WPCPM_Flash::set( 'institution_people', array( 'status' => 'unknown-record', 'detail' => '', 'record' => $C ), 18 );
-$GLOBALS['on_site'] = true;
-ob_start();
-WPCPM_Institution_People::render_outcome( $C );
-$a18_outcome        = (string) ob_get_clean();
-$GLOBALS['on_site'] = false;
-ck( 'A18: in site mode the outcome says the institution is not among the site\'s institutions, and asks for no sync', array( has( $a18_outcome, 'That institution is not among the site&#039;s institutions.' ), has( $a18_outcome, 'Run the institutions sync' ) ), array( true, false ) );
 
 ob_start();
 if ( method_exists( 'WPCPM_Institution_People', 'render_outcome' ) ) {
@@ -1353,21 +1334,21 @@ const T20_D    = 'recT20D0000000001';
 const T20_MANAGER_BASE = array(
 	// Scan release 2, INS-15: each Remove, Leave and Re-add names its member for a screen reader; that span is the whole
 	// change of these four.
-	'five people, three invitations' => '500392c7c655e028223adf60407d5073',
+	'five people, three invitations' => '6e8b5557358bcc573d23e79d75447949',
 	'outcome: five people, three invitations' => 'd41d8cd98f00b204e9800998ecf8427e',
 	// 1.123.98, A9: the heading counts the members only, 0 here where the base counted the contact's row as 1; that digit is
-	// the whole change (held below: the drawing with the base's digit is the base's digest, 29361bc52f9fac89318ffc16c3653961).
-	'a named contact with no account' => 'c88b81580c16b34c0964bde6eb3fa198',
+	// the whole change (held below).
+	'a named contact with no account' => '9aefe07cb8c6574c4688a56ab99d742e',
 	'outcome: a named contact with no account' => 'd41d8cd98f00b204e9800998ecf8427e',
-	'a removal said' => 'f820d5b650e8acacc24cabeb72f81ba2',
+	'a removal said' => '435fe577332865d99013b49ae01f90ca',
 	'outcome: a removal said' => 'cc119aae4a96197058e1898448700ff6',
-	'an address already in use' => '858209a3907ac539d6071a9178b56eae',
+	'an address already in use' => '5077ca2cadf6a537bf617df3df40d0a7',
 	'outcome: an address already in use' => '3c167e566953f191b6faae4d22b6c1cc',
-	'an invitation resent' => 'c46f5e0b16a8bcf771f9cc4917d0e8aa',
+	'an invitation resent' => '15386cba9a3b424525c70e7200f36f64',
 	'outcome: an invitation resent' => '6231ab343e27a71ef3a32605fbe2b021',
 	// 1.123.98, A9: the hostile contact has no account either: the heading's count is one less than the base's (held below).
 	// Scan release 2, INS-15: its Remove buttons name their members too.
-	'hostile' => '49b1662143f814cdd8c744a6887d2c80',
+	'hostile' => '66bbcaa4decf1db47191b4af37407dab',
 	'outcome: hostile' => 'd41d8cd98f00b204e9800998ecf8427e',
 );
 // The shell's outcome and the parts' status tag as the Administrator Dashboard calls them, at the base.
@@ -1690,7 +1671,7 @@ $t20_rows_day   = array( '{sent}' => gmdate( 'F j, Y', $GLOBALS['t20_sent'] ), '
 $t20_rows_want  = array(
 	'representative, five people, three invitations, two tutors, long words' => array(
 	'Anna Example | anna@example.org; Representative; Added by an Administrator, July 31, 2025. | Leave',
-	'Bob Example [the institution\'s contact] | bob@example.org; Representative; Added by the institutions sync, August 2, 2025. | Remove',
+	'Bob Example [the institution\'s contact] | bob@example.org; Representative; Added by the Institutions check, August 2, 2025. | Remove',
 	'Cleo Example | cleo@example.org; Representative; Joined by invitation, August 3, 2025. | Remove',
 	'Tess Example | tess@example.org; Tutor; Joined by invitation, August 4, 2025. | Remove',
 	'Exampleinstituteforappliedwebengineerings | averyveryveryverylongmailboxname1234@example.org; Representative; Added before memberships were recorded; the date was not recorded. | Remove',
@@ -1702,7 +1683,7 @@ $t20_rows_want  = array(
 	),
 	'Administrator, five people, three invitations' => array(
 	'Anna Example | anna@example.org; Representative; Added by an Administrator, July 31, 2025. | Remove',
-	'Bob Example [the institution\'s contact] | bob@example.org; Representative; Added by the institutions sync, August 2, 2025. | Remove',
+	'Bob Example [the institution\'s contact] | bob@example.org; Representative; Added by the Institutions check, August 2, 2025. | Remove',
 	'Cleo Example | cleo@example.org; Representative; Joined by invitation, August 3, 2025. | Remove',
 	'Tess Example | tess@example.org; Tutor; Joined by invitation, August 4, 2025. | Remove',
 	'Exampleinstituteforappliedwebengineerings | averyveryveryverylongmailboxname1234@example.org; Representative; Added before memberships were recorded; the date was not recorded. | Remove',
@@ -1714,7 +1695,7 @@ $t20_rows_want  = array(
 	),
 	'tutor' => array(
 	'Anna Example | anna@example.org; Representative; Added by an Administrator, July 31, 2025. | ',
-	'Bob Example [the institution\'s contact] | bob@example.org; Representative; Added by the institutions sync, August 2, 2025. | ',
+	'Bob Example [the institution\'s contact] | bob@example.org; Representative; Added by the Institutions check, August 2, 2025. | ',
 	'Cleo Example | cleo@example.org; Representative; Joined by invitation, August 3, 2025. | ',
 	'Tess Example | tess@example.org; Tutor; Joined by invitation, August 4, 2025. | ',
 	'Exampleinstituteforappliedwebengineerings | averyveryveryverylongmailboxname1234@example.org; Representative; Added before memberships were recorded; the date was not recorded. | ',
@@ -1991,14 +1972,15 @@ function t20_word_set( $html, array $gone = array(), array $added = array() ) {
 	return md5( serialize( $words ) );
 }
 
-/** The card with the sentences of 1 January 2027 as they were before, so the pins above still speak for every other word. */
+/** The card with the sentences changed since, and the name of the run that added a member, as they were before, so the pins above still speak for every other word. */
 function t20_reworded( $html ) {
 	return str_replace(
 		array(
 			'Remove takes away the person&#039;s access here and keeps their account. Nobody at the institution is emailed.',
 			'<p class="wpcpm-ui-intro">Remove takes only the name off this list. A person who has an account keeps their access.</p>',
+			'Added by the Institutions check',
 		),
-		array( 'A removal keeps the account and tells the people who are left.', '' ),
+		array( 'A removal keeps the account and tells the people who are left.', '', 'Added by the institutions sync' ),
 		$html
 	);
 }
@@ -2065,7 +2047,7 @@ ck( 'Manage members (render_manager(), render_outcome()) draws what the base dre
 $a9_base_count = static function ( $html ) {
 	return md5( t20_mask( (string) preg_replace_callback( '#<span class="wpcpm-people__count">(\d+)</span>#', static function ( $m ) { return '<span class="wpcpm-people__count">' . ( (int) $m[1] + 1 ) . '</span>'; }, $html, 1 ) ) );
 };
-ck( 'A9: and the two drawings with a contact who has no account differ from the base\'s by the heading\'s count alone, one less', array( $a9_base_count( $t20_manager_old['a named contact with no account'] ), $a9_base_count( $t20_manager_old['hostile'] ) ), array( '29361bc52f9fac89318ffc16c3653961', 'b0a27c75c9d6a2c88e558739f56d21fb' ) ); // The second with its Remove buttons named (Scan release 2, INS-15).
+ck( 'A9: and the two drawings with a contact who has no account differ from the base\'s by the heading\'s count alone, one less', array( $a9_base_count( $t20_manager_old['a named contact with no account'] ), $a9_base_count( $t20_manager_old['hostile'] ) ), array( 'eee952e2508c529ffb3c5c24364ea1f6', '24db064f34d3ae4dc37793551e0c59e1' ) ); // The second with its Remove buttons named (Scan release 2, INS-15).
 $t20_manager_moved = array();
 foreach ( $t20_manager_states as $t20_name => $t20_state ) {
 	foreach ( array( false, true ) as $t20_outcome ) {
@@ -2218,7 +2200,7 @@ ck( 'never two titles in a row: the card\'s own head, then the intro; Tutors is 
 $t20_rows = t20_rows( t20_between( $t20_long_new, '<ul class="wpcpm-ui-list', '</ul>' ) );
 ck( 'the people are a list of rows with their facts under the name: the name, the contact\'s neutral tag, the address, the level, how and since', array( has( $t20_long_new, '<ul class="wpcpm-ui-list wpcpm-ui-list--under"><li class="wpcpm-ui-list__row">' ), $t20_rows ), array( true, array(
 	array( 'Anna Example', '', array( 'anna@example.org', 'Representative', 'Added by an Administrator, ' . gmdate( 'F j, Y', 1754000000 ) . '.' ), '' ),
-	array( 'Bob Example', 'the institution\'s contact', array( 'bob@example.org', 'Representative', 'Added by the institutions sync, ' . gmdate( 'F j, Y', 1754100000 ) . '.' ), '' ),
+	array( 'Bob Example', 'the institution\'s contact', array( 'bob@example.org', 'Representative', 'Added by the Institutions check, ' . gmdate( 'F j, Y', 1754100000 ) . '.' ), '' ),
 	array( 'Cleo Example', '', array( 'cleo@example.org', 'Representative', 'Joined by invitation, ' . gmdate( 'F j, Y', 1754200000 ) . '.' ), '' ),
 	array( 'Tess Example', '', array( 'tess@example.org', 'Tutor', 'Joined by invitation, ' . gmdate( 'F j, Y', 1754300000 ) . '.' ), '' ),
 	array( T20_LONG, '', array( T20_MAIL, 'Representative', 'Added before memberships were recorded; the date was not recorded.' ), '' ),

@@ -4204,9 +4204,6 @@ if ( ! class_exists( 'WPCPM_Settings' ) ) {
 if ( ! class_exists( 'WPCPM_Sync_Guard' ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-guard.php';
 }
-if ( ! class_exists( 'WPCPM_Institutions_Move' ) ) {
-	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
-}
 if ( ! class_exists( 'WPCPM_People_Move' ) ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
 }

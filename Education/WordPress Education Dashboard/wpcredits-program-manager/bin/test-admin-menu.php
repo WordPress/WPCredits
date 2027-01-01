@@ -1015,8 +1015,7 @@ unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] );
 $GLOBALS['people_on_site'] = true;
 $moved_was                 = $moved_pages();
 $GLOBALS['moved_page']     = 77;
-$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ]                 = 77;
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site']         = 1;
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 77;
 $moved_now = $moved_pages();
 $GLOBALS['moved_page'] = 0;
 $moved_no_page = $moved_pages();
@@ -1106,9 +1105,8 @@ foreach ( array( 'WPCPM_Emails_View', 'WPCPM_Help_Settings', 'WPCPM_Tracks_View'
 		eval( 'class ' . $class . ' {}' );
 	}
 }
-$GLOBALS['moved_page']                                       = 77;
-$GLOBALS['people_on_site']                                   = true;
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = 1;
+$GLOBALS['moved_page']     = 77;
+$GLOBALS['people_on_site'] = true;
 ck( 'once every screen and tool is on the Administrator Dashboard the menu has one entry, Settings, which the plugin\'s own line opens',
     array( $moved_pages(), array_keys( WPCPM_Tools::listed() ) ),
     array( array( 'wpcpm-settings' ), array() ) );

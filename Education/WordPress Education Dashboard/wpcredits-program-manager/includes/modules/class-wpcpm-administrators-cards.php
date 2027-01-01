@@ -300,15 +300,15 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Whether the site keeps both records, the students' and mentors' and the institutions'. The one run of an audience
-	 * left then, the institutions', reads the site's own list and syncs with nothing, so the cards that list the runs
-	 * call it the Institutions check and speak of scheduled tasks. While either record is elsewhere a sync still runs,
-	 * and every word here is the one it was.
+	 * Whether the site keeps every record: the institutions' always, the students' and mentors' by its switch. The one
+	 * run of an audience left then, the institutions', reads the site's own list and syncs with nothing, so the cards
+	 * that list the runs call it the Institutions check and speak of scheduled tasks. While the students' and mentors'
+	 * record is elsewhere a sync still runs, and every word here is the one it was.
 	 *
 	 * @return bool
 	 */
 	public static function site_keeps_all() {
-		return self::site_keeps_record() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+		return self::site_keeps_record();
 	}
 
 	/**
@@ -2913,10 +2913,9 @@ final class WPCPM_Administrators_Cards {
 				'progress' => WPCPM_Institutions_Sync::progress(),
 				'last'     => (int) WPCPM_Institutions_Sync::last_read(),
 				'next'     => (int) wp_next_scheduled( WPCPM_Institutions_Sync::CRON_DAILY ),
-				// The Institutions screen's Sync and storage tab, as the Students screen's above, until the site keeps the
-				// institutions' record: this card's row then runs the check itself (`run_form()`), and the Overview's leads here.
-				'screen'   => WPCPM_Institutions_Index::on_site() ? WPCPM_Administrators_Dashboard::card_url( 'health' ) : WPCPM_Admin_Redirects::institutions( 'sync' ),
-				'runs'     => WPCPM_Institutions_Index::on_site(),
+				// This card's row runs the check itself (`run_form()`), and the Overview's leads here.
+				'screen'   => WPCPM_Administrators_Dashboard::card_url( 'health' ),
+				'runs'     => true,
 			),
 		);
 
@@ -2949,8 +2948,6 @@ final class WPCPM_Administrators_Cards {
 				'verdict' => is_array( $probe ) ? WPCPM_Private_Files::verdict( $probe ) : 'unknown',
 				'time'    => is_array( $probe ) && isset( $probe['time'] ) ? (int) $probe['time'] : 0,
 				'error'   => is_array( $probe ) && isset( $probe['error'] ) ? (string) $probe['error'] : '',
-				// Run from this card, in a row of its own, as the check is.
-				'runs'    => WPCPM_Institutions_Index::on_site(),
 			),
 			'mail'      => array(
 				// Whether the log's table is there: with none, "nothing sent" would be a guess.
@@ -3301,11 +3298,10 @@ final class WPCPM_Administrators_Cards {
 	 *
 	 * @param WP_Post $post  The application.
 	 * @param string  $state Its state.
-	 * @return array|null `WPCPM_Institution_Approval::join_preview()`'s answer; null for a decided one, with no match and
-	 *                    while the site does not keep the record of institutions.
+	 * @return array|null `WPCPM_Institution_Approval::join_preview()`'s answer; null for a decided one and with no match.
 	 */
 	private static function join_of( WP_Post $post, $state ) {
-		if ( ! WPCPM_Institutions_Index::on_site() || ! in_array( (string) $state, WPCPM_Institutions::open_states(), true ) ) {
+		if ( ! in_array( (string) $state, WPCPM_Institutions::open_states(), true ) ) {
 			return null;
 		}
 
@@ -5149,9 +5145,9 @@ final class WPCPM_Administrators_Cards {
 	 * screen, naming its sync for a screen reader as the row prints it, nothing where it has none. With no
 	 * sync at all no table is drawn, where today drew one with no row.
 	 *
-	 * Once the site keeps the institutions' record the row of their check runs it, and stops it while it goes, and the
-	 * storage test has a row under them, with what it found and its own Run now (`run_form()`, 1.123.139). The AI provider
-	 * and the daily mentor check have the last two (`WPCPM_Site_Checks`).
+	 * The row of the Institutions check runs it, and stops it while it goes, and the storage test has a row under them,
+	 * with what it found and its own Run now (`run_form()`, 1.123.139). The AI provider and the daily mentor check have
+	 * the last two (`WPCPM_Site_Checks`).
 	 *
 	 * @param array[]   $syncs  `health()`'s `syncs`.
 	 * @param WP_User[] $locked Accounts the roster's refusal ceiling locked today.
@@ -5232,17 +5228,15 @@ final class WPCPM_Administrators_Cards {
 					. WPCPM_UI::row_close();
 			}
 
-			if ( ! empty( $probe['runs'] ) ) {
-				$name = __( 'Storage test', 'wpcredits-program-manager' );
-				$out .= WPCPM_UI::row_open()
-					. WPCPM_UI::cell( $sync, esc_html( $name ) )
-					. WPCPM_UI::cell( $state, self::storage_state( $probe ) )
-					. WPCPM_UI::cell( $last, esc_html( empty( $probe['time'] ) ? $never : self::when_whole( (int) $probe['time'] ) ), empty( $probe['time'] ) ? 'empty' : '' )
-					. WPCPM_UI::cell( $next, esc_html( $unset ), 'empty' )
-					. WPCPM_UI::cell( $error, esc_html( (string) ( $probe['error'] ?? '' ) ) )
-					. WPCPM_UI::cell( $action, self::run_form( WPCPM_Institutions::ACTION_PROBE, __( 'Run now', 'wpcredits-program-manager' ), __( 'Testing', 'wpcredits-program-manager' ), $name ) )
-					. WPCPM_UI::row_close();
-			}
+			$name = __( 'Storage test', 'wpcredits-program-manager' );
+			$out .= WPCPM_UI::row_open()
+				. WPCPM_UI::cell( $sync, esc_html( $name ) )
+				. WPCPM_UI::cell( $state, self::storage_state( $probe ) )
+				. WPCPM_UI::cell( $last, esc_html( empty( $probe['time'] ) ? $never : self::when_whole( (int) $probe['time'] ) ), empty( $probe['time'] ) ? 'empty' : '' )
+				. WPCPM_UI::cell( $next, esc_html( $unset ), 'empty' )
+				. WPCPM_UI::cell( $error, esc_html( (string) ( $probe['error'] ?? '' ) ) )
+				. WPCPM_UI::cell( $action, self::run_form( WPCPM_Institutions::ACTION_PROBE, __( 'Run now', 'wpcredits-program-manager' ), __( 'Testing', 'wpcredits-program-manager' ), $name ) )
+				. WPCPM_UI::row_close();
 
 			foreach ( $checks as $check ) {
 				$ran = 0 === $check['last'] ? '' : esc_html( self::when_whole( $check['last'] ) );
@@ -5430,17 +5424,9 @@ final class WPCPM_Administrators_Cards {
 			$lines[] = esc_html( $locked_out );
 		}
 
-		// What the last test found is said under its row; where it has none, only that it failed, and what to do about it.
-		if ( ( ! empty( $probe['runs'] ) || 'served' === $probe['verdict'] ) && '' !== self::storage_line( $probe ) ) {
+		// What the last test found and what to do about it, under its row.
+		if ( '' !== self::storage_line( $probe ) ) {
 			$lines[] = esc_html( self::storage_line( $probe ) );
-		}
-
-		// Where the storage test has a row of its own, the row says it.
-		if ( empty( $probe['runs'] ) ) {
-			$lines[] = sprintf(
-				'%s',
-				esc_html( sprintf( /* translators: 1: the verdict, 2: a date. */ __( 'Private storage: %1$s (probed %2$s).', 'wpcredits-program-manager' ), $probe['verdict'], empty( $probe['time'] ) ? __( 'never', 'wpcredits-program-manager' ) : self::when( (int) $probe['time'] ) ) )
-			);
 		}
 
 		// The latest email by name, and the last day's failures, each linked to the Email log.
@@ -5837,7 +5823,6 @@ final class WPCPM_Administrators_Cards {
 			'failed'   => $failed,
 			'provider' => ! empty( $checks['provider'] ),
 			'online'   => '' !== WPCPM_Presence::health_line(),
-			// Whether the test can be run on this card (`runs`) is no part of it: a failure holds wherever it is run.
 			'storage'  => ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ),
 		);
 	}

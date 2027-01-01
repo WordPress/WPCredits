@@ -241,12 +241,6 @@ class WPCPM_Settings {
 			'institution_provision'         => false,
 			'institution_on_inactive'       => 'revoke',
 			'institution_home'              => true,
-			// Institutions off Airtable, release 2: off, Airtable keeps the record of institutions and the
-			// sync reads its Institutions and Countries tables; on, from the switch, the site keeps the
-			// record and reads neither table, and every change is copied to Airtable. One setting turns
-			// both on, so there is no moment when the site writes without a copy or reads Airtable while
-			// it writes. Off by default: the switch is a day the program chooses.
-			'institutions_on_site'          => false,
 			// Students and mentors off Airtable, release 1: on, each students and mentors sync also fills the site's own
 			// record of students and mentors from Airtable, in a phase of its own after its last one; no page reads that
 			// record yet. Off by default, and off on the live site until the product owner turns it on.
@@ -565,7 +559,6 @@ class WPCPM_Settings {
 			),
 			// Another set than 1.123.144's, so another name: the record's switch left it for a form of its own.
 			'advanced-tab'               => array(
-				'institutions_on_site',
 				'people_shadow',
 				'auto_sync',
 				'institution_new_stage',
@@ -922,7 +915,7 @@ class WPCPM_Settings {
 
 		// An empty token field means "leave the stored token alone" - the UI only
 		// ever renders a masked placeholder, so blank must not wipe the secret. Once the site keeps
-		// both records nothing uses the token, and the word "remove" takes it away, as for the
+		// every record nothing uses the token, and the word "remove" takes it away, as for the
 		// schema token below. The word is never stored as a token: while a record is still in
 		// Airtable the syncs need the token, and it stays as it is. A value that cleans to nothing
 		// is no token either, and leaves the stored one alone. The word and the mask are told by
@@ -934,7 +927,7 @@ class WPCPM_Settings {
 			$token = sanitize_text_field( $typed );
 
 			if ( 'remove' === strtolower( $typed ) || 'remove' === strtolower( $token ) ) {
-				if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && ! empty( $current['institutions_on_site'] ) ) {
+				if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
 					$clean['api_token'] = '';
 				}
 			} elseif ( '' !== $token && ! self::is_mask( $typed ) && ! self::is_mask( $token ) ) {
@@ -1225,7 +1218,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}
@@ -1410,6 +1403,10 @@ class WPCPM_Settings {
 		// whatever an older option still holds of the two is never written back, so a save at the old
 		// version cannot carry them forward, past the migration that deletes them.
 		unset( $clean['handbook_provider'], $clean['handbook_key'] );
+
+		// The switch the schools' record had is read by nothing since 1.123.179, and what is stored under it stays as it
+		// is: an older version put back on the site would take a missing one as leave to read the schools from Airtable
+		// again, over the site's own list. It goes with the last of the Airtable code.
 
 		update_option( self::OPT_NAME, $clean );
 
@@ -1980,14 +1977,11 @@ class WPCPM_Settings {
 		}
 
 		if ( in_array( 'institution_active_stages', $restored, true ) ) {
-			// The run that would count them is the Institutions check once the site keeps the institutions' record.
-			$message .= ' ' . ( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'With no stage in the pipeline, the Institutions check would count every institution as having left it.', 'wpcredits-program-manager' )
-				: __( 'With no stage in the pipeline, the institutions sync would count every institution as having left it.', 'wpcredits-program-manager' ) );
+			$message .= ' ' . __( 'With no stage in the pipeline, the Institutions check would count every institution as having left it.', 'wpcredits-program-manager' );
 		}
 
 		if ( in_array( 'institution_new_stage', $restored, true ) ) {
-			$message .= ' ' . ( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ? __( 'An approved application\'s institution is created at the starting stage, so there has to be one.', 'wpcredits-program-manager' ) : __( 'An approved application\'s institution is created in Airtable at the starting stage, so there has to be one.', 'wpcredits-program-manager' ) );
+			$message .= ' ' . __( 'An approved application\'s institution is created at the starting stage, so there has to be one.', 'wpcredits-program-manager' );
 		}
 
 		printf( '<div class="notice notice-warning is-dismissible"><p>%s</p></div>', esc_html( $message ) );

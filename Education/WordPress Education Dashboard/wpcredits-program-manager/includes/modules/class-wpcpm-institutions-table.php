@@ -33,7 +33,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **No account lists records, not accounts** (`record_views()`): the Confirmed institutions with no
  * live member, the provisioning worklist (`WPCPM_Institutions::provision_worklist()`), the ready
- * ones first, each saying whether Airtable holds an address for it and, while it cannot be given an
+ * ones first, each saying whether a contact address is on record for it and, while it cannot be given an
  * account, why. Its bulk action, Create account, is the table's own (`owns_action()`,
  * `handle_action()`) and keeps the rules provisioning has always kept
  * (`WPCPM_Institutions::provision_ticked()`), and a row that is not ready cannot be ticked for it
@@ -889,7 +889,7 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 	}
 
 	/**
-	 * The No account view's columns: the institution, whether Airtable holds an address for it, and
+	 * The No account view's columns: the institution, whether a contact address is on record for it, and
 	 * whether it can be given an account.
 	 *
 	 * @return array<string, string>
@@ -1068,38 +1068,26 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 		}
 
 		if ( in_array( true, array_column( $this->worklist(), 'ready' ), true ) ) {
-			echo '<p>' . esc_html(
-				WPCPM_Institutions_Index::on_site()
-					? __( 'Creating an account emails a password-set link to the institution\'s contact email. An invitation cannot be recalled once sent.', 'wpcredits-program-manager' )
-					: __( 'Creating an account emails a password-set link to the address Airtable holds for the institution. An invitation cannot be recalled once sent.', 'wpcredits-program-manager' )
-			) . '</p>';
+			echo '<p>' . esc_html__( 'Creating an account emails a password-set link to the institution\'s contact email. An invitation cannot be recalled once sent.', 'wpcredits-program-manager' ) . '</p>';
 		}
 	}
 
 	/**
-	 * Under the table, on the No account view: whether the sync creates these accounts too, and when
-	 * the index the view is read from was read.
+	 * Under the table, on the No account view: whether the Institutions check creates these accounts too,
+	 * and when the index the view is read from was written.
 	 *
 	 * Which of the two ways in is live is said plainly: the same rule decides both, and a manager who
-	 * creates nothing here should still know whether accounts appear by the next sync. The view joins
-	 * the index, as old as the last sync, to the memberships, read now, and says which is which.
+	 * creates nothing here should still know whether accounts appear by the next check. The view joins
+	 * the index to the memberships, both read now, and says which is which.
 	 */
 	protected function list_outro() {
 		if ( self::VIEW_NO_ACCOUNT !== $this->record_view() ) {
 			return;
 		}
 
-		// Once the site keeps the record the run that creates these accounts syncs with nothing: it is the Institutions
-		// check, as its own tab names it.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			$said = WPCPM_Settings::get_value( 'institution_provision' )
-				? __( 'The Institutions check creates these accounts too, by the same rule, on top of anything made here.', 'wpcredits-program-manager' )
-				: __( 'The Institutions check does not create accounts: this tab is the only way one is made.', 'wpcredits-program-manager' );
-		} else {
-			$said = WPCPM_Settings::get_value( 'institution_provision' )
-				? __( 'The sync creates these accounts too, by the same rule, on top of anything made here.', 'wpcredits-program-manager' )
-				: __( 'The sync does not create accounts: this tab is the only way one is made.', 'wpcredits-program-manager' );
-		}
+		$said = WPCPM_Settings::get_value( 'institution_provision' )
+			? __( 'The Institutions check creates these accounts too, by the same rule, on top of anything made here.', 'wpcredits-program-manager' )
+			: __( 'The Institutions check does not create accounts: this tab is the only way one is made.', 'wpcredits-program-manager' );
 
 		printf( '<p class="description">%s</p>', esc_html( $said ) );
 

@@ -277,28 +277,9 @@ export function dayFrom(n) {
 }
 
 
-/** Whether the copy's site keeps the record of institutions now. */
-export function onSite() {
-  return php(`echo WPCPM_Institutions_Index::on_site() ? 'yes' : 'no';`) === 'yes';
-}
-
 /** The local Administrator's user ID, for the Assigned Administrator box. */
 export function localAdminId(login = 'wpcredits-local') {
   return Number(php(`$u = get_user_by( 'login', ${JSON.stringify(login)} ); echo $u ? (int) $u->ID : 0;`)) || 0;
-}
-
-/**
- * The site keeps the record of institutions: one institutions sync run to its end (start, then ticks), which reads
- * the Institutions table within the switch's 15 minutes, then `wp wpcredits setting set institutions_on_site on`,
- * which asks the switch's three questions itself and stores nothing when one refuses. Never a write of the option.
- */
-export function siteKeepsRecord() {
-  if (onSite()) return;
-  const ran = php(`WPCPM_Institutions_Sync::start( true ); $n = 0; while ( WPCPM_Institutions_Sync::is_running() && $n < 400 ) { WPCPM_Institutions_Sync::tick(); ++$n; } echo WPCPM_Institutions_Sync::is_running() ? 'running' : 'done';`);
-  if (ran !== 'done') throw new Error('the institutions sync did not finish off camera');
-  let said = '';
-  try { said = wp(['wpcredits', 'setting', 'set', 'institutions_on_site', 'on']); } catch (e) { said = 'the command failed'; }
-  if (!onSite()) throw new Error('the switch was refused: ' + said);
 }
 
 /**
@@ -400,7 +381,6 @@ export async function talksWorld(newContext, BASE) {
     await applySchool(newContext, BASE, s);
     await approveSchool(newContext, BASE, s.name);
   }
-  siteKeepsRecord();
   const me = localAdminId();
   if (!me) throw new Error('the local Administrator was not found');
   await tidyYourSchools(newContext, BASE, me);

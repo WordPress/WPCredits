@@ -26,7 +26,7 @@
  *   sentence is `WPCPM_Dashboards`'s, asserted against what that helper returns, so the
  *   three dashboards go on shipping one wording rather than three.
  * - The banner names every agreement state the summary can hold, because a manager's next
- *   move depends on which one it is, and the Airtable half is drawn only when the base has
+ *   move depends on which one it is, and the status of the site's list is drawn only when the list has
  *   something to say.
  * - The head prefers the pipeline index to the membership stamp. Nothing refreshes the stamp
  *   after `attach()` writes it, so a stale one must never win over a row the sync read on its
@@ -626,7 +626,6 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 		}
 		public static function has( $id ) { return null !== self::row( $id ); }
 		/** Whether the site keeps the institutions' record: off until a check turns it on. */
-		public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
 	}
 }
 
@@ -1424,7 +1423,7 @@ ck( 'a manager\'s Agreement view hands the banner to the panel: the page prints 
 ck( 'naming the state in words', false !== strpos( $banner, 'not settled: a signed copy is waiting for review' ), true );
 // Task 25, fix round 1, B1: the sentence says what a school with no settled agreement shows its people now.
 ck( 'and what the school\'s people see: its representatives the Overview and the Agreement, its tutors no page, and no panel', array( false !== strpos( $banner, 'This institution\'s agreement is not settled: a signed copy is waiting for review. Its representatives see only the Overview and the Agreement, and its tutors no page.' ), false === stripos( $banner, 'agreement panel' ) ), array( true, true ) );
-ck( 'and what the base says, which is the other half of the predicate', false !== strpos( $banner, 'Agreement Status as Awaiting review' ), true );
+ck( 'and what the site\'s list says, which is the other half of the predicate', false !== strpos( $banner, 'gives the agreement status as Awaiting review' ), true );
 ck( 'and no other view holds the banner', array( false !== strpos( render_as( 4, array( 'wpcpm_institution_view' => $krakow ) ), 'wpcpm-institution__banner' ), false !== strpos( render_as( 4, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'students' ) ), 'wpcpm-institution__banner' ) ), array( false, false ) );
 ck( 'and the read line once, on the Students view, as the member\'s', substr_count( render_as( 4, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'students' ) ), 'Read from the program records on' ), 1 );
 ck( 'and gets every view\'s cards under it', cards_by_view( 4, array( 'wpcpm_institution_view' => $krakow ) ), array( 'students' => array( 'roster' ), 'institution' => array( 'details', 'people' ), 'agreement' => array( 'panel', 'agreement-card' ) ) );
@@ -1510,26 +1509,23 @@ $states = array(
 	WPCPM_Institution_Agreement::SUMMARY_SUBMITTED => 'a signed copy is waiting for review',
 	WPCPM_Institution_Agreement::SUMMARY_RETURNED  => 'the last copy was returned',
 	WPCPM_Institution_Agreement::SUMMARY_REVOKED   => 'revoked',
-	WPCPM_Institution_Agreement::SUMMARY_ACCEPTED  => 'accepted on this site, which Airtable has not confirmed',
-	WPCPM_Institution_Agreement::SUMMARY_ON_FILE   => 'on file according to this site, which Airtable has not confirmed',
+	WPCPM_Institution_Agreement::SUMMARY_ACCEPTED  => 'accepted here, but not in the site\'s list of institutions',
+	WPCPM_Institution_Agreement::SUMMARY_ON_FILE   => 'on file here, but not in the site\'s list of institutions',
 	WPCPM_Institution_Agreement::SUMMARY_NONE      => 'not started',
 );
 
 foreach ( $states as $state => $words ) {
 	ck(
 		'the banner puts the ' . $state . ' state in words',
-		false !== strpos( banner_for( $state ), 'not settled: ' . $words . '.' ),
+		false !== strpos( html_entity_decode( banner_for( $state ), ENT_QUOTES ), 'not settled: ' . $words . '.' ),
 		true
 	);
 }
 
-// Once the site keeps the institutions' record the two that mean the sources disagree name the site's own list, and the
-// status under them is that list's.
-$GLOBALS['institutions_on_site'] = true;
-$site_banners                    = array( banner_for( WPCPM_Institution_Agreement::SUMMARY_ACCEPTED ), banner_for( WPCPM_Institution_Agreement::SUMMARY_ON_FILE ) );
-$GLOBALS['institutions_on_site'] = false;
+// The two that mean the sources disagree name the site's own list, and the status under them is that list's.
+$site_banners = array( banner_for( WPCPM_Institution_Agreement::SUMMARY_ACCEPTED ), banner_for( WPCPM_Institution_Agreement::SUMMARY_ON_FILE ) );
 ck(
-	'in site mode the banner says accepted or on file here, but not in the site\'s list of institutions, and never Airtable',
+	'the banner says accepted or on file here, but not in the site\'s list of institutions, and never Airtable',
 	array(
 		false !== strpos( html_entity_decode( $site_banners[0], ENT_QUOTES ), 'not settled: accepted here, but not in the site\'s list of institutions.' ),
 		false !== strpos( html_entity_decode( $site_banners[1], ENT_QUOTES ), 'not settled: on file here, but not in the site\'s list of institutions.' ),
@@ -1538,7 +1534,6 @@ ck(
 	),
 	array( true, true, true, false )
 );
-ck( 'and with the setting off the status under them is said as before', false !== strpos( banner_for( WPCPM_Institution_Agreement::SUMMARY_ACCEPTED ), 'Airtable records the Agreement Status as Awaiting review.' ), true );
 
 // Read from the agreement module's own source rather than from the stub above, so the table
 // cannot quietly fall behind it: a state added there with no sentence here reaches a manager
@@ -1563,10 +1558,10 @@ ck(
 // holding it. Drawn only when the base has an answer - a line reading "records the Agreement
 // Status as" with nothing after it would look like the bug it is not.
 $out = banner_for( WPCPM_Institution_Agreement::SUMMARY_SUBMITTED, 'Sent to institution' );
-ck( 'and names what the base records', false !== strpos( $out, 'Agreement Status as Sent to institution.' ), true );
+ck( 'and names what the site\'s list gives', false !== strpos( $out, 'gives the agreement status as Sent to institution.' ), true );
 
 $out = banner_for( WPCPM_Institution_Agreement::SUMMARY_SUBMITTED, '' );
-ck( 'and says nothing about the base when the base says nothing', false !== strpos( $out, 'Agreement Status' ), false );
+ck( 'and says nothing of it when the list gives none', false !== strpos( $out, 'agreement status' ), false );
 ck( 'though the banner itself is still said', '' !== $out, true );
 ck( 'with the state in it', false !== strpos( $out, 'not settled: a signed copy is waiting for review.' ), true );
 
@@ -3774,13 +3769,12 @@ unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
 
 echo "\n=== Short pages (1.123.145) ===\n";
 
-// The Partnership card, stood in for to its contract from here on: it draws the part it is asked for, for an Administrator
-// and once the site keeps the record of institutions.
+// The Partnership card, stood in for to its contract from here on: it draws the part it is asked for, for an Administrator.
 if ( ! class_exists( 'WPCPM_Institution_Talks' ) ) {
 	class WPCPM_Institution_Talks {
 		const VIEW_TALKS = 'talks';
 		const ARG_LEAD   = 'wpcpm_lead';
-		public static function draws( $key ) { return ! empty( $GLOBALS['institutions_on_site'] ) && current_user_can( WPCPM_Roles::CAP_MANAGE ); }
+		public static function draws( $key ) { return current_user_can( WPCPM_Roles::CAP_MANAGE ); }
 		public static function count_for( $key ) { return 3; }
 		public static function render( $key, array $context = array() ) {
 			$GLOBALS['card_calls'][] = __CLASS__ . ' ' . ( $context['part'] ?? 'whole' );
@@ -3804,7 +3798,6 @@ function pages_row( $html ) {
 function row_words( $html ) {
 	return array_map( static function ( $l ) { return ( $l['shown'] ? '[' . $l['words'] . ']' : $l['words'] ) . ( '' !== $l['count'] ? ' ' . $l['count'] : '' ); }, pages_row( $html )['links'] ?? array() );
 }
-$GLOBALS['institutions_on_site'] = true;
 $sp_school = array( 'wpcpm_institution_view' => $rec );
 $sp_people = count( WPCPM_Institution_Members::members_of( $rec ) );
 $GLOBALS['audit_rows'][ $rec ] = array_fill( 0, 27, array( 'id' => 1, 'kind' => 'student_linked', 'actor' => 0, 'message' => '', 'data' => array(), 'time' => 1756100000 ) );
@@ -3843,9 +3836,6 @@ foreach ( array( 'no-such-page', 'people', 'write', '<b>', array( 'history' ) ) 
 	$sp_wrong[] = array( row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => $asked ) + $sp_school ) )[0] ?? '', row_words( page_as( $rep, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' === $asked ? 'notes' : $asked ) ) )[0] ?? '' );
 }
 ck( 'a page that is not one of the view\'s shows the first', $sp_wrong, array_fill( 0, 5, array( '[Partnership]', '[Details]' ) ) );
-$GLOBALS['institutions_on_site'] = false;
-ck( 'while the site keeps no record of institutions there is no Partnership and no Notes: the first page is From the application, asked for either', array( row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators' ) + $sp_school ) ), row_words( page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ) + $sp_school ) ) ), array_fill( 0, 2, array( '[From the application]', 'History 27' ) ) );
-$GLOBALS['institutions_on_site'] = true;
 $sp_member = page_as( $rep, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ) );
 ck( 'a member who asks for a page of For Administrators is drawn the Overview, with no row and no card', array( pages_row( $sp_member ), $GLOBALS['card_calls'], current_item( $sp_member ) ), array( array(), array(), 'Overview' ) );
 
@@ -3903,7 +3893,7 @@ page_as( 70, array( 'wpcpm_view' => 'institution' ) );
 $sp_waits = has_flash( channel_of( 'class-wpcpm-institution-people.php' ) );
 $sp_html  = page_as( 70, array( 'wpcpm_view' => 'institution', 'wpcpm_page' => 'people' ) );
 ck( 'an outcome of the People waits on Details and is said on People, once', array( $sp_waits, substr_count( $sp_html, 'data-channel="' . channel_of( 'class-wpcpm-institution-people.php' ) . '"' ), has_flash( channel_of( 'class-wpcpm-institution-people.php' ) ) ), array( true, 1, false ) );
-unset( $GLOBALS['institutions_on_site'], $GLOBALS['audit_rows'][ $rec ] );
+unset( $GLOBALS['audit_rows'][ $rec ] );
 
 $GLOBALS['kept']   = array();
 $GLOBALS['manage'] = array( 4 );

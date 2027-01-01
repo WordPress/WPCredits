@@ -20,32 +20,24 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is the one helper every list and every count asks, so the two never disagree.
  *
  * **A record ID or a name.** The site's own records of an institution (its agreements, requests,
- * semester reports and memberships) carry only its Airtable record ID, so `is_test()` takes either.
+ * semester reports and memberships) carry only its record ID, so `is_test()` takes either.
  * While the institutions index holds a record ID, the name it holds there decides, read when it is
- * needed, so an institution renamed in Airtable changes what it is at the next institutions sync. A
+ * needed, so an institution renamed on the site changes what it is at once. A
  * name the index does not hold is judged as given.
  *
- * **The remembered list.** Testing ends when a person removes the test institution's row from
- * Airtable, and the next sync then drops it from the index; a check that read only the index would
- * find no name and count its agreements, requests and reports again. So the sync keeps a short list
- * of the record IDs it has found to be tests (the option `OPTION`, never autoloaded), and an ID on
- * the list that the index no longer holds stays a test. A name in the index always wins over the
- * list: an institution renamed away from TEST is real again.
- *
- * **Why the sync writes it.** `remember()` is called in one place, `WPCPM_Institutions_Sync::
- * phase_records()`, right before `WPCPM_Institutions_Index::write()`, with the index about to be
- * replaced and the rows about to be written. That write is the only way an institution leaves the
- * index, so a row removed from Airtable is remembered at the very write that drops it, one the
- * approval inserted since the last sync included. It runs in the sync's tick, so no public read, no
- * ability and no dashboard draw ever writes an option. Nothing else writes the list; the uninstaller
- * deletes it with the index.
+ * **The remembered list.** The option `OPTION`, never autoloaded, holds the record IDs of test
+ * institutions. An ID on it that the index does not hold stays a test, because a check that read only
+ * the index would find no name and count its agreements, requests and reports as real ones. A name in
+ * the index always wins over the list: an institution renamed away from TEST is real again. This class
+ * only reads the list, and nothing adds to it, since no institution leaves the index on this site. The
+ * uninstaller deletes it with the index.
  *
  * Reads go through `WPCPM_Institutions_Index::row()` and `rows()` only, so the class loads wherever
  * the index is stood in at that contract.
  */
 final class WPCPM_Test_Institutions {
 
-	/** The option holding the record IDs found to be tests, sorted: written by the institutions sync. */
+	/** The option holding the record IDs found to be tests, sorted. */
 	const OPTION = 'wpcpm_test_institutions';
 
 	/** The classes of the mark in wp-admin: the pipeline's own small flag, with a hook of its own. */
@@ -80,7 +72,7 @@ final class WPCPM_Test_Institutions {
 	}
 
 	/**
-	 * The record IDs the sync has remembered as tests: the option's values that are record IDs,
+	 * The record IDs remembered as tests: the option's values that are record IDs,
 	 * trimmed, once each, sorted. Empty for an option that is absent or not a list.
 	 *
 	 * @return string[]
@@ -133,56 +125,6 @@ final class WPCPM_Test_Institutions {
 		sort( $ids, SORT_STRING );
 
 		return $ids;
-	}
-
-	/**
-	 * Bring the remembered list up to the index about to be written, and answer it.
-	 *
-	 * For each record ID in either array, the name it is about to be written with, or else the name
-	 * it was held with, decides whether it is on the list; an ID in neither keeps its place. So a row
-	 * dropped from the index is remembered by the name it had, a row renamed away from TEST leaves the
-	 * list, and a row renamed to TEST joins it, each at the write that makes it so in the index. The
-	 * option is written only when the list changes.
-	 *
-	 * @param array $before The index about to be replaced, rows keyed by record ID.
-	 * @param array $after  The rows about to be written, keyed by record ID.
-	 * @return string[] The list, sorted.
-	 */
-	public static function remember( array $before, array $after ) {
-		$current = self::remembered();
-		$list    = array_flip( $current );
-
-		foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $key ) {
-			$record_id = trim( (string) $key );
-
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
-				continue;
-			}
-
-			if ( isset( $after[ $key ] ) && is_array( $after[ $key ] ) ) {
-				$row = $after[ $key ];
-			} elseif ( isset( $before[ $key ] ) && is_array( $before[ $key ] ) ) {
-				$row = $before[ $key ];
-			} else {
-				continue;
-			}
-
-			if ( self::row_is_test( $row ) ) {
-				$list[ $record_id ] = true;
-			} else {
-				unset( $list[ $record_id ] );
-			}
-		}
-
-		$list = array_map( 'strval', array_keys( $list ) );
-
-		sort( $list, SORT_STRING );
-
-		if ( $list !== $current ) {
-			update_option( self::OPTION, $list, false );
-		}
-
-		return $list;
 	}
 
 	/**

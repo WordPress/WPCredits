@@ -13,7 +13,7 @@
  * - **Who gets it is the policy's answer, not the card's.** `ACT_EDIT_DETAILS` for the members of the
  *   school whose agreement is settled and for an Administrator; a school whose agreement is not
  *   settled, a member of another school and a stranger are drawn nothing at all.
- * - **A first-group post saves at once** (the contact person to Airtable and the index, the rest to the
+ * - **A first-group post saves at once** (the contact person to the site's list of institutions, the rest to the
  *   record), audits, emails "Who is emailed about institutions" what changed, and tells the member. A
  *   second-group post from a member raises a request and writes nothing; from an Administrator it saves
  *   at once, in both groups, since they are the checker.
@@ -22,16 +22,15 @@
  *   second tab, that asks meanwhile is refused with the store's own sentence and no second request is
  *   made** (Review Focus 2). Afterwards every account reads the latest outcome until the next request.
  * - **A refusal gives back what was typed.** A field the application's rules refuse shows its problem
- *   under it, a text the cleaner would take words from is refused whole, and **an Airtable refusal of
- *   the contact person's save writes nothing on the site, keeps every typed value and says so** (Review
- *   Focus 4).
+ *   under it, a text the cleaner would take words from is refused whole, and **a change the site's list
+ *   could not take writes nothing at all, keeps every typed value and says so** (Review Focus 4).
  * - **A post that changes nothing does nothing** (Review Focus 5): no write, no request, no email, and
  *   the sentence "Nothing was changed.". An answer posted back as it was drawn is not a change, even one
  *   the cleaner would have altered.
  * - **The handlers check the nonce and the policy before any write**, against the institution the form
  *   names and never trust it: a member of another school gets the policy's one refusal.
  * - **Two tabs posting the same correction save it once.** A save at once is worked out again under the
- *   school's lock, so the second post finds nothing left to change: one PATCH, one history row, one email,
+ *   school's lock, so the second post finds nothing left to change: one change of the list, one history row, one email,
  *   and "Nothing was changed."; a save, or a request, that finds the lock held is told someone else is
  *   saving the details and keeps its typing, and the lock is let go on every path.
  * - **An Administrator's second form reads as the save it is**, "Correct these" and "Save the details",
@@ -39,8 +38,8 @@
  *
  * The real details class, the application's cleaners, the request store with its lock, the policy, the
  * audit log, the typed-text rules, the roster's argument names and the email templates run here. Stood in
- * for at their contracts: the settings, the Airtable client (journaled), the mail layer (every send kept
- * with its built subject and body), the index, the institution's record, the members, the agreement's
+ * for at their contracts: the settings, the mail layer (every send kept
+ * with its built subject and body), the index (journaled), the institution's record, the members, the agreement's
  * gate, the combobox and the two dashboards' addresses. The flash is a copy of the real one without its
  * once-per-request memory, since this suite plays many requests in one process.
  *
@@ -71,7 +70,7 @@ $GLOBALS['back']        = '';
 $GLOBALS['settings']    = array();
 $GLOBALS['records']     = array();
 $GLOBALS['patched']     = array();
-$GLOBALS['airtable']    = true;
+$GLOBALS['list_takes']  = true;
 $GLOBALS['mail']        = array();
 $GLOBALS['events']      = array();
 $GLOBALS['combos']      = array();
@@ -331,14 +330,17 @@ class WPCPM_Institutions_Index {
 	public static function has( $r ) { return isset( $GLOBALS['index'][ $r ] ); }
 	public static function patch( $r, array $fields ) {
 		if ( ! isset( $GLOBALS['index'][ $r ] ) ) { return false; }
+		// Another request a check plants, played once in the moment before this change is written.
+		if ( isset( $GLOBALS['before_write'] ) && is_callable( $GLOBALS['before_write'] ) ) { call_user_func( $GLOBALS['before_write'] ); }
+		$GLOBALS['patched'][] = array( $r, $fields );
+		// Contract: false when the change could not be made (another request held the list's lock past the wait).
+		if ( ! $GLOBALS['list_takes'] ) { return false; }
 		$GLOBALS['index'][ $r ] = array_merge( $GLOBALS['index'][ $r ], $fields );
 		$GLOBALS['events'][]    = 'index';
 		return true;
 	}
 	/** Contract: this request's copy of the index is dropped, so the next read is the table's. */
 	public static function forget_cached() { $GLOBALS['events'][] = 'forget index'; }
-	/** Contract: whether the site keeps the record (release 2); this suite's card writes in Airtable mode, unless a check says `on_site`. */
-	public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
 }
 class WPCPM_Roster_Index {
 	public static function rows( $id ) { return $GLOBALS['rosters'][ trim( (string) $id ) ] ?? array(); }
@@ -400,18 +402,9 @@ class WPCPM_Mail {
 		return true;
 	}
 }
-/** The client, journaled: what it was asked to PATCH, and what it answers (the global `airtable`). */
+/** The client's one answer the card's classes ask for: the shape of a record ID. */
 class WPCPM_Airtable {
-	public function __construct( $settings = null ) {}
 	public static function is_record_id( $value ) { return is_scalar( $value ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $value ) ); }
-	public function update_records( $table, array $records ) {
-		// Another request a check plants, played once in the moment before this PATCH is sent.
-		if ( isset( $GLOBALS['before_write'] ) && is_callable( $GLOBALS['before_write'] ) ) { call_user_func( $GLOBALS['before_write'] ); }
-		$GLOBALS['events'][]  = 'airtable';
-		$GLOBALS['patched'][] = array( $table, $records );
-		if ( true !== $GLOBALS['airtable'] ) { return $GLOBALS['airtable']; }
-		return array( $records[0]['id'] => true );
-	}
 }
 /** The site's own answers per institution. */
 class WPCPM_Institution_Record {
@@ -552,11 +545,11 @@ const COSTA  = 'recCR000000000001';
 const POLAND = 'recPL000000000002';
 const NOTIFY = 'program@example.test';
 
-/** Start every scenario clean: the same three schools, the same people, no mail, no PATCH, no lock, no request, no flash. */
+/** Start every scenario clean: the same three schools, the same people, no mail, no change of the list, no lock, no request, no flash. */
 function fresh() {
 	$GLOBALS['mail']     = array();
 	$GLOBALS['patched']  = array();
-	$GLOBALS['airtable'] = true;
+	$GLOBALS['list_takes'] = true;
 	$GLOBALS['events']   = array();
 	$GLOBALS['combos']   = array();
 	$GLOBALS['posts']    = array();
@@ -778,7 +771,7 @@ ck( 'two actions, one for each group', array( WPCPM_Institution_Details_Card::AC
 ck( 'the anchor the dashboard and the handlers come back to', WPCPM_Institution_Details_Card::ANCHOR, 'wpcpm-details' );
 
 WPCPM_Institution_Details_Card::init();
-ck( 'both handlers are registered for a signed-in account, and the tracks and the assignment ones after them', $GLOBALS['hooks'], array( 'admin_post_wpcpm_save_details', 'admin_post_wpcpm_ask_details', 'admin_post_wpcpm_institution_tracks_save', 'admin_post_wpcpm_institution_assign' ) );
+ck( 'both handlers are registered for a signed-in account, and the tracks\' after them', $GLOBALS['hooks'], array( 'admin_post_wpcpm_save_details', 'admin_post_wpcpm_ask_details', 'admin_post_wpcpm_institution_tracks_save' ) );
 
 /* ---- the read view ------------------------------------------------------- */
 
@@ -898,8 +891,8 @@ fresh();
 $out = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two', 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => array( 'English', 'French' ) ) );
 
 ck( 'a member\'s save lands back on the card', $out, member_back() );
-ck( 'the contact person is written to Airtable alone, under the sync\'s column, and the site follows', array( count( $GLOBALS['patched'] ), $GLOBALS['patched'][0][0], $GLOBALS['patched'][0][1] ), array( 1, 'tblInstitutions1', array( array( 'id' => A, 'fields' => array( WPCPM_Institutions_Sync::fields()['contact_person'] => 'Contact Two' ) ) ) ) );
-ck( 'the index row has it too, so the page shows it without waiting for the sync', $GLOBALS['index'][ A ]['contact_person'], 'Contact Two' );
+ck( 'the contact person is written to the site\'s list of institutions, alone and in one change', $GLOBALS['patched'], array( array( A, array( 'contact_person' => 'Contact Two' ) ) ) );
+ck( 'so the page shows it at once', $GLOBALS['index'][ A ]['contact_person'], 'Contact Two' );
 ck( 'the other answers go to the institution\'s record', array( $GLOBALS['records'][ A ]['contact_role'], $GLOBALS['records'][ A ]['student_languages'], $GLOBALS['records'][ A ]['signer_name'] ), array( 'Dean of Studies', array( 'English', 'French' ), 'Signer One' ) );
 ck( 'nothing was asked of an Administrator: no request was made', requests(), array() );
 $sent = mails( 'institution-details-saved' );
@@ -931,7 +924,7 @@ $made = requests();
 $id   = (int) array_key_first( $made );
 ck( 'one request is made, open, about no student, by the account that asked', array( count( $made ), $made[ $id ]['kind'], $made[ $id ]['state'], $made[ $id ]['actor'] ), array( 1, 'details', 'open', 7 ) );
 ck( 'holding each changed detail with what the program had and what was asked, and nothing else', $made[ $id ]['changes'], array( 'name' => array( 'from' => 'Universidad Ejemplo', 'to' => 'Universidad Ejemplo de Valencia' ), 'city' => array( 'from' => 'San Jose', 'to' => 'Valencia' ) ) );
-ck( 'nothing is written to Airtable, the index or the record', array( $GLOBALS['patched'], $GLOBALS['index'][ A ]['name'], $GLOBALS['index'][ A ]['city'], $GLOBALS['records'][ A ]['contact_role'], in_array( 'index', $GLOBALS['events'], true ), in_array( 'record', $GLOBALS['events'], true ) ), array( array(), 'Universidad Ejemplo ', 'San Jose', 'Head of the international office', false, false ) );
+ck( 'nothing is written to the index or the record', array( $GLOBALS['patched'], $GLOBALS['index'][ A ]['name'], $GLOBALS['index'][ A ]['city'], $GLOBALS['records'][ A ]['contact_role'], in_array( 'index', $GLOBALS['events'], true ), in_array( 'record', $GLOBALS['events'], true ) ), array( array(), 'Universidad Ejemplo ', 'San Jose', 'Head of the international office', false, false ) );
 $sent = mails( 'institution-details-request' );
 ck( 'one email asks the people the setting names, with what was asked', array( count( $GLOBALS['mail'] ), $sent[0]['to'], has( $sent[0]['body'], "Name: Universidad Ejemplo, asked to be Universidad Ejemplo de Valencia\r\nCity: San Jose, asked to be Valencia" ), has( $sent[0]['body'], 'Member One asks to correct Universidad Ejemplo\'s details:' ) ), array( 1, NOTIFY, true, true ) );
 ck( 'and no "saved" email, for nothing was saved', mails( 'institution-details-saved' ), array() );
@@ -1088,16 +1081,15 @@ fresh();
 $out = post_as( 1, 'checked', array( 'wpcpm_details_name' => 'Universidad Ejemplo de Valencia', 'wpcpm_details_country' => POLAND, 'wpcpm_details_contact_email' => 'NEW@example.test' ) );
 ck( 'an Administrator\'s post of the second group writes at once too', array( $out, requests() ), array( manager_back(), array() ) );
 ck(
-	'to Airtable in one update, the country as a list of one record, and to the index',
+	'to the site\'s list in one change, the country with its name',
 	array(
 		count( $GLOBALS['patched'] ),
-		$GLOBALS['patched'][0][1][0]['fields'],
 		$GLOBALS['index'][ A ]['name'],
 		$GLOBALS['index'][ A ]['country'],
 		$GLOBALS['index'][ A ]['country_name'],
 		$GLOBALS['index'][ A ]['contact_email'],
 	),
-	array( 1, array( 'Name' => 'Universidad Ejemplo de Valencia', 'Country' => array( POLAND ), 'Contact Email' => 'NEW@example.test' ), 'Universidad Ejemplo de Valencia', POLAND, 'Poland', 'new@example.test' )
+	array( 1, 'Universidad Ejemplo de Valencia', POLAND, 'Poland', 'new@example.test' )
 );
 $sent = mails( 'institution-details-saved' );
 ck( 'one "saved" email, no "request" one, and the history says so', array( count( $GLOBALS['mail'] ), count( $sent ), count( audit( A, 'details_saved' ) ), count( audit( A, 'request_raised' ) ) ), array( 1, 1, 1, 0 ) );
@@ -1332,30 +1324,24 @@ $form = disclosure( draw( 7 ), 'now' );
 ck( 'with no language on record the answer may stay empty, so the line of the fold asks for none', array( has( $form, 'data-wpcpm-ticks-words>None ticked<' ), has( $form, 'Choose at least one' ) ), array( true, false ) );
 ck( 'Required is said of an answer the program holds, not of one that may stay empty', array( has( $form, 'should contact <span class="wpcpm-ui-field__need">Required</span>' ), substr_count( $form, '>Required</span>' ) ), array( true, 1 ) );
 
-echo "\n=== Review Focus 4: Airtable refuses a contact person's save ===\n";
+echo "\n=== Review Focus 4: the site's list could not take a contact person's save ===\n";
 
 fresh();
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'Airtable said 422' );
-$out                 = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two', 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => array( 'French', 'Spanish' ) ) );
-$page                = draw( 7 );
-$form                = disclosure( $page, 'now' );
-ck( 'the member is sent back to the card', $out, fold_back( 'now' ) );
-ck( 'what the base answered is not said to the school', has( $page, 'Airtable said 422' ), false );
-ck( 'nothing was written on the site: not the index, not the record', array( $GLOBALS['index'][ A ]['contact_person'], $GLOBALS['records'][ A ]['contact_role'], $GLOBALS['records'][ A ]['student_languages'], in_array( 'index', $GLOBALS['events'], true ), in_array( 'record', $GLOBALS['events'], true ) ), array( 'Contact One', 'Head of the international office', array( 'Spanish', 'English' ), false, false ) );
+$GLOBALS['list_takes'] = false;
+$out                   = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two', 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => array( 'French', 'Spanish' ) ) );
+$page                  = draw( 7 );
+$form                  = disclosure( $page, 'now' );
+ck( 'the member is sent back to the card, and told that nothing was saved', array( $out, has( $page, 'The change could not be saved on the site, so nothing was changed. Try again in a while.' ) ), array( fold_back( 'now' ), true ) );
+ck( 'nothing was written: not the index, not the record', array( $GLOBALS['index'][ A ]['contact_person'], $GLOBALS['records'][ A ]['contact_role'], $GLOBALS['records'][ A ]['student_languages'], in_array( 'index', $GLOBALS['events'], true ), in_array( 'record', $GLOBALS['events'], true ) ), array( 'Contact One', 'Head of the international office', array( 'Spanish', 'English' ), false, false ) );
 ck( 'no history row and no email', array( audit( A, 'details_saved' ), $GLOBALS['mail'] ), array( array(), array() ) );
-ck( 'every typed value comes back, the ones that were not Airtable\'s too', array( has( $form, ' open' ), box( $form, 'wpcpm_details_contact_person' ), box( $form, 'wpcpm_details_contact_role' ), ticked( $form ) ), array( true, 'Contact Two', 'Dean of Studies', array( 'French', 'Spanish' ) ) );
+ck( 'every typed value comes back, the ones the record keeps too', array( has( $form, ' open' ), box( $form, 'wpcpm_details_contact_person' ), box( $form, 'wpcpm_details_contact_role' ), ticked( $form ) ), array( true, 'Contact Two', 'Dean of Studies', array( 'French', 'Spanish' ) ) );
 ck( 'and the lists above still read what the program has', array( rows( $page )['Contact person'], rows( $page )['Their role'] ), array( 'Contact One', 'Head of the international office' ) );
 
 fresh();
-$GLOBALS['airtable'] = array();
-post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ) );
-ck( 'an answer of nothing written is a refusal too', array( has( draw( 7 ), 'The program records could not be updated, so nothing was saved. Try again in a while.' ), $GLOBALS['index'][ A ]['contact_person'], $GLOBALS['mail'] ), array( true, 'Contact One', array() ) );
-
-fresh();
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'Airtable said 422' );
+$GLOBALS['list_takes'] = false;
 post_as( 1, 'checked', array( 'wpcpm_details_name' => 'Written By An Administrator' ) );
 $page = draw( 1 );
-ck( 'an Administrator\'s direct correction is refused the same way, and keeps their typing', array( has( $page, 'The program records could not be updated, so nothing was saved.' ), box( disclosure( $page, 'checked' ), 'wpcpm_details_name' ), $GLOBALS['index'][ A ]['name'] ), array( true, 'Written By An Administrator', 'Universidad Ejemplo ' ) );
+ck( 'an Administrator\'s direct correction is refused the same way, and keeps their typing', array( has( $page, 'The change could not be saved on the site, so nothing was changed.' ), box( disclosure( $page, 'checked' ), 'wpcpm_details_name' ), $GLOBALS['index'][ A ]['name'] ), array( true, 'Written By An Administrator', 'Universidad Ejemplo ' ) );
 
 fresh();
 unset( $GLOBALS['index'][ A ] );
@@ -1405,7 +1391,7 @@ echo "\n=== Two tabs post the same correction: it is saved once ===\n";
  * Plant another request (`$post`): a second tab posting the same correction, played once, at the first of
  * two moments in the request under test. Just before that request takes a lock, which is where a request
  * that waits for the school's lock lets the other finish first; or, should it take none, just before its
- * write to Airtable or to the record, which is where a request that read the same values before the other
+ * write to the list or to the record, which is where a request that read the same values before the other
  * wrote them makes its own.
  */
 function other_tab( callable $post ) {
@@ -1432,7 +1418,7 @@ $edit = array( 'wpcpm_details_contact_person' => 'Contact Two' );
 other_tab( static function () use ( $edit ) { return post_as( 7, 'now', $edit ); } );
 $out = post_as( 7, 'now', $edit );
 ck( 'the first tab\'s post saves, and lands on the card', $GLOBALS['other_tab_out'] ?? null, member_back() );
-ck( 'the second, posted with the same change before the first had saved, writes nothing to Airtable, the history or anybody\'s mail', array( count( $GLOBALS['patched'] ), count( audit( A, 'details_saved' ) ), count( mails( 'institution-details-saved' ) ), $GLOBALS['index'][ A ]['contact_person'] ), array( 1, 1, 1, 'Contact Two' ) );
+ck( 'the second, posted with the same change before the first had saved, writes nothing to the list, the history or anybody\'s mail', array( count( $GLOBALS['patched'] ), count( audit( A, 'details_saved' ) ), count( mails( 'institution-details-saved' ) ), $GLOBALS['index'][ A ]['contact_person'] ), array( 1, 1, 1, 'Contact Two' ) );
 ck( 'the school\'s lock is let go', school_lock_held(), false );
 
 fresh();
@@ -1449,7 +1435,7 @@ ck( 'and an Administrator\'s own correction of the second group, posted twice, i
 
 fresh();
 post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ) );
-ck( 'what is on record is read again under the school\'s lock, and written and let go inside it', in_order( implode( '|', $GLOBALS['events'] ), array( 'lock insert', 'forget index', 'forget record', 'airtable', 'lock delete' ) ), true );
+ck( 'what is on record is read again under the school\'s lock, and written and let go inside it', in_order( implode( '|', $GLOBALS['events'] ), array( 'lock insert', 'forget index', 'forget record', '|index|', 'lock delete' ) ), true );
 ck( 'and the email goes once the lock is let go', in_order( implode( '|', $GLOBALS['events'] ), array( 'lock delete', 'mail institution-details-saved' ) ), true );
 
 fresh();
@@ -1476,9 +1462,9 @@ fresh();
 post_as( 7, 'now' );
 $released['a post that changes nothing'] = school_lock_held();
 fresh();
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'Airtable said 422' );
+$GLOBALS['list_takes'] = false;
 post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ) );
-$released['an Airtable refusal'] = school_lock_held();
+$released['a list that could not take it'] = school_lock_held();
 fresh();
 unset( $GLOBALS['index'][ A ] );
 post_as( 1, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two' ) );
@@ -1486,7 +1472,7 @@ $released['a refusal of the details class'] = school_lock_held();
 fresh();
 post_as( 1, 'now', array( 'wpcpm_details_signer_title' => 'Rector' ) );
 $released['an Administrator\'s save'] = school_lock_held();
-ck( 'the lock is let go on every path', $released, array( 'a post that changes nothing' => false, 'an Airtable refusal' => false, 'a refusal of the details class' => false, 'an Administrator\'s save' => false ) );
+ck( 'the lock is let go on every path', $released, array( 'a post that changes nothing' => false, 'a list that could not take it' => false, 'a refusal of the details class' => false, 'an Administrator\'s save' => false ) );
 
 echo "\n=== The handlers check the nonce and the policy before any write ===\n";
 
@@ -1512,7 +1498,7 @@ $GLOBALS['levels']      = array( 14 => 'tutor' );
 $opts_before            = serialize( $GLOBALS['opts'] );
 $records_before         = serialize( $GLOBALS['records'] );
 ck( 'a tutor of the school is refused with the one refusal, in both groups', array( post_as( 14, 'now', array( 'wpcpm_details_contact_role' => 'Hijack', 'wpcpm_details_student_languages' => array( 'French' ) ), A ), post_as( 14, 'checked', array( 'wpcpm_details_name' => 'Hijack' ), A ) ), array( $refusal, $refusal ) );
-ck( 'and nothing was written, asked, mailed, logged, stored or sent to Airtable', array( serialize( $GLOBALS['records'] ) === $records_before, $GLOBALS['index'][ A ]['name'], $GLOBALS['patched'], requests(), $GLOBALS['mail'], count( audit( A, 'details_saved' ) ), $GLOBALS['posts'], serialize( $GLOBALS['opts'] ) === $opts_before ), array( true, 'Universidad Ejemplo ', array(), array(), array(), 0, array(), true ) );
+ck( 'and nothing was written, asked, mailed, logged or stored', array( serialize( $GLOBALS['records'] ) === $records_before, $GLOBALS['index'][ A ]['name'], $GLOBALS['patched'], requests(), $GLOBALS['mail'], count( audit( A, 'details_saved' ) ), $GLOBALS['posts'], serialize( $GLOBALS['opts'] ) === $opts_before ), array( true, 'Universidad Ejemplo ', array(), array(), array(), 0, array(), true ) );
 $GLOBALS['labels']                         = array( 'In Sensei' => 'WordPress Credits Program 150h', 'Designer Track' => 'Designer Track' );
 $GLOBALS['records'][ A ]['tracks_offered'] = array( 'In Sensei' );
 $tutor_page                                = draw( 14, A );
@@ -1744,20 +1730,17 @@ ck( 'no track of the school\'s list is on the site any more: the page says so, o
 $GLOBALS['records'][ A ]['tracks_offered'] = array();
 ck( 'an empty list is none listed, as before, and the form is closed', array( has( tracks_part( draw( 7 ) ), 'None listed yet.' ), has( draw( 7 ), 'on the site now' ), $form_open() ), array( true, false, array( 'representative' => false, 'Administrator' => false ) ) );
 
-// Whichever of the site and Airtable keeps the record of institutions, and for a test school as for any other: the list
-// is the site's own, so the same is kept, nothing is sent to Airtable and nobody is emailed. No account is kept with it.
+// For a test school as for any other the same is kept, and nobody is emailed. No account is kept with it.
 $edge_name  = $GLOBALS['index'][ A ]['name'] ?? '';
 $edge_saves = array();
-foreach ( array( 'Airtable keeps the record' => array( false, $edge_name ), 'the site keeps it' => array( true, $edge_name ), 'a test school' => array( true, 'TEST - Example University' ) ) as $edge => list( $edge_mode, $edge_called ) ) {
+foreach ( array( 'a school' => $edge_name, 'a test school' => 'TEST - Example University' ) as $edge => $edge_called ) {
 	fresh();
-	$GLOBALS['on_site']            = $edge_mode;
 	$GLOBALS['index'][ A ]['name'] = $edge_called;
 	$edge_form                     = has( draw( 7 ), 'value="wpcpm_institution_tracks_save"' );
 	post_tracks( 7, array( 'In Sensei' ) );
 	$edge_saves[ $edge ] = array( $edge_form, $GLOBALS['records'][ A ]['tracks_offered'], $GLOBALS['records'][ A ]['tracks_said'], $GLOBALS['patched'], $GLOBALS['mail'], has( draw( 7 ), 'Your institution set this list on ' ) );
 }
-$GLOBALS['on_site'] = false;
-ck( 'the form, what is kept and the line under it are the same in both modes and for a test school; nothing is sent to Airtable, nobody is emailed, and no account is kept with the list', $edge_saves, array_fill_keys( array( 'Airtable keeps the record', 'the site keeps it', 'a test school' ), array( true, array( 'In Sensei' ), array( 'by' => 'school', 'on' => gmdate( 'Y-m-d' ), 'answered' => true ), array(), array(), true ) ) );
+ck( 'the form, what is kept and the line under it are the same for a test school; the list of institutions is not changed, nobody is emailed, and no account is kept with the list', $edge_saves, array_fill_keys( array( 'a school', 'a test school' ), array( true, array( 'In Sensei' ), array( 'by' => 'school', 'on' => gmdate( 'Y-m-d' ), 'answered' => true ), array(), array(), true ) ) );
 
 // What an Administrator reads over the boxes: the rule as it is for this school now.
 fresh();
@@ -1800,114 +1783,14 @@ ck( 'the handler checks the nonce, the record and the policy, takes the school\'
 	has( $handler, "\$decision['ground']" ),
 ), array( true, true, true, true, true ) );
 
-echo "\n=== Assigned Administrator: the section and its handler ===\n";
-
-const ASSIGN_FIELD = 'wpcpm_assigned';
-/** The assignment section of a page: from its small heading to the end of the card's body. */
-function assign_part( $html ) {
-	$at = section_at( $html, 'Assigned Administrator' );
-	return false === $at ? '' : substr( $html, $at );
-}
-function assign_back( $record = A ) { return 'redirect:https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $record . '#wpcpm-details-assignment-outcome'; }
-/** Post the assignment form as one account. */
-function post_assign( $uid, $value, $record = A, array $extra = array() ) {
-	$GLOBALS['uid'] = (int) $uid;
-	$_POST          = array_merge( array( 'record' => $record, 'action' => 'wpcpm_institution_assign', ASSIGN_FIELD => $value ), $extra );
-	try {
-		WPCPM_Institution_Assignment::handle_save();
-	} catch ( Exception $e ) {
-		return $e->getMessage();
-	}
-	return '';
-}
-ck( 'the action, the field and the outcome id are named', array( WPCPM_Institution_Assignment::ACTION_SAVE, WPCPM_Institution_Assignment::FIELD, WPCPM_Institution_Assignment::OUTCOME_ID ), array( 'wpcpm_institution_assign', 'wpcpm_assigned', 'wpcpm-details-assignment-outcome' ) );
-
-echo "\n-- the section --\n";
+echo "\n=== Who follows the school up is changed on its Partnership card ===\n";
 
 fresh();
 $GLOBALS['records'][ A ]['assigned'] = 12;
-$member_page = draw( 7 );
-ck( 'a member\'s card draws no Assigned Administrator heading, name or form', array( has( $member_page, 'Assigned Administrator' ), has( $member_page, 'Bo Boss' ), has( $member_page, 'wpcpm_institution_assign' ), has( $member_page, ASSIGN_FIELD ) ), array( false, false, false, false ) );
-
-$admin = assign_part( draw( 1 ) );
-ck( 'after the Tracks section, holding the assignment form', array( false !== section_at( draw( 1 ), 'Tracks offered' ) && section_at( draw( 1 ), 'Tracks offered' ) < section_at( draw( 1 ), 'Assigned Administrator' ), has( $admin, 'name="action" value="wpcpm_institution_assign"' ) ), array( true, true ) );
-$combo = end( $GLOBALS['combos'] );
-ck( 'one combobox: named wpcpm_assigned, Nobody first and every Administrator A to Z, the stored one chosen', array( $combo['name'], $combo['options'], (int) $combo['current'] ), array( 'wpcpm_assigned', array( 0 => 'Nobody', 12 => 'Bo Boss', 13 => 'Cy Chief', 1 => 'Manager' ), 12 ) );
-$GLOBALS['records'][ A ]['assigned'] = 0;
-$GLOBALS['records'][ A ]['assigned'] = 13;
-$GLOBALS['manage'] = array( 1, 12 );
-$gone = assign_part( draw( 1 ) );
-ck( 'an account that lost the capability reads so, and is not offered or chosen again', array( has( plain( $gone ), 'Cy Chief (not an Administrator now)' ), array_keys( end( $GLOBALS['combos'] )['options'] ), end( $GLOBALS['combos'] )['current'] ), array( true, array( 0, 12, 1 ), 0 ) );
-$GLOBALS['manage'] = array( 1, 12, 13 );
-
-// Once the site keeps the record (R2, Task 15), who follows a school up is changed on its Partnership card, and the details card
-// draws the section no more; the assignment email's link lands on the Partnership card.
-$GLOBALS['on_site'] = true;
-$on_site_page       = draw( 1 );
-ck( 'in site mode the details card draws no Assigned Administrator section, and the rest of the card as before', array( has( $on_site_page, 'Assigned Administrator' ), has( $on_site_page, 'wpcpm_institution_assign' ), has( $on_site_page, 'Tracks offered' ), has( $on_site_page, 'Contact and agreement' ) ), array( false, false, true, true ) );
+$drawn_to = array( draw( 7 ), draw( 1 ) );
+ck( 'neither a member\'s card nor an Administrator\'s names the assigned Administrator or holds a form to change who it is', array_map( static function ( $html ) { return array( has( $html, 'Assigned Administrator' ), has( $html, 'Bo Boss' ), has( $html, 'wpcpm_assigned' ), has( $html, 'Tracks offered' ) ); }, $drawn_to ), array_fill( 0, 2, array( false, false, false, true ) ) );
 ck( 'and the assignment\'s page link is the Partnership card on the For Administrators view', WPCPM_Institution_Assignment::page_url( A ), 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . A . '#wpcpm-talks' );
-$GLOBALS['on_site'] = false;
-ck( 'while the setting is off the section is drawn and the link is the details card, as before', array( has( draw( 1 ), 'Assigned Administrator' ), WPCPM_Institution_Assignment::page_url( A ) ), array( true, 'https://example.test/institution-dashboard/?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . A . '#wpcpm-details' ) );
-
-echo "\n-- the handler --\n";
-
-fresh();
-$GLOBALS['records'][ A ]['assigned'] = 12;
-$before  = $GLOBALS['records'][ A ];
-$refusal = 'wp_die:' . WPCPM_Institution_Policy::refusal()->get_error_message();
-ck( 'a member\'s hand-made post with a valid nonce is refused with the policy\'s 403', post_assign( 7, '13' ), $refusal );
-ck( 'and nothing was kept, audited or mailed', array( $GLOBALS['records'][ A ], count( audit( A, 'assignment_changed' ) ), $GLOBALS['mail'] ), array( $before, 0, array() ) );
-ck( 'another school\'s member, a stranger, a signed-out post and a bad record are refused alike', array( post_assign( 9, '13' ), post_assign( 5, '13' ), post_assign( 0, '13' ), post_assign( 1, '13', 'not-a-record' ) ), array( $refusal, $refusal, $refusal, $refusal ) );
-ck( 'still nothing written', array( $GLOBALS['records'][ A ], $GLOBALS['mail'] ), array( $before, array() ) );
-$GLOBALS['nonce_ok'] = false;
-ck( 'a nonce for another record is refused by check_admin_referer, keyed to the posted record', post_assign( 1, '13', B ), 'nonce:wpcpm_institution_assign_' . B );
-$GLOBALS['nonce_ok'] = true;
-ck( 'and nothing was written', array( $GLOBALS['records'][ A ], isset( $GLOBALS['records'][ B ]['assigned'] ) ), array( $before, false ) );
-
-$GLOBALS['events'] = array();
-ck( 'an Administrator assigns 13, and lands on the outcome line', post_assign( 1, '13' ), assign_back( A ) );
-$flash = flash_of( 1 );
-ck( 'kept, one audit row, flashed for the assignment section', array( $GLOBALS['records'][ A ]['assigned'], count( audit( A, 'assignment_changed' ) ), $flash['status'], $flash['record'], $flash['section'] ), array( 13, 1, 'assignment-emailed', A, 'assignment' ) );
-ck( 'the new Administrator was emailed once, naming the school', array( count( $GLOBALS['mail'] ), $GLOBALS['mail'][0]['to'], $GLOBALS['mail'][0]['context'], has( $GLOBALS['mail'][0]['body'], 'Universidad Ejemplo, in Costa Rica, is now assigned to you.' ) ), array( 1, 'cy@example.test', 'institution-assigned', true ) );
-ck( 'the nonce was checked first', $GLOBALS['events'][0], 'nonce wpcpm_institution_assign_' . A );
-$page = draw( 1 );
-ck( 'and the top of the card does not repeat it', has( substr( $page, 0, (int) strpos( $page, '<h4' ) ), 'emailed' ), false );
-
-$GLOBALS['mail'] = array();
-ck( 'the same Administrator again changes nothing, and says so', array( post_assign( 1, '13' ), flash_of( 1 )['status'], count( audit( A, 'assignment_changed' ) ), $GLOBALS['mail'] ), array( assign_back( A ), 'nothing', 1, array() ) );
-ck( 'an Administrator assigning themselves is saved and not emailed', array( post_assign( 1, '1' ), $GLOBALS['records'][ A ]['assigned'], flash_of( 1 )['status'], $GLOBALS['mail'] ), array( assign_back( A ), 1, 'assignment-saved', array() ) );
-ck( 'Nobody is saved and not emailed', array( post_assign( 1, '0' ), $GLOBALS['records'][ A ]['assigned'], flash_of( 1 )['status'], $GLOBALS['mail'] ), array( assign_back( A ), 0, 'assignment-saved', array() ) );
-// The notice says "emailed" only when the email went (1.123.84): a mail host that refused it leaves the
-// change saved and the sentence without that clause.
-$GLOBALS['mail_fails'] = true;
-ck( 'an assignment whose email the mail host refuses is saved, and the notice does not say emailed', array( post_assign( 1, '13' ), $GLOBALS['records'][ A ]['assigned'], flash_of( 1 )['status'], $GLOBALS['mail'] ), array( assign_back( A ), 13, 'assignment-saved', array() ) );
-$GLOBALS['mail_fails'] = false;
-$words = WPCPM_Institution_Details_Card::messages();
-ck( 'the two sentences are the plan\'s', array( $words['assignment-emailed'], $words['assignment-saved'] ), array( array( 'success', 'The assigned Administrator is saved, and they have been emailed.' ), array( 'success', 'The assigned Administrator is saved.' ) ) );
-
-$GLOBALS['records'][ A ]['assigned'] = 12;
-$before = $GLOBALS['records'][ A ];
-$count  = count( audit( A, 'assignment_changed' ) );
-ck( 'an account that is no Administrator is refused with the reason, and nothing is written', array( post_assign( 1, '7' ), flash_of( 1 )['text'], $GLOBALS['records'][ A ], $GLOBALS['mail'] ), array( assign_back( A ), 'Only an Administrator can be assigned an institution.', $before, array() ) );
-ck( 'so is a value that is no number: it does not clear the assignment', array( post_assign( 1, 'abc' ), flash_of( 1 )['text'], $GLOBALS['records'][ A ], count( audit( A, 'assignment_changed' ) ) ), array( assign_back( A ), 'Only an Administrator can be assigned an institution.', $before, $count ) );
-ck( 'and a post with no field at all', array( post_assign( 1, '', A, array( ASSIGN_FIELD => null ) ), $GLOBALS['records'][ A ] ), array( assign_back( A ), $before ) );
-
-// The school's lock: one more writer of the record's whole answers.
-$token = WPCPM_Lock::take( 'wpcpm_req_lock_details_' . A, 300 );
-$out   = post_assign( 1, '13' );
-$busy  = flash_of( 1 );
-ck( 'a save that finds the school\'s lock held writes nothing and says someone is saving', array( '' !== $token, $out, $GLOBALS['records'][ A ], $busy['status'], $busy['section'] ), array( true, assign_back( A ), $before, 'saving-busy', 'assignment' ) );
-WPCPM_Lock::release( 'wpcpm_req_lock_details_' . A, $token );
-ck( 'the lock free, the same post saves, and the lock is let go', array( post_assign( 1, '13' ), $GLOBALS['records'][ A ]['assigned'], WPCPM_Lock::take( 'wpcpm_req_lock_details_' . A, 300 ) !== '' ), array( assign_back( A ), 13, true ) );
-
-$assign_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php' );
-$handler    = (string) method_body( $assign_src, 'handle_save' );
-ck( 'the handler checks the nonce, the record, the policy, the manager ground, and only then assigns', array(
-	before( $handler, 'check_admin_referer(', 'is_record_id(' ),
-	before( $handler, 'is_record_id(', 'WPCPM_Institution_Policy::decide(' ),
-	before( $handler, 'WPCPM_Institution_Policy::decide(', 'GROUND_MANAGER' ),
-	before( $handler, 'GROUND_MANAGER', 'self::assign(' ),
-), array( true, true, true, true ) );
+$GLOBALS['records'][ A ]['assigned'] = 0;
 
 echo "\n=== The words the plan gives ===\n";
 
@@ -1951,7 +1834,7 @@ function t19_tracks() {
 	);
 	$GLOBALS['levels'] = array();
 }
-/** A fresh world with the tracks and two of them offered, the assignment to Bo Boss. */
+/** A fresh world with the tracks and two of them offered, followed up by Bo Boss. */
 function t19_fresh() {
 	fresh();
 	t19_tracks();
@@ -2017,14 +1900,11 @@ $t19_states = array(
 	'representative, a declined request'         => static function () { t19_fresh(); t19_settle( 'declined' ); return array( 8, A ); },
 	'Administrator, filled'                      => static function () { t19_fresh(); return array( 1, A ); },
 	'Administrator, long words, four tracks'     => static function () { t19_fresh(); t19_long(); return array( 1, A ); },
-	'Administrator, nothing recorded, nobody assigned, no track' => static function () { t19_fresh(); return array( 1, B ); },
-	'Administrator, an account no longer an Administrator' => static function () { t19_fresh(); $GLOBALS['records'][ A ]['assigned'] = 13; $GLOBALS['manage'] = array( 1, 12 ); return array( 1, A ); },
+	'Administrator, nothing recorded, no track' => static function () { t19_fresh(); return array( 1, B ); },
 	'Administrator, the second group refused'    => static function () { t19_fresh(); post_as( 1, 'checked', array( 'wpcpm_details_website' => 'ftp://example.org', 'wpcpm_details_name' => 'Kept name' ) ); return array( 1, A ); },
 	'Administrator, a school whose agreement is not settled' => static function () { t19_fresh(); return array( 1, C ); },
 	'Administrator, the tracks saved'            => static function () { t19_fresh(); t19_flash( 1, array( 'status' => 'tracks-saved', 'section' => 'tracks' ) ); return array( 1, A ); },
 	'Administrator, the tracks refused'          => static function () { t19_fresh(); t19_flash( 1, array( 'status' => 'said', 'text' => 'The tracks could not be kept on the site, so nothing was saved. Try again in a while.', 'section' => 'tracks' ) ); return array( 1, A ); },
-	'Administrator, the assignment saved'        => static function () { t19_fresh(); t19_flash( 1, array( 'status' => 'assignment-emailed', 'section' => 'assignment' ) ); return array( 1, A ); },
-	'Administrator, the assignment refused'      => static function () { t19_fresh(); t19_flash( 1, array( 'status' => 'saving-busy', 'section' => 'assignment' ) ); return array( 1, A ); },
 	'representative, a sentence said'            => static function () { t19_fresh(); t19_flash( 7, array( 'status' => 'said', 'text' => 'One change is already waiting for an Administrator.' ) ); return array( 7, A ); },
 	'tutor'                                      => static function () {
 		t19_fresh();
@@ -2047,7 +1927,7 @@ $t19_states = array(
 );
 // Each message the card says, as a handler flashes it.
 foreach ( array_merge( WPCPM_Institution_Details_Card::messages(), WPCPM_Institution_Request::school_messages() ) as $t19_status => $t19_message ) {
-	$t19_section = 0 === strpos( $t19_status, 'tracks' ) ? 'tracks' : ( 0 === strpos( $t19_status, 'assignment' ) ? 'assignment' : '' );
+	$t19_section = 0 === strpos( $t19_status, 'tracks' ) ? 'tracks' : '';
 	$t19_states[ 'message: ' . $t19_status ] = static function () use ( $t19_status, $t19_section ) {
 		t19_fresh();
 		t19_flash( '' !== $t19_section ? 1 : 7, array_filter( array( 'status' => $t19_status, 'section' => $t19_section ) ) );
@@ -2210,7 +2090,7 @@ if ( getenv( 'T19_DUMP' ) ) { file_put_contents( getenv( 'T19_DUMP' ), json_enco
 // The whole view on the real card (Task 23, fix round 1): every state of every reader under the Your institution
 // view's own head (`bin/stubs/view-faults.php`), each fold open as the reader can open it.
 $t19_open = array_map( static function ( $html ) { return str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id=', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id=', (string) $html ); }, $t19_new );
-ck( 'the whole Your institution view on the real details card, every state: one H1, the headings in order, no id twice, the lede once, no title again', array( wpcpm_view_faults_of( 'Your institution', $t19_open ), count( array_filter( array_map( 'trim', $t19_open ) ) ) >= 40 ), array( array(), true ) );
+ck( 'the whole Your institution view on the real details card, every state: one H1, the headings in order, no id twice, the lede once, no title again; every state but the two nobody is drawn draws the card', array( wpcpm_view_faults_of( 'Your institution', $t19_open ), count( array_filter( array_map( 'trim', $t19_open ) ) ) === count( $t19_open ) - 2 ), array( array(), true ) );
 
 // The view holds three cards at once, the details card first, then the people card with its Tutors section: an id
 // repeated between them is the fault to catch. The people card's real drawings come from its own suite, run as it
@@ -2243,6 +2123,8 @@ ck( 'and the view\'s three cards together, every details state with every people
 // as it is now: outside Tracks offered each state is the same bytes as before. The forms' alone once more after its
 // review, when the list a page was drawn from took in who set it and whether the school has answered, and again after the
 // second, when that value became two halves: with that one posted value masked, every form of every state is the old one.
+// The digests of an Administrator's 12 states were taken again when who follows the school up moved to its Partnership
+// card: each is of the same card without that section.
 $t19_old_pins = array(
 	'forms' => array(
 		'representative, filled' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
@@ -2252,26 +2134,23 @@ $t19_old_pins = array(
 		'representative, the second group refused, typing kept' => '3d3449092f25ec1d9be05e7498bd7bdf',
 		'representative, a request waiting' => '90eb591741dcd6775a4c168f76d4161f',
 		'representative, long words, a request waiting' => 'cc256966964e1d37c1e756c4dfc93796',
-		'Administrator, a request waiting' => '34e939e2d8911af98473ffbd3c47ff9d',
-		'Administrator, a request waiting, no Administrator Dashboard' => '34e939e2d8911af98473ffbd3c47ff9d',
+		'Administrator, a request waiting' => '6b416d85f6db1d21c9b9b8b5eeeb7432',
+		'Administrator, a request waiting, no Administrator Dashboard' => '6b416d85f6db1d21c9b9b8b5eeeb7432',
 		'representative, an approved request' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'representative, a declined request with a note' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'representative, a declined request' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
-		'Administrator, filled' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'Administrator, long words, four tracks' => '6c77d274cda88190a5c2289a953bb797',
-		'Administrator, nothing recorded, nobody assigned, no track' => '27f9f7ddb7900344373b44efed69bf91',
-		'Administrator, an account no longer an Administrator' => 'f3af8652ae65ac7936b730e99fb20f93',
-		'Administrator, the second group refused' => 'cf9798dcb46f975da73735c003375e64',
-		'Administrator, a school whose agreement is not settled' => 'fab7591b58b644a51b7735d19546d8e4',
-		'Administrator, the tracks saved' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'Administrator, the tracks refused' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'Administrator, the assignment saved' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'Administrator, the assignment refused' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'Administrator, filled' => 'be65f8f546a40e2d5c4ab37da46abdc9',
+		'Administrator, long words, four tracks' => '54f538a0e3939f2073795c26bc05a148',
+		'Administrator, nothing recorded, no track' => '1ed846a60d9dd42cfa747d7ea4b9bad0',
+		'Administrator, the second group refused' => '5aecdc8f46ec864164ad72dda94c5686',
+		'Administrator, a school whose agreement is not settled' => 'dbd16ed413891e9d72a12d061a6c8503',
+		'Administrator, the tracks saved' => 'be65f8f546a40e2d5c4ab37da46abdc9',
+		'Administrator, the tracks refused' => 'be65f8f546a40e2d5c4ab37da46abdc9',
 		'representative, a sentence said' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'tutor' => '40cd750bba9870f18aada2478b24840a',
 		'representative of a school whose agreement is not settled' => '40cd750bba9870f18aada2478b24840a',
 		'member of another school' => '40cd750bba9870f18aada2478b24840a',
-		'hostile, an Administrator' => '065b4af022ad3afbb014ada9ff6fd37f',
+		'hostile, an Administrator' => '0191dc568652b7aca6e6cdffc31208af',
 		'hostile, a representative' => '26dd9924a765b2aebd2a3d5d605f0858',
 		'hostile, a declined request' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'hostile, a request waiting' => '29d142bdd7386fb2aff6a095d252c255',
@@ -2282,10 +2161,8 @@ $t19_old_pins = array(
 		'message: airtable' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'message: refused-now' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'message: refused-checked' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
-		'message: tracks-saved' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'message: tracks-kept' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'message: assignment-emailed' => 'd7d9b089e467129b33c7d20f074f2a31',
-		'message: assignment-saved' => 'd7d9b089e467129b33c7d20f074f2a31',
+		'message: tracks-saved' => 'be65f8f546a40e2d5c4ab37da46abdc9',
+		'message: tracks-kept' => 'be65f8f546a40e2d5c4ab37da46abdc9',
 		'message: saving-busy' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'message: withdrawn' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
 		'message: withdrawn-already' => 'ae4bcf0b7b825060d8cc4fccdbc0b6ce',
@@ -2300,26 +2177,23 @@ $t19_old_pins = array(
 		'representative, the second group refused, typing kept' => 'f33eb36db5874de9e3e4fd21abbab1ae',
 		'representative, a request waiting' => 'f0f06eebec43fc57312217b93cbcf8fa',
 		'representative, long words, a request waiting' => 'c8ac66906c252752054087e2c0900367',
-		'Administrator, a request waiting' => '814b796e5cfd830986b73400d9464cf8',
-		'Administrator, a request waiting, no Administrator Dashboard' => '561ef118c2e9d91ff3eb7f687ce8deaa',
+		'Administrator, a request waiting' => '4e320cdb3277a90ceea935fe7fe64029',
+		'Administrator, a request waiting, no Administrator Dashboard' => '236280c23df9e2dafc8d9c988d6b1834',
 		'representative, an approved request' => '906cc19c3a8dd4a8db75db79ff7b5338',
 		'representative, a declined request with a note' => 'cd5e7dfe00667ec92cb9c52c28e395e7',
 		'representative, a declined request' => 'c972af2b3ccb1beff4f9d28da7e84b1c',
-		'Administrator, filled' => 'b0a86f39e6374cf5aff84e5542e66f59',
-		'Administrator, long words, four tracks' => 'c0d2332cd1b1c445cb9e0e63b1753392',
-		'Administrator, nothing recorded, nobody assigned, no track' => '87b34455e1f4c794e53825bbb9fd1cd4',
-		'Administrator, an account no longer an Administrator' => '33c5f4bfe5d84df94c11ff743ac297f7',
-		'Administrator, the second group refused' => '91447acc2851d2c2a84a585d8d6218d8',
-		'Administrator, a school whose agreement is not settled' => '35f7d98053b9e61f11d8ea0361cc37a0',
-		'Administrator, the tracks saved' => 'b0a86f39e6374cf5aff84e5542e66f59',
-		'Administrator, the tracks refused' => '2b392cfe3bab3611a03f81c11fb0633b',
-		'Administrator, the assignment saved' => '1072b742ffc94891a02f907e9a01dcf0',
-		'Administrator, the assignment refused' => 'd23c4c31943075840133c29f85eb6863',
+		'Administrator, filled' => '2c69b3e3ffe51cd0f243462d15328242',
+		'Administrator, long words, four tracks' => '678cca7ffe0e473b8c5bfd0c043bdc11',
+		'Administrator, nothing recorded, no track' => 'fe7fd21591d2715d2a480149849e1d5c',
+		'Administrator, the second group refused' => '616618d4d4a87d67975723244509bed9',
+		'Administrator, a school whose agreement is not settled' => 'abc0434dd964154074dbdbdd0b5f3bd7',
+		'Administrator, the tracks saved' => '2c69b3e3ffe51cd0f243462d15328242',
+		'Administrator, the tracks refused' => 'd5f9c0d719ace114946d541dd410d978',
 		'representative, a sentence said' => 'c4772171d055dea406c93f045ac10b6a',
 		'tutor' => '2a4fc41ac572617525993e5ce78bdc54',
 		'representative of a school whose agreement is not settled' => '40cd750bba9870f18aada2478b24840a',
 		'member of another school' => '40cd750bba9870f18aada2478b24840a',
-		'hostile, an Administrator' => '4ea0f0ab86819a3efefec85855614d87',
+		'hostile, an Administrator' => '3776b7200b40787ae404f0dece60b234',
 		'hostile, a representative' => 'd24833672b9531eb0b20a0b304d0b72c',
 		'hostile, a declined request' => '0522bd9eeaffa60d7d9e578bd46ab25a',
 		'hostile, a request waiting' => '1738237d8735b3b0380c6be0340f6aec',
@@ -2330,10 +2204,8 @@ $t19_old_pins = array(
 		'message: airtable' => '15cb034c0e5be12c15a0168b7c4eea7d',
 		'message: refused-now' => '159033fccb214268b313bf0a2a303c8e',
 		'message: refused-checked' => 'cb4e6ea6bceece9472887882ce7af960',
-		'message: tracks-saved' => 'b0a86f39e6374cf5aff84e5542e66f59',
-		'message: tracks-kept' => '8c4b1f4df1ffd2e754ccd8044b88a386',
-		'message: assignment-emailed' => '1072b742ffc94891a02f907e9a01dcf0',
-		'message: assignment-saved' => '13ca19c3ec69f0f440ba04c83dcd85df',
+		'message: tracks-saved' => '2c69b3e3ffe51cd0f243462d15328242',
+		'message: tracks-kept' => 'f74c5b96594b7e4d770f5f2845667234',
 		'message: saving-busy' => 'cc3ab09feae2f5303294ea3b901b903a',
 		'message: withdrawn' => 'ea37012461a870d2e632470c85029766',
 		'message: withdrawn-already' => '400a37ed34095021a70ca845b608e6c8',
@@ -2362,17 +2234,15 @@ $t19_render   = (string) method_body( $t19_card_src, 'render' );
 ck( 'the policy is asked once, before the card is drawn, and the data is read before it too', array( substr_count( $t19_render, 'self::decision(' ), substr_count( $t19_card_src, 'WPCPM_Mentors_Sync::is_record_id( $record )
 			? WPCPM_Institution_Policy::decide( WPCPM_Institution_Policy::ACT_EDIT_DETAILS,' ), before( $t19_render, 'self::decision(', 'self::render_parts(' ), before( $t19_render, 'self::take_flash(', 'self::render_parts(' ), before( $t19_render, 'WPCPM_Institution_Request::open_details_for(', 'self::render_parts(' ) ), array( 1, 1, true, true, true ) );
 
-// Fix round 1: which outcome goes to Tracks offered or to Assigned Administrator, and who reads the decide line, are one
-// helper each.
-ck( 'the sections\' outcomes and the decide line are each one rule', array(
+// Fix round 1: which outcome goes to Tracks offered, and who reads the decide line, are one helper each.
+ck( 'the section\'s outcome and the decide line are each one rule', array(
 	substr_count( $t19_card_src, 'self::section_message( $flash, \'tracks\' )' ),
-	substr_count( $t19_card_src, 'self::section_message( $flash, \'assignment\' )' ),
 	substr_count( $t19_card_src, 'self::shows_decide( $group, $open, $checker )' ),
-	// The one comparison is section_message()'s own.
-	substr_count( $t19_card_src, '=== $flash[\'section\']' ),
+	// The two comparisons with the form's own name: the flash is read into it, and the card's head leaves it out.
+	substr_count( $t19_card_src, '\'tracks\' === $flash[\'section\']' ) + substr_count( $t19_card_src, '\'tracks\' !== $flash[\'section\']' ),
 	1 === preg_match( '/if \( \$checker \) \{\s*(self::render_decide|echo WPCPM_UI::intro)/', $t19_card_src ),
 	has( (string) method_body( $t19_card_src, 'render_parts' ), 'self::shows_decide(' ),
-), array( 1, 1, 1, 1, false, true ) );
+), array( 1, 1, 2, false, true ) );
 
 // ---- 3. The card's frame on the parts ----
 
@@ -2385,17 +2255,17 @@ ck( 'one name per page: the card\'s name is not the view\'s title, and nothing o
 preg_match_all( '#<h4 class="wpcpm-ui-h"[^>]*>(.*?)</h4>#', $t19_filled, $t19_h );
 ck( 'a representative\'s in-card headings: the two groups, then Tracks offered', $t19_h[1], array( 'Contact and agreement', 'Name and address', 'Tracks offered' ) );
 preg_match_all( '#<h4 class="wpcpm-ui-h"[^>]*>(.*?)</h4>#', $t19_new['Administrator, filled'], $t19_h );
-ck( 'an Administrator\'s, then Assigned Administrator', $t19_h[1], array( 'Contact and agreement', 'Name and address', 'Tracks offered', 'Assigned Administrator' ) );
+ck( 'an Administrator\'s are the same', $t19_h[1], array( 'Contact and agreement', 'Name and address', 'Tracks offered' ) );
 
 // ---- 4. The two tables ----
 
-ck( 'two key and value tables for a representative, on two columns where there is room (1.123.145), each named by its heading; a third, the assignment, for an Administrator', array(
+ck( 'two key and value tables, on two columns where there is room (1.123.145), each named by its heading, for a representative and for an Administrator', array(
 	substr_count( $t19_filled, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table"' ),
 	has( $t19_filled, '<h4 class="wpcpm-ui-h" id="wpcpm-details-now-heading">Contact and agreement</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table" aria-labelledby="wpcpm-details-now-heading">' ),
 	has( $t19_filled, '<h4 class="wpcpm-ui-h" id="wpcpm-details-checked-heading">Name and address</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table" aria-labelledby="wpcpm-details-checked-heading">' ),
 	substr_count( $t19_new['Administrator, filled'], '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue' ),
 	has( $t19_filled, 'wpcpm-ui-table--wide' ),
-), array( 2, true, true, 3, false ) );
+), array( 2, true, true, 2, false ) );
 $t19_rows = t19_rows( t19_between( $t19_filled, 'Contact and agreement', 'Tracks offered' ) );
 ck( 'six rows and five, with the details table\'s labels, in its order, holding what the old rows held', array_map( static function ( $row ) { return $row[0]; }, $t19_rows ), array(
 	'Contact person'               => 'Contact One',
@@ -2468,7 +2338,7 @@ $t19_kinds = array();
 foreach ( t19_forms( $t19_new['representative, a request waiting'] . $t19_new['Administrator, filled'] ) as $t19_form ) {
 	$t19_kinds[] = preg_replace( '/^action=/', '', (string) current( array_filter( $t19_form['fields'], static function ( $f ) { return 0 === strpos( $f, 'action=' ); } ) ) );
 }
-ck( 'the five forms the card draws: save, withdraw (one to each waiting row), ask, tracks, assignment', array_values( array_unique( $t19_kinds ) ), array( 'wpcpm_save_details', 'wpcpm_withdraw_details', 'wpcpm_institution_tracks_save', 'wpcpm_ask_details', 'wpcpm_institution_assign' ) );
+ck( 'the four forms the card draws: save, withdraw (one to each waiting row), ask, tracks', array_values( array_unique( $t19_kinds ) ), array( 'wpcpm_save_details', 'wpcpm_withdraw_details', 'wpcpm_institution_tracks_save', 'wpcpm_ask_details' ) );
 $t19_referer = array();
 foreach ( array( 'representative, a request waiting', 'Administrator, filled' ) as $t19_name ) {
 	$t19_referer[] = substr_count( $t19_new[ $t19_name ], 'name="_wp_http_referer"' ) === substr_count( $t19_new[ $t19_name ], '<form ' );
@@ -2551,17 +2421,7 @@ ck( 'the outcome is the shell\'s message, its tone from the card\'s map: a refus
 ), array( true, true, 1, true ) );
 
 // Gate B round 2, F2: a section's refusal is said in its open fold, over its form, its way back's id with it; a success
-// under the section's heading.
-$f2_assign = $t19_new['Administrator, the assignment refused'];
-$f2_fold   = substr( $f2_assign, (int) strpos( $f2_assign, 'id="wpcpm-details-assignment"' ) );
-ck( 'the assignment refused: its outcome, with the way back\'s id, is the open fold\'s first block, directly over the form', array(
-	1 === preg_match( '#^id="wpcpm-details-assignment"><summary.*?</summary><div class="wpcpm-ui-fold__body"><div id="wpcpm-details-assignment-outcome"><p class="wpcpm-details__message wpcpm-details__message--error[^>]*>[^<]*</p></div><form #s', $f2_fold ),
-	1 === preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-details-assignment"#', $f2_assign ),
-	substr_count( $f2_assign, 'id="wpcpm-details-assignment-outcome"' ),
-), array( true, true, 1 ) );
-
-// Gate B round 3, R3: Tracks offered's refusal, the assigned Administrator's twin: in its open fold, over its form, its
-// way back's id with it; a representative's, who has the form since 1.123.165, in the same place.
+// under the section's heading. A representative's, who has the form since 1.123.165, in the same place.
 foreach ( array( 1 => 'an Administrator', 7 => 'a representative' ) as $r3_uid => $r3_who ) {
 $r3_tracks = t19_play( static function () use ( $r3_uid ) { t19_fresh(); t19_flash( $r3_uid, array( 'status' => 'saving-busy', 'section' => 'tracks' ) ); return array( $r3_uid, A ); }, true );
 $r3_fold   = substr( $r3_tracks, (int) strpos( $r3_tracks, 'id="wpcpm-details-tracks"' ) );
@@ -2613,8 +2473,6 @@ foreach ( array_merge( WPCPM_Institution_Details_Card::messages(), WPCPM_Institu
 	$t19_shown = WPCPM_Dashboard_Card::message( $t19_message[0], $t19_message[1], 'wpcpm-details__message' );
 	if ( 0 === strpos( $t19_status, 'tracks' ) ) {
 		$t19_shown = '<div id="wpcpm-details-tracks-outcome">' . $t19_shown . '</div>';
-	} elseif ( 0 === strpos( $t19_status, 'assignment' ) ) {
-		$t19_shown = '<div id="wpcpm-details-assignment-outcome">' . $t19_shown . '</div>';
 	}
 	if ( 1 !== substr_count( $t19_html, $t19_shown ) || 1 !== substr_count( $t19_html, 'data-wpcpm-card-message' ) ) {
 		$t19_said[] = $t19_status;
@@ -2622,14 +2480,12 @@ foreach ( array_merge( WPCPM_Institution_Details_Card::messages(), WPCPM_Institu
 }
 ck( 'each message is printed once, by the shell\'s message(), in its tone; a section\'s under its heading, where its way back lands', $t19_said, array() );
 ck( 'a sentence a handler said is an error, alerted', has( $t19_new['representative, a sentence said'], '<p class="wpcpm-details__message wpcpm-details__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>One change is already waiting for an Administrator.</p>' ), true );
-ck( 'the tracks\' and the assignment\'s are not printed at the card\'s head, and their folds are open', array(
+ck( 'the tracks\' is not printed at the card\'s head, and its fold is open', array(
 	strpos( $t19_new['message: tracks-saved'], 'data-wpcpm-card-message' ) > strpos( $t19_new['message: tracks-saved'], '>Tracks offered</h4>' ),
 	0 === strpos( t19_fold( $t19_new['message: tracks-saved'], 'wpcpm-details-tracks' ), '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-details-tracks">' ),
-	strpos( $t19_new['message: assignment-saved'], 'data-wpcpm-card-message' ) > strpos( $t19_new['message: assignment-saved'], '>Assigned Administrator</h4>' ),
-	0 === strpos( t19_fold( $t19_new['message: assignment-saved'], 'wpcpm-details-assignment' ), '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-details-assignment">' ),
-), array( true, true, true, true ) );
+), array( true, true ) );
 
-// ---- 9. Tracks offered, and who follows it up ----
+// ---- 9. Tracks offered ----
 
 $t19_tr_member = t19_between( $t19_filled, '>Tracks offered</h4>' );
 ck( 'Tracks offered: a heading and a list of the runnable tracks; a representative has the fold Change the tracks with the form, open until the school has answered, and is told no more that the program sets them', array(
@@ -2639,7 +2495,7 @@ ck( 'Tracks offered: a heading and a list of the runnable tracks; a representati
 	has( $t19_tr_member, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save tracks</button></div>' ),
 	has( $t19_tr_member, 'Assigned Administrator' ),
 ), array( true, false, true, true, false ) );
-ck( 'four tracks, four rows; none, the one muted line', array( substr_count( t19_between( $t19_long_html, '>Tracks offered</h4>' ), 'wpcpm-ui-list__row' ), has( $t19_new['Administrator, nothing recorded, nobody assigned, no track'], '<p class="wpcpm-ui-list__empty">None listed yet.</p>' ) ), array( 4, true ) );
+ck( 'four tracks, four rows; none, the one muted line', array( substr_count( t19_between( $t19_long_html, '>Tracks offered</h4>' ), 'wpcpm-ui-list__row' ), has( $t19_new['Administrator, nothing recorded, no track'], '<p class="wpcpm-ui-list__empty">None listed yet.</p>' ) ), array( 4, true ) );
 $t19_tr_fold = t19_fold( $t19_new['Administrator, filled'], 'wpcpm-details-tracks' );
 ck( 'an Administrator\'s Change the tracks: an inner fold, closed, a choice group of every track the site runs, its hint, one primary', array(
 	0 === strpos( $t19_tr_fold, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-details-tracks"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the tracks</span></span>' ),
@@ -2648,16 +2504,6 @@ ck( 'an Administrator\'s Change the tracks: an inner fold, closed, a choice grou
 	substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]" value="In Sensei" checked>' ) + substr_count( $t19_tr_fold, 'name="wpcpm_tracks_offered[]" value="Developer Track" checked>' ),
 	has( $t19_tr_fold, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save tracks</button></div>' ),
 ), array( true, true, 4, 2, true ) );
-$t19_as = t19_between( $t19_new['Administrator, filled'], '>Assigned Administrator</h4>' );
-$t19_as_fold = t19_fold( $t19_as, 'wpcpm-details-assignment' );
-ck( 'an Administrator\'s Assigned Administrator: the one row, then Change who follows it up, the combobox, one primary', array(
-	has( $t19_as, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Administrator</th><td class="wpcpm-ui-cell--text" role="cell">Bo Boss</td>' ),
-	0 === strpos( $t19_as_fold, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-details-assignment"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change who follows it up</span></span>' ),
-	has( $t19_as_fold, '<label class="wpcpm-ui-field__label" id="wpcpm-details-assigned-label" for="wpcpm-details-assigned">Administrator</label> <select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" name="wpcpm_assigned" id="wpcpm-details-assigned" autocomplete="off"><option value="0">Nobody</option><option value="12" selected="selected">Bo Boss</option><option value="13">Cy Chief</option><option value="1">Manager</option></select>' ),
-	has( $t19_as_fold, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save</button></div>' ),
-	has( $t19_new['Administrator, nothing recorded, nobody assigned, no track'], '>Administrator</th><td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Nobody yet</td>' ),
-	has( $t19_new['Administrator, an account no longer an Administrator'], '<td class="wpcpm-ui-cell--text" role="cell">Cy Chief (not an Administrator now)</td>' ),
-), array( true, true, true, true, true, true ) );
 
 // ---- 10. Every reader is drawn the same facts and offered the same actions on both branches (standing rule 3) ----
 
@@ -2700,9 +2546,6 @@ foreach ( array( 'hostile, an Administrator', 'hostile, a representative', 'host
 			}
 		}
 		$t19_values = 'hostile, an Administrator' === $t19_name ? $GLOBALS['t19_hostile_values'] : ( 'hostile, a representative' === $t19_name ? $GLOBALS['t19_hostile_values'] : array( 'hostile, a declined request' === $t19_name ? 'Note ' . T19_BAD : ( 'hostile, a request waiting with a tag' === $t19_name ? 'Waiting for an Administrator: Ort ' . T19_BAD : 'Ort "q" & Co' ) ) );
-		if ( 'hostile, an Administrator' === $t19_name ) {
-			$t19_values[] = 'Admin ' . T19_BAD;
-		}
 		foreach ( $t19_values as $t19_value ) {
 			if ( ! has( $t19_flat, esc_html( $t19_value ) ) ) {
 				$t19_bad[] = 'missing ' . $t19_value;
@@ -2743,7 +2586,6 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 		'representative, a declined request with a note',
 		'Administrator, long words, four tracks',
 		'Administrator, a request waiting',
-		'Administrator, the assignment refused',
 		'representative, nothing recorded',
 		'message: saved',
 		'message: tracks-kept',

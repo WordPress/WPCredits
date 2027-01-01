@@ -1,20 +1,14 @@
 <?php
 /**
- * Does the Countries map route an institution to the right program manager, and stay put
- * when a read fails?
+ * Does the site's list of countries route an institution to the right program manager?
  *
- * The map is what the applicant acknowledgement embeds a Calendly link from, what the
- * pipeline prints a country's name from, and what the manager screen lists routing gaps
- * from. Three things about it are easy to get silently wrong: a failed or empty read
- * replacing a good map with nothing (every country on the pipeline goes blank, no error);
- * a misspelled field name, which Airtable answers with records carrying no fields rather
- * than a 422; and a lookup cell, which arrives as an array even when it holds one value.
- * Each is pinned here, and so is the seed fixture's arithmetic: 196 countries, 58 with no
- * contact, and every one an institution names resolving to a name.
+ * The list is what the applicant acknowledgement embeds a booking link from, what the
+ * pipeline prints a country's name from, and what every form that asks for a country offers.
+ * Its readers are pinned here, and so is the seed fixture's arithmetic: 196 countries, 58 with
+ * no contact, and every one an institution names resolving to a name.
  *
- * Nothing here touches the network: the client is the real `WPCPM_Airtable` with
- * `fetch_all()` replaced by a queue of canned answers, so `flatten()` is the real one. The
- * manager values are synthetic - the seed fixture carries none, on purpose.
+ * Nothing writes the list on the site, so the checks store it as it stands there. The manager
+ * values are synthetic - the seed fixture carries none, on purpose.
  *
  * Run from the plugin root:  php bin/test-countries.php
  */
@@ -176,21 +170,6 @@ function rec( $id, array $fields ) {
 	return array( 'id' => $id, 'createdTime' => '2026-01-01T00:00:00.000Z', 'fields' => $fields );
 }
 
-$configured = array(
-	'api_token'            => 'pat-test',
-	'base_id'              => 'appTESTTESTTESTTE',
-	'countries_table'      => 'tbltB7GSRoTtSi4Ps',
-	'countries_name_field' => 'Name',
-);
-
-$GLOBALS['settings'] = $configured;
-
-$client = new WPCPM_Countries_Test_Airtable( $configured );
-
-$contact  = WPCPM_Countries::FIELD_CONTACT;
-$email    = WPCPM_Countries::FIELD_EMAIL;
-$calendly = WPCPM_Countries::FIELD_CALENDLY;
-
 $empty_shape = array( 'v' => 1, 'read' => 0, 'rows' => array() );
 
 /* ---- the stored shape --------------------------------------------------- */
@@ -199,9 +178,6 @@ echo "=== The stored shape ===\n";
 
 ck( 'the option name is the one the spec lists', WPCPM_Countries::OPT_NAME, 'wpcpm_countries' );
 ck( 'and the shape is version 1', WPCPM_Countries::VERSION, 1 );
-ck( 'the three columns are spelled as the base spells them',
-    array( $contact, $email, $calendly ),
-    array( 'Person of contact (Team)', 'Email (from Person of contact (Team))', 'Calendly link (from Person of contact (Team))' ) );
 
 ck( 'read() is the empty shape when nothing is stored', WPCPM_Countries::read(), $empty_shape );
 ck( 'all() is empty', WPCPM_Countries::all(), array() );
@@ -223,89 +199,37 @@ ck( 'a versioned option with no rows reads as no rows', WPCPM_Countries::read(),
 
 unset( $GLOBALS['opts']['wpcpm_countries'] );
 
-/* ---- refresh() builds the map ------------------------------------------- */
+/**
+ * Keep a list of countries, in the shape the site's own holds.
+ *
+ * @param array $rows Record ID => name, contact, address and booking link.
+ */
+function keep_countries( array $rows ) {
+	$kept = array();
 
-echo "\n=== refresh() builds the map from what the table returns ===\n";
+	foreach ( $rows as $id => $row ) {
+		$kept[ $id ] = array_combine( array( 'name', 'manager', 'email', 'calendly' ), $row );
+	}
 
-$GLOBALS['queue'][] = array(
-	// Every cell present, the lookups as arrays, the address in mixed case.
-	rec( 'recAAAAAAAAAAAAAA', array(
-		'Name'    => 'Turkey',
-		$contact  => array( 'recTEAM0000000001' ),
-		$email    => array( 'Manager.One@Example.test' ),
-		$calendly => array( 'https://calendly.example.test/manager-one' ),
-	) ),
-	// A name and nothing else: a routing gap.
-	rec( 'recBBBBBBBBBBBBBB', array( 'Name' => 'Singapore' ) ),
-	// A contact whose Team row has no address or link yet: a contact, not a gap.
-	rec( 'recCCCCCCCCCCCCCC', array( 'Name' => 'Chile', $contact => array( 'recTEAM0000000002' ) ) ),
-	// Values that must not survive: a javascript: link and an address that is not one.
-	rec( 'recDDDDDDDDDDDDDD', array(
-		'Name'    => 'Denmark',
-		$contact  => array( 'recTEAM0000000003' ),
-		$email    => array( 'not an address' ),
-		$calendly => array( 'javascript:alert(1)' ),
-	) ),
-	// Markup and padding in a name.
-	rec( 'recEEEEEEEEEEEEEE', array( 'Name' => '  <b>Zimbabwe</b> ' ) ),
-	// The shape a lookup of a collaborator field takes: objects with a name.
-	rec( 'recFFFFFFFFFFFFFF', array(
-		'Name'    => 'Finland',
-		$contact  => array( array( 'id' => 'usr1', 'name' => 'Manager Two', 'email' => 'two@example.test' ) ),
-		$email    => array( 'two@example.test' ),
-		$calendly => array( 'https://calendly.example.test/manager-two' ),
-	) ),
-	// Two contacts linked: the first routes.
-	rec( 'recGGGGGGGGGGGGGG', array(
-		'Name'    => 'Ghana',
-		$contact  => array( 'recTEAM0000000004', 'recTEAM0000000005' ),
-		$email    => array( 'four@example.test', 'five@example.test' ),
-		$calendly => array( 'https://calendly.example.test/manager-four', 'https://calendly.example.test/manager-five' ),
-	) ),
-	// Not a record ID: skipped.
-	rec( 'not-a-record', array( 'Name' => 'Nowhere' ) ),
-	// No name: skipped rather than stored blank.
-	rec( 'recHHHHHHHHHHHHHH', array( $contact => array( 'recTEAM0000000006' ) ) ),
+	$GLOBALS['opts']['wpcpm_countries'] = array( 'v' => 1, 'read' => 1000, 'rows' => $kept );
+}
+
+keep_countries(
+	array(
+		'recAAAAAAAAAAAAAA' => array( 'Turkey', 'recTEAM0000000001', 'manager.one@example.test', 'https://calendly.example.test/manager-one' ),
+		// A name and nothing else: a routing gap.
+		'recBBBBBBBBBBBBBB' => array( 'Singapore', '', '', '' ),
+		// A contact with no address or link yet: a contact, not a gap.
+		'recCCCCCCCCCCCCCC' => array( 'Chile', 'recTEAM0000000002', '', '' ),
+		'recDDDDDDDDDDDDDD' => array( 'Denmark', 'recTEAM0000000003', '', '' ),
+		'recEEEEEEEEEEEEEE' => array( 'Zimbabwe', '', '', '' ),
+		// A contact held by name.
+		'recFFFFFFFFFFFFFF' => array( 'Finland', 'Manager Two', 'two@example.test', 'https://calendly.example.test/manager-two' ),
+		'recGGGGGGGGGGGGGG' => array( 'Ghana', 'recTEAM0000000004', 'four@example.test', 'https://calendly.example.test/manager-four' ),
+	)
 );
 
-$result = WPCPM_Countries::refresh( $client );
-
-ck( 'refresh() returns true', $result, true );
-ck( 'one read was made', count( $GLOBALS['reads'] ), 1 );
-ck( 'of the table the setting names', $GLOBALS['reads'][0]['table'], 'tbltB7GSRoTtSi4Ps' );
-ck( 'asking for exactly the four columns, the name first',
-    $GLOBALS['reads'][0]['args'],
-    array( 'fields' => array( 'Name', $contact, $email, $calendly ) ) );
-ck( 'the option is written without autoload', $GLOBALS['autoload']['wpcpm_countries'], false );
-
-$stored = WPCPM_Countries::read();
-
-ck( 'the stored map is version 1', $stored['v'], 1 );
-ck( 'and records when it was read', $stored['read'] > 0, true );
-ck( 'seven countries survived', count( WPCPM_Countries::all() ), 7 );
-ck( 'the two unusable records did not',
-    array( isset( $stored['rows']['not-a-record'] ), isset( $stored['rows']['recHHHHHHHHHHHHHH'] ) ),
-    array( false, false ) );
-
-ck( 'a full row: name, the Team record ID, the address lowercased, the link',
-    $stored['rows']['recAAAAAAAAAAAAAA'],
-    array( 'name' => 'Turkey', 'manager' => 'recTEAM0000000001', 'email' => 'manager.one@example.test', 'calendly' => 'https://calendly.example.test/manager-one' ) );
-ck( 'a name-only row has the same four keys, empty',
-    $stored['rows']['recBBBBBBBBBBBBBB'],
-    array( 'name' => 'Singapore', 'manager' => '', 'email' => '', 'calendly' => '' ) );
-ck( 'a bad address and a javascript: link are dropped, the contact is kept',
-    $stored['rows']['recDDDDDDDDDDDDDD'],
-    array( 'name' => 'Denmark', 'manager' => 'recTEAM0000000003', 'email' => '', 'calendly' => '' ) );
-ck( 'markup is stripped from a name and the padding trimmed', $stored['rows']['recEEEEEEEEEEEEEE']['name'], 'Zimbabwe' );
-ck( 'a collaborator-shaped contact stores its name', $stored['rows']['recFFFFFFFFFFFFFF']['manager'], 'Manager Two' );
-ck( 'with two contacts linked, the first one routes',
-    $stored['rows']['recGGGGGGGGGGGGGG'],
-    array( 'name' => 'Ghana', 'manager' => 'recTEAM0000000004', 'email' => 'four@example.test', 'calendly' => 'https://calendly.example.test/manager-four' ) );
-
-foreach ( $stored['rows'] as $row ) {
-	ck( 'every row holds exactly the four keys, in order', array_keys( $row ), array( 'name', 'manager', 'email', 'calendly' ) );
-	break;
-}
+$kept = serialize( $GLOBALS['opts']['wpcpm_countries'] );
 
 /* ---- the readers -------------------------------------------------------- */
 
@@ -368,75 +292,7 @@ ck( 'options() lists every country by name, sorted',
         'recEEEEEEEEEEEEEE' => 'Zimbabwe',
     ) );
 
-/* ---- the name column comes from the setting ------------------------------ */
-
-echo "\n=== The name column comes from the setting ===\n";
-
-$GLOBALS['settings']['countries_name_field'] = 'Country';
-$GLOBALS['reads'] = array();
-$GLOBALS['queue'][] = array( rec( 'recAAAAAAAAAAAAAA', array( 'Country' => 'Turkey' ) ) );
-
-ck( 'a renamed column is read', WPCPM_Countries::refresh( $client ), true );
-ck( 'and requested in place of Name', $GLOBALS['reads'][0]['args']['fields'][0], 'Country' );
-
-$GLOBALS['settings']['countries_name_field'] = '';
-$GLOBALS['reads'] = array();
-$GLOBALS['queue'][] = array( rec( 'recAAAAAAAAAAAAAA', array( 'Name' => 'Turkey' ) ) );
-
-ck( 'an empty setting falls back to Name', WPCPM_Countries::refresh( $client ), true );
-ck( 'in the request', $GLOBALS['reads'][0]['args']['fields'][0], 'Name' );
-
-$GLOBALS['settings'] = $configured;
-
-/* ---- a failed read keeps the last good copy ----------------------------- */
-
-echo "\n=== A failed read keeps the last good copy ===\n";
-
-$GLOBALS['queue'][] = array( rec( 'recAAAAAAAAAAAAAA', array( 'Name' => 'Turkey', $contact => array( 'recTEAM0000000001' ) ) ) );
-WPCPM_Countries::refresh( $client );
-$before = $GLOBALS['opts']['wpcpm_countries'];
-
-ck( 'a good map is in place', WPCPM_Countries::name_of( 'recAAAAAAAAAAAAAA' ), 'Turkey' );
-
-$GLOBALS['queue'][] = new WP_Error( 'wpcpm_rate_limited', 'Airtable asked for a pause.' );
-$result = WPCPM_Countries::refresh( $client );
-
-ck( 'a WP_Error from the client is handed back as it is', is_wp_error( $result ) ? $result->get_error_code() : $result, 'wpcpm_rate_limited' );
-ck( 'and the stored map is untouched', $GLOBALS['opts']['wpcpm_countries'], $before );
-
-$GLOBALS['queue'][] = array();
-$result = WPCPM_Countries::refresh( $client );
-
-ck( 'a read that returns no records is an error, not an empty map', is_wp_error( $result ) ? $result->get_error_code() : $result, 'wpcpm_countries_empty' );
-ck( 'and the stored map is untouched', $GLOBALS['opts']['wpcpm_countries'], $before );
-
-// What Airtable answers when a requested field name does not exist: records with no
-// fields at all. Without the check this would be "196 countries, none of them named".
-$GLOBALS['queue'][] = array( array( 'id' => 'recAAAAAAAAAAAAAA' ), array( 'id' => 'recBBBBBBBBBBBBBB', 'fields' => array() ) );
-$result = WPCPM_Countries::refresh( $client );
-
-ck( 'records with no names are a distinguishable error', is_wp_error( $result ) ? $result->get_error_code() : $result, 'wpcpm_countries_no_names' );
-ck( 'and the stored map is untouched', $GLOBALS['opts']['wpcpm_countries'], $before );
-
-$GLOBALS['reads'] = array();
-$GLOBALS['settings']['countries_table'] = '';
-$result = WPCPM_Countries::refresh( $client );
-
-ck( 'no table configured is refused before any read', is_wp_error( $result ) ? $result->get_error_code() : $result, 'wpcpm_countries_no_table' );
-ck( 'with nothing asked of the client', $GLOBALS['reads'], array() );
-ck( 'and the stored map untouched', $GLOBALS['opts']['wpcpm_countries'], $before );
-
-$GLOBALS['settings'] = $configured;
-
-// No client given: one is built from the settings. With no token the real client's own
-// guard answers, which is how the suite knows the real class was constructed.
-$GLOBALS['settings']['api_token'] = '';
-$result = WPCPM_Countries::refresh();
-
-ck( 'with no client given, one is built from the settings and its guard answers', is_wp_error( $result ) ? $result->get_error_code() : $result, 'wpcpm_no_token' );
-ck( 'and the stored map is untouched', $GLOBALS['opts']['wpcpm_countries'], $before );
-
-$GLOBALS['settings'] = $configured;
+ck( 'no reader writes the list', serialize( $GLOBALS['opts']['wpcpm_countries'] ) === $kept, true );
 
 /* ---- the seed fixture --------------------------------------------------- */
 
@@ -446,34 +302,25 @@ $seed      = fixture( 'institutions-index-seed.json' );
 $countries = isset( $seed['countries'] ) ? $seed['countries'] : array();
 $counts    = isset( $seed['counts'] ) ? $seed['counts'] : array();
 
-ck( 'the fixture loaded', isset( $seed['countries_table'] ), true );
-ck( 'and describes the table the setting names', isset( $seed['countries_table'] ) ? $seed['countries_table'] : null, $configured['countries_table'] );
+ck( 'the fixture loaded', count( $countries ) > 0, true );
 
 // The fixture carries only whether a contact, an address and a link exist. The values
 // are made up here, per country, and never resemble anyone's.
-$records = array();
-$n       = 0;
+$rows = array();
+$n    = 0;
 
 foreach ( $countries as $country ) {
-	$fields = array( 'Name' => $country['name'] );
 	$n++;
-
-	if ( ! empty( $country['has_contact'] ) ) {
-		$fields[ $contact ] = array( sprintf( 'recTEAM%010d', $n ) );
-	}
-	if ( ! empty( $country['has_email'] ) ) {
-		$fields[ $email ] = array( sprintf( 'manager-%d@example.test', $n ) );
-	}
-	if ( ! empty( $country['has_calendly'] ) ) {
-		$fields[ $calendly ] = array( sprintf( 'https://calendly.example.test/manager-%d', $n ) );
-	}
-
-	$records[] = rec( $country['id'], $fields );
+	$rows[ $country['id'] ] = array(
+		$country['name'],
+		empty( $country['has_contact'] ) ? '' : sprintf( 'recTEAM%010d', $n ),
+		empty( $country['has_email'] ) ? '' : sprintf( 'manager-%d@example.test', $n ),
+		empty( $country['has_calendly'] ) ? '' : sprintf( 'https://calendly.example.test/manager-%d', $n ),
+	);
 }
 
-$GLOBALS['queue'][] = $records;
+keep_countries( $rows );
 
-ck( 'the seed refreshes', WPCPM_Countries::refresh( $client ), true );
 ck( 'every country is in the map', count( WPCPM_Countries::all() ), count( $countries ) );
 ck( 'which is the count the fixture records', count( WPCPM_Countries::all() ), isset( $counts['countries'] ) ? $counts['countries'] : null );
 ck( 'the countries with no contact are the gaps', count( WPCPM_Countries::gaps() ), isset( $counts['countries_without_contact'] ) ? $counts['countries_without_contact'] : null );
@@ -592,10 +439,12 @@ function countries_contact_calls( $dir ) {
 }
 
 // While the areas hold no country and no region, `WPCPM_Institution_Application::store()` keeps snapshotting the
-// contact, which is one call; the other is the one-off seed, which reads the stored map.
+// contact, which is the one call.
 $readers = countries_contact_calls( WPCPM_PLUGIN_DIR . 'includes' );
 unset( $readers['class-wpcpm-countries.php'] );
-ck( 'no file but the class reads it, but the one gated snapshot in the application\'s store() and the one-off seed', $readers, array( 'class-wpcpm-institution-application.php' => array( 'routing' ), 'class-wpcpm-institution-seed.php' => array( 'routing' ) ) );
+ck( 'no file but the class reads it, but the one gated snapshot in the application\'s store()', $readers, array( 'class-wpcpm-institution-application.php' => array( 'routing' ) ) );
+
+ck( 'the class asks nothing of Airtable: it names no client and writes no option', preg_match( '/WPCPM_Airtable|update_option\(/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php' ) ), 0 );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -12,12 +12,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The one path that turns a public application into an institution the site can act for.
  *
- * Three halves, in this order and never another: the Airtable record, the pipeline row with
- * its agreement option, then the account. Airtable first because the record ID is the
+ * Three halves, in this order and never another: the record's ID, the pipeline row with
+ * its agreement option, then the account. The ID first because it is the
  * account's identity: every stamp, every roster read and every decision the fence makes
  * names a record, so an account created before one exists is the shape the fence cannot
  * tolerate. The index row comes next because `WPCPM_Institution_Members::attach()` refuses a
- * record the index does not hold, and the account cannot wait for the institutions sync.
+ * record the index does not hold, and the account cannot wait for the Institutions check.
  *
  * There is no "partially approved" state and no repair path. Every half is stamped on the
  * application the moment it lands, so a request that dies between two of them is finished by
@@ -42,7 +42,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   one and mail them a password link for it. The one exception is the account this very
  *   approval created on an earlier press, which is stamped on the application and is ours.
  * - **The duplicate search adopts, it never merges.** A hit means the program already has
- *   this institution in the base, usually from outreach; the application then joins that
+ *   this institution in its index, usually from outreach; the application then joins that
  *   record instead of creating a second one, and nothing the applicant typed is written over
  *   the record the program already keeps.
  * - **A school already working on the site is joined only through its members' invitation.**
@@ -63,7 +63,7 @@ class WPCPM_Institution_Approval {
 	/**
 	 * How long a lock is honored, in seconds.
 	 *
-	 * Short, unlike the agreement's five minutes: this holds across at most three API calls
+	 * Short, unlike the agreement's five minutes: this holds across one press
 	 * on a screen a manager is watching, and a lock nobody released must not keep the one
 	 * button that finishes a half-done approval shut for the rest of the afternoon.
 	 */
@@ -140,7 +140,7 @@ class WPCPM_Institution_Approval {
 	 * The ten steps of design spec 7.3, in order. Steps 1 and 2 (the capability and the
 	 * nonce keyed to the application) belong to the queue's own handler, which is where the
 	 * button is; the actor it names is checked again here, because this is the method that
-	 * creates an Airtable record and mails somebody a link to set a password.
+	 * creates an institution and mails somebody a link to set a password.
 	 *
 	 * Everything from the lock onwards is `approve_held()`, run inside `try`, and the lock is
 	 * given back in `finally`, as the lock's own contract asks: an exception gives it back too,
@@ -233,9 +233,8 @@ class WPCPM_Institution_Approval {
 			return self::refuse( $application_id, new WP_Error( 'wpcpm_app_no_email', __( 'That application holds no address WordPress can make an account with.', 'wpcredits-program-manager' ) ) );
 		}
 
-		// A nameless application would send `TRIM(LOWER({Name})) = ''` to the base, which
-		// matches every nameless record it holds, and the base holds two. Adoption is the one
-		// step nothing later undoes, so it is refused rather than guessed at.
+		// A nameless application cannot be searched for, and adoption is the one step nothing
+		// later undoes, so it is refused rather than guessed at.
 		if ( '' === $name ) {
 			return self::refuse( $application_id, new WP_Error( 'wpcpm_app_name', __( 'That application holds no institution name, so it cannot be checked against the records the program already has.', 'wpcredits-program-manager' ) ) );
 		}
@@ -256,48 +255,37 @@ class WPCPM_Institution_Approval {
 		$country_id = trim( (string) get_post_meta( $application_id, WPCPM_Institution_Application::META_COUNTRY, true ) );
 
 		// Re-read rather than trusted: the country was resolved when the form was posted, and
-		// a record deleted or renamed in the Countries table since would make the link cell a
-		// 422 for the whole create, after the applicant has been told they are approved. One an Administrator added and
-		// took off the forms since has its name still, and the school keeps it.
+		// the list may have changed since. One an Administrator added and took off the forms since has its name still, and
+		// the school keeps it.
 		if ( '' === $country_id || '' === WPCPM_Countries::name_of( $country_id ) ) {
-			// The run and its tab by the names they have on the Institutions screen: the Institutions check on Checks and
-			// storage once the site keeps the institutions' record.
 			return self::refuse(
 				$application_id,
 				new WP_Error(
 					'wpcpm_app_country',
-					WPCPM_Institutions_Index::on_site()
-						? __( 'The country this application named no longer resolves. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard, then try again.', 'wpcredits-program-manager' )
-						: __( 'The country this application named no longer resolves. Run the institutions sync on the Institutions screen\'s Sync and storage tab, then try again.', 'wpcredits-program-manager' )
+					__( 'Nothing was created. The country on the application is not in the site\'s list of countries.', 'wpcredits-program-manager' )
 				)
 			);
 		}
 
-		$settings = WPCPM_Settings::get();
 		// An adoption counts while its record is stamped: one undone since (`EVENT_JOIN_UNDONE`) has no stamp, and the
 		// next press searches again as for any open application.
-		$airtable = new WPCPM_Airtable( $settings );
-		$record   = self::stamped_record( $application_id );
-		$adopted  = '' !== $record && self::has_event( $application_id, self::EVENT_RECORD_ADOPTED );
-		$cells    = array();
-		$fresh    = null;
+		$record  = self::stamped_record( $application_id );
+		$adopted = '' !== $record && self::has_event( $application_id, self::EVENT_RECORD_ADOPTED );
+		$fresh   = null;
 
 		// A resume is judged by the join rule only while the join has not happened: an earlier press that attached the
 		// applicant's own account to the school has joined it, and the resume finishes whatever members came since.
 		$resumed = $adopted && ! self::own_is_member( $record, $ours );
 
 		if ( '' === $record ) {
-			$hit = self::search( $airtable, $settings, $fields, $name, $email );
+			// The index is the program's record of schools, so it is where a duplicate is looked for: the first row
+			// `WPCPM_Institutions_Index::matching()` finds is the one adopted.
+			$hit = self::index_match( $name, $email );
 
-			if ( is_wp_error( $hit ) ) {
-				return self::refuse( $application_id, $hit );
-			}
-
-			if ( '' !== $hit['id'] ) {
+			if ( null !== $hit ) {
 				// Asked before the stamp: a refused join leaves the application as it was, with no record, no
-				// account and no mail. The facts are the ones the mode's search answered with: the base's cells
-				// with the setting off, the index row with it on.
-				$facts   = WPCPM_Institutions_Index::on_site() ? self::facts_of_row( WPCPM_Institutions_Index::row( $hit['id'] ) ) : self::facts_of_cells( $fields, $hit['cells'] );
+				// account and no mail.
+				$facts   = self::facts_of_row( WPCPM_Institutions_Index::row( $hit['id'] ) );
 				$refusal = self::join_refusal( $hit['id'], $facts, $email, 0 );
 
 				if ( '' !== $refusal ) {
@@ -305,7 +293,6 @@ class WPCPM_Institution_Approval {
 				}
 
 				$record  = $hit['id'];
-				$cells   = $hit['cells'];
 				$adopted = true;
 				$fresh   = $facts;
 
@@ -315,13 +302,9 @@ class WPCPM_Institution_Approval {
 
 				self::event( $application_id, self::EVENT_RECORD_ADOPTED, $manager_id, $record );
 			} else {
-				$created = self::create( $airtable, $settings, $fields, $stored, $country_id );
-
-				if ( is_wp_error( $created ) ) {
-					return self::refuse( $application_id, $created );
-				}
-
-				$record = $created;
+				// The site makes the ID: the index row, the institution's record and the application itself hold what
+				// the applicant gave.
+				$record = WPCPM_People_Keys::mint_institution();
 
 				// Stamped the moment it lands, before the row and long before the account: a
 				// request that dies on the next line has still recorded the one thing that
@@ -338,7 +321,7 @@ class WPCPM_Institution_Approval {
 
 		// A resumed adoption is asked again before the account step: the school may have gained a member since the
 		// earlier press. Asked before `index()` while the school's row stands, so a refusal writes nothing of the
-		// school; a row that does not stand is first made sure of by `index()` (a live read with the setting off).
+		// school; a row that does not stand is first made sure of by `index()`.
 		$asked = false;
 
 		if ( $resumed && WPCPM_Institutions_Index::has( $record ) ) {
@@ -350,7 +333,7 @@ class WPCPM_Institution_Approval {
 			}
 		}
 
-		$indexed = self::index( $airtable, $settings, $fields, $record, $stored, $country_id, $adopted, $cells );
+		$indexed = self::index( $fields, $record, $stored, $country_id, $adopted );
 
 		if ( is_wp_error( $indexed ) ) {
 			return self::refuse( $application_id, $indexed );
@@ -384,13 +367,13 @@ class WPCPM_Institution_Approval {
 			return self::refuse( $application_id, $user_id );
 		}
 
-		// The five answers Airtable has no column for are copied to the institution's record on
+		// The five answers the index has no column for are copied to the institution's record on
 		// the site (1.123.29, design spec 3.2), so they outlive the application's purge. After the
 		// account half, because an approval that stops before it is finished by the next press and
 		// must leave no record behind; before the state, so an application that gave answers is
 		// not called approved until the site holds them. On a joined record the answers only fill
-		// what the record lacks: the join writes nothing the applicant typed over the Airtable
-		// record, and the site's record follows the same rule. An application filed before the
+		// what the record lacks: the join writes nothing the applicant typed over what the
+		// program keeps. An application filed before the
 		// five were asked has none and makes no record. The answer of `fill_empty()` is not what
 		// decides: false is also a record that already holds them, or a resume. The record is read
 		// back instead, and a missing answer stops the approval here, with the state still
@@ -399,17 +382,15 @@ class WPCPM_Institution_Approval {
 		$five = WPCPM_Institution_Application::site_answers( $application_id );
 		$site = $five;
 
-		// Once the site keeps the record (release 2), the application's estimate is the Partnership card's estimated students
-		// too (`WPCPM_Institution_Talks::RECORD_KEYS`), in whole students, filling only what the record lacks. It is also
-		// in the Airtable record, so it never makes an approval refuse: a miss is said in the site's error log.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			$estimated = self::cell( $stored, self::COLUMN_ESTIMATED );
-			// An answer that is not a number is left out.
-			$students = is_numeric( $estimated ) ? (int) $estimated : 0;
+		// The application's estimate is the Partnership card's estimated students too
+		// (`WPCPM_Institution_Talks::RECORD_KEYS`), in whole students, filling only what the record lacks. It never makes
+		// an approval refuse: a miss is said in the site's error log.
+		$estimated = self::cell( $stored, self::COLUMN_ESTIMATED );
+		// An answer that is not a number is left out.
+		$students = is_numeric( $estimated ) ? (int) $estimated : 0;
 
-			if ( $students > 0 ) {
-				$site['estimated_students'] = (string) $students;
-			}
+		if ( $students > 0 ) {
+			$site['estimated_students'] = (string) $students;
 		}
 
 		// A language that is on the forms' list by now is spelled as it is there; the application keeps what was typed.
@@ -457,9 +438,8 @@ class WPCPM_Institution_Approval {
 		// the ground it was allowed on. There is no `decide()` above it to take a ground from,
 		// because the subject of this decision is an institution that did not exist when it was
 		// made; the ground is the manager capability, which is the only ground approval has.
-		// The evidence is `live`: what the duplicate search read from the base is what decided
-		// whether this institution was created or joined. In site mode (release 2) the search was the
-		// index's, and the evidence says so.
+		// The evidence is the index: the duplicate search reads it, and that decided whether this
+		// institution was created or joined.
 		WPCPM_Institution_Audit::record(
 			array(
 				'kind'        => self::LOG_APPROVED,
@@ -467,7 +447,7 @@ class WPCPM_Institution_Approval {
 				'subject'     => (string) $application_id,
 				'actor'       => $manager_id,
 				'ground'      => WPCPM_Institution_Audit::GROUND_MANAGER,
-				'evidence'    => WPCPM_Institutions_Index::on_site() ? WPCPM_Institution_Audit::EVIDENCE_INDEX : WPCPM_Institution_Audit::EVIDENCE_LIVE,
+				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_INDEX,
 				'message'     => $adopted
 					? __( 'An application was approved and joined to a record the program already had.', 'wpcredits-program-manager' )
 					: __( 'An application was approved, and the institution record and its first account were created.', 'wpcredits-program-manager' ),
@@ -489,7 +469,7 @@ class WPCPM_Institution_Approval {
 	}
 
 	/**
-	 * The Airtable record this application already has, or ''.
+	 * The institution record this application already has, or ''.
 	 *
 	 * @param int $application_id The application post.
 	 * @return string
@@ -541,85 +521,11 @@ class WPCPM_Institution_Approval {
 	}
 
 	/**
-	 * Look for the institution the program may already have.
-	 *
-	 * The trimmed, lower-cased comparison of design spec 7.2, made in the base rather than
-	 * against the index: a record created by outreach an hour ago is exactly the one this
-	 * must find, and the index is as old as the last sync. Outreach records often carry no
-	 * `Contact Email` at all, which is why the name is half the test.
-	 *
-	 * The fields asked for are the sync's list and nothing else, so the answer carries what
-	 * an index row is made of and none of the prose columns beside it.
-	 *
-	 * Once the site keeps the record (`WPCPM_Institutions_Index::on_site()`, release 2), the base is not
-	 * asked: the index is the record, an outreach school is in it the moment it is added, and the first
-	 * row `WPCPM_Institutions_Index::matching()` finds is the one adopted, with no cells (`index()` reads
-	 * the row it already holds).
-	 *
-	 * @param WPCPM_Airtable $airtable Client to read through.
-	 * @param array          $settings Plugin settings.
-	 * @param array          $fields   The sync's column map.
-	 * @param string         $name     The institution's name, as typed.
-	 * @param string         $email    The contact address, already validated.
-	 * @return array|WP_Error `array( 'id' => string, 'cells' => array )`; `id` is '' for no hit.
-	 */
-	private static function search( WPCPM_Airtable $airtable, array $settings, array $fields, $name, $email ) {
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			$hit = self::index_match( $name, $email );
-
-			return array(
-				'id'    => null !== $hit ? $hit['id'] : '',
-				'cells' => array(),
-			);
-		}
-
-		$formula = sprintf(
-			'OR( TRIM(LOWER({%1$s})) = %2$s, LOWER({%3$s}) = %4$s )',
-			$fields['name'],
-			self::quote( self::lower( $name ) ),
-			$fields['contact_email'],
-			self::quote( self::lower( $email ) )
-		);
-
-		$page = $airtable->fetch_page(
-			$settings['institutions_table'],
-			array(
-				'formula' => $formula,
-				'fields'  => array_values( $fields ),
-			)
-		);
-
-		// A search that could not be made is not "no duplicate". Creating a record on a failed
-		// read is how a base ends up with two of an institution, and the second one is the one
-		// nobody notices until a manager wonders which roster is real.
-		if ( is_wp_error( $page ) ) {
-			return new WP_Error( 'wpcpm_app_search', $page->get_error_message() );
-		}
-
-		foreach ( $page['records'] as $found ) {
-			$record_id = isset( $found['id'] ) ? trim( (string) $found['id'] ) : '';
-
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
-				continue;
-			}
-
-			return array(
-				'id'    => $record_id,
-				'cells' => ( isset( $found['fields'] ) && is_array( $found['fields'] ) ) ? $found['fields'] : array(),
-			);
-		}
-
-		return array(
-			'id'    => '',
-			'cells' => array(),
-		);
-	}
-
-	/**
 	 * The first school of the index this name or this address matches (`WPCPM_Institutions_Index::matching()`), or null.
 	 *
-	 * The one reading of the index the press's search and the card's preview share, so the school the card names is the
-	 * one the press adopts.
+	 * The trimmed, lower-cased comparison of design spec 7.2. Outreach records often carry no contact address at all,
+	 * which is why the name is half the test. The one reading of the index the press's search and the card's preview
+	 * share, so the school the card names is the one the press adopts.
 	 *
 	 * @param string $name  The institution's name, as typed.
 	 * @param string $email The contact address.
@@ -647,11 +553,11 @@ class WPCPM_Institution_Approval {
 	 * application's address is the school's contact address, both trimmed and lowercase, a school with none never
 	 * matching (`JOIN_NAME_ONLY`); else the school is joined, whichever key matched.
 	 *
-	 * Settled is the record's agreement status as the mode reads it, or the site's agreement option
+	 * Settled is the index row's agreement status, or the site's agreement option
 	 * (`WPCPM_Institution_Agreement::is_settled()`), a local read.
 	 *
 	 * @param string $record The school's record ID.
-	 * @param array  $facts  `stage`, `status` and `contact`, from `facts_of_row()` or `facts_of_cells()`.
+	 * @param array  $facts  `stage`, `status` and `contact`, from `facts_of_row()`.
 	 * @param string $email  The application's confirmed address.
 	 * @param int    $own    The account this approval made, which is not counted as a member; 0 for none.
 	 * @return string '', `JOIN_HAS_MEMBER` or `JOIN_NAME_ONLY`.
@@ -700,7 +606,7 @@ class WPCPM_Institution_Approval {
 	}
 
 	/**
-	 * The three facts `join_refusal()` reads, from an index row: the setting on, and a resume in both modes.
+	 * The three facts `join_refusal()` reads, from an index row.
 	 *
 	 * @param array|null $row An index row, or null.
 	 * @return array `stage`, `status`, `contact`, each a trimmed string.
@@ -713,23 +619,6 @@ class WPCPM_Institution_Approval {
 			'stage'   => isset( $row['stage'] ) && is_scalar( $row['stage'] ) ? trim( (string) $row['stage'] ) : '',
 			'status'  => isset( $agreement['status'] ) && is_scalar( $agreement['status'] ) ? trim( (string) $agreement['status'] ) : '',
 			'contact' => isset( $row['contact_email'] ) && is_scalar( $row['contact_email'] ) ? trim( (string) $row['contact_email'] ) : '',
-		);
-	}
-
-	/**
-	 * The three facts `join_refusal()` reads, from the cells the base's search answered with: the setting off.
-	 *
-	 * Read as `row_from_cells()` and `block_from_cells()` read them.
-	 *
-	 * @param array $fields The sync's column map.
-	 * @param array $cells  The record's cells.
-	 * @return array `stage`, `status`, `contact`.
-	 */
-	private static function facts_of_cells( array $fields, array $cells ) {
-		return array(
-			'stage'   => trim( self::flat( $cells, $fields['stage'] ) ),
-			'status'  => trim( self::flat( $cells, $fields['agr_status'] ) ),
-			'contact' => trim( self::flat( $cells, $fields['contact_email'] ) ),
 		);
 	}
 
@@ -848,10 +737,9 @@ class WPCPM_Institution_Approval {
 
 	/**
 	 * What an approval of this application would do with a school the site already has, for the Administrator
-	 * Dashboard's card; null when it would make a new school, or when the setting is off.
+	 * Dashboard's card; null when it would make a new school.
 	 *
-	 * With the setting off the card makes no read of the base, so this reads nothing and answers null. With it on, the
-	 * school is the one the press's search adopts (`index_match()`), or, for an approval begun and left unfinished
+	 * The school is the one the press's search adopts (`index_match()`), or, for an approval begun and left unfinished
 	 * that adopted one, that school; the verdict is `join_refusal()`, the press's own. The press asks again when it
 	 * is pressed, so a card drawn before a change is never what decides.
 	 *
@@ -863,10 +751,6 @@ class WPCPM_Institution_Approval {
 	 *                    approval is half done; false for a school the next press would find).
 	 */
 	public static function join_preview( $application_id ) {
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return null;
-		}
-
 		$application_id = absint( $application_id );
 		$stored         = get_post_meta( $application_id, WPCPM_Institution_Application::META_FIELDS, true );
 
@@ -929,94 +813,35 @@ class WPCPM_Institution_Approval {
 	}
 
 	/**
-	 * Create the institution record.
-	 *
-	 * `array_merge()` and not `+`: `+` keeps the left operand, and the stored answers would
-	 * then decide `Country`, `Current Stage` and the consent checkbox. The applicant's country
-	 * is a string where the column is a link, and the checkbox column is sent without
-	 * `typecast`, so a string there is a 422 for the whole record. The four values below are
-	 * the server's, and merging in this order is what makes them so.
-	 *
-	 * @param WPCPM_Airtable $airtable   Client to write through.
-	 * @param array          $settings   Plugin settings.
-	 * @param array          $fields     The sync's column map.
-	 * @param array          $stored     The application's answers, keyed by column name.
-	 * @param string         $country_id Countries record ID, already resolved.
-	 * @return string|WP_Error The new record ID.
-	 */
-	private static function create( WPCPM_Airtable $airtable, array $settings, array $fields, array $stored, $country_id ) {
-		// Once the site keeps the record of institutions, the site makes the ID and nothing is sent: the index row, the
-		// institution's record and the application itself, which the site keeps, hold what the applicant gave.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			return WPCPM_People_Keys::mint_institution();
-		}
-
-		$stage = trim( (string) WPCPM_Settings::get_value( 'institution_new_stage', self::NEW_STAGE ) );
-
-		$cells = array_merge(
-			$stored,
-			array(
-				$fields['country']    => array( $country_id ),
-				$fields['stage']      => '' !== $stage ? $stage : self::NEW_STAGE,
-				// A PHP boolean, not "1" and not "true": the column is a checkbox and
-				// `create_records()` sends no `typecast`.
-				$fields['consent']    => true,
-				$fields['agr_status'] => self::AGREEMENT_NOT_STARTED,
-			)
-		);
-
-		$created = $airtable->create_records( $settings['institutions_table'], array( array( 'fields' => $cells ) ) );
-
-		// An empty answer is a refusal too: `create_records()` drops a record it cannot send
-		// and reports the ones it made, so "nothing was created" must not read as success on
-		// the one path where success opens an account.
-		if ( is_wp_error( $created ) ) {
-			return new WP_Error( 'wpcpm_app_airtable', $created->get_error_message() );
-		}
-
-		$record = ( ! empty( $created ) && is_array( $created ) ) ? trim( (string) $created[0] ) : '';
-
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
-			return new WP_Error( 'wpcpm_app_airtable', __( 'Airtable did not answer with a record ID, so nothing was created here either.', 'wpcredits-program-manager' ) );
-		}
-
-		return $record;
-	}
-
-	/**
 	 * Put the institution in the pipeline index, with an agreement option to match.
 	 *
 	 * `attach()` refuses a record the index does not hold, and the account half is next, so
-	 * this cannot wait for the institutions sync. The agreement option is written the way
+	 * this cannot wait for the Institutions check. The agreement option is written the way
 	 * `apply_report()` bridges the same gap: the gate reads that option and nothing else, and
 	 * an institution with no row at all is locked, which is right but says nothing.
 	 *
-	 * A created record's row is the application's own answers, which is exactly what was just
-	 * written to the base. An adopted record's row is never made of them: that institution
-	 * has a life in the base already, and its stage, its contact and its agreement are the
-	 * program's facts and not an applicant's. Where the index already holds it, the sync's
-	 * copy stands untouched.
+	 * A created record's row is the application's own answers. An adopted record's row is
+	 * never made of them: that institution has a life in the program already, and its stage,
+	 * its contact and its agreement are the program's facts and not an applicant's. Where the
+	 * index already holds it, that row stands untouched.
 	 *
-	 * @param WPCPM_Airtable $airtable   Client, for the one live read an adopted record may need.
-	 * @param array          $settings   Plugin settings.
-	 * @param array          $fields     The sync's column map.
-	 * @param string         $record     Institutions record ID.
-	 * @param array          $stored     The application's answers, keyed by column name.
-	 * @param string         $country_id Countries record ID.
-	 * @param bool           $adopted    Whether the record was already the program's.
-	 * @param array          $cells      The adopted record's cells when the search read them.
+	 * @param array  $fields     The sync's column map.
+	 * @param string $record     Institutions record ID.
+	 * @param array  $stored     The application's answers, keyed by column name.
+	 * @param string $country_id Countries record ID.
+	 * @param bool   $adopted    Whether the record was already the program's.
 	 * @return true|WP_Error
 	 */
-	private static function index( WPCPM_Airtable $airtable, array $settings, array $fields, $record, array $stored, $country_id, $adopted, array $cells ) {
+	private static function index( array $fields, $record, array $stored, $country_id, $adopted ) {
 		$has_row    = WPCPM_Institutions_Index::has( $record );
 		$has_option = null !== WPCPM_Institution_Agreement::option( $record );
 
 		if ( ! $adopted ) {
 			// `true`: a lock the index cannot take falls back to the write this always made, so an approval
 			// never loses its row or refuses over it (release 2).
-			// Once the site keeps the record, a row the table does not hold afterwards is repaired from nowhere, so the
+			// A row the table does not hold afterwards is repaired from nowhere, so the
 			// approval stops there and the next press writes it: no account is made for a school that is not listed.
-			if ( ! $has_row && ! WPCPM_Institutions_Index::insert( self::row_from_application( $record, $fields, $stored, $country_id ), true ) && WPCPM_Institutions_Index::on_site() ) {
+			if ( ! $has_row && ! WPCPM_Institutions_Index::insert( self::row_from_application( $record, $fields, $stored, $country_id ), true ) ) {
 				return self::not_saved();
 			}
 
@@ -1035,40 +860,16 @@ class WPCPM_Institution_Approval {
 			return true;
 		}
 
-		// Site mode (release 2): the adopted record is the index row already held, and its gate is rebuilt
-		// from that row and the Drive link its record keeps. Nothing is read: a row the index no longer
-		// holds is not the program's record any more, and is not described from the application either.
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			$row = WPCPM_Institutions_Index::row( $record );
+		// The adopted record is the index row already held, and its gate is rebuilt from that row and the
+		// Drive link its record keeps. A row the index no longer holds is not the program's record any more,
+		// and is not described from the application either.
+		$row = WPCPM_Institutions_Index::row( $record );
 
-			if ( null === $row ) {
-				return new WP_Error( 'wpcpm_app_record', __( 'The institution this application was joined to is no longer in the site\'s list of institutions, so nothing more was done. Look at the institution before you approve again.', 'wpcredits-program-manager' ) );
-			}
-
-			WPCPM_Institution_Agreement::rebuild( $record, WPCPM_Institutions_Index::rebuild_block( $row, WPCPM_Institution_Agreement::record_document( $record ) ) );
-
-			return true;
+		if ( null === $row ) {
+			return new WP_Error( 'wpcpm_app_record', __( 'The institution this application was joined to is no longer in the site\'s list of institutions, so nothing more was done. Look at the institution before you approve again.', 'wpcredits-program-manager' ) );
 		}
 
-		if ( empty( $cells ) ) {
-			// The search that adopted this record ran on an earlier press and its answer is
-			// gone. Read the record rather than describe it from the application: writing an
-			// applicant's stage over a Confirmed institution's row, or `Not started` over an
-			// agreement already on file, would lock out the members it has.
-			$live = $airtable->get_record( $settings['institutions_table'], $record );
-
-			if ( is_wp_error( $live ) ) {
-				return new WP_Error( 'wpcpm_app_airtable', $live->get_error_message() );
-			}
-
-			$cells = ( isset( $live['fields'] ) && is_array( $live['fields'] ) ) ? $live['fields'] : array();
-		}
-
-		if ( ! $has_row ) {
-			WPCPM_Institutions_Index::insert( self::row_from_cells( $record, $fields, $cells ), true );
-		}
-
-		WPCPM_Institution_Agreement::rebuild( $record, self::block_from_cells( $fields, $cells ) );
+		WPCPM_Institution_Agreement::rebuild( $record, WPCPM_Institutions_Index::rebuild_block( $row, WPCPM_Institution_Agreement::record_document( $record ) ) );
 
 		return true;
 	}
@@ -1185,8 +986,7 @@ class WPCPM_Institution_Approval {
 	 * The index row for a record this handler created.
 	 *
 	 * Built from `empty_row()` so a shape change is a failing test rather than a row missing
-	 * a key, and from the same answers that were written to the base a moment ago, so the
-	 * site and the base agree until the first sync reads the record properly.
+	 * a key, and from the applicant's own answers.
 	 *
 	 * @param string $record     Institutions record ID.
 	 * @param array  $fields     The sync's column map.
@@ -1222,48 +1022,6 @@ class WPCPM_Institution_Approval {
 	}
 
 	/**
-	 * The index row for a record the program already had, from the record itself.
-	 *
-	 * The sync's mapping, applied to one record instead of a page of them. It is written out
-	 * again rather than shared because the sync's copy lives inside its paging loop and
-	 * counts statistics as it goes; what matters is that both read through the same column
-	 * map and produce the same shape, which `bin/test-institution-approval.php` asserts.
-	 *
-	 * @param string $record Institutions record ID.
-	 * @param array  $fields The sync's column map.
-	 * @param array  $cells  The record's cells, as Airtable answered.
-	 * @return array
-	 */
-	private static function row_from_cells( $record, array $fields, array $cells ) {
-		$country_ids = WPCPM_Airtable::link_ids( isset( $cells[ $fields['country'] ] ) ? $cells[ $fields['country'] ] : array() );
-		$country     = ( ! empty( $country_ids ) && WPCPM_Mentors_Sync::is_record_id( $country_ids[0] ) ) ? $country_ids[0] : '';
-		$block       = self::block_from_cells( $fields, $cells );
-
-		return array_merge(
-			WPCPM_Institutions_Index::empty_row(),
-			array(
-				'record_id'      => $record,
-				// As stored, trailing space and all: ten records in the base end in one and
-				// the index is the one place that must agree with it byte for byte.
-				'name'           => self::flat( $cells, $fields['name'] ),
-				'stage'          => trim( self::flat( $cells, $fields['stage'] ) ),
-				'country'        => $country,
-				'country_name'   => '' !== $country ? WPCPM_Countries::name_of( $country ) : '',
-				'city'           => trim( self::flat( $cells, $fields['city'] ) ),
-				'website'        => trim( self::flat( $cells, $fields['website'] ) ),
-				'contact_person' => trim( self::flat( $cells, $fields['contact_person'] ) ),
-				'contact_email'  => self::lower( trim( self::flat( $cells, $fields['contact_email'] ) ) ),
-				'created'        => wp_date( 'Y-m-d' ),
-				'consent'        => ! empty( $cells[ $fields['consent'] ] ),
-				'confirmed_on'   => self::date_part( self::flat( $cells, $fields['confirmed_on'] ) ),
-				// The Drive link itself never enters the index: it lives on the per-institution
-				// agreement option, and the row says only whether there is one.
-				'agreement'      => array_merge( $block, array( 'has_document' => '' !== $block['document'] ) ),
-			)
-		);
-	}
-
-	/**
 	 * The agreement block of a record that has none: what a new institution starts with.
 	 *
 	 * @return array
@@ -1278,26 +1036,6 @@ class WPCPM_Institution_Approval {
 			'document'         => '',
 			'submitted_on'     => '',
 			'template_version' => '',
-		);
-	}
-
-	/**
-	 * The agreement block as the base holds it, for a record the program already had.
-	 *
-	 * @param array $fields The sync's column map.
-	 * @param array $cells  The record's cells, as Airtable answered.
-	 * @return array
-	 */
-	private static function block_from_cells( array $fields, array $cells ) {
-		return array(
-			'status'           => trim( self::flat( $cells, $fields['agr_status'] ) ),
-			'kind'             => trim( self::flat( $cells, $fields['agr_kind'] ) ),
-			'accepted_on'      => self::date_part( self::flat( $cells, $fields['agr_accepted_on'] ) ),
-			'signed_on'        => self::date_part( self::flat( $cells, $fields['agr_signed_on'] ) ),
-			'accepted_by'      => trim( self::flat( $cells, $fields['agr_accepted_by'] ) ),
-			'document'         => trim( self::flat( $cells, $fields['agr_document'] ) ),
-			'submitted_on'     => self::date_part( self::flat( $cells, $fields['agr_submitted_on'] ) ),
-			'template_version' => trim( self::flat( $cells, $fields['agr_template'] ) ),
 		);
 	}
 
@@ -1438,7 +1176,7 @@ class WPCPM_Institution_Approval {
 	 * One stored answer as a trimmed string.
 	 *
 	 * @param array  $stored The application's answers, keyed by column name.
-	 * @param string $column Exact Airtable column name.
+	 * @param string $column The column name the form stores the answer under.
 	 * @return string
 	 */
 	private static function cell( array $stored, $column ) {
@@ -1450,35 +1188,10 @@ class WPCPM_Institution_Approval {
 	}
 
 	/**
-	 * One Airtable cell as a string, whatever shape the API sent it in.
-	 *
-	 * @param array  $cells  The record's cells.
-	 * @param string $column Exact Airtable column name.
-	 * @return string
-	 */
-	private static function flat( array $cells, $column ) {
-		return WPCPM_Airtable::flatten( isset( $cells[ $column ] ) ? $cells[ $column ] : '' );
-	}
-
-	/**
-	 * The `Y-m-d` part of an Airtable date, or ''.
-	 *
-	 * @param string $value Raw cell value, already flattened.
-	 * @return string
-	 */
-	private static function date_part( $value ) {
-		$value = trim( (string) $value );
-
-		return preg_match( '/^(\d{4}-\d{2}-\d{2})/', $value, $m ) ? $m[1] : '';
-	}
-
-	/**
-	 * Lower-cased, the way the duplicate search's formula lower-cases in the base.
+	 * Trimmed and lower-cased, for comparing addresses.
 	 *
 	 * The mbstring extension is on every host this plugin has met but is not something
-	 * WordPress requires, and the fallback loses nothing on an address; on a name it can
-	 * differ from Airtable's own casing rules, which is why the name half of the search is a
-	 * comparison the base makes rather than one this side makes.
+	 * WordPress requires, and the fallback loses nothing on an address.
 	 *
 	 * @param string $value Any string.
 	 * @return string
@@ -1487,20 +1200,6 @@ class WPCPM_Institution_Approval {
 		$value = trim( (string) $value );
 
 		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $value ) : strtolower( $value );
-	}
-
-	/**
-	 * Quote and escape a string literal for an Airtable formula.
-	 *
-	 * The same escaping `WPCPM_Airtable::formula_in()` does, which is private to that class;
-	 * this formula is a shape it cannot express, and an institution named `L'Ecole` must be
-	 * searched for rather than turned into a syntax error.
-	 *
-	 * @param string $value Literal value.
-	 * @return string
-	 */
-	private static function quote( $value ) {
-		return "'" . str_replace( array( '\\', "'" ), array( '\\\\', "\\'" ), (string) $value ) . "'";
 	}
 
 	/**

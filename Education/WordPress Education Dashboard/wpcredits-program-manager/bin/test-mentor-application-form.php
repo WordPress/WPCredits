@@ -920,26 +920,14 @@ foreach ( $closed as $case => $close ) {
 	ck( sprintf( 'closed with %s: the public sees %s, an Administrator one sentence and no form', $case, 'the switch off' === $case ? 'that applications are closed' : 'nothing' ), array( $public, false !== strpos( $admin, 'wpcpm-application__notice' ), false !== strpos( $admin, '<form' ) ), array( 'the switch off' === $case ? $closed_said : '', true, false ) );
 }
 
-// The Institutions check (words only): with no country to offer an Administrator is told which run to try and on which
-// tab, the institutions sync on Sync and storage while Airtable keeps the institutions' record and the Institutions check
-// on Checks and storage once the site does.
-$no_countries = array();
-foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
-	reset_world();
-	unset( $GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ] );
-	$GLOBALS['settings']['institutions_on_site'] = $on;
-	$GLOBALS['uid']                              = 9;
-	$GLOBALS['manage']                           = array( 9 );
-	$no_countries[ $state ]                      = html_entity_decode( strip_tags( WPCPM_Mentor_Application_Form::render() ), ENT_QUOTES );
-}
+// With no country to offer an Administrator is told where to add the first one.
 reset_world();
-ck( 'closed with no countries to offer: an Administrator is told which run to try, on which tab, in each state\'s words',
-	array(
-		false !== strpos( $no_countries['off'], 'every application names a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.' ),
-		false !== strpos( $no_countries['on'], 'every application names a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.' ),
-		1 === preg_match( '/sync/i', $no_countries['on'] ),
-	),
-	array( true, true, false ) );
+unset( $GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ] );
+$GLOBALS['uid']    = 9;
+$GLOBALS['manage'] = array( 9 );
+$no_countries      = html_entity_decode( strip_tags( WPCPM_Mentor_Application_Form::render() ), ENT_QUOTES );
+reset_world();
+ck( 'closed with no countries to offer: an Administrator is told where to add the first one', array( false !== strpos( $no_countries, 'every application names a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.' ), 1 === preg_match( '/sync/i', $no_countries ) ), array( true, false ) );
 
 // The same with no team to offer. The teams are the list the mentors sync read; once the site keeps the mentors' record
 // no sync runs and the Mentors screen has no Sync tab, so the sentence may not send an Administrator to either.

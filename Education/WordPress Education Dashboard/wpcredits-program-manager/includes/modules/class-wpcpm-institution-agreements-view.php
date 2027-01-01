@@ -28,8 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and how many agreements in force were signed against each version.
  *
  * Everything is read once a request: the schools as Partnerships reads them, their agreements together
- * (`WPCPM_Institution_Agreement::summaries()`). The view changes no record. It is there only once the site keeps the
- * record of institutions.
+ * (`WPCPM_Institution_Agreement::summaries()`). The view changes no record.
  */
 final class WPCPM_Institution_Agreements_View {
 
@@ -100,7 +99,7 @@ final class WPCPM_Institution_Agreements_View {
 	}
 
 	/**
-	 * Whether the view is the page's: only once the site keeps the record of institutions.
+	 * Whether the view is the page's, as Partnerships.
 	 *
 	 * @return bool
 	 */
@@ -618,17 +617,13 @@ final class WPCPM_Institution_Agreements_View {
 	/**
 	 * Send the list as a CSV file: the schools the address's choices leave, in its order, every page.
 	 *
-	 * In this order, before anything is read: the nonce, the capability, then the mode.
+	 * In this order, before anything is read: the nonce, then the capability.
 	 */
 	public static function handle_csv(): void {
 		check_admin_referer( self::ACTION_CSV );
 
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		if ( ! self::shown() ) {
-			wp_die( esc_html__( 'Agreements are listed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ), 403 );
 		}
 
 		$show = self::show();

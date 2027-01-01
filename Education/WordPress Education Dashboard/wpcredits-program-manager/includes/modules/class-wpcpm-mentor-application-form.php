@@ -935,10 +935,7 @@ final class WPCPM_Mentor_Application_Form {
 		}
 
 		if ( empty( self::countries() ) ) {
-			// The run and its tab by the names they have on the Institutions screen in each state.
-			return WPCPM_Institutions_Index::on_site()
-				? __( 'This form is not shown yet: the countries list is empty, and every application names a country. Run the Institutions check, under Scheduled tasks and health on the Administrator Dashboard.', 'wpcredits-program-manager' )
-				: __( 'This form is not shown yet: the countries list is empty, and every application names a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
+			return __( 'This form is not shown yet: the countries list is empty, and every application names a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.', 'wpcredits-program-manager' );
 		}
 
 		if ( empty( self::teams() ) ) {

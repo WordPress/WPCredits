@@ -553,8 +553,7 @@ final class WPCPM_Mentor_Airtable_Row {
 	 * time, and a table read within the day is not read again; without, they are read from the base
 	 * and not kept, which is what a check wants. A read that fails is answered and nothing is kept.
 	 *
-	 * Once the site keeps the record of institutions (`WPCPM_Institutions_Index::on_site()`, release 2),
-	 * the Countries table is not read: its names are the stored countries map's, by the same rule, and
+	 * The Countries table is not read: its names are the stored countries map's, by the same rule, and
 	 * nothing is kept for it.
 	 *
 	 * @param WPCPM_Airtable $airtable The client.
@@ -609,14 +608,14 @@ final class WPCPM_Mentor_Airtable_Row {
 	}
 
 	/**
-	 * The Countries table's names from the stored countries map, in site mode; null for any other table,
-	 * or with the setting off, or when either class is not loaded.
+	 * The Countries table's names from the stored countries map; null for any other table, or when that
+	 * class is not loaded.
 	 *
 	 * @param string $table_id The linked table.
 	 * @return array|null Lowercased name => record ID, the first row of a name held twice.
 	 */
 	private static function site_country_names( $table_id ) {
-		if ( ! class_exists( 'WPCPM_Institutions_Index' ) || ! class_exists( 'WPCPM_Countries' ) || ! WPCPM_Institutions_Index::on_site() ) {
+		if ( ! class_exists( 'WPCPM_Countries' ) ) {
 			return null;
 		}
 

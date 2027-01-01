@@ -367,7 +367,7 @@ final class WPCPM_Settings_Choices {
 	/**
 	 * Why a list answered nothing, in one sentence a person can act on.
 	 *
-	 * Once the site keeps both records no list is asked of Airtable (`from_site()`), so there is no failure to
+	 * Once the site keeps the students' and mentors' record no list is asked of Airtable (`from_site()`), so there is no failure to
 	 * explain: the field is typed, and the row says how.
 	 *
 	 * @param string $reader The list, by its reader: `bases`, `tables`, `columns` (with the table), or
@@ -741,13 +741,12 @@ final class WPCPM_Settings_Choices {
 	}
 
 	/**
-	 * Whether the site keeps the record of students and mentors and that of institutions, so no list is read from
-	 * Airtable.
+	 * Whether the site keeps the record of students and mentors, so no list is read from Airtable.
 	 *
 	 * @return bool
 	 */
 	private static function from_site() {
-		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && ! empty( WPCPM_Settings::get()['institutions_on_site'] );
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -759,7 +758,7 @@ final class WPCPM_Settings_Choices {
 	 * @return array|WP_Error
 	 */
 	private static function from_airtable( $key, callable $read ) {
-		// Once both records are kept here, settings lists use no Airtable client.
+		// Once that record is kept here, settings lists use no Airtable client.
 		if ( self::from_site() ) {
 			return array();
 		}

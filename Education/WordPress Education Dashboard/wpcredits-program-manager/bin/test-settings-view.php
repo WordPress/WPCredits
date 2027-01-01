@@ -181,9 +181,6 @@ class WPCPM_People {
 	public static function on_site() { return ! empty( WPCPM_Settings::get()['people_on_site'] ); }
 	public static function counts_by_status( $source = '' ) { return array(); }
 }
-class WPCPM_Institutions_Index {
-	public static function on_site() { return ! empty( WPCPM_Settings::get()['institutions_on_site'] ); }
-}
 /** Who manages the program: the accounts that hold the capability, which Mel's does not. */
 class WPCPM_Institutions {
 	public static function managers() { return get_users( array( 'capability' => WPCPM_Roles::CAP_MANAGE ) ); }
@@ -201,7 +198,7 @@ class WPCPM_Dashboards {
 foreach ( array(
 	'class-wpcpm-roles.php', 'class-wpcpm-settings.php', 'class-wpcpm-airtable.php', 'class-wpcpm-settings-choices.php', 'class-wpcpm-request.php', 'class-wpcpm-flash.php', 'class-wpcpm-program.php',
 	'tracks/class-wpcpm-tracks.php', 'tracks/class-wpcpm-track-definition.php', 'modules/class-wpcpm-people-keys.php', 'modules/class-wpcpm-countries-added.php', 'modules/class-wpcpm-countries.php', 'modules/class-wpcpm-institution-areas.php', 'modules/class-wpcpm-institution-agreement.php',
-	'modules/class-wpcpm-institution-talks.php', 'modules/class-wpcpm-institutions-switch.php', 'modules/class-wpcpm-people-switch.php', 'modules/class-wpcpm-sponsor-tiers.php', 'modules/class-wpcpm-sponsors-page.php',
+	'modules/class-wpcpm-institution-talks.php', 'modules/class-wpcpm-people-switch.php', 'modules/class-wpcpm-sponsor-tiers.php', 'modules/class-wpcpm-sponsors-page.php',
 	'class-wpcpm-form-errors.php', 'class-wpcpm-guide-jobs.php', 'class-wpcpm-icons.php', 'class-wpcpm-ui.php', 'class-wpcpm-dashboard-card.php', 'class-wpcpm-settings-rows.php', 'class-wpcpm-settings-screen.php',
 	'class-wpcpm-admin-redirects.php', 'class-wpcpm-slack.php', 'tools/class-wpcpm-mentor-checker-slack.php', 'modules/class-wpcpm-mentor-checker-cards.php', 'modules/class-wpcpm-settings-cards.php', 'modules/class-wpcpm-settings-view.php',
 ) as $file ) {
@@ -240,7 +237,7 @@ function ck( $label, $actual, $expected ) {
 
 /** The site's settings, put as given, and nobody told anything yet. */
 function store( array $settings = array() ) {
-	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]    = array_merge( WPCPM_Settings::defaults(), array( 'people_on_site' => true, 'institutions_on_site' => true ), $settings );
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]    = array_merge( WPCPM_Settings::defaults(), array( 'people_on_site' => true ), $settings );
 	$GLOBALS['opts'][ WPCPM_Settings::OPT_VERSION ] = WPCPM_Settings::SETTINGS_VERSION;
 	$GLOBALS['umeta']                               = array();
 }
@@ -982,6 +979,18 @@ function country_rows( $card ) {
 
 	return array_map( static function ( $row ) { return trim( preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', $row ) ), ENT_QUOTES ) ) ); }, $found[1] );
 }
+/** Whether the row of a country says it has an Administrator of its own, once one is set; the setting is put back. */
+function with_own_administrator( $key, $id = 0 ) {
+	$kept = $GLOBALS['opts'];
+	$now  = (int) array_key_first( WPCPM_Settings_Choices::manager_accounts() );
+	WPCPM_Settings::patch( array( 'institution_areas' => array( 'countries' => array( $key => (string) $now ), 'regions' => array() ) ) );
+	if ( $id ) {
+		$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institution_areas']['countries'][ $key ] = $id;
+	}
+	$says            = false !== strpos( country_rows( countries_card() )[0] ?? '', 'Has its own Administrator' );
+	$GLOBALS['opts'] = $kept;
+	return $says;
+}
 store();
 unset( $GLOBALS['opts'][ WPCPM_Countries_Added::OPTION ] );
 $to_card = SUBPAGE . '#' . WPCPM_Settings_Cards::anchor( 'public-forms' );
@@ -1021,6 +1030,7 @@ $moved = $GLOBALS['opts']['wpcpm_settings'] ?? null;
 WPCPM_Settings::patch( array( 'institution_regions' => array( 'move_country' => $key, 'move_region' => 'oceania' ) ) );
 ck( 'its row names the region its applications go by, also after a move under Areas of responsibility', array( false !== strpos( country_rows( $card )[0] ?? '', 'Oceania' ), false !== strpos( country_rows( countries_card() )[0] ?? '', 'Oceania' ) ), array( false, true ) );
 WPCPM_Settings::patch( array( 'institution_regions' => array( 'move_country' => $key, 'move_region' => '' ) ) );
+ck( 'and says so when the country has an Administrator of its own, who gets them instead, and not when that account is no Administrator any more', array( false !== strpos( country_rows( countries_card() )[0] ?? '', 'Has its own Administrator' ), with_own_administrator( $key ), with_own_administrator( $key, 4040 ) ), array( false, true, false ) );
 ck( 'taking it off asks first, and says what stays', substr_count( $card, esc_attr( 'Take Exampleland off the list? The forms stop offering it. A record that has it keeps it.' ) ), 1 );
 ck( 'presses without their nonce change nothing', array( press_country( $add, 'handle_country_add', array( '_wpnonce' => '', 'wpcpm_country' => 'Third Exampleland', 'wpcpm_region' => 'asia' ) ), press_country( $off, 'handle_country_off', array( '_wpnonce' => '' ) ), count( WPCPM_Countries_Added::listed() ) ), array( 'The link you followed has expired.', 'The link you followed has expired.', 1 ) );
 $GLOBALS['caps'] = false;

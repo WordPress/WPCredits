@@ -417,11 +417,9 @@ class WPCPM_Institution_Areas {
 	}
 }
 
-/** The setting behind which the site keeps the record of institutions: on, unless a check turns it off. */
-$GLOBALS['on_site'] = true;
 class WPCPM_Settings {
 	public static function get_value( $key, $default = null ) {
-		return 'institutions_on_site' === $key ? $GLOBALS['on_site'] : $default;
+		return $default;
 	}
 }
 
@@ -745,9 +743,6 @@ ck( 'a lead another request holds is refused', ( function () {
 	return $answer;
 } )(), array( 'wpcpm_lead_busy', 'Somebody else is changing this lead. Try again in a while.' ) );
 ck( 'promote_refuses_student: to Student, which comes after Confirmed, is refused as Confirmed is', said( WPCPM_Institution_Leads::promote( 'lead-5', 'Student', 7 ) ), array( 'wpcpm_lead_confirmed', 'Confirmed is set when the Collaboration Agreement is accepted or recorded as on file.' ) );
-$GLOBALS['on_site'] = false;
-ck( 'promote_refused_outside_site_mode: before any request', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_not_on_site', 'A lead becomes an institution only once the site keeps the record of institutions.' ) );
-$GLOBALS['on_site'] = true;
 // Another school took the name after the lead was added: an institution the index now holds.
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recEXA00000000009'] = row( 'recEXA00000000009', ' EXAMPLE polytechnic', 'Info Sent' );
 ck( 'promote_checks_the_name_again: a name an institution has taken since is refused under the lock', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in Partnerships.' ) );
@@ -1070,7 +1065,6 @@ ck( 'no lead is inserted as publish', 1 === preg_match( "/'post_status'\s*=>\s*'
 
 echo "\n=== The leads an application names (the owner's wave, X2) ===\n";
 
-$GLOBALS['on_site'] = true;
 $GLOBALS['answer']  = 'recEXA0000000X201';
 $x2_open   = WPCPM_Institution_Leads::add( array( 'name' => 'Wyższa  Szkoła Wnioskowa ', 'contact_email' => 'Rektor@Example.test' ), 7, false );
 $x2_closed = WPCPM_Institution_Leads::add( array( 'name' => 'Universitatea Câmpiei Cererii', 'contact_email' => 'cerere@example.test' ), 7, false );
@@ -1146,7 +1140,6 @@ ck( 'L3: and the next run erases it', array( WPCPM_Institution_Leads::erase( 'za
 
 // L2: the reviewer's sequence. A lead moved into the talks; an application typed otherwise (one space, the composed
 // letters) is matched by the approval's search, WPCPM_Institutions_Index::matching(), as the leads' own search does.
-$GLOBALS['on_site'] = true;
 $GLOBALS['answer']  = 'recEXA0000000L201';
 $r2_nfd   = "Universitatea Ca\u{0302}mpiei  Mutate";
 $r2_moved = WPCPM_Institution_Leads::add( array( 'name' => $r2_nfd, 'country' => 'recCTY0000000JP01' ), 7, false );
@@ -1158,7 +1151,6 @@ echo "\n=== O3: each critical section reads the lead from the table once its loc
 
 // Each time: this request reads the lead (the handler's first read fills the cache), another request then writes the
 // table alone, and the method's read under the lead's lock must see that write.
-$GLOBALS['on_site'] = true;
 $GLOBALS['held']    = array();
 $o3_fields          = static function ( $key ) {
 	return $GLOBALS['pmeta'][ (int) substr( $key, 5 ) ][ WPCPM_Institution_Leads::META_FIELDS ];

@@ -154,7 +154,7 @@ function ck( $label, $actual, $expected ) {
 
 /**
  * The index, written from record ID to name, every row Confirmed. Returns the rows as the index
- * holds them, to hand to `remember()` as a before or an after.
+ * holds them.
  *
  * @param array $names Record ID to name.
  * @return array
@@ -222,59 +222,24 @@ ck( 'and reading it wrote no option', array_key_exists( WPCPM_Test_Institutions:
 echo "\n=== Remembered ===\n";
 
 reset_world();
-$before = index_world( array( $TEST => 'TEST - Example Institution', $A => 'Example University', $B => 'Test College' ) );
-$after  = $before;
-$GLOBALS['writes'] = 0;
-
-ck( 'remember() answers the test institutions of the world about to be written', WPCPM_Test_Institutions::remember( $before, $after ), array( $TEST ) );
-ck( 'and stores them, not autoloaded', array( get_option( WPCPM_Test_Institutions::OPTION ), $GLOBALS['autoload'][ WPCPM_Test_Institutions::OPTION ] ), array( array( $TEST ), false ) );
-ck( 'remembered() reads it back', WPCPM_Test_Institutions::remembered(), array( $TEST ) );
-
-// The index written without the row, as the sync drops a row removed from Airtable.
-$gone = array( $A => $before[ $A ], $B => $before[ $B ] );
-WPCPM_Test_Institutions::remember( $before, $gone );
 index_world( array( $A => 'Example University', $B => 'Test College' ) );
-$GLOBALS['writes'] = 0;
+$GLOBALS['opts'][ WPCPM_Test_Institutions::OPTION ] = array( $TEST );
 
+ck( 'remembered() reads the list', WPCPM_Test_Institutions::remembered(), array( $TEST ) );
 ck( 'the row gone from the index', WPCPM_Institutions_Index::row( $TEST ), null );
 ck( 'it is still a test institution', WPCPM_Test_Institutions::is_test( $TEST ), true );
 ck( 'and test_ids() still lists it', WPCPM_Test_Institutions::test_ids(), array( $TEST ) );
 ck( 'a real one the index does not hold is still not a test', WPCPM_Test_Institutions::is_test( 'recINSTITUTION099' ), false );
-
-$list_now = WPCPM_Test_Institutions::remembered();
-WPCPM_Test_Institutions::remember( $before, $after );
-WPCPM_Test_Institutions::remember( $before, $after );
-ck( 'the same remember() again writes nothing', array( $GLOBALS['writes'], WPCPM_Test_Institutions::remembered() ), array( 0, $list_now ) );
-
-reset_world();
-$real_before = index_world( array( $A => 'Example University', $B => 'Test College' ) );
-$GLOBALS['writes'] = 0;
-ck( 'a world with no test institution remembers none', WPCPM_Test_Institutions::remember( $real_before, $real_before ), array() );
-ck( 'and writes no option at all', array( $GLOBALS['writes'], array_key_exists( WPCPM_Test_Institutions::OPTION, $GLOBALS['opts'] ) ), array( 0, false ) );
 
 /* ---- renamed -------------------------------------------------------------- */
 
 echo "\n=== Renamed ===\n";
 
 reset_world();
-$GLOBALS['opts'][ WPCPM_Test_Institutions::OPTION ] = array( $TEST );
-$held = array( $TEST => array( 'name' => 'TEST - Example Institution' ) );
-ck( 'a row renamed away from TEST leaves the list at the write that renames it', WPCPM_Test_Institutions::remember( $held, array( $TEST => array( 'name' => 'Example Institute' ) ) ), array() );
-ck( 'the option follows', WPCPM_Test_Institutions::remembered(), array() );
-
-reset_world();
-$held = array( $A => array( 'name' => 'Example University' ) );
-ck( 'a row renamed to TEST joins it', WPCPM_Test_Institutions::remember( $held, array( $A => array( 'name' => 'TEST - Example University' ) ) ), array( $A ) );
-
-reset_world();
 index_world( array( $A => 'Example University' ) );
 $GLOBALS['opts'][ WPCPM_Test_Institutions::OPTION ] = array( $A );
 ck( 'a name in the index wins over a planted list entry', WPCPM_Test_Institutions::is_test( $A ), false );
 ck( 'and test_ids() lacks it', WPCPM_Test_Institutions::test_ids(), array() );
-
-reset_world();
-$GLOBALS['opts'][ WPCPM_Test_Institutions::OPTION ] = array( $TEST );
-ck( 'an ID in neither array keeps its place', WPCPM_Test_Institutions::remember( array(), array( $A => array( 'name' => 'Example University' ) ) ), array( $TEST ) );
 
 /* ---- a malformed list ----------------------------------------------------- */
 

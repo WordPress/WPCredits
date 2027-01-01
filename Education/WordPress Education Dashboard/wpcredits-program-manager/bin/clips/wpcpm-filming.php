@@ -225,10 +225,7 @@ function wpcpm_filming_echo_table( $table ) {
 				'id'          => (string) $id,
 				'createdTime' => gmdate( 'Y-m-d\TH:i:s.000\Z' ),
 				'fields'      => array(
-					$name                            => (string) $country['name'],
-					WPCPM_Countries::FIELD_CONTACT  => (string) $country['manager'],
-					WPCPM_Countries::FIELD_EMAIL    => (string) $country['email'],
-					WPCPM_Countries::FIELD_CALENDLY => (string) $country['calendly'],
+					$name => (string) $country['name'],
 				),
 			);
 		}

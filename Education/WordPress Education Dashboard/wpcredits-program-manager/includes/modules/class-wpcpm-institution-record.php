@@ -27,8 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **The first answers stand, until somebody corrects them.** `fill_empty()` is the way in for an
  * application, and it only fills what is empty. Approval joins an application to a record the
- * program already has without writing anything the applicant typed over the Airtable record, and the
- * site's record follows the same rule; and a second press of Approve, or the resume of one that
+ * program already has without writing anything the applicant typed over the row in the index, and this
+ * record follows the same rule; and a second press of Approve, or the resume of one that
  * stopped partway, asks again and changes nothing. A correction is another thing, and has its own,
  * deliberate way in (Institutions release 2): `set()` overwrites the answers it is given, and a blank
  * one clears its key. `WPCPM_Institution_Details::write()` and `WPCPM_Institution_Tracks::save()` call it, and so,

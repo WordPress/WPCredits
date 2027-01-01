@@ -351,7 +351,6 @@ class WPCPM_Settings {
 			'api_token'                   => '',
 			'schema_token'                => '',
 			'checker_slack_webhook'       => '',
-			'institutions_on_site'        => false,
 			'people_on_site'              => false,
 		);
 	}
@@ -435,29 +434,10 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-directory.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php';
 require_once __DIR__ . '/../includes/class-wpcpm-cli.php';
 
-/*
- * The three pieces of the Institutions module the switch of the institutions' record asks (round 2 of the whole-branch
- * wave, point 5), at their contracts: the guard's answer (`$GLOBALS['move_answer']`, true by default, each ask
- * counted), the list of index changes owed (each emptying noting what the switch was stored as then), and the names of
- * the schools whose copies Airtable has not taken (`$GLOBALS['copy_names']`). The switch itself is the real one.
- */
+/** The schools' list, as the switch of the students' and mentors' record reads it: no school of its own, so the names are the stored ones (1.123.143). */
 class WPCPM_Institutions_Index {
-	/** As the real one answers, for the mentors sync's question whether the site keeps the record. */
-	public static function on_site() { return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) ); }
-	/** No school of its own: the names are the stored ones (1.123.143). */
 	public static function rows() { return array(); }
-	public static function may_turn_on() {
-		$GLOBALS['move_asked'] = ( $GLOBALS['move_asked'] ?? 0 ) + 1;
-		return $GLOBALS['move_answer'] ?? true;
-	}
 }
-class WPCPM_Institution_Agreement {
-	public static function forget_index_debts() {
-		$GLOBALS['debts_forgotten'][] = ! empty( WPCPM_Settings::get()['institutions_on_site'] );
-		return true;
-	}
-}
-require_once __DIR__ . '/../includes/modules/class-wpcpm-institutions-switch.php';
 // The switch of the students' and mentors' record, real, and the reader it asks whether the setting is on.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php';
@@ -534,188 +514,6 @@ ck( 'a seed that fails is warned about, the rest are still tried and compiled on
         1,
     ) );
 
-echo "\n=== wp wpcredits institutions_seed ===\n";
-
-/** The seed, stood in: what the command does around it is what is read here (the seed's own suite reads the seed). */
-class WPCPM_Institution_Seed {
-	public static $plan    = array( 'areas' => array() );
-	public static $done    = array();
-	public static $applied = 0;
-	public static function plan( $client ) { return self::$plan; }
-	public static function summary( array $plan ) { return array( 'Line one.', 'Line two.' ); }
-	public static function apply( array $plan ) { ++self::$applied; return self::$done; }
-}
-
-/** The command with its Airtable client stood in. */
-class Seed_CLI extends WPCPM_CLI {
-	protected function seed_client() { return new stdClass(); }
-}
-
-function run_institutions_seed( array $assoc ) {
-	WP_CLI::$lines              = array();
-	WPCPM_Institution_Seed::$applied = 0;
-
-	try {
-		( new Seed_CLI() )->institutions_seed( array(), $assoc );
-	} catch ( ExitSignal $e ) {
-		return 1;
-	}
-
-	return 0;
-}
-
-WPCPM_Institution_Seed::$done = array( 'areas' => 1, 'areas_kept' => false, 'booking' => 2, 'assigned_area' => 1, 'assigned_original' => 2, 'tutors' => 4, 'failed' => array() );
-$written                     = 'Written: 1 country is given an Administrator; 2 booking links are added; 3 institutions are assigned; 4 tutors are added.';
-
-$exit = run_institutions_seed( array( 'dry-run' => true ) );
-ck( '--dry-run prints the summary and says nothing was written, asks nothing and writes nothing',
-    array( $exit, WP_CLI::$lines, WPCPM_Institution_Seed::$applied ),
-    array( 0, array( 'log: Line one.', 'log: Line two.', 'success: Dry run: nothing was written.' ), 0 ) );
-
-$exit = run_institutions_seed( array( 'yes' => true ) );
-ck( '--yes writes without asking, and says what was written',
-    array( $exit, WP_CLI::$lines, WPCPM_Institution_Seed::$applied ),
-    array( 0, array( 'log: Line one.', 'log: Line two.', 'success: ' . $written ), 1 ) );
-
-$GLOBALS['confirm_yes'] = true;
-$exit                   = run_institutions_seed( array() );
-ck( 'with no flag it asks, and on a yes writes',
-    array( $exit, WP_CLI::$lines, WPCPM_Institution_Seed::$applied ),
-    array( 0, array( 'log: Line one.', 'log: Line two.', 'confirm: Write this to the site?', 'success: ' . $written ), 1 ) );
-
-$GLOBALS['confirm_yes'] = false;
-$exit                   = run_institutions_seed( array() );
-ck( 'on a no it writes nothing and exits non-zero',
-    array( $exit, WP_CLI::$lines, WPCPM_Institution_Seed::$applied ),
-    array( 1, array( 'log: Line one.', 'log: Line two.', 'confirm: Write this to the site?', 'error: Aborted' ), 0 ) );
-
-WPCPM_Institution_Seed::$done['failed'] = array( 'The site refused the areas, so none was written.' );
-$exit                                   = run_institutions_seed( array( 'yes' => true ) );
-ck( 'a refused write ends the command with an error naming it, as seed_tracks does, after what was written',
-    array( $exit, WP_CLI::$lines ),
-    array( 1, array( 'log: Line one.', 'log: Line two.', 'log: ' . $written, 'error: Not everything was written. The site refused the areas, so none was written.' ) ) );
-
-// The sentence is the site's, so it is translated, with a note saying what fills it (1.123.84).
-ck( 'and that sentence is translatable, with a note for translators',
-    1 === preg_match( "#/\\* translators: [^*]+\\*/\\s*__\\( 'Not everything was written\\. %s', 'wpcredits-program-manager' \\)#", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cli.php' ) ),
-    true );
-
-WPCPM_Institution_Seed::$plan = new WP_Error( 'wpcpm_airtable_down', 'Airtable said no.' );
-$exit                         = run_institutions_seed( array( 'yes' => true ) );
-ck( 'a read that fails is the error, and nothing is written',
-    array( $exit, WP_CLI::$lines, WPCPM_Institution_Seed::$applied ),
-    array( 1, array( 'error: Airtable said no.' ), 0 ) );
-
-echo "\n=== wp wpcredits institutions_import ===\n";
-
-/**
- * The import, stood in: what the command does around it is read here (the import's own suite reads the import). Each
- * call is recorded, and each answer is what a check sets.
- */
-class WPCPM_Institutions_Move {
-	public static $ready   = true;
-	public static $read    = array( 'v' => 1, 'read' => 1 );
-	public static $file    = array( 'v' => 1, 'read' => 2 );
-	public static $saved   = true;
-	public static $plan    = array( 'plan' => true );
-	public static $done    = array( 'failed' => array() );
-	public static $calls   = array();
-	public static function ready( $at ) { self::$calls[] = 'ready'; return self::$ready; }
-	public static function read( $client, array $options = array() ) { self::$calls[] = 'read ' . ( false === $options['comments'] ? 'without comments' : 'with comments' ); return self::$read; }
-	public static function read_file( $path ) { self::$calls[] = 'read_file ' . $path; return self::$file; }
-	public static function encode( array $read ) { return '{"read":' . $read['read'] . '}'; }
-	public static function save( array $read, $path ) { self::$calls[] = 'save ' . $path; return self::$saved; }
-	public static function plan( array $read ) { self::$calls[] = 'plan ' . $read['read']; return self::$plan; }
-	public static function summary( array $plan ) { return array( 'Summary one.', 'Summary two.' ); }
-	public static function apply( array $plan ) { self::$calls[] = 'apply'; return self::$done; }
-	public static function written( array $done ) { return 'Written: it all.'; }
-	/** Whether this is a rehearsal copy, as a check says: the switch's --stop-after asks it. */
-	public static $rehearsal = false;
-	public static function rehearsal() { return self::$rehearsal; }
-}
-
-/** The command with its client and its two streams stood in. */
-class Import_CLI extends WPCPM_CLI {
-	protected function seed_client() { WPCPM_Institutions_Move::$calls[] = 'client'; return new stdClass(); }
-	protected function to_stdout( $text ) { WP_CLI::$lines[] = 'stdout: ' . $text; }
-	protected function to_stderr( $line ) { WP_CLI::$lines[] = 'stderr: ' . $line; }
-}
-
-function run_import( array $assoc ) {
-	WP_CLI::$lines                   = array();
-	WPCPM_Institutions_Move::$calls = array();
-
-	try {
-		( new Import_CLI() )->institutions_import( array(), $assoc );
-	} catch ( ExitSignal $e ) {
-		return 1;
-	}
-
-	return 0;
-}
-
-$exit = run_import( array( 'dry-run' => true ) );
-ck( '--dry-run reads with the comments, prints the summary and writes nothing',
-    array( $exit, WP_CLI::$lines, WPCPM_Institutions_Move::$calls ),
-    array( 0, array( 'log: Summary one.', 'log: Summary two.', 'success: Dry run: nothing was written.' ), array( 'ready', 'client', 'read with comments', 'plan 1' ) ) );
-
-$exit = run_import( array( 'dry-run' => true, 'skip-comments' => true ) );
-ck( '--skip-comments reads without them', WPCPM_Institutions_Move::$calls, array( 'ready', 'client', 'read without comments', 'plan 1' ) );
-
-$GLOBALS['confirm_yes'] = false;
-$exit                   = run_import( array() );
-ck( 'with no flag it prints the summary first and asks; on a no it writes nothing and exits non-zero',
-    array( $exit, WP_CLI::$lines, in_array( 'apply', WPCPM_Institutions_Move::$calls, true ) ),
-    array( 1, array( 'log: Summary one.', 'log: Summary two.', 'confirm: Write this to the site?', 'error: Aborted' ), false ) );
-
-$exit = run_import( array( 'yes' => true ) );
-ck( '--yes writes without asking, and says what was written',
-    array( $exit, WP_CLI::$lines, WPCPM_Institutions_Move::$calls ),
-    array( 0, array( 'log: Summary one.', 'log: Summary two.', 'success: Written: it all.' ), array( 'ready', 'client', 'read with comments', 'plan 1', 'apply' ) ) );
-
-WPCPM_Institutions_Move::$done = array( 'failed' => array( 'The note x was not added: no.' ) );
-$exit                          = run_import( array( 'yes' => true ) );
-ck( 'a refused write ends with an error naming it, after what was written',
-    array( $exit, array_slice( WP_CLI::$lines, -2 ) ),
-    array( 1, array( 'log: Written: it all.', 'error: Not everything was written. The note x was not added: no.' ) ) );
-WPCPM_Institutions_Move::$done = array( 'failed' => array() );
-
-$exit = run_import( array( 'dry-run' => true, 'save' => '/some/where/read.json' ) );
-ck( '--save writes the read to the file, says so, then the summary',
-    array( $exit, WP_CLI::$lines, WPCPM_Institutions_Move::$calls ),
-    array( 0, array( 'log: The read is saved in /some/where/read.json, for your account alone.', 'log: Summary one.', 'log: Summary two.', 'success: Dry run: nothing was written.' ), array( 'ready', 'client', 'read with comments', 'save /some/where/read.json', 'plan 1' ) ) );
-
-WPCPM_Institutions_Move::$saved = new WP_Error( 'wpcpm_import_save_place', 'That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.' );
-$exit                           = run_import( array( 'yes' => true, 'save' => '/a/repo/read.json' ) );
-ck( 'a refused place stops the command before the plan, with the refusal',
-    array( $exit, WP_CLI::$lines, in_array( 'plan 1', WPCPM_Institutions_Move::$calls, true ) ),
-    array( 1, array( 'error: That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.' ), false ) );
-WPCPM_Institutions_Move::$saved = true;
-
-$exit = run_import( array( 'yes' => true, 'save' => '-' ) );
-ck( '--save=- puts the read on standard output and the summary on standard error, and writes nothing to the site',
-    array( $exit, WP_CLI::$lines, in_array( 'apply', WPCPM_Institutions_Move::$calls, true ) ),
-    array( 0, array( 'stdout: {"read":1}', 'stderr: Summary one.', 'stderr: Summary two.', 'stderr: Dry run: nothing was written.' ), false ) );
-
-$exit = run_import( array( 'yes' => true, 'from' => '/some/where/read.json' ) );
-ck( '--from reads the file instead of Airtable, with no client, and plans and writes from it',
-    array( $exit, WPCPM_Institutions_Move::$calls ),
-    array( 0, array( 'ready', 'read_file /some/where/read.json', 'plan 2', 'apply' ) ) );
-
-WPCPM_Institutions_Move::$ready = new WP_Error( 'wpcpm_import_on_site', 'The site already keeps the record. The import runs before the switch.' );
-$exit                           = run_import( array( 'dry-run' => true ) );
-ck( 'a refusal before the read is the error, and nothing is read',
-    array( $exit, WP_CLI::$lines, WPCPM_Institutions_Move::$calls ),
-    array( 1, array( 'error: The site already keeps the record. The import runs before the switch.' ), array( 'ready' ) ) );
-WPCPM_Institutions_Move::$ready = true;
-
-WPCPM_Institutions_Move::$read = new WP_Error( 'wpcpm_import_comments', 'Airtable refused the record comments, so nothing was brought over.' );
-$exit                          = run_import( array( 'dry-run' => true ) );
-ck( 'a read Airtable refuses is the error, and nothing is planned',
-    array( $exit, WP_CLI::$lines, in_array( 'plan 1', WPCPM_Institutions_Move::$calls, true ) ),
-    array( 1, array( 'error: Airtable refused the record comments, so nothing was brought over.' ), false ) );
-WPCPM_Institutions_Move::$read = array( 'v' => 1, 'read' => 1 );
-
 echo "\n=== wp wpcredits people_import and people_parity ===\n";
 
 /**
@@ -724,6 +522,9 @@ echo "\n=== wp wpcredits people_import and people_parity ===\n";
  */
 class WPCPM_People_Move {
 	public static $calls = array();
+	/** Whether this is a rehearsal copy, as a check says: the switch's --stop-after asks it. */
+	public static $rehearsal = false;
+	public static function rehearsal() { return self::$rehearsal; }
 	public static function command( array $args, array $assoc_args, $client = null ): void { self::$calls[] = array( 'command', $args, $assoc_args, null === $client ? 'no client' : 'a client' ); }
 }
 
@@ -2106,67 +1907,6 @@ ck( 'a status list a live track holds is left, and the CLI says why',
     array( array( 'error: student_statuses was left as it was: a track on the live site runs on a status this change would take out, or would make past. Take the track off the live site in the Track Builder first.' ), array( 'In Sensei', 'Paused' ) ) );
 WPCPM_Settings::$hold = array();
 
-// Round 2 of the whole-branch wave, point 5: `setting set institutions_on_site` asks the guard, empties the changes
-// owed and warns at going back, through the same method the settings screen's save calls.
-echo "\n=== wp wpcredits setting set institutions_on_site ===\n";
-
-/**
- * Set the switch from the command line, from a stored value, and say what happened.
- *
- * @param string $typed  The value typed.
- * @param bool   $from   The switch as stored before.
- * @param array  $assoc  The flags.
- * @return array The lines, the switch after, what patch() was asked, the guard's asks and the emptyings.
- */
-function cli_switch( $typed, $from, array $assoc = array() ) {
-	$GLOBALS['settings']        = array( 'institutions_on_site' => $from );
-	$GLOBALS['move_asked']      = 0;
-	$GLOBALS['debts_forgotten'] = array();
-	WPCPM_Settings::$patched    = array();
-	$lines                      = cli_lines( 'setting', array( 'set', 'institutions_on_site', $typed ), $assoc );
-
-	return array( $lines, WPCPM_Settings::get()['institutions_on_site'], count( WPCPM_Settings::$patched ), $GLOBALS['move_asked'], $GLOBALS['debts_forgotten'] );
-}
-
-$cli_refusals = array(
-	'running' => 'The institutions\' record was not moved: the sync is running. Wait until it finishes, then save again.',
-	'stale'   => 'The institutions\' record was not moved: the site has not finished reading the Institutions table in the last 15 minutes. Run the sync on Institutions > Sync and storage, then save again.',
-	'behind'  => 'The institutions\' record was not moved: the site\'s list is behind on the agreement of Universidad Example. Run the sync on Institutions > Sync and storage, then save again.',
-);
-$cli_refused = array();
-$cli_want    = array();
-
-foreach ( $cli_refusals as $why => $sentence ) {
-	$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_' . $why, $sentence );
-	$cli_refused[ $why ]    = cli_switch( 'on', false );
-	$cli_want[ $why ]       = array( array( 'error: ' . $sentence ), false, 0, 1, array() );
-}
-
-ck( 'cli_switch_refused: on, refused by each of the three questions, is the guard\'s own sentence as the error, nothing stored and nothing emptied', $cli_refused, $cli_want );
-
-$GLOBALS['move_answer'] = true;
-ck( 'cli_switch_on: on with all clean stores it, the changes owed emptied first, before the value is stored',
-    cli_switch( 'on', false ),
-    array( array( 'success: Changed institutions_on_site from off to on.' ), true, 1, 1, array( false ) ) );
-
-ck( 'cli_switch_off_refused: off is always refused, in its own sentence: nothing stored, nothing emptied, the guard not asked; a dry run says the same',
-    array( cli_switch( 'off', true ), cli_switch( 'off', true, array( 'dry-run' => true ) ) ),
-    array_fill( 0, 2, array( array( 'error: The institutions\' record stays on the site: this cannot be turned off.' ), true, 0, 0, array() ) ) );
-
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $cli_refusals['running'] );
-$cli_dry_refused        = cli_switch( 'on', false, array( 'dry-run' => true ) );
-$GLOBALS['move_answer'] = true;
-ck( 'cli_switch_dry: --dry-run asks the guard and says its refusal, or what would change, and stores and empties nothing',
-    array( $cli_dry_refused, cli_switch( 'on', false, array( 'dry-run' => true ) ) ),
-    array( array( array( 'error: ' . $cli_refusals['running'] ), false, 0, 1, array() ), array( array( 'log: Dry run: institutions_on_site would change from off to on. Nothing was written.' ), false, 0, 1, array() ) ) );
-
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $cli_refusals['running'] );
-ck( 'cli_switch_same: already on, set on asks nothing and empties nothing; get is unchanged',
-    array( cli_switch( 'on', true ), cli_lines( 'setting', array( 'get', 'institutions_on_site' ) ) ),
-    array( array( array( 'log: institutions_on_site is already on. Nothing was written.' ), true, 0, 0, array() ), array( 'line: on' ) ) );
-$GLOBALS['move_answer'] = true;
-$GLOBALS['settings'] = array();
-
 // The students' and mentors' record (People R2): `setting set people_on_site` goes through the switch's one way of
 // changing it, as the settings screen's save does (`WPCPM_People_Switch::change()`): on is refused with the command's
 // sentence and writes nothing; off runs the way back and writes its one history row.
@@ -2996,7 +2736,7 @@ function cli_people_switch_site() {
 	);
 	$GLOBALS['cron']      = array();
 	WPCPM_People_Fill::$answer = array( 'complete' => true, 'changed' => 0, 'new' => 0, 'gone' => 0, 'keys' => array(), 'seconds' => 12 );
-	WPCPM_Institutions_Move::$rehearsal = false;
+	WPCPM_People_Move::$rehearsal = false;
 	return $said;
 }
 
@@ -3350,9 +3090,9 @@ cli_people_switch_site();
 ck( '--stop-after off a rehearsal copy: the Airtable steps, then its sentence as the error, nothing run',
 	cli_people_switch( array(), array( 'yes' => true, 'stop-after' => '4' ) ),
 	array( 'lines' => array_merge( $switch_steps, array( 'error: --stop-after is for a rehearsal copy only, so nothing was run.' ) ), 'exit' => 1, 'client' => 1, 'fill' => array(), 'by' => array( 2 => 5, 3 => 5 ), 'rows' => array() ) );
-WPCPM_Institutions_Move::$rehearsal = true;
+WPCPM_People_Move::$rehearsal = true;
 $switch_four = cli_people_switch( array(), array( 'yes' => true, 'stop-after' => '4' ) );
-WPCPM_Institutions_Move::$rehearsal = false;
+WPCPM_People_Move::$rehearsal = false;
 ck( '--stop-after=4 on a rehearsal copy: steps through 4, exit 0, step 5 not run',
 	array( array_slice( $switch_four['lines'], -2 ), $switch_four['exit'], array_keys( $switch_four['by'] ) ),
 	array( array( 'log: Step 4, the views rebuilt: done.', 'log: Cleared: 0 accounts.' ), 0, array( 1, 2, 3, 4 ) ) );

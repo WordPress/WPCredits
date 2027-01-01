@@ -32,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The rules stay where they were: who may be given an account and what a press for several refuses is
  * `WPCPM_Institutions::provision_one()` and `provision_ticked()`; who may be invited, and when again, is the mail's.
  *
- * Everything is read once a request. The view is there only once the site keeps the record of institutions.
+ * Everything is read once a request.
  */
 final class WPCPM_Institution_Accounts_View {
 
@@ -163,7 +163,7 @@ final class WPCPM_Institution_Accounts_View {
 	}
 
 	/**
-	 * Whether the view is the page's: only once the site keeps the record of institutions.
+	 * Whether the view is the page's, as Partnerships.
 	 *
 	 * @return bool
 	 */
@@ -875,15 +875,11 @@ final class WPCPM_Institution_Accounts_View {
 	}
 
 	/**
-	 * Stop a press of a reader who may not manage the program, or while the site does not keep the record.
+	 * Stop a press of a reader who may not manage the program.
 	 */
 	private static function may_or_stop(): void {
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		if ( ! self::shown() ) {
-			wp_die( esc_html__( 'Accounts are managed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ), 403 );
 		}
 	}
 

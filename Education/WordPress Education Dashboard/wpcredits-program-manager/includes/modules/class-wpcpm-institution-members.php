@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * | `wpcpm_institution_membership`     | `since`, `by`, `how`, `invite`: facts for the card and the log      |
  * | `wpcpm_institution_level`          | `representative` (absent means it) or `tutor`: what the account may do |
  * | `wpcpm_inst_invited`        | Stamped by the mail layer when the login invitation is sent        |
- * | `wpcpm_institution_profile`        | The index row's public facts, so the header needs no Airtable read |
+ * | `wpcpm_institution_profile`        | The index row's public facts, so the header needs no other read |
  *
  * The policy reads `institution_of()` and nothing else here; the facts are for people.
  */
@@ -316,12 +316,9 @@ class WPCPM_Institution_Members {
 		}
 
 		if ( ! WPCPM_Institutions_Index::has( $record_id ) ) {
-			// Once the site keeps the institutions' record the run this names syncs with nothing: the Institutions check.
 			return new WP_Error(
 				'wpcpm_member_not_indexed',
-				WPCPM_Institutions_Index::on_site()
-					? __( 'That institution is not in the pipeline index yet. Run the Institutions check, then try again.', 'wpcredits-program-manager' )
-					: __( 'That institution is not in the pipeline index yet. Run the institutions sync, then try again.', 'wpcredits-program-manager' )
+				__( 'That institution is not among the site\'s institutions.', 'wpcredits-program-manager' )
 			);
 		}
 
@@ -633,7 +630,7 @@ class WPCPM_Institution_Members {
 	 * The public facts about an institution, from the pipeline index.
 	 *
 	 * Written on the account so the dashboard header renders from user meta alone. The
-	 * index keeps the name as Airtable stores it, trailing space and all; it is trimmed
+	 * index may keep the name with a trailing space; it is trimmed
 	 * here because this copy is for display.
 	 *
 	 * @param string $record_id Airtable record ID.

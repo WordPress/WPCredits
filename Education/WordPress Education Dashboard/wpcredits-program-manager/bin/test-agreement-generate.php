@@ -27,10 +27,9 @@
  *   "Regenerate the template as they saw it" true rather than hopeful, and it is asserted
  *   twice: by running it twice, and by reading its source for the things it must not touch.
  * - **The handler's order.** Logged in, institution, nonce, `decide()`, the ceiling, the
- *   name, the merge, the post, Airtable, the document. The ceiling sits before the merge so
- *   a loop is stopped before it reads a template and inserts a post; Airtable sits last
- *   because it is the one write in this module allowed to fail without taking the request
- *   with it.
+ *   name, the merge, the post, the institution's index row, the document. The ceiling sits
+ *   before the merge so a loop is stopped before it reads a template and inserts a post; the
+ *   row sits last, after the document it speaks of is on the site.
  * - **A member's own institution overrides any posted value.** Asserted through a resolver
  *   stub that follows section 5.5's three steps rather than answering a flag, because what
  *   this file has to be able to see is that the handler asks and acts on the answer.
@@ -39,7 +38,7 @@
  *   on the form's action URL the panel actually sends. Only the second was ever fed, so the
  *   first was a fence nobody tested. `resolve_institution()` won, and both halves are pinned:
  *   the switcher resolves through either transport and names the institution in the nonce,
- *   the decision, the post, the log row and the Airtable patch, never the fallback; the dead
+ *   the decision, the post, the log row and the index row, never the fallback; the dead
  *   field moves nothing and is absent from this file's code; and the panel hands its record
  *   to `form_start()`, which is what puts the switcher where the resolver looks.
  *
@@ -83,8 +82,6 @@ $GLOBALS['logged_in'] = true;
 $GLOBALS['next_id']   = 500;
 $GLOBALS['nonces']    = array();
 $GLOBALS['audit']     = array();
-$GLOBALS['patched']   = array();
-$GLOBALS['airtable']  = null;
 $GLOBALS['allow']     = true;
 $GLOBALS['decisions'] = array();
 $GLOBALS['notified']  = array();
@@ -240,7 +237,6 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 		const META_TEMPLATE_VERSION = '_wpcpm_agr_template_version';
 		const META_NAME_ON_DOCUMENT = '_wpcpm_agr_name_on_document';
 		const META_DECIDED_BY       = '_wpcpm_agr_decided_by';
-		const META_AIRTABLE_PENDING = '_wpcpm_agr_airtable_pending';
 		const META_EVENT            = '_wpcpm_agr_event';
 		const STATE_GENERATED       = 'generated';
 		const STATE_SUBMITTED       = 'submitted';
@@ -453,19 +449,6 @@ if ( ! class_exists( 'WPCPM_Settings' ) ) {
 	}
 }
 
-if ( ! class_exists( 'WPCPM_Airtable' ) ) {
-	/** The one write path, recorded so the cells and the choices can be read back. */
-	class WPCPM_Airtable {
-		public function __construct( $settings = null ) {}
-		public function update_records( $table, array $records ) {
-			$GLOBALS['patched'][] = array( $table, $records );
-			if ( $GLOBALS['airtable'] instanceof WP_Error ) { return $GLOBALS['airtable']; }
-			if ( is_array( $GLOBALS['airtable'] ) ) { return $GLOBALS['airtable']; }
-			return array( $records[0]['id'] => true );
-		}
-	}
-}
-
 if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
 	/** The log, at its contract, refusals included. */
 	class WPCPM_Institution_Audit {
@@ -560,8 +543,6 @@ function reset_world() {
 	$GLOBALS['logged_in'] = true;
 	$GLOBALS['nonces']    = array();
 	$GLOBALS['audit']     = array();
-	$GLOBALS['patched']   = array();
-	$GLOBALS['airtable']  = null;
 	$GLOBALS['allow']     = true;
 	$GLOBALS['decisions'] = array();
 	$GLOBALS['notified']  = array();
@@ -596,7 +577,7 @@ function flashed() {
  * Seed the pipeline index with one institution.
  *
  * @param string $record Institutions record ID.
- * @param string $status What the base's `Agreement Status` said at the last read.
+ * @param string $status The agreement status the row holds.
  */
 function seed_index( $record, $status = '' ) {
 	$row                           = WPCPM_Institutions_Index::empty_row();
@@ -676,7 +657,7 @@ function child_state() {
 	return array(
 		'posts'     => $posts,
 		'audit'     => $GLOBALS['audit'],
-		'patched'   => $GLOBALS['patched'],
+		'kept'      => $GLOBALS['kept_index'],
 		'nonces'    => $GLOBALS['nonces'],
 		'decisions' => $GLOBALS['decisions'],
 		'flash'     => $GLOBALS['umeta'][ $GLOBALS['uid'] ]['wpcpm_flash'] ?? array(),
@@ -696,10 +677,6 @@ function run_child( $case ) {
 
 	$_POST[ WPCPM_Agreement_Generate::FIELD_NAME ]     = 'Universidad Example';
 	$_POST[ WPCPM_Agreement_Generate::FIELD_LANGUAGE ] = 'en';
-
-	if ( 'pending' === $case ) {
-		$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'the base did not answer' );
-	}
 
 	if ( 'regenerate' === $case ) {
 		$id = wp_insert_post(
@@ -1078,8 +1055,8 @@ ck( "a manager's switcher is honoured, in the nonce",
 ck( 'and the decision, the post and the log row all name that one, not the fallback',
     array( $GLOBALS['decisions'][0][2], get_post_meta( 500, WPCPM_Institution_Agreement::META_INSTITUTION, true ), $GLOBALS['audit'][0]['institution'] ),
     array( 'recSWITCHEDTO0001', 'recSWITCHEDTO0001', 'recSWITCHEDTO0001' ) );
-ck( 'and the base was patched for that one too',
-    isset( $GLOBALS['patched'][0][1][0]['id'] ) ? $GLOBALS['patched'][0][1][0]['id'] : '',
+ck( 'and the index row that changed is that one too',
+    isset( $GLOBALS['kept_index'][0][0] ) ? $GLOBALS['kept_index'][0][0] : '',
     'recSWITCHEDTO0001' );
 
 reset_world();
@@ -1205,7 +1182,7 @@ try {
 }
 
 ck( 'a tutor of the institution is refused with the one refusal, after the nonce keyed to it, for the agreement action', array( $outcome, $GLOBALS['nonces'], array_column( $GLOBALS['decisions'], 0 ) ), array( 'wp_die: That record is not on your roster.', array( WPCPM_Agreement_Generate::ACTION_GENERATE . '_recMEMBEROWN00001' ), array( 'agreement' ) ) );
-ck( 'and nothing is written: no post, no meta, no option, no log row, nothing sent to the base', array( $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['audit'], $GLOBALS['patched'], serialize( $GLOBALS['opts'] ) === $opts_before ), array( array(), array(), array(), array(), true ) );
+ck( 'and nothing is written: no post, no meta, no option, no log row, no change of the index row', array( $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['audit'], $GLOBALS['kept_index'], serialize( $GLOBALS['opts'] ) === $opts_before ), array( array(), array(), array(), array(), true ) );
 $GLOBALS['tutor'] = false;
 
 /* ---- the handler: the ceiling and the name ------------------------------ */
@@ -1249,7 +1226,7 @@ try {
 	$outcome = $e->getMessage();
 }
 
-ck( 'an empty name generates nothing at all', array( $outcome, count( $GLOBALS['posts'] ), count( $GLOBALS['patched'] ) ), array( 'redirect: https://example.test/institution-dashboard/', 0, 0 ) );
+ck( 'an empty name generates nothing at all', array( $outcome, count( $GLOBALS['posts'] ), count( $GLOBALS['kept_index'] ) ), array( 'redirect: https://example.test/institution-dashboard/', 0, 0 ) );
 ck( 'and says so through the panel', flashed(), 'agreement-name' );
 
 reset_world();
@@ -1338,8 +1315,8 @@ foreach ( array(
 	}
 
 	ck(
-		sprintf( '%s %s', $label, $allowed ? 'may generate' : 'is refused, by name, and nothing reaches the base' ),
-		array( count( $GLOBALS['posts'] ) - $standing, count( $GLOBALS['patched'] ), flashed(), $outcome ),
+		sprintf( '%s %s', $label, $allowed ? 'may generate' : 'is refused, by name, and the index row is as it was' ),
+		array( count( $GLOBALS['posts'] ) - $standing, count( $GLOBALS['kept_index'] ), flashed(), $outcome ),
 		$allowed
 			? array( 1, 1, '', 'nothing' )
 			: array( 0, 0, $slug, 'redirect: https://example.test/institution-dashboard/' )
@@ -1432,14 +1409,14 @@ try {
 }
 
 ck( 'the reader is told the template needs attention, not shown a placeholder', $outcome, 'wp_die: The agreement template needs attention; an Administrator has been told. Nothing was generated, and nothing is wrong at your end.' );
-ck( 'nothing was generated and nothing was written to the base', array( count( $GLOBALS['posts'] ), count( $GLOBALS['patched'] ) ), array( 0, 0 ) );
+ck( 'nothing was generated and the index row was not written', array( count( $GLOBALS['posts'] ), count( $GLOBALS['kept_index'] ) ), array( 0, 0 ) );
 ck( 'and the people who can fix it were mailed', count( $GLOBALS['notified'] ) ? array( $GLOBALS['notified'][0][0], $GLOBALS['notified'][0][1] ) : array(), array( 'agreement-template', '[WordPress Education] The Collaboration Agreement template needs attention' ) );
 $refused = WPCPM_Agreement_Template::load( WPCPM_TEST_LANGUAGE );
 
 ck( 'with the institution and the reason the template gave, verbatim',
     count( $GLOBALS['notified'] ) ? array( false !== strpos( $GLOBALS['notified'][0][2], 'institution Universidad Example, name asked for' ), false !== strpos( $GLOBALS['notified'][0][2], $refused->get_error_message() ) ) : array(),
     array( true, true ) );
-ck( 'the institution is named, as the pipeline index holds its name, and its Airtable record is not printed',
+ck( 'the institution is named, as the pipeline index holds its name, and its record ID is not printed',
     count( $GLOBALS['notified'] ) ? false !== strpos( $GLOBALS['notified'][0][2], 'institution Universidad Example, name asked for' ) && false === strpos( $GLOBALS['notified'][0][2], 'recMEMBEROWN00001' ) : null,
     true );
 ck( 'the sentence is the one worded for it, the last paragraph saying a developer fixes the template',
@@ -1507,7 +1484,7 @@ try {
 // template that was fine. The name is the reader's, so it is read before the merge and
 // answered as a name.
 ck( 'a name with a bracket in it is refused as a name, not as a 500',
-    array( $outcome, count( $GLOBALS['posts'] ), count( $GLOBALS['patched'] ) ),
+    array( $outcome, count( $GLOBALS['posts'] ), count( $GLOBALS['kept_index'] ) ),
     array( 'redirect: https://example.test/institution-dashboard/', 0, 0 ) );
 ck( 'the panel gets a slug that says what to fix', flashed(), 'agreement-name-brackets' );
 ck( 'and nobody is mailed about a template that is fine', $GLOBALS['notified'], array() );
@@ -1518,9 +1495,9 @@ ck( 'which is worth doing here, because the merge answers both with one code',
     array( is_wp_error( $typed ) ? $typed->get_error_code() : '', is_wp_error( $refused ) ? $refused->get_error_code() : '' ),
     array( 'wpcpm_template_placeholder', 'wpcpm_template_placeholder' ) );
 
-/* ---- the handler: what lands on the base and in the log ----------------- */
+/* ---- the handler: what lands in the index row and in the log ------------- */
 
-echo "\n=== The post, the log and the base ===\n";
+echo "\n=== The post, the log and the index row ===\n";
 
 $run = child( 'generate' );
 
@@ -1543,40 +1520,27 @@ ck( 'with the institution, the state, the kind, the language, the version and th
 	),
     array( 'recGENERATE000001', 'generated', 'template', 'en', $version, 'Universidad Example', 31 ) );
 ck( 'and one event row naming who and when', array( count( $meta['_wpcpm_agr_event'] ), $meta['_wpcpm_agr_event'][0]['event'], $meta['_wpcpm_agr_event'][0]['actor'] ), array( 1, 'template generated', 31 ) );
-ck( 'nothing was stamped as pending, because the base took the write', isset( $meta['_wpcpm_agr_airtable_pending'] ), false );
 
 ck( 'the log row carries the ground the decision gave',
     array( $run['state']['audit'][0]['kind'], $run['state']['audit'][0]['institution'], $run['state']['audit'][0]['ground'], $run['state']['audit'][0]['evidence'] ),
     array( 'agreement_generated', 'recGENERATE000001', 'member', 'index' ) );
 ck( 'and names the template it generated', array( $run['state']['audit'][0]['data']['template_version'], $run['state']['audit'][0]['data']['language'] ), array( $version, 'en' ) );
 
-$cells = $run['state']['patched'][0][1][0]['fields'];
+$kept = $run['state']['kept'];
 
-ck( 'one PATCH, on the Institutions table, for this record',
-    array( count( $run['state']['patched'] ), $run['state']['patched'][0][0], $run['state']['patched'][0][1][0]['id'] ),
-    array( 1, 'tbl4V0FEbzRP7I2w2', 'recGENERATE000001' ) );
-ck( 'writing the kind, the version and the status, and no stage',
-    array( $cells['Agreement Kind'], $cells['Agreement Template Version'], $cells['Agreement Status'], isset( $cells['Current Stage'] ) ),
-    array( 'Program template', $version, 'Template generated', false ) );
+ck( 'one change of the index row, for this record, with no stage to confirm', array( count( $kept ), $kept[0][0], $kept[0][2] ), array( 1, 'recGENERATE000001', '' ) );
+ck( 'writing the kind, the version and the status, and nothing else', $kept[0][1], array(
+	'kind'             => 'Program template',
+	'template_version' => $version,
+	'status'           => 'Template generated',
+) );
+ck( 'and the panel has nothing to say on their next page load', $run['state']['flash'], array() );
 
 $fixture = json_decode( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'bin/fixtures/institutions-table-fields.json' ), true );
 
-ck( 'every cell it names is a column the base has', array_values( array_diff( array_keys( $cells ), $fixture['fields'] ) ), array() );
-ck( 'and both choices are choices the base offers',
+ck( 'and both values are ones the program\'s record has always used',
     array( in_array( 'Template generated', $fixture['choices']['Agreement Status'], true ), in_array( 'Program template', $fixture['choices']['Agreement Kind'], true ) ),
     array( true, true ) );
-
-/* ---- the handler: Airtable may fail, the download may not --------------- */
-
-echo "\n=== A base that does not answer does not stop the download ===\n";
-
-$run = child( 'pending' );
-
-ck( 'the document was printed anyway', $run['document'], WPCPM_Agreement_Generate::document( merged_template( 'Universidad Example' ), 'Universidad Example', $today ) );
-ck( 'the post stands and is stamped for the sync to retry',
-    array( count( $run['state']['posts'] ), $run['state']['posts'][0]['meta']['_wpcpm_agr_airtable_pending'][0] ),
-    array( 1, 1 ) );
-ck( 'and the panel says the base is behind on their next page load', $run['state']['flash'], array( 'institutions' => 'agreement-generated-later' ) );
 
 /* ---- the status the write may overwrite --------------------------------- */
 
@@ -1590,10 +1554,10 @@ foreach ( array( '' => true, 'Not started' => true, 'Awaiting review' => false, 
 
 	WPCPM_Agreement_Generate::generate();
 
-	$cells = $GLOBALS['patched'][0][1][0]['fields'];
+	$kept = $GLOBALS['kept_index'][0];
 
-	ck( sprintf( 'a row at "%s" %s', $status, $expected ? 'has its status rewritten' : 'keeps the status it has' ), isset( $cells['Agreement Status'] ), $expected );
-	ck( '  and the kind and the version are written either way', array( isset( $cells['Agreement Kind'] ), isset( $cells['Agreement Template Version'] ) ), array( true, true ) );
+	ck( sprintf( 'a row at "%s" %s', $status, $expected ? 'has its status rewritten' : 'keeps the status it has' ), isset( $kept[1]['status'] ), $expected );
+	ck( '  and the kind and the version are written either way', array( count( $GLOBALS['kept_index'] ), $kept[0], $kept[1]['kind'], $kept[1]['template_version'] ), array( 1, 'recMEMBEROWN00001', WPCPM_Agreement_Generate::AIRTABLE_KIND, $version ) );
 }
 
 reset_world();
@@ -1604,25 +1568,7 @@ $_POST[ WPCPM_Agreement_Generate::FIELD_NAME ] = 'Universidad Example';
 
 WPCPM_Agreement_Generate::generate();
 
-ck( 'the option is read before the index, because a site transition rewrites it first', isset( $GLOBALS['patched'][0][1][0]['fields']['Agreement Status'] ), false );
-ck( 'outside site mode no index row is kept in step', $GLOBALS['kept_index'], array() );
-
-foreach ( array( 'Not started', 'Accepted' ) as $status ) {
-	reset_world();
-	seed_index( 'recMEMBEROWN00001', $status );
-	sign_in( 31, false, 'recMEMBEROWN00001' );
-	$GLOBALS['settings']['institutions_on_site'] = true;
-	$GLOBALS['airtable']                         = new WP_Error( 'wpcpm_airtable_http', 'the base did not answer' );
-	$_POST[ WPCPM_Agreement_Generate::FIELD_NAME ] = 'Universidad Example';
-
-	WPCPM_Agreement_Generate::generate();
-
-	$kept = isset( $GLOBALS['kept_index'][0] ) ? $GLOBALS['kept_index'][0] : array( null, array(), null );
-	$want = 'Accepted' === $status ? array( 'kind', 'template_version' ) : array( 'kind', 'template_version', 'status' );
-
-	ck( "in site mode nothing is sent to Airtable, and the index row takes the kind, the version and, over an open status alone, the status ($status)", array( $GLOBALS['patched'], count( $GLOBALS['kept_index'] ), $kept[0], array_keys( $kept[1] ), $kept[1]['kind'] ?? null ), array( array(), 1, 'recMEMBEROWN00001', $want, WPCPM_Agreement_Generate::AIRTABLE_KIND ) );
-	ck( "  and nothing is left owed to Airtable ($status)", count( array_filter( $GLOBALS['pmeta'], static function ( $meta ) { return isset( $meta['_wpcpm_agr_airtable_pending'] ); } ) ), 0 );
-}
+ck( 'the option is read before the index, because a site transition rewrites it first', isset( $GLOBALS['kept_index'][0][1]['status'] ), false );
 
 /* ---- regenerate ---------------------------------------------------------- */
 
@@ -1668,8 +1614,8 @@ ck( 'and a post that is not ours is unknown', is_wp_error( $unknown ) ? $unknown
 $run = child( 'regenerate' );
 
 ck( 'the Regenerate link prints the reproduced document', $run['document'], $doc );
-ck( 'and writes nothing: no second post, no PATCH, no log row',
-    array( count( $run['state']['posts'] ), count( $run['state']['patched'] ), count( $run['state']['audit'] ) ),
+ck( 'and writes nothing: no second post, no change of the index row, no log row',
+    array( count( $run['state']['posts'] ), count( $run['state']['kept'] ), count( $run['state']['audit'] ) ),
     array( 1, 0, 0 ) );
 ck( 'it decided on the document, not on the form', $run['state']['decisions'][1], array( 'agreement', 'agreement', 500 ) );
 
@@ -1741,13 +1687,10 @@ try {
 	$outcome = $e->getMessage();
 }
 
-ck( 'nothing is printed that the site has no record of', array( $outcome, count( $GLOBALS['patched'] ) ), array( 'redirect: https://example.test/institution-dashboard/', 0 ) );
+ck( 'nothing is printed that the site has no record of', array( $outcome, count( $GLOBALS['kept_index'] ) ), array( 'redirect: https://example.test/institution-dashboard/', 0 ) );
 
-// Not `agreement-not-saved`, which is the on-file route's and says Airtable was updated and
-// a Refresh will complete it. On this route the base has not been touched when the insert
-// fails - T2 patches it after the post, because it is the one write allowed to fail - so
-// both halves of that sentence would be false, and the reader would be sent to press a
-// button that has nothing to finish.
+// Not `agreement-not-saved`, which is the on-file route's. On this route nothing has been
+// written anywhere when the insert fails: T2 changes the index row after the post.
 ck( 'and the panel says what is true here: nothing was written anywhere', flashed(), 'agreement-generate-not-saved' );
 ck( 'which is not the sentence the on-file route flashes', flashed() === 'agreement-not-saved', false );
 
@@ -1767,7 +1710,7 @@ $offsets = array(
 	'name'      => strpos( $handler, 'self::clean_name(' ),
 	'merge'     => strpos( $handler, 'WPCPM_Agreement_Template::merge(' ),
 	'post'      => strpos( $handler, 'self::insert_post(' ),
-	'airtable'  => strpos( $handler, 'self::write_airtable(' ),
+	'index row' => strpos( $handler, 'self::keep_row(' ),
 	'document'  => strpos( $handler, 'self::document(' ),
 );
 $sorted = $offsets;
@@ -1847,7 +1790,7 @@ ck( 'the ceiling is claimed before a template is read or a post is written',
 ck( 'and T2\'s From set is settled after the Regenerate branch and before both of those',
     array( $offsets['regen'] < $offsets['from'], $offsets['from'] < $offsets['merge'], $offsets['from'] < $offsets['post'] ),
     array( true, true, true ) );
-ck( 'and the Airtable write is the last thing before the document', $offsets['airtable'] < $offsets['document'], true );
+ck( 'and the change of the index row is the last thing before the document', $offsets['index row'] < $offsets['document'], true );
 ck( 'nothing here writes an em dash or an en dash',
     array( substr_count( $source, "\u{2014}" ), substr_count( $source, "\u{2013}" ), substr_count( $css, "\u{2014}" ), substr_count( $css, "\u{2013}" ) ),
     array( 0, 0, 0, 0 ) );
@@ -1869,7 +1812,6 @@ $borrowed = array(
 	'META_TEMPLATE_VERSION' => '_wpcpm_agr_template_version',
 	'META_NAME_ON_DOCUMENT' => '_wpcpm_agr_name_on_document',
 	'META_DECIDED_BY'       => '_wpcpm_agr_decided_by',
-	'META_AIRTABLE_PENDING' => '_wpcpm_agr_airtable_pending',
 	'META_EVENT'            => '_wpcpm_agr_event',
 	'STATE_GENERATED'       => 'generated',
 	'STATE_SUBMITTED'       => 'submitted',
@@ -1966,7 +1908,7 @@ ck( 'on the parts both forms posting to this route hand the record too, and neit
 		strpos( method_body( $panel, 'regenerate_form_parts' ), 'wpcpm_agreement_record' ),
 	),
     array( 1, 1, false, false ) );
-ck( 'and the flash goes to the channel the panel reads', substr_count( $source, 'WPCPM_Flash::set( WPCPM_Institutions::FLASH,' ), 2 );
+ck( 'and the flash goes to the channel the panel reads', substr_count( $source, 'WPCPM_Flash::set( WPCPM_Institutions::FLASH,' ), 1 );
 
 // Institution Dashboard, Task 21, fix round 1: a refused generate keeps the name as typed for the form's one redraw,
 // through `WPCPM_Flash::keep()` (the mechanism the invite form keeps its typing by), under the form's own name; the

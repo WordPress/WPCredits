@@ -1369,7 +1369,7 @@ class WPCPM_Mentors_Sync {
 			// and teams showed a list of student names.
 			$name_field = ! empty( $primaries[ $table ] ) ? $primaries[ $table ] : $fallback_field;
 
-			// Once the site keeps the record of institutions, their names are the site's (release 2).
+			// The site keeps the record of institutions, so their names are the site's.
 			$map     = self::site_names( $table, $settings );
 			$records = array();
 
@@ -1444,7 +1444,7 @@ class WPCPM_Mentors_Sync {
 
 			$site_map = self::site_names( $table, $settings );
 
-			// The Countries table, once the site keeps the record: the stored map's names, and no read. An
+			// The Countries table: the stored map's names, and no read. An
 			// empty map is answered as a failed read is, below, so the list of the last whole read stands.
 			if ( is_array( $site_map ) ) {
 				$state['lookups'][ $key ] = $site_map;
@@ -1496,14 +1496,12 @@ class WPCPM_Mentors_Sync {
 	/**
 	 * The names a lookup takes from the site and not from the base, or null when it reads the base.
 	 *
-	 * Once the site keeps the record of institutions (`WPCPM_Institutions_Index::on_site()`, release 2),
-	 * nothing reads the Institutions or the Countries table: a lookup of the Institutions table is the
-	 * index's names, trimmed, a nameless row left out as a nameless record is, and a lookup of the
-	 * Countries table (the public list's Country link) is the stored countries map's names, and a WP_Error
-	 * when the site holds no map, so the lookup is answered as a failed read is and the public list of the
-	 * last whole read stands. Every other table, and both of these with the setting off, is read as it
-	 * always was. Behind `class_exists()`, so a request that loaded neither class reads the base, as it
-	 * did before.
+	 * The site keeps the record of institutions, so nothing reads the Institutions or the Countries table: a
+	 * lookup of the Institutions table is the index's names, trimmed, a nameless row left out as a nameless
+	 * record is, and a lookup of the Countries table (the public list's Country link) is the stored countries
+	 * map's names, and a WP_Error when the site holds no map, so the lookup is answered as a failed read is and
+	 * the public list of the last whole read stands. Every other table is read from the base. Behind
+	 * `class_exists()`, so a request that loaded neither class reads the base.
 	 *
 	 * @param string $table    The Airtable table ID a lookup reads.
 	 * @param array  $settings Plugin settings.
@@ -1511,7 +1509,7 @@ class WPCPM_Mentors_Sync {
 	 *                                             or null.
 	 */
 	private static function site_names( $table, array $settings ) {
-		if ( ! class_exists( 'WPCPM_Institutions_Index' ) || ! WPCPM_Institutions_Index::on_site() ) {
+		if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 			return null;
 		}
 

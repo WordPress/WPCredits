@@ -351,12 +351,11 @@ $tint = static function ( array $detail ) use ( $bar ) {
 };
 ck( 'some made and some not is a warning; none made is an error', array( $tint( array( 'created' => 2, 'names' => array( 'Example Elm School' ), 'more' => 0 ) ), $tint( array( 'created' => 0, 'names' => array( 'Example Elm School' ), 'more' => 0 ) ) ), array( 'wpcpm-dashboard__message--warning', 'wpcpm-dashboard__message--error' ) );
 $GLOBALS['made'] = array();
-ck( 'refused without the nonce, then to a member, then while the site does not keep the record', array(
+ck( 'refused without the nonce, then to a member', array(
 	has( press( 'handle_create', array( '_wpnonce' => 'bad' ) + (array) $one ), 'nonce:' ),
 	has( press( 'handle_create', (array) $one, true, 40 ), 'permission' ),
-	( static function () use ( $one ) { $GLOBALS['on_site'] = false; $said = press( 'handle_create', (array) $one ); $GLOBALS['on_site'] = true; return has( $said, 'only once the site keeps' ); } )(),
 	$GLOBALS['made'],
-), array( true, true, true, array() ) );
+), array( true, true, array() ) );
 
 echo "\n=== Sending invitations ===\n";
 
@@ -535,7 +534,6 @@ echo "\n=== Who may, nothing waiting, and the file ===\n";
 
 here();
 ck( 'a member is shown nothing', page( array(), 40 ), '' );
-ck( 'the view is there only once the site keeps the record', array( View::shown(), ( static function () { $GLOBALS['on_site'] = false; $shown = View::shown(); $GLOBALS['on_site'] = true; return $shown; } )() ), array( true, false ) );
 $file   = static function ( array $get ) {
 	$GLOBALS['uid'] = 7;
 	WPCPM_Institution_Talks_View::forget();

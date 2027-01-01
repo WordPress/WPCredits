@@ -59,7 +59,6 @@ class WPCPM_People {
 	public static function on_site() { return true; }
 	public static function counts_by_status( $source = '' ) { return array(); }
 }
-class WPCPM_Institutions_Index { public static function on_site() { return true; } }
 class WPCPM_Administrators_Dashboard {
 	public static function page_url() { return $GLOBALS['dashboard']; }
 	public static function view_url( $view = 'overview' ) { return $GLOBALS['dashboard'] . '?wpcpm_view=' . $view; }
@@ -122,7 +121,7 @@ function ck( $label, $actual, $expected ) {
 /** The site with everything well, but for what is given: settings, and `provider` (its models, `fails`, or none) and `index`. */
 function site( array $settings = array(), array $more = array() ) {
 	$GLOBALS['opts'] = array(
-		WPCPM_Settings::OPT_NAME       => array_merge( WPCPM_Settings::defaults(), array( 'people_on_site' => true, 'institutions_on_site' => true, 'handbook_access' => 'program' ), $settings ),
+		WPCPM_Settings::OPT_NAME       => array_merge( WPCPM_Settings::defaults(), array( 'people_on_site' => true, 'handbook_access' => 'program' ), $settings ),
 		WPCPM_Settings::OPT_VERSION    => WPCPM_Settings::SETTINGS_VERSION,
 		'date_format'                  => 'j F Y',
 		'time_format'                  => 'H:i',

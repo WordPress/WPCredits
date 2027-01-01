@@ -701,10 +701,10 @@ $GLOBALS['linked']['tblCOUNTRIES00001'] = array(
 );
 ck( 'a name held twice is the first row\'s, a row with no name or no id is passed over, and letters past ASCII are lowercased', WPCPM_Mentor_Airtable_Row::link_names( $client, 'tblCOUNTRIES00001', 'Name' ), array( 'poland' => 'recCOUNTRYPL00001', 'zoë' => 'recCOUNTRYDE00001' ) );
 
-// Site mode (release 2): the Countries table is answered from the stored map, kept or not, and never
+// The Countries table is answered from the stored map, kept or not, and never
 // read; another linked table is read as before.
 fresh_client();
-$GLOBALS['settings'] = array( 'institutions_on_site' => true, 'countries_table' => 'tblCOUNTRIES00001' );
+$GLOBALS['settings'] = array( 'countries_table' => 'tblCOUNTRIES00001' );
 update_option(
 	WPCPM_Countries::OPT_NAME,
 	array(
@@ -727,7 +727,7 @@ update_option( 'wpcpm_countries_added', array( 'recSITE0000000001' => array( 'na
 ck( 'a country the site added is not offered to Airtable as a link', in_array( 'recSITE0000000001', (array) WPCPM_Mentor_Airtable_Row::link_names( $client, 'tblCOUNTRIES00001', 'Name' ), true ), false );
 update_option( 'wpcpm_countries_added', array() );
 
-ck( 'Review Focus 2: in site mode the Countries table\'s names are the stored map\'s, lowercased and trimmed, the first of a name held twice, and the table is never read; another table still is',
+ck( 'Review Focus 2: the Countries table\'s names are the stored map\'s, lowercased and trimmed, the first of a name held twice, and the table is never read; another table still is',
 	array( $site_names, $GLOBALS['reads'] ),
 	array( array_fill( 0, 2, array( 'example country' => 'recEXA00000000011', 'zoë land' => 'recEXA00000000013' ) ), array( 'tblLANGUAGES00001' => 1 ) ) );
 $GLOBALS['settings'] = array();

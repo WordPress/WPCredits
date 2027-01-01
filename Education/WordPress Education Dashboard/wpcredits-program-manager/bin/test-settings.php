@@ -314,37 +314,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.ph
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 
-/**
- * The one piece of the Institutions module the save of the switch asks (the whole-branch wave of release 2,
- * W1): whether the setting may be turned on, answered from `$GLOBALS['move_answer']` (true by default), each
- * ask counted. Its three questions are bin/test-institutions-sync.php's and bin/test-institution-agreement.php's.
- */
-class WPCPM_Institutions_Index {
-	public static function on_site() {
-		return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) );
-	}
-	public static function may_turn_on() {
-		$GLOBALS['move_asked'] = ( $GLOBALS['move_asked'] ?? 0 ) + 1;
-		// What the other record's switch was at that moment, and how many rows the program's history held.
-		$GLOBALS['move_asked_with'][] = array( ! empty( WPCPM_Settings::get_value( 'people_on_site', false ) ), count( $GLOBALS['program_rows'] ?? array() ) );
-		return $GLOBALS['move_answer'] ?? true;
-	}
-}
-
-/**
- * And the list of index changes owed (W2): emptied by the save that changes the switch, each call noting what the
- * switch was stored as at that moment.
- */
-class WPCPM_Institution_Agreement {
-	public static function forget_index_debts() {
-		$GLOBALS['debts_forgotten'][] = ! empty( WPCPM_Settings::get()['institutions_on_site'] );
-		return true;
-	}
-}
-
-/** And the copies Airtable has not taken yet (W4): the schools' names, from `$GLOBALS['copy_names']`. */
-// The module's one way of changing the switch, the real one, over the two stand-ins above (round 2, point 5).
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switch.php';
 // The switch of the students' and mentors' record, real, and the reader it asks whether the setting is on.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
@@ -2117,7 +2086,7 @@ class WPCPM_Tools {
 function press_tab( $tab, array $fields, $handler = 'WPCPM_Settings_Screen' ) {
 	// A Save that turns a record off is confirmed here, as the second box confirms it; the checks of the second box
 	// pass false for it.
-	$confirmed = array( 'institutions_on_site_back' => '1', 'people_on_site_back' => '1' );
+	$confirmed = array( 'people_on_site_back' => '1' );
 	$_POST     = array_filter( array_merge( array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x' ), $confirmed, $fields ), static function ( $value ) { return false !== $value; } );
 
 	if ( null !== $tab ) {
@@ -2284,7 +2253,7 @@ $by_design = array(
 	'ai-mentor'                  => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'tutor_' ); } ) ),
 	'answer-models'              => array( 'handbook_model', 'handbook_backup_model' ),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
-	'advanced-tab'               => array( 'institutions_on_site', 'people_shadow', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
+	'advanced-tab'               => array( 'people_shadow', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'people-record'              => array( 'people_on_site' ),
 );
 
@@ -3165,18 +3134,18 @@ ck( 'each setting patched is held to save()\'s rule for it: clamped, refused, cl
     array( $patched['logo_max_kb'], $patched['handbook_limit'], $patched['agreement_notify'], $patched['api_token'], $patched['on_inactive'], array_keys( WPCPM_Settings::last_refused() ) ),
     array( 8192, 200, '', 'patKEEPME0000000000', 'revoke', array( 'agreement_notify' ) ) );
 
-// The word remove takes the token away once the site keeps both records, and only then.
+// The word remove takes the token away once the site keeps the students' and mentors' record, and only then.
 $removals = array();
-foreach ( array( array( true, true ), array( true, false ), array( false, true ), array( false, false ) ) as $on ) {
-	store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on[0], 'institutions_on_site' => $on[1] ) ) );
+foreach ( array( true, false ) as $on ) {
+	store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on ) ) );
 	$removals[] = WPCPM_Settings::patch( array( 'api_token' => ' Remove ' ) )['api_token'];
 }
-ck( 'typing remove clears the token once the site keeps both records; with a record still in Airtable the token stays exactly as it was, and the word is never stored as one',
-	$removals, array( '', 'patKEEPME0000000000', 'patKEEPME0000000000', 'patKEEPME0000000000' ) );
+ck( 'typing remove clears the token once the site keeps the students\' and mentors\' record; with that record still in Airtable the token stays exactly as it was, and the word is never stored as one',
+	$removals, array( '', 'patKEEPME0000000000' ) );
 $cleaned = array();
-foreach ( array( array( true, true ), array( false, false ) ) as $on ) {
+foreach ( array( true, false ) as $on ) {
 	foreach ( array( '<b></b>', '<i> </i>' ) as $nothing ) {
-		store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on[0], 'institutions_on_site' => $on[1] ) ) );
+		store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on ) ) );
 		$cleaned[] = WPCPM_Settings::patch( array( 'api_token' => $nothing ) )['api_token'];
 	}
 }
@@ -3185,23 +3154,21 @@ ck( 'a value that cleans to nothing is no token and leaves the stored one alone,
 // that would be stored. Tags around either are gone once it is cleaned.
 $words  = array();
 $masked = array();
-foreach ( array( 'both' => array( true, true ), 'people' => array( true, false ), 'institutions' => array( false, true ), 'neither' => array( false, false ) ) as $state => $on ) {
+foreach ( array( 'on the site' => true, 'in Airtable' => false ) as $state => $on ) {
 	foreach ( array( '<b>remove</b>', 'remove<br>', '<i>Remove</i>' ) as $word ) {
-		store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on[0], 'institutions_on_site' => $on[1] ) ) );
+		store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on ) ) );
 		$words[ $state ][] = WPCPM_Settings::patch( array( 'api_token' => $word ) )['api_token'];
 	}
-	store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on[0], 'institutions_on_site' => $on[1] ) ) );
+	store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => $on ) ) );
 	$masked[ $state ] = WPCPM_Settings::patch( array( 'api_token' => '<i>' . WPCPM_Settings::masked_token() . '</i>' ) )['api_token'];
 }
-ck( 'B: a value that only cleans to the word is the word: it clears the token once the site keeps both records, leaves it as it was in the other three states, and is stored in none',
+ck( 'B: a value that only cleans to the word is the word: it clears the token once the site keeps the students\' and mentors\' record, leaves it as it was before, and is stored in neither',
 	$words,
 	array(
-		'both'         => array( '', '', '' ),
-		'people'       => array( 'patKEEPME0000000000', 'patKEEPME0000000000', 'patKEEPME0000000000' ),
-		'institutions' => array( 'patKEEPME0000000000', 'patKEEPME0000000000', 'patKEEPME0000000000' ),
-		'neither'      => array( 'patKEEPME0000000000', 'patKEEPME0000000000', 'patKEEPME0000000000' ),
+		'on the site' => array( '', '', '' ),
+		'in Airtable' => array( 'patKEEPME0000000000', 'patKEEPME0000000000', 'patKEEPME0000000000' ),
 	) );
-ck( 'B: a value that is the mask once it is cleaned stores nothing, in any state', $masked, array_fill_keys( array( 'both', 'people', 'institutions', 'neither' ), 'patKEEPME0000000000' ) );
+ck( 'B: a value that is the mask once it is cleaned stores nothing, in any state', $masked, array_fill_keys( array( 'on the site', 'in Airtable' ), 'patKEEPME0000000000' ) );
 
 // The same for the schema token, the second field of the same secret: found by the implementer of the fixes above.
 $schema_got = array();
@@ -3212,7 +3179,7 @@ foreach ( array( '<b>remove</b>', 'remove<br>', '<i>' . 'MASK' . '</i>', '<b></b
 }
 ck( 'B: the schema token too: a value that only cleans to the word clears it, and one that cleans to the mask or to nothing leaves it as it was',
 	$schema_got, array( '', '', 'patKEEPME0000000000', 'patKEEPME0000000000' ) );
-store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => true, 'institutions_on_site' => true ) ) );
+store_settings( array_merge( $defaults, array( 'api_token' => 'patKEEPME0000000000', 'people_on_site' => true ) ) );
 ck( 'and there a blank token field still leaves it alone', WPCPM_Settings::patch( array( 'api_token' => '' ) )['api_token'], 'patKEEPME0000000000' );
 
 store_settings( $defaults );
@@ -3532,7 +3499,7 @@ ck( 'the address of a tab that is gone draws the first one, should a browser rea
     array_map( static function ( $asked ) { return array_column( forms_of( draw_settings( $asked ) ), 'tab' ); }, array( 'program', 'people', 'institutions', 'sponsors' ) ),
     array_fill( 0, 4, array( 'connection', null ) ) );
 
-store_settings( array( 'people_on_site' => true, 'institutions_on_site' => true ) );
+store_settings( array( 'people_on_site' => true ) );
 $moved_live = draw_settings( null );
 ck( 'on a site that keeps its own records the screen opens on Security, which then has the line',
     array( tab_bar_of( $moved_live )[0][1], tab_bar_of( $moved_live )[0][2], array_column( forms_of( $moved_live ), 'tab' ), substr_count( $moved_live, 'Open those settings' ) ),
@@ -3551,7 +3518,7 @@ $standing                  = static function ( array $settings, $tab = null ) {
 };
 $standing_page  = 'The Administrator Dashboard page is missing. Re-activate the plugin to recreate it.';
 $standing_token = 'Airtable is not connected yet.';
-$standing_site  = array( 'people_on_site' => true, 'institutions_on_site' => true );
+$standing_site  = array( 'people_on_site' => true );
 $standing_said  = array(
 	'no page, not connected'       => $standing( array() ),
 	'and on another tab'           => $standing( array(), 'security' ),
@@ -4014,14 +3981,13 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 ck( 'and no tab of the screen gives two of its elements one id', $twice, array() );
 
 // The Advanced tab: the institutions check, the eleven settings that had no control on any screen, the switch of the
-// institutions' record (R2), the fill's (People R1) and the students' and mentors' record's (People R2),
-// each drawn with the value stored, and each held by its Save to the rule `WPCPM_Settings::save()` always
+// fill (People R1) and the students' and mentors' record's (People R2), each drawn with the value stored, and each held by its Save to the rule `WPCPM_Settings::save()` always
 // held it to. The switches are ticked in the probe, off their defaults.
 $advanced = WPCPM_Settings::scope_keys( 'advanced-tab' );
 
 store_settings( $defaults );
 
-$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1' ) ), array_flip( $advanced ) ), 'advanced-tab' );
+$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'people_shadow' => '1' ) ), array_flip( $advanced ) ), 'advanced-tab' );
 $advanced_html = draw_settings( 'advanced' );
 $drawn         = array();
 $want          = array();
@@ -4044,9 +4010,9 @@ foreach ( $advanced as $key ) {
 	}
 }
 
-ck( 'the Advanced tab draws each of its fourteen settings with the value stored, none of them the default',
+ck( 'the Advanced tab draws each of its thirteen settings with the value stored, none of them the default',
     array( count( $drawn ), $drawn, $still_default ),
-    array( 14, $want, array() ) );
+    array( 13, $want, array() ) );
 
 store_settings( $defaults );
 
@@ -4076,7 +4042,6 @@ ck( 'Save on the Advanced tab holds each setting to its rule: a blank starting s
             'auto_sync'                     => false,
             'institution_new_stage'         => 'First Contact Made',
             'institution_active_stages'     => array( 'Confirmed', 'Student' ),
-            'institutions_on_site'          => false,
             'people_shadow'                 => false,
             'application_spam_days'         => 1,
             'application_rejected_days'     => 3650,
@@ -4115,8 +4080,8 @@ ck( 'the notice names a starting stage it put back, with its default, and gives 
     array(
         false !== strpos( $stage_notice, 'Institution starting stage (now First Contact Made)' ),
         false !== strpos( $stage_notice, 'a sync would read every row' ),
-        false !== strpos( $stage_notice, 'created in Airtable at the starting stage' ),
-        false !== strpos( $both_notice, 'a sync would read every row' ) && false !== strpos( $both_notice, 'created in Airtable at the starting stage' ),
+        false !== strpos( $stage_notice, 'created at the starting stage' ),
+        false !== strpos( $both_notice, 'a sync would read every row' ) && false !== strpos( $both_notice, 'created at the starting stage' ),
         false !== strpos( $stages_notice, 'count every institution as having left it' ),
         false !== strpos( $stages_notice, 'a sync would read every row' ),
     ),
@@ -4143,69 +4108,47 @@ foreach ( $advanced as $key ) {
 
 ck( 'each of the eight numbers on the Advanced tab says the limits its save holds it to', array( count( $drawn ), $drawn ), array( 8, $want ) );
 
-// The institutions' record (R2, Task 10): one switch, off by default, in the Advanced scope alone, drawn
-// as one checkbox row with the design's words. A Save of the tab with the box ticked turns it on, one
-// with the box unticked turns it off, and a save of another tab or a patch that does not name it leaves
-// it as it was.
-store_settings( $defaults );
+// The switch the institutions' record had: a site still stores it from before. It is no setting, so what is stored is
+// drawn nowhere and changes nothing, and a Save or a patch that names it leaves what is stored as it was: a version before
+// 1.123.179, put back on the site, reads "off" as leave to read the schools from Airtable again and overwrite the list.
+$gone_key   = 'institutions_on_site';
+$gone_drawn = array();
+$gone_kept  = array();
 
-$record_scopes = array();
-
-foreach ( $scopes as $scope => $keys ) {
-	if ( in_array( 'institutions_on_site', $keys, true ) ) {
-		$record_scopes[] = $scope;
-	}
+foreach ( array( 'not stored' => array(), 'on' => array( $gone_key => true ), 'off' => array( $gone_key => false ) ) as $gone_case => $gone_stored ) {
+	store_settings( array_merge( $defaults, $gone_stored ) );
+	$gone_drawn[ $gone_case ] = draw_settings( 'connection' ) . draw_program() . draw_settings( 'advanced' );
+	press_tab( 'advanced-tab', array( $gone_key => '1', 'agreement_max_mb' => '23' ) );
+	$gone_kept[ $gone_case ]['a Save'] = array( get_option( WPCPM_Settings::OPT_NAME )[ $gone_key ] ?? null, WPCPM_Settings::get()['agreement_max_mb'] );
+	store_settings( array_merge( $defaults, $gone_stored ) );
+	WPCPM_Settings::patch( array( $gone_key => true, 'agreement_max_mb' => 24 ) );
+	$gone_kept[ $gone_case ]['a patch'] = array( get_option( WPCPM_Settings::OPT_NAME )[ $gone_key ] ?? null, WPCPM_Settings::get()['agreement_max_mb'] );
 }
 
-ck( 'institutions_on_site is false by default and in the advanced scope alone',
-    array( array_key_exists( 'institutions_on_site', $defaults ) ? $defaults['institutions_on_site'] : null, $record_scopes ),
-    array( false, array( 'advanced-tab' ) ) );
-
-$record_html = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
-
-// The description is the design's two sentences: the first is the row's one sentence of help, and the
-// second is in the row's Details fold, as every row's help past its first sentence is.
-ck( 'the Advanced tab draws it as one checkbox row, with its label, its box\'s words, its sentence of help and the rest in its fold',
+ck( 'the switch the institutions\' record had is no setting: it has no default and is in no scope, and the screen is drawn the same with it stored on, off or not at all, never naming it',
+    array( array_key_exists( $gone_key, $defaults ), in_array( $gone_key, array_merge( ...array_values( $scopes ) ), true ), count( array_unique( $gone_drawn ) ), substr_count( implode( '', $gone_drawn ), $gone_key ) ),
+    array( false, false, 1, 0 ) );
+ck( 'and a Save or a patch, one that names it too, keeps what is stored under it, and saves the rest',
+    $gone_kept,
     array(
-        substr_count( $record_html, 'name="institutions_on_site"' ),
-        1 === preg_match( '#<tr><th scope="row">Institutions\' record</th><td><label><input type="checkbox" name="institutions_on_site" value="1"> The site keeps the record</label><p class="description">On from the switch: the sync stops reading the Institutions and Countries tables, and no change is sent to Airtable.</p>#', $record_html ),
-        1 === preg_match( '#name="institutions_on_site".*?<details[^>]*>.*?Off, the sync reads Airtable and rewrites the site\'s list\. Once on, it stays on\..*?</details>\s*</td></tr>#s', $record_html ),
-    ),
-    array( 1, true, true ) );
-
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
-$record_on = WPCPM_Settings::get()['institutions_on_site'];
-WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000003' ) );
-$record_kept = WPCPM_Settings::get()['institutions_on_site'];
-press_tab( 'school-accounts', array() );
-$record_other_tab = WPCPM_Settings::get()['institutions_on_site'];
-$record_drawn_on  = draw_settings( 'advanced' );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => false, 'agreement_max_mb' => '23' ) );
-
-ck( 'a Save of the Advanced tab with the box ticked turns it on, and a patch and another tab leave it on',
-    array( $record_on, $record_kept, $record_other_tab ),
-    array( true, true, true ) );
-ck( 'once on it has no row, and the form carries it as stored',
-    array( substr_count( $record_drawn_on, 'name="institutions_on_site"' ), substr_count( $record_drawn_on, '<input type="hidden" name="institutions_on_site" value="1" />' ), false !== strpos( $record_drawn_on, 'Institutions&#039; record' ) ),
-    array( 1, 1, false ) );
-ck( 'a Save without it is refused for it alone: it stays on, and the rest of the tab is saved',
-    array( WPCPM_Settings::get()['institutions_on_site'], WPCPM_Settings::get()['agreement_max_mb'] ),
-    array( true, 23 ) );
+        'not stored' => array( 'a Save' => array( null, 23 ), 'a patch' => array( null, 24 ) ),
+        'on'         => array( 'a Save' => array( true, 23 ), 'a patch' => array( true, 24 ) ),
+        'off'        => array( 'a Save' => array( false, 23 ), 'a patch' => array( false, 24 ) ),
+    ) );
 store_settings( $defaults );
 
 // A record goes back to the old base only on a second yes. Unticked alone, the box stays on, the tab's other settings
-// are saved, the switch is asked nothing, and the row draws the second box, which it draws at no other time. For both
-// records, and the box ticked again is an ordinary Save.
+// are saved, the switch is asked nothing, and the row draws the second box, which it draws at no other time. The box
+// ticked again is an ordinary Save.
 foreach ( array( 'people_on_site' ) as $back_key ) {
-	store_settings( array_merge( $defaults, array( 'institutions_on_site' => true, 'people_on_site' => true ) ) );
+	store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 	$GLOBALS['signed_in'] = 64;
-	$back_other           = 'institutions_on_site' === $back_key ? 'people_on_site' : 'institutions_on_site';
 	$back_box             = 'name="' . $back_key . '_back"';
 	$back_before          = draw_settings( 'advanced' );
-	$back_no              = array( 'institutions_on_site_back' => false, 'people_on_site_back' => false, $back_other => '1' );
+	$back_no              = array( 'people_on_site_back' => false );
 
 	press_record( array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
-	$back_kept = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+	$back_kept = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
 	$back_said = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems']; } );
 	press_record( array_merge( $back_no, array( 'agreement_max_mb' => '21' ) ) );
 	// The page the Save goes back to, then the same page opened again by the request after it.
@@ -4215,116 +4158,22 @@ foreach ( array( 'people_on_site' ) as $back_key ) {
 	$back_again = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()['agreement_max_mb'] );
 
 	press_record( array_merge( $back_no, array( $back_key . '_back' => '1' ) ) );
-	$back_done = array( WPCPM_Settings::get()[ $back_key ], WPCPM_Settings::get()[ $back_other ] );
+	$back_done = WPCPM_Settings::get()[ $back_key ];
 
-	ck( 'back_asks_twice, ' . $back_key . ': unticked alone it stays on with a sentence and the rest of the tab is saved; ticked again is an ordinary Save; with the second box it is turned off, and the other record stays',
+	ck( 'back_asks_twice, ' . $back_key . ': unticked alone it stays on with a sentence and the rest of the tab is saved; ticked again is an ordinary Save; with the second box it is turned off',
 	    array( $back_kept, array_keys( $back_said ), false !== strpos( (string) reset( $back_said ), 'Yes, go back to the old base' ), $back_again, $back_done ),
-	    array( array( true, true, 21, 'saved-except' ), array( $back_key ), true, array( true, 22 ), array( false, true ) ) );
+	    array( array( true, 21, 'saved-except' ), array( $back_key ), true, array( true, 22 ), false ) );
 
 	ck( 'back_box_drawn, ' . $back_key . ': the second box is drawn once, unticked, only on the page after such a Save, with the record\'s own box still ticked',
-	    array( substr_count( $back_before, $back_box ), substr_count( $back_after, $back_box . ' value="1"> Yes, go back to the old base' ), substr_count( $back_settled, $back_box ), substr_count( $back_after, $back_other . '_back' ), 1 === preg_match( '#name="' . $back_key . '" value="1" checked#', $back_after ) ),
-	    array( 0, 1, 0, 0, true ) );
+	    array( substr_count( $back_before, $back_box ), substr_count( $back_after, $back_box . ' value="1"> Yes, go back to the old base' ), substr_count( $back_settled, $back_box ), 1 === preg_match( '#name="' . $back_key . '" value="1" checked#', $back_after ) ),
+	    array( 0, 1, 0, true ) );
 }
 
 store_settings( $defaults );
 
-// The whole-branch wave, W1: the save that turns the switch on asks the module first. Refused, the switch stays
-// off with the module's sentence, the tab's other settings are saved, and the outcome is the tab's saved-except.
-$move_sentence = 'The institutions\' record was not moved: the sync is running. Wait until it finishes, then save again.';
-
-store_settings( $defaults );
-$GLOBALS['signed_in']   = 64;
-$GLOBALS['move_asked']  = 0;
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '20' ) );
-$move_refused = array(
-	WPCPM_Settings::get()['institutions_on_site'],
-	WPCPM_Settings::get()['agreement_max_mb'],
-	$GLOBALS['move_asked'],
-	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-tab' ) )['problems']; } ),
-	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
-);
-
-ck( 'switch_save_refused: a refused switch stays off with the module\'s sentence, another setting of the tab is saved in the same post, and the outcome says the rest was saved',
-    $move_refused,
-    array( false, 20, 1, array( 'institutions_on_site' => $move_sentence ), 'saved-except' ) );
-
-store_settings( $defaults );
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
-$move_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
-
-ck( 'and the tab it goes back to says the sentence, with the box drawn unticked',
-    array( false !== strpos( $move_drawn, $move_sentence ), 1 === preg_match( '#name="institutions_on_site" value="1"> #', $move_drawn ) ),
-    array( true, true ) );
-
-store_settings( $defaults );
-$GLOBALS['move_asked']  = 0;
-$GLOBALS['move_answer'] = true;
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
-$move_on = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['move_asked'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
-
-// Already on, a save asks nothing; turning it off is refused, in its own sentence, and does not ask the module.
-$GLOBALS['move_asked']  = 0;
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1', 'agreement_max_mb' => '30' ) );
-$move_again = array( WPCPM_Settings::get()['institutions_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['move_asked'] );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => false ) );
-$move_off = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['move_asked'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
-press_tab( 'school-accounts', array() );
-$move_elsewhere = $GLOBALS['move_asked'];
-
-ck( 'switch_save_passes: the module answering yes turns it on; a save with it on asks nothing; one turning it off is refused without asking; another tab asks nothing',
-    array( $move_on, $move_again, $move_off, $move_elsewhere ),
-    array( array( true, 1, 'saved' ), array( true, 30, 0 ), array( true, 0, 'saved-except' ), 0 ) );
-
-// W2: a save that turns the switch on empties the list of index changes owed before the new
-// value is stored; a save that leaves it as it was, or whose switch is refused, empties nothing.
-store_settings( $defaults );
-$GLOBALS['debts_forgotten'] = array();
-$GLOBALS['move_answer']     = true;
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
-$debts_on = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
-press_tab( 'school-accounts', array() );
-$debts_same = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced-tab', array( 'institutions_on_site' => false ) );
-$debts_off = $GLOBALS['debts_forgotten'];
-store_settings( $defaults );
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1' ) );
-
-// A box posted as the page drew it, the switch turned on elsewhere since: no change, so nothing is emptied or asked.
-$GLOBALS['move_answer']     = true;
-$GLOBALS['move_asked']      = 0;
-store_settings( array_merge( $defaults, array( 'institutions_on_site' => true ) ) );
-$debts_before = $GLOBALS['debts_forgotten'];
-press_tab( 'advanced-tab', array( WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
-$debts_drawn = array( WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['debts_forgotten'] === $debts_before );
-store_settings( $defaults );
-press_tab( 'advanced-tab', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
-$debts_drawn[] = WPCPM_Settings::get()['institutions_on_site'];
-$debts_drawn[] = $GLOBALS['move_asked'];
-$debts_drawn[] = $GLOBALS['debts_forgotten'] === $debts_before;
-
-ck( 'and a box posted as the page drew it changes nothing elsewhere made, so it empties nothing and asks nothing',
-    $debts_drawn,
-    array( true, true, false, 0, true ) );
-
-ck( 'owed_list_emptied_by_save: turning it on empties the list once, before the value is stored; a save leaving it, and a refused one, on or off, empty nothing',
-    array( $debts_on, $debts_same, $debts_off, $GLOBALS['debts_forgotten'] ),
-    array( array( false ), array( false ), array( false ), array( false ) ) );
-
-$GLOBALS['move_answer']     = true;
-$GLOBALS['move_asked']      = 0;
-$GLOBALS['debts_forgotten'] = array();
-unset( $GLOBALS['signed_in'] );
-store_settings( $defaults );
-
 // The fill of the site's record of students and mentors (People R1, A16a): one switch, off by default and kept off
-// on the live site until the product owner turns it on, in the Advanced scope alone, right after the institutions'
-// record; drawn as one checkbox row in the Pipeline stages section, right after that row and the same way. A Save of
-// the tab turns it on or off; a save of another tab, a patch or a save of every scope that does not name it leaves it.
+// on the live site until the product owner turns it on, in the Advanced scope alone, first; drawn as one checkbox
+// row in the Pipeline stages section, before the starting stage. A Save of the tab turns it on or off; a save of another tab, a patch or a save of every scope that does not name it leaves it.
 $shadow_scopes = array();
 
 foreach ( $scopes as $scope => $keys ) {
@@ -4335,26 +4184,25 @@ foreach ( $scopes as $scope => $keys ) {
 
 $shadow_advanced = WPCPM_Settings::scope_keys( 'advanced-tab' );
 
-ck( 'people_shadow is false by default, in the advanced scope alone, and listed right after institutions_on_site',
+ck( 'people_shadow is false by default, in the advanced scope alone, and listed first',
     array(
         array_key_exists( 'people_shadow', $defaults ) ? $defaults['people_shadow'] : null,
         $shadow_scopes,
-        array_slice( $shadow_advanced, (int) array_search( 'institutions_on_site', $shadow_advanced, true ), 2 ),
+        $shadow_advanced[0],
     ),
-    array( false, array( 'advanced-tab' ), array( 'institutions_on_site', 'people_shadow' ) ) );
+    array( false, array( 'advanced-tab' ), 'people_shadow' ) );
 
 store_settings( $defaults );
 
 $shadow_html  = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
 $shadow_label = 'Students\' and mentors\' record, filling';
 // The description's two sentences: the first is the row's one sentence of help, and the second is in its fold,
-// before the off hint, as the institutions' record row keeps its design's second sentence.
+// before the off hint.
 $shadow_row   = '<tr><th scope="row">Students\' and mentors\' record, filling</th><td><label><input type="checkbox" name="people_shadow" value="1"> Fill the site\'s record from Airtable at each sync</label><p class="description">Each students and mentors sync also copies what Airtable holds into the site\'s own record of students and mentors, and compares the two.</p>';
 $shadow_at    = strpos( $shadow_html, $shadow_row );
-$record_at    = strpos( $shadow_html, '<tr><th scope="row">Institutions\' record</th>' );
 $stage_at     = strpos( $shadow_html, 'name="institution_new_stage"' );
 $pipeline_at  = strpos( $shadow_html, '>Pipeline stages<' );
-$rows_between = false !== $record_at && false !== $shadow_at ? substr_count( substr( $shadow_html, $record_at, $shadow_at - $record_at ), '<tr' ) : -1;
+$rows_between = false !== $pipeline_at && false !== $shadow_at ? substr_count( substr( $shadow_html, $pipeline_at, $shadow_at - $pipeline_at ), '<tr' ) : -1;
 
 ck( 'the Advanced tab draws one people_shadow row, its label, its box unticked, its description and its hint letter for letter',
     array(
@@ -4365,9 +4213,9 @@ ck( 'the Advanced tab draws one people_shadow row, its label, its box unticked, 
     ),
     array( 1, true, true, true ) );
 
-ck( 'in the Pipeline stages section, right after the Institutions\' record row and before the starting stage',
-    array( false !== $pipeline_at && $pipeline_at < $record_at, $record_at < $shadow_at, $shadow_at < $stage_at, $rows_between ),
-    array( true, true, true, 1 ) );
+ck( 'the first row of the Pipeline stages section, before the starting stage',
+    array( false !== $pipeline_at && $pipeline_at < $shadow_at, $shadow_at < $stage_at, $rows_between ),
+    array( true, true, 0 ) );
 
 press_tab( 'advanced-tab', array( 'people_shadow' => '1' ) );
 $shadow_on = WPCPM_Settings::get()['people_shadow'];
@@ -4405,9 +4253,6 @@ ck( 'it saves as a boolean, whatever is posted for it, through a scope\'s save a
     array( $shadow_text, $shadow_blank, $shadow_patched ),
     array( true, false, true ) );
 
-ck( 'turning it on asks nothing of the institutions\' record: the switch of the institutions\' record is not asked',
-    array( $GLOBALS['move_asked'], WPCPM_Settings::get()['institutions_on_site'] ),
-    array( 0, false ) );
 
 store_settings( $defaults );
 
@@ -4991,27 +4836,24 @@ ck( '   the top of the tab: the stop\'s own summary, headed that the way back is
 	array( substr_count( $lost_drawn, $stop_summary( $lost_sentence ) ), substr_count( $lost_drawn, 'needs a change' ), count( $summaries( $lost_drawn ) ) ),
 	array( 1, 0, 1 ) );
 
-// Stopped by two addresses held elsewhere, on a Save whose ticked Institutions' record box is refused: the count is said
-// at the row and in the stop's summary, and the refused box keeps a summary of its own under its own heading.
+// Stopped by two addresses held elsewhere: the count is said at the row and in the stop's summary, the one summary there is.
 $between = record_between_seven_and_eight();
 $fourth  = WPCPM_Student_Registration::store( array( 'name' => 'Brzoza Wysoka', 'email' => 'brzoza@example.org', 'track' => 'Developer Track' ), 'waiting', array(), array() );
 WPCPM_Student_Registration::set_state( $fourth, 'already' );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ][2]['facts']['registrations'][ $fourth ] = 'already';
-$GLOBALS['locks_held']  = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ), WPCPM_Student_Registration::lock_name( 'brzoza@example.org' ) );
-$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_record( array( 'agreement_max_mb' => '38', 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
-$GLOBALS['locks_held']  = array();
-$GLOBALS['move_answer'] = true;
-$two_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
-$busy_two               = '2 registrations were being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.';
-$two_summaries          = $summaries( $two_drawn );
+$GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ), WPCPM_Student_Registration::lock_name( 'brzoza@example.org' ) );
+press_record( array( 'agreement_max_mb' => '38', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['locks_held'] = array();
+$two_drawn             = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+$busy_two              = '2 registrations were being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.';
+$two_summaries         = $summaries( $two_drawn );
 
-ck( 'stopped by two addresses held elsewhere: the record off, the rest saved, the Institutions\' record left off, nobody told, the freeze holding, the way back cut short; at the row the busy sentence with its count of two, then the line it said',
-	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), record_row_lines( $two_drawn ) ),
-	array( false, 38, false, array(), true, true, $stop_at_row( $busy_two ) . $plain_line . '<ul class="description"><li>Registered already emails sent: 0.</li></ul>' ) );
-ck( '   the top of the tab: the refused box\'s summary under its own heading with its sentence and not the stop, then the stop\'s own summary with the busy sentence and its count of two',
-	array( count( $two_summaries ), $two_summaries[0][0] ?? null, false !== strpos( $two_summaries[0][1] ?? '', $move_sentence ), false !== strpos( $two_summaries[0][1] ?? '', 'way back' ), substr_count( $two_drawn, $stop_summary( $busy_two ) ) ),
-	array( 2, 'One answer needs a change', true, false, 1 ) );
+ck( 'stopped by two addresses held elsewhere: the record off, the rest saved, nobody told, the freeze holding, the way back cut short; at the row the busy sentence with its count of two, then the line it said',
+	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), record_row_lines( $two_drawn ) ),
+	array( false, 38, array(), true, true, $stop_at_row( $busy_two ) . $plain_line . '<ul class="description"><li>Registered already emails sent: 0.</li></ul>' ) );
+ck( '   the top of the tab: the stop\'s own summary alone, with the busy sentence and its count of two',
+	array( count( $two_summaries ), substr_count( $two_drawn, $stop_summary( $busy_two ) ) ),
+	array( 1, 1 ) );
 
 // A Save stopped short, then the way back finished elsewhere before the tab it goes back to was drawn: the stop is no
 // longer so, and neither the row nor the top of the tab says it; what the Save's way back said is still listed.
@@ -5315,60 +5157,46 @@ ck( '   under the answers\' own heading, not the way back\'s: the box was ticked
     array( count( $summaries( $refused_at_row ) ), $summaries( $refused_at_row )[0][0] ?? null, substr_count( $refused_at_row, '>The way back is not finished<' ) ),
     array( 1, 'One answer needs a change', 0 ) );
 
-// Both records' switches changed, each by the Save of its own form.
+// A setting of the tab and the record's box changed together, each by the Save of its own form.
 store_settings( $defaults );
 $GLOBALS['program_rows'] = array();
-$GLOBALS['move_asked']   = 0;
-$GLOBALS['move_answer']  = new WP_Error( 'wpcpm_move_running', $move_sentence );
-press_record( array( 'people_on_site' => '1', 'institutions_on_site' => '1', 'agreement_max_mb' => '21' ) );
+press_record( array( 'people_on_site' => '1', 'agreement_max_mb' => '21' ) );
 
-ck( 'both boxes ticked, the institutions\' change refused: both stay off, each keeps its own sentence at its own form, the rest of the tab is saved, no row',
+ck( 'the record\'s box ticked: it stays off, with its sentence at its own form and none at the tab\'s, the rest of the tab is saved, no row',
     array(
         WPCPM_Settings::get()['people_on_site'],
-        WPCPM_Settings::get()['institutions_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
-        $GLOBALS['move_asked'],
         next_request( static function () { return array( WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-tab' ) )['problems'], WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems'] ); } ),
         $GLOBALS['program_rows'],
     ),
-    array( false, false, 21, 1, array( array( 'institutions_on_site' => $move_sentence ), array( 'people_on_site' => $on_site_command ) ), array() ) );
+    array( false, 21, array( array(), array( 'people_on_site' => $on_site_command ) ), array() ) );
 
 store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
-$GLOBALS['program_rows']    = array();
-$GLOBALS['move_asked']      = 0;
-$GLOBALS['move_asked_with'] = array();
-$GLOBALS['move_answer']     = true;
-press_record( array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['program_rows'] = array();
+press_record( array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 
-ck( 'the institutions\' box ticked and saved, then the people box unticked and saved: the institutions\' record is asked with the students\' and mentors\' still on and turns on; then the way back runs and writes its row',
+ck( 'the record\'s box unticked and saved: the way back runs and writes its row',
     array(
         WPCPM_Settings::get()['people_on_site'],
-        WPCPM_Settings::get()['institutions_on_site'],
-        $GLOBALS['move_asked_with'],
         array_map( static function ( $row ) { return array( $row['kind'], $row['data'] ); }, $GLOBALS['program_rows'] ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
     ),
-    array( false, true, array( array( true, 0 ) ), array( array( 'people_moved', array( 'to' => 'airtable' ) ) ), 'saved' ) );
+    array( false, array( array( 'people_moved', array( 'to' => 'airtable' ) ) ), 'saved' ) );
 
-store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true ) ) );
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
 $GLOBALS['program_rows']       = array();
-$GLOBALS['debts_forgotten']    = array();
 $GLOBALS['refuse_program_row'] = true;
-press_record( array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ), 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+press_record( array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
 $GLOBALS['refuse_program_row'] = false;
 
-ck( 'both boxes unticked, the way back refused: the students\' and mentors\' record stays on with the history\'s sentence, the institutions\' is refused in its own sentence, and the rest of the tab is saved',
+ck( 'the record\'s box unticked, the way back refused: the record stays on with the history\'s sentence, and the rest of the tab is saved',
     array(
         WPCPM_Settings::get()['people_on_site'],
-        WPCPM_Settings::get()['institutions_on_site'],
         WPCPM_Settings::get()['agreement_max_mb'],
-        count( $GLOBALS['debts_forgotten'] ),
         next_request( static function () { return array( WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced-tab' ) )['problems'], WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'people-record' ) )['problems'] ); } ),
         $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
     ),
-    array( true, true, 22, 0, array( array( 'institutions_on_site' => 'The institutions\' record stays on the site: this cannot be turned off.' ), array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ) ), 'saved-except' ) );
-
-$GLOBALS['move_answer'] = true;
+    array( true, 22, array( array(), array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ) ), 'saved-except' ) );
 
 // Off: the tab as it ships draws what it drew before the row was added, but for the row and its fingerprint.
 store_settings( $defaults );
@@ -5383,17 +5211,19 @@ store_settings( $defaults );
 
 // Both digests were taken again in 1.123.148, when the sentence that names the card Students and mentors move said where
 // it stands now, on Site checks: with the old sentence put back, the drawings gave the digests they had.
+// And again when the institutions' record lost its row: compared with the drawing before, that row, its fingerprint and
+// the three sentences of this section that named Airtable or the sync are all that changed.
 // A mentor application that lapsed is called closed since: with the old word put back, both are the drawings they were.
 $old_word = static function ( $html ) { return str_replace( 'A rejected, declined or closed application', 'A rejected, declined or lapsed application', $html ); };
 ck( 'off: the Advanced tab with every setting as it ships is the drawing before the row was added, but for the row and its fingerprint',
     md5( $old_word( tab_without_record_row( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ) ) ),
-    'b9841366aafee6ae22827c3ca8ebbaec' );
+    '0ae1b567e5dbd64ddb36f4d64e6a315b' );
 
 // And with the row left in: the whole tab, the record's row and its fingerprint included, is byte for byte the drawing
 // taken before the row could carry a sentence kept for it.
 ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s row included, is byte for byte the drawing taken before the row drew a kept sentence',
     md5( $old_word( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ) ),
-    'f3ad348a5a2e4c96f274336b56730662' );
+    '29c10b74f636a7aa3e25c02ce6802bca' );
 
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
@@ -6106,7 +5936,7 @@ ck( 'the trusted proxy\'s help says it is one address, not a range, and its fold
 ck( 'the starting stage\'s help says the stage cannot be left blank, and the rejected applications\' help from when the days are counted',
     array( help_of( $states['advanced'], 'Institution starting stage' )[0], help_of( $states['advanced'], 'Rejected kept for (days)' )[0] ),
     array(
-        array( 'The Current Stage an institution is created at in Airtable when its application is approved; the stage cannot be left blank.' ),
+        array( 'The stage an institution starts at when its application is approved; the stage cannot be left blank.' ),
         array( 'A rejected, declined or closed application is deleted this many days after the decision, and one the checks held, after the last thing that happened to it.' ),
     ) );
 
@@ -6224,7 +6054,7 @@ $adv_html  = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
 ck( 'and the Advanced tab\'s stages row keeps its help to one short sentence and says in its Details fold that one with no stage at all is left alone',
     array(
         false !== strpos( $adv_html, '<p class="description">An institution at any of these stages is in the pipeline, and one moved to a stage outside the list has left it, so the list cannot be left empty.</p>' ),
-        false !== strpos( $adv_html, 'An institution with no stage at all is left alone: the sync does not close its agreement or take its people off it.' ),
+        false !== strpos( $adv_html, 'An institution with no stage at all is left alone: the Institutions check does not close its agreement or take its people off it.' ),
     ),
     array( true, true ) );
 
@@ -7114,7 +6944,7 @@ ck( 'in site mode the page Mentors has no card about Airtable\'s mentors and no 
 store_settings( $defaults );
 unset( $GLOBALS['signed_in'] );
 
-/* ---- the Settings screen's words once the site keeps both records -------------------------------- */
+/* ---- the Settings screen's words once the site keeps the students' and mentors' record -------------------------------- */
 
 echo "\n=== The Settings screen once the site keeps both records ===\n";
 
@@ -7126,7 +6956,7 @@ $old_base_drawn       = array();
 
 foreach ( array( 'before' => false, 'after' => true ) as $old_base_when => $old_base_on ) {
 	foreach ( $old_base_tabs as $old_base_tab ) {
-		store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on, 'institutions_on_site' => $old_base_on ) ) );
+		store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on ) ) );
 		$old_base_drawn[ $old_base_when ][ $old_base_tab ] = 'program' === $old_base_tab ? draw_program() : draw_settings( $old_base_tab );
 		$old_base_said[ $old_base_when ][ $old_base_tab ]  = substr_count( $old_base_drawn[ $old_base_when ][ $old_base_tab ], 'Airtable' ) > 0;
 	}
@@ -7162,16 +6992,13 @@ ck( 'the box that keeps the students\' and mentors\' record on the site is drawn
 		substr_count( $old_base_drawn['before']['advanced'], 'Keep this ticked' ),
 	),
 	array( true, 1, 1, 1, 0 ) );
-ck( 'the institutions\' record has no box then: the form carries it',
-	array( substr_count( $old_base_drawn['after']['advanced'], 'type="checkbox" name="institutions_on_site"' ), substr_count( $old_base_drawn['after']['advanced'], '<input type="hidden" name="institutions_on_site" value="1" />' ) ),
-	array( 0, 1 ) );
 
 // A Save of each tab, nothing touched: no setting changes, the ones the tab does not draw included, on or off.
 $old_base_kept = array();
 
 foreach ( array( 'on' => true, 'off' => false ) as $old_base_case => $old_base_switch ) {
 	foreach ( $old_base_forms as $old_base_tab ) {
-		store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => $old_base_switch, 'people_shadow' => $old_base_switch, 'mentor_status' => 'Active probe' ) ) );
+		store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'auto_sync' => $old_base_switch, 'people_shadow' => $old_base_switch, 'mentor_status' => 'Active probe' ) ) );
 		$old_base_before = WPCPM_Settings::get();
 		press_tab( null, posted_untouched( in_array( $old_base_tab, $the_cards, true ) ? draw_card( $old_base_tab ) : draw_settings( $old_base_tab ) ) );
 		$old_base_kept[ $old_base_case ][ $old_base_tab ] = array_merge( settings_changed_since( $old_base_before ), array_keys( array_diff_key( $old_base_before, WPCPM_Settings::get() ) ) );
@@ -7186,7 +7013,7 @@ ck( 'once the site keeps both records, a Save of any card or tab with nothing to
 	array( 'on' => $old_base_none + array( 'stored' => array( true, true, 'Active probe' ) ), 'off' => $old_base_none + array( 'stored' => array( false, false, 'Active probe' ) ) ) );
 
 // The same with a drawn field changed: that one alone moves.
-store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => true, 'people_shadow' => true, 'mentor_status' => 'Active probe' ) ) );
+store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'auto_sync' => true, 'people_shadow' => true, 'mentor_status' => 'Active probe' ) ) );
 $old_base_before = WPCPM_Settings::get();
 $old_base_post   = posted_untouched( draw_card( 'mentors-on-program' ) );
 $old_base_sent   = array_key_exists( 'mentor_home', $old_base_post );
@@ -7202,7 +7029,7 @@ ck( 'and with one box unticked on the Mentors on the program card and one number
 $check_seen = array();
 
 foreach ( array( 'on' => true, 'off' => false ) as $check_case => $check_on ) {
-	store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true, 'auto_sync' => $check_on ) ) );
+	store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'auto_sync' => $check_on ) ) );
 	$check_page   = draw_settings( 'advanced' );
 	$check_before = WPCPM_Settings::get();
 	$check_post   = posted_untouched( $check_page );
@@ -7238,17 +7065,17 @@ ck( 'and says what the check does, what stops while it is off, and where to run 
 $old_base_notice = array();
 
 foreach ( array( 'before' => false, 'after' => true ) as $old_base_when => $old_base_on ) {
-	store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on, 'institutions_on_site' => $old_base_on ) ) );
+	store_settings( array_merge( $defaults, array( 'people_on_site' => $old_base_on ) ) );
 	WPCPM_Flash::set( 'settings-defaults', array( 'student_statuses', 'institution_new_stage' ) );
 	ob_start();
 	WPCPM_Settings::render_notices();
 	$old_base_notice[ $old_base_when ] = (string) ob_get_clean();
 }
 
-ck( 'the notice of a blank list put back says what a blank one would do, with Airtable before the switch and without it after',
+ck( 'the notice of a blank list put back says what a blank one would do: of the students, with Airtable before the switch and without it after, and of a new institution the same in both',
 	array(
 		substr_count( $old_base_notice['before'], 'With nothing to filter by, a sync would read every row of the Airtable table and treat each one as current.' ),
-		substr_count( $old_base_notice['before'], 'is created in Airtable at the starting stage, so there has to be one.' ),
+		substr_count( $old_base_notice['before'], 'is created at the starting stage, so there has to be one.' ),
 		substr_count( $old_base_notice['after'], 'With no status in the list, no student would count as current.' ),
 		substr_count( $old_base_notice['after'], 'is created at the starting stage, so there has to be one.' ),
 		substr_count( $old_base_notice['after'], 'Airtable' ),
@@ -7259,13 +7086,12 @@ ck( 'the notice of a blank list put back says what a blank one would do, with Ai
 
 echo "\n=== The Connection tab leaves the bar once the site keeps both records ===\n";
 
-// Three states: neither record on the site, the students' and mentors' alone, and both. In each: the bar every tab
-// draws, the tab an address that names none opens, and the way from the record's box
-// to the old connection. Only the last state changes anything.
+// Two states: the students' and mentors' record in Airtable, and on the site beside the institutions', which is always
+// there. In each: the bar every tab draws, the tab an address that names none opens, and the way from the record's box
+// to the old connection.
 $sight_states = array(
-	'neither'     => array( 'people_on_site' => false, 'institutions_on_site' => false ),
-	'people only' => array( 'people_on_site' => true, 'institutions_on_site' => false ),
-	'both'        => array( 'people_on_site' => true, 'institutions_on_site' => true ),
+	'before' => array( 'people_on_site' => false ),
+	'both'   => array( 'people_on_site' => true ),
 );
 $sight_bars   = array();
 $sight_opens  = array();
@@ -7331,14 +7157,13 @@ ck( 'the bar lists Connection until the site keeps both records; then no tab lis
 ck( 'an address that names no tab, or one the screen does not have, opens Connection until the site keeps both records, and the program\'s settings then',
 	$sight_opens,
 	array(
-		'neither'     => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
-		'people only' => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
-		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms', null ) ) ),
+		'before' => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
+		'both'   => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms', null ) ) ),
 	) );
 
 ck( 'once the site keeps both records, the Details of the students\' and mentors\' record end with where the old connection\'s token and base ID are, a link to the Connection tab; before, they say nothing of it',
 	$sight_back,
-	array( 'neither' => array( 0, 0, 2 ), 'people only' => array( 0, 0, 3 ), 'both' => array( 1, 1, 4 ) ) );
+	array( 'before' => array( 0, 0, 2 ), 'both' => array( 1, 1, 4 ) ) );
 
 // The guide describes the site that keeps its own records, and says nothing of the Connection tab. So once the site
 // keeps both records the tab's two sections say their sentence and link no part of the guide, while every other
@@ -7362,25 +7187,22 @@ $sight_guide_links = array( array( 'https://example.test/administrator-guide/#th
 ck( 'the Connection tab\'s two sections link their part of the Administrator guide until the site keeps both records, and say their sentence with no link then; the other tabs\' sections link theirs in every state',
 	$sight_guide,
 	array(
-		'neither'     => $sight_guide_links,
-		'people only' => $sight_guide_links,
-		'both'        => array( array( '', '' ), 2 ) + $sight_guide_links,
+		'before' => $sight_guide_links,
+		'both'   => array( array( '', '' ), 2 ) + $sight_guide_links,
 	) );
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 
 store_settings( $defaults );
-/* ---- the Institutions check (words only): Settings names the institutions' run by its state's name --- */
+/* ---- the Institutions check (words only): Settings names the institutions' run by its name ----------- */
 
 echo "\n=== The Institutions check, in Settings' words ===\n";
 
-// One sentence of the Advanced tab names the run that reads the institutions, and one notice does. Each says sync while
-// Airtable keeps the institutions' record and the Institutions check once the site does, whoever keeps the students'.
+// One sentence of the Advanced tab names the run that reads the institutions, and one notice does. Each says the
+// Institutions check and never sync, whoever keeps the students'.
 $check_states = array(
-	'neither'           => array( 'people_on_site' => false, 'institutions_on_site' => false ),
-	'people only'       => array( 'people_on_site' => true, 'institutions_on_site' => false ),
-	'institutions only' => array( 'people_on_site' => false, 'institutions_on_site' => true ),
-	'both'              => array( 'people_on_site' => true, 'institutions_on_site' => true ),
+	'before' => array( 'people_on_site' => false ),
+	'both'   => array( 'people_on_site' => true ),
 );
 $check_words  = array(
 	'advanced' => array(
@@ -7424,23 +7246,20 @@ foreach ( $check_states as $check_state => $check_set ) {
 
 store_settings( $defaults );
 
-$check_old = array( array( 1, 0 ) );
-$check_new = array( array( 0, 1 ) );
-
-ck( 'the sentence that names the institutions\' run says sync while Airtable keeps the institutions\' record, and the Institutions check once the site does, whoever keeps the students\'',
+ck( 'the sentence that names the institutions\' run says the Institutions check, and not sync, whoever keeps the students\'',
 	$check_said,
-	array( 'neither' => $check_old, 'people only' => $check_old, 'institutions only' => $check_new, 'both' => $check_new ) );
+	array_fill_keys( array( 'before', 'both' ), array( array( 0, 1 ) ) ) );
 ck( 'and so does the notice of the pipeline\'s stages put back to their default',
 	$check_notice,
-	array( 'neither' => array( 1, 0 ), 'people only' => array( 1, 0 ), 'institutions only' => array( 0, 1 ), 'both' => array( 0, 1 ) ) );
+	array_fill_keys( array( 'before', 'both' ), array( 0, 1 ) ) );
 ck( 'with both records on the site the cards never say sync, and the Advanced tab in one sentence only, the way back, which is about the students\' and mentors\' syncs reading the old base again',
 	$check_left['both'],
 	array(
 		'advanced' => array( 'If you untick it and save, the students and mentors syncs read the old base again.' ),
 		'program'  => array(),
 	) );
-ck( 'and with neither there both say it',
-	array_map( static function ( $found ) { return count( $found ) > 0; }, $check_left['neither'] ),
+ck( 'and with the students\' and mentors\' in Airtable both say it',
+	array_map( static function ( $found ) { return count( $found ) > 0; }, $check_left['before'] ),
 	array( 'advanced' => true, 'program' => true ) );
 
 unset( $GLOBALS['signed_in'] );
@@ -7450,7 +7269,7 @@ unset( $GLOBALS['signed_in'] );
 foreach ( array( 'api_token' => 'the token', 'schema_token' => 'the schema token' ) as $token_key => $token_name ) {
 	$not_text = array();
 	foreach ( array( 'a list' => array( 'patOTHER0000000000000' ), 'a list holding the word' => array( 'remove' ), 'a list in a list' => array( array( 'x' ) ), 'true' => true ) as $what => $posted ) {
-		store_settings( array_merge( $defaults, array( $token_key => 'patKEEPME0000000000', 'people_on_site' => true, 'institutions_on_site' => true ) ) );
+		store_settings( array_merge( $defaults, array( $token_key => 'patKEEPME0000000000', 'people_on_site' => true ) ) );
 		try {
 			$not_text[ $what ] = WPCPM_Settings::patch( array( $token_key => $posted ) )[ $token_key ];
 		} catch ( Throwable $stopped ) {

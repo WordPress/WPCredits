@@ -1,60 +1,6 @@
 {
-  "connection flags=00 WPCPM_Settings_Screen::render_settings": {
-    "html_hash": "320e27eb867ed2109bba34fae63d87686a5565d049057821cd2e508c64a50950",
-    "http": [
-      {
-        "url": "https://api.airtable.com/v0/meta/bases",
-        "args": {
-          "method": "GET",
-          "timeout": 20,
-          "headers": {
-            "Authorization": "Bearer patSITEFIXTURE",
-            "Accept": "application/json"
-          }
-        }
-      },
-      {
-        "url": "https://api.airtable.com/v0/meta/bases/appSITEFIXTURE0001/tables",
-        "args": {
-          "method": "GET",
-          "timeout": 20,
-          "headers": {
-            "Authorization": "Bearer patSITEFIXTURE",
-            "Accept": "application/json"
-          }
-        }
-      }
-    ]
-  },
-  "connection flags=01 WPCPM_Settings_Screen::render_settings": {
-    "html_hash": "320e27eb867ed2109bba34fae63d87686a5565d049057821cd2e508c64a50950",
-    "http": [
-      {
-        "url": "https://api.airtable.com/v0/meta/bases",
-        "args": {
-          "method": "GET",
-          "timeout": 20,
-          "headers": {
-            "Authorization": "Bearer patSITEFIXTURE",
-            "Accept": "application/json"
-          }
-        }
-      },
-      {
-        "url": "https://api.airtable.com/v0/meta/bases/appSITEFIXTURE0001/tables",
-        "args": {
-          "method": "GET",
-          "timeout": 20,
-          "headers": {
-            "Authorization": "Bearer patSITEFIXTURE",
-            "Accept": "application/json"
-          }
-        }
-      }
-    ]
-  },
-  "connection flags=10 WPCPM_Settings_Screen::render_settings": {
-    "html_hash": "95fef07c72a585682e1c9170e11a5309c4e714c0a023886e9ee2686630d94208",
+  "connection people off WPCPM_Settings_Screen::render_settings": {
+    "html_hash": "b6e23c563e587bd4200083719f66f2b249479cf3c14337f9c154a2bd799179bb",
     "http": [
       {
         "url": "https://api.airtable.com/v0/meta/bases",

@@ -57,7 +57,6 @@ $GLOBALS['cron']     = array();
 $GLOBALS['mails']    = array();
 $GLOBALS['held']     = false;
 $GLOBALS['taken']    = 0;
-$GLOBALS['on_site']  = true;
 $GLOBALS['building'] = 0;
 $GLOBALS['manage']   = array( 7, 11, 12, 13 );
 
@@ -140,7 +139,7 @@ require_once __DIR__ . '/stubs/specialchars.php';
 require_once __DIR__ . '/stubs/cleaners.php';
 
 class WPCPM_Settings {
-	public static function get_value( $key, $fallback = null ) { return 'institutions_on_site' === $key ? $GLOBALS['on_site'] : $fallback; }
+	public static function get_value( $key, $fallback = null ) { return $fallback; }
 }
 class WPCPM_Airtable {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $v ); }
@@ -149,7 +148,6 @@ class WPCPM_Mentors_Sync {
 	public static function is_record_id( $v ) { return is_scalar( $v ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $v ) ); }
 }
 class WPCPM_Institutions_Index {
-	public static function on_site() { return (bool) $GLOBALS['on_site']; }
 	public static function rows() { return $GLOBALS['rows']; }
 	public static function row( $id ) { return $GLOBALS['rows'][ $id ] ?? null; }
 	public static function fold( $name ) { return function_exists( 'mb_strtolower' ) ? mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', (string) $name ) ), 'UTF-8' ) : strtolower( trim( (string) $name ) ); }
@@ -278,7 +276,6 @@ function world() {
 	$GLOBALS['leads']   = array();
 	$GLOBALS['areas']   = array( PL => 7, RO => 12 );
 	$GLOBALS['manage']  = array( 7, 11, 12, 13 );
-	$GLOBALS['on_site'] = true;
 	$GLOBALS['held']    = false;
 	$GLOBALS['taken']   = 0;
 	$GLOBALS['mails']   = array();
@@ -326,22 +323,12 @@ ck( 'and of Monday 07:00 UTC, 07:00 the next day', WPCPM_Institution_Talks_Weekl
 world();
 $GLOBALS['cron'] = array();
 WPCPM_Institution_Talks_Weekly::sync_schedule();
-ck( 'in site mode the daily event is put on the clock, daily, at a 07:00 UTC', array( isset( $GLOBALS['cron']['wpcpm_institution_talks_daily'] ), $GLOBALS['cron']['wpcpm_institution_talks_daily']['every'] ?? '', gmdate( 'H:i', $GLOBALS['cron']['wpcpm_institution_talks_daily']['at'] ?? 0 ) ), array( true, 'daily', '07:00' ) );
+ck( 'the daily event is put on the clock, daily, at a 07:00 UTC', array( isset( $GLOBALS['cron']['wpcpm_institution_talks_daily'] ), $GLOBALS['cron']['wpcpm_institution_talks_daily']['every'] ?? '', gmdate( 'H:i', $GLOBALS['cron']['wpcpm_institution_talks_daily']['at'] ?? 0 ) ), array( true, 'daily', '07:00' ) );
 $GLOBALS['cron']['wpcpm_institution_talks_daily']['at'] = 42;
 WPCPM_Institution_Talks_Weekly::sync_schedule();
 ck( 'and one already on it is left as it is', $GLOBALS['cron']['wpcpm_institution_talks_daily']['at'], 42 );
-$GLOBALS['on_site'] = false;
-WPCPM_Institution_Talks_Weekly::sync_schedule();
-ck( 'outside site mode the event is taken off the clock', isset( $GLOBALS['cron']['wpcpm_institution_talks_daily'] ), false );
-WPCPM_Institution_Talks_Weekly::sync_schedule();
-ck( 'and stays off it', $GLOBALS['cron'], array() );
-$GLOBALS['cron']['wpcpm_institution_talks_daily'] = array( 'at' => 42, 'every' => 'daily' );
 WPCPM_Institution_Talks_Weekly::unschedule();
 ck( 'unschedule() takes it off the clock', $GLOBALS['cron'], array() );
-
-world();
-$GLOBALS['on_site'] = false;
-ck( 'outside site mode a Monday run sends nothing, notes no week and takes no lock', array( WPCPM_Institution_Talks_Weekly::run( MONDAY ), $GLOBALS['mails'], get_option( 'wpcpm_institution_talks_week', 'none' ), $GLOBALS['taken'] ), array( 0, array(), 'none', 0 ) );
 
 world();
 ck( 'a Tuesday run sends nothing and notes no week', array( WPCPM_Institution_Talks_Weekly::run( MONDAY + DAY_IN_SECONDS ), $GLOBALS['mails'], get_option( 'wpcpm_institution_talks_week', 'none' ) ), array( 0, array(), 'none' ) );

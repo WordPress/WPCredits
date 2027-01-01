@@ -47,8 +47,8 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_REFERENCE = 'reference';
 	/**
-	 * The Partnerships view (Institutions off Airtable, release 2, Task 16): every school's talks, at `?wpcpm_view=talks`, only
-	 * while the site keeps the record of institutions (`WPCPM_Institution_Talks_View::shown()`).
+	 * The Partnerships view (Institutions off Airtable, release 2, Task 16): every school's talks, at `?wpcpm_view=talks`
+	 * (`WPCPM_Institution_Talks_View::shown()`).
 	 */
 	const VIEW_TALKS = 'talks';
 	/**
@@ -641,8 +641,7 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * Whether the Partnerships view is the page's (Task 16): only while the site keeps the record of institutions, so outside
-	 * site mode the menu has no Talks and `?wpcpm_view=talks` draws the Overview.
+	 * Whether the Partnerships view is the page's (Task 16).
 	 *
 	 * @return bool
 	 */
@@ -2091,8 +2090,8 @@ final class WPCPM_Administrators_Dashboard {
 				$messages = array_merge( $messages, (array) WPCPM_Sync_Module::sync_messages() );
 			}
 
-			// The channel read here is the Institutions screen's, so a run's outcome found on it is that screen's run:
-			// once the site keeps the institutions' record it is said in the Institutions check's words.
+			// The channel read here is the Institutions screen's, so a run's outcome found on it is that screen's run,
+			// said in the Institutions check's words.
 			$messages = array_merge( $messages, WPCPM_Institutions::check_messages() );
 
 			if ( isset( $messages[ $status ] ) && is_array( $messages[ $status ] ) ) {

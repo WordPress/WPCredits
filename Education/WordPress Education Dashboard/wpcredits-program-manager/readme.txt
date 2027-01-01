@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.178
+Stable tag: 1.123.179
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.179 =
+
+The institutions' record stays on the site for good: the code that read it from Airtable, or could give it back, is gone.
+
+* The Institutions check, the approval of an application, the Collaboration Agreement and the details of an institution work with the site's own record only, as they have since the switch. No screen looks different.
+* The setting that gave the institutions' record to the site, and the commands institutions_import and institutions_seed, are removed.
+* A country typed under a second name of one that was taken off the forms, or as "Türkiye", is recognized instead of added twice.
+* In the list of added countries, a country with its own Administrator says so.
+* A public form that is closed because the list of countries is empty now tells an Administrator where to add the first one.
+* "Need help?" no longer speaks of the passages it reads. When they leave a part of a question open, it says that it does not have that answer.
 
 = 1.123.178 =
 

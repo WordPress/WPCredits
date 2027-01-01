@@ -242,8 +242,6 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 		public static function rows() { return $GLOBALS['index']; }
 		public static function row( $r ) { return $GLOBALS['index'][ $r ] ?? null; }
 		public static function has( $r ) { return isset( $GLOBALS['index'][ $r ] ); }
-		// Airtable keeps the institutions' record in this suite: the People card words how a member was added by it.
-		public static function on_site() { return false; }
 	}
 }
 if ( ! class_exists( 'WPCPM_Roster_Index' ) ) {

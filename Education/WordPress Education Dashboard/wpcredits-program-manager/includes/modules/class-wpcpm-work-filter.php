@@ -41,7 +41,7 @@ final class WPCPM_Work_Filter {
 	private static $countries = null;
 
 	/**
-	 * Whether there is a choice to make: only once the site keeps the record of institutions, as Partnerships.
+	 * Whether there is a choice to make, as Partnerships.
 	 *
 	 * @return bool
 	 */
@@ -56,13 +56,6 @@ final class WPCPM_Work_Filter {
 	 * @return array{admin: string, country: string} Each '' for no choice.
 	 */
 	public static function asked( ?array $request = null ): array {
-		if ( ! self::shown() ) {
-			return array(
-				'admin'   => '',
-				'country' => '',
-			);
-		}
-
 		if ( null === $request ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- What to show, read to draw the page; each value is checked below and nothing is changed by it.
 			$request = $_GET;

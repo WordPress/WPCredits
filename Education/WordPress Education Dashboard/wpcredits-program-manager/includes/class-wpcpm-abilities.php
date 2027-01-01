@@ -282,8 +282,9 @@ class WPCPM_Abilities {
 		// (OWASP review of 27 November 2026, small items).
 		$logged = __( 'Each call is logged and counted, and nothing else on the site changes.', 'wpcredits-program-manager' );
 
-		// Once the site keeps both records nothing syncs: what runs is a scheduled task, as Scheduled tasks and health says it.
-		$site_keeps_all = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+		// Once the site keeps the students' and mentors' record nothing syncs: what runs is a scheduled task, as Scheduled tasks
+		// and health says it.
+		$site_keeps_all = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 
 		$words = array(
 			'wpcpm/program-counts'            => array(

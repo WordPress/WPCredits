@@ -640,15 +640,11 @@ final class WPCPM_Institution_Talks_Bulk_View {
 	}
 
 	/**
-	 * Only who manages the program, and only while the site keeps the record of institutions.
+	 * Only who manages the program.
 	 */
 	private static function refuse_unless_allowed() {
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		if ( ! WPCPM_Institution_Talks_View::shown() ) {
-			wp_die( esc_html__( 'Partnerships are listed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ), 403 );
 		}
 	}
 

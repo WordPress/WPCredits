@@ -42,19 +42,19 @@
  *   student, with a fourth state, `withdrawn`. One is open per institution at a time, and raising it
  *   audits, and emails "Who is emailed about institutions" with a link to the Administrator Dashboard's
  *   requests card. The Administrator's Approve writes the asked values once, through the details
- *   class (Airtable first, the site after), closes the request, audits and tells the asking account;
- *   an Airtable refusal leaves it open, with its sentence. Decline needs a note of 20 to 2000
- *   characters, writes nothing to Airtable, and tells the asking account the note. The school's
+ *   class, closes the request, audits and tells the asking account;
+ *   a change the site's list could not take leaves it open, with a sentence. Decline needs a note of 20 to 2000
+ *   characters, writes nothing to the list, and tells the asking account the note. The school's
  *   Withdraw closes it as withdrawn, and a decision on a withdrawn request is refused.
  * - **A decision is made once.** Capability, then the nonce, then the policy, and only then the
  *   request's lock, with the request's state read again under it (this request's copy of its meta
- *   dropped first). Approve and Decline posted together leave one Airtable write, one email and one
+ *   dropped first). Approve and Decline posted together leave one change of the list, one email and one
  *   closing row, and a lock another request holds is a refusal that does nothing.
  * - **"On record now" is read at draw time.** The facts of an open details request hold the value the
- *   index has now beside the value asked for, so a detail the program team changed in Airtable since
+ *   index has now beside the value asked for, so a detail the program team changed since
  *   the school asked shows as it is, and Approve still writes what was asked.
  * - The real details class, the application's cleaners, the templates and the lock run here; stood in
- *   for at their contracts are the settings, the Airtable client (journaled), the mail layer (every
+ *   for at their contracts are the settings, the index (journaled), the mail layer (every
  *   send kept with its built subject and body), the index, the institution's record, and the two
  *   dashboards' addresses.
  *
@@ -87,7 +87,7 @@ $GLOBALS['queries']     = array();
 $GLOBALS['settings']    = array();
 $GLOBALS['records']     = array();
 $GLOBALS['patched']     = array();
-$GLOBALS['airtable']    = true;
+$GLOBALS['list_takes']  = true;
 $GLOBALS['mail']        = array();
 $GLOBALS['events']      = array();
 
@@ -404,12 +404,13 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 		public static function has( $r ) { return isset( $GLOBALS['index'][ $r ] ); }
 		public static function patch( $r, array $fields ) {
 			if ( ! isset( $GLOBALS['index'][ $r ] ) ) { return false; }
+			$GLOBALS['events'][]  = 'index';
+			$GLOBALS['patched'][] = array( $r, $fields );
+			// Contract: false when the change could not be made (another request held the list's lock past the wait).
+			if ( ! $GLOBALS['list_takes'] ) { return false; }
 			$GLOBALS['index'][ $r ] = array_merge( $GLOBALS['index'][ $r ], $fields );
-			$GLOBALS['events'][]    = 'index';
 			return true;
 		}
-		/** Contract: whether the site keeps the record (release 2); this suite's approvals write in Airtable mode. */
-		public static function on_site() { return ! empty( $GLOBALS['index_on_site'] ); }
 	}
 }
 if ( ! class_exists( 'WPCPM_Roster_Index' ) ) {
@@ -496,16 +497,9 @@ if ( ! class_exists( 'WPCPM_Mail' ) ) {
 	}
 }
 if ( ! class_exists( 'WPCPM_Airtable' ) ) {
-	/** The client, journaled: what it was asked to PATCH, and what it answers (the global `airtable`). */
+	/** The client's one answer the classes ask for: the shape of a record ID. */
 	class WPCPM_Airtable {
-		public function __construct( $settings = null ) {}
 		public static function is_record_id( $value ) { return is_scalar( $value ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $value ) ); }
-		public function update_records( $table, array $records ) {
-			$GLOBALS['events'][]  = 'airtable';
-			$GLOBALS['patched'][] = array( $table, $records );
-			if ( true !== $GLOBALS['airtable'] ) { return $GLOBALS['airtable']; }
-			return array( $records[0]['id'] => true );
-		}
 	}
 }
 if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
@@ -1058,7 +1052,7 @@ ck( 'and refusing on the decision\'s own answer there too', (bool) preg_match( '
 
 // Section 13: this records that a mentor is wanted, it does not negotiate one. Nothing in the
 // file may reach Airtable, and nothing may write a mentor anywhere. A school's details are written to
-// the base by the details class and by nothing here.
+// the site's list by the details class and by nothing here.
 ck( 'nothing here talks to Airtable', preg_match( '/WPCPM_Airtable|update_records|create_records/', $src ), 0 );
 // Mail is the details kind's alone (a mentor request is told to nobody): the four emails about a
 // school's details, sent from the two helpers that send, through the template registry, and from
@@ -1398,11 +1392,11 @@ function det_asked( $id, array $values = array() ) {
 	);
 }
 
-/** Start a scenario clean: no mail, no PATCH, no lock, no event, the settings and the pages in place. */
+/** Start a scenario clean: no mail, no change of the list, no lock, no event, the settings and the pages in place. */
 function det_fresh() {
 	$GLOBALS['mail']     = array();
 	$GLOBALS['patched']  = array();
-	$GLOBALS['airtable'] = true;
+	$GLOBALS['list_takes'] = true;
 	$GLOBALS['events']   = array();
 	$GLOBALS['settings'] = array(
 		'institutions_table'      => 'tblInstitutions1',
@@ -1546,7 +1540,7 @@ ck( 'the email says who asked, for which school, what, and where an Administrato
 	"School Representative asks to correct Example University's details:\r\n\r\nName: Example University, asked to be Example University of Valencia\r\nWebsite: https://example.edu, asked to be https://uev.example.edu\r\n\r\nNothing is changed until an Administrator approves it. Approve or decline it on the Administrator Dashboard: https://example.test/administrator-dashboard/#wpcpm-requests",
 ) );
 
-ck( 'nothing was written to Airtable, the index or the school\'s record: a request writes nothing but itself', array(
+ck( 'nothing was written to the index or the school\'s record: a request writes nothing but itself', array(
 	$GLOBALS['patched'],
 	$GLOBALS['index'][ $DET ]['name'],
 	$GLOBALS['records'],
@@ -1595,7 +1589,7 @@ ck( 'the open request is found by its school alone', array(
 	WPCPM_Institution_Request::open_details_for( det_school( 3 ) ),
 	WPCPM_Institution_Request::open_details_for( 'not-a-record' ),
 ), array( $raised, $other_raised, 0, 0 ) );
-ck( 'whatever the database makes of the case of an ID, which Airtable does not', WPCPM_Institution_Request::open_details_for( strtolower( $DET ) ), 0 );
+ck( 'whatever the database makes of the case of an ID', WPCPM_Institution_Request::open_details_for( strtolower( $DET ) ), 0 );
 ck( 'a mentor\'s request for the same school is not a details request', array(
 	WPCPM_Institution_Request::open_details_for( $A ),
 	WPCPM_Institution_Request::open_for( 'details', $DET, $S1 ),
@@ -1676,7 +1670,7 @@ ck( 'the facts of an open details request hold the changes as rows: the detail, 
 	),
 ) );
 
-// The program team renames the school in Airtable while the request waits, and the sync brings it in.
+// The program team renames the school while the request waits.
 $GLOBALS['index'][ $focus_school ]['name']    = 'Example University of Costa Rica';
 $GLOBALS['index'][ $focus_school ]['website'] = '';
 $facts                                        = WPCPM_Institution_Request::facts( $focus );
@@ -1720,24 +1714,14 @@ ck( 'an account that may not manage the program is refused before the nonce is r
 	det_state( $approve ),
 ), array( 'wp_die:You do not have permission to manage the program.', array(), 'open' ) );
 
-// The program team changed the name in Airtable while the request waited; Approve writes what was asked.
+// The program team changed the name while the request waited; Approve writes what was asked.
 $GLOBALS['index'][ $approve_school ]['name'] = 'Example University of Costa Rica ';
 det_fresh();
 $went = det_decide( 1, $approve, 'approve' );
 
 ck( 'an Administrator\'s Approve ends on the queue, having checked the nonce keyed to that request', array( $went, $GLOBALS['referer'] ), array( $queue, array( 'wpcpm_decide_details_' . $approve ) ) );
-ck( 'one PATCH holds exactly the asked values, under the sync\'s column names, in the table the setting names', $GLOBALS['patched'], array(
-	array(
-		'tblInstitutions1',
-		array(
-			array(
-				'id'     => $approve_school,
-				'fields' => array( 'Name' => 'Example University of Valencia', 'Website' => 'https://uev.example.edu' ),
-			),
-		),
-	),
-) );
-ck( 'the index follows the base, so the dashboard shows the asked values at once', array( $GLOBALS['index'][ $approve_school ]['name'], $GLOBALS['index'][ $approve_school ]['website'] ), array( 'Example University of Valencia', 'https://uev.example.edu' ) );
+ck( 'one change of the list holds exactly the asked values', $GLOBALS['patched'], array( array( $approve_school, array( 'name' => 'Example University of Valencia', 'website' => 'https://uev.example.edu' ) ) ) );
+ck( 'so the dashboard shows the asked values at once', array( $GLOBALS['index'][ $approve_school ]['name'], $GLOBALS['index'][ $approve_school ]['website'] ), array( 'Example University of Valencia', 'https://uev.example.edu' ) );
 ck( 'the request is closed as done with its closing moment, and its note stays empty', array(
 	det_state( $approve ),
 	get_post_meta( $approve, '_wpcpm_req_note', true ),
@@ -1763,23 +1747,23 @@ ck( 'in the words of the approval, with what the program had when the Administra
 ) );
 ck( 'the Administrator is told, on the screen\'s own channel', flash_for( 1, 'institutions' ), 'details-approved' );
 ck( 'and the request\'s lock is let go', array_filter( array_keys( $GLOBALS['opts'] ), static function ( $name ) { return 0 === strpos( (string) $name, 'wpcpm_req_lock_' ); } ), array() );
-ck( 'the state was read under the lock, this request\'s copy of the meta dropped first: the lock, the cache, the base, the index, the closing, the mail, the lock let go', array_values( array_filter(
+ck( 'the state was read under the lock, this request\'s copy of the meta dropped first: the lock, the cache, the index, the closing, the mail, the lock let go', array_values( array_filter(
 	$GLOBALS['events'],
 	static function ( $event ) { return 0 !== strpos( (string) $event, 'lock select' ); }
-) ), array( 'lock insert', 'cache post_meta ' . $approve, 'airtable', 'index', 'mail institution-details-approved', 'lock delete' ) );
+) ), array( 'lock insert', 'cache post_meta ' . $approve, 'index', 'mail institution-details-approved', 'lock delete' ) );
 
-echo "\n=== Approve: Airtable refuses, and the request stays open ===\n";
+echo "\n=== Approve: the site's list could not take the change, and the request stays open ===\n";
 
 det_fresh();
 $refused_school = det_school( 9 );
 $refused_req    = det_raise( $refused_school );
 $GLOBALS['mail'] = array();
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'Airtable said no.' );
+$GLOBALS['list_takes'] = false;
 $logged = count( log_for( $refused_school ) );
 $went   = det_decide( 1, $refused_req, 'approve' );
 
-ck( 'the Administrator is told Airtable could not be updated and the request stays open', array( $went, flash_for( 1, 'institutions' ), det_state( $refused_req ) ), array( $queue, 'details-airtable', 'open' ) );
-ck( 'nothing was written on the site: the index as it was, no closing, no row of history, no email', array(
+ck( 'the Administrator is told nothing was changed and the request stays open', array( $went, has( WPCPM_Institution_Request::messages()[ (string) flash_for( 1, 'institutions' ) ][1] ?? '', 'nothing was changed. The request stays open.' ), det_state( $refused_req ) ), array( $queue, true, 'open' ) );
+ck( 'nothing was written: the index as it was, no closing, no row of history, no email', array(
 	$GLOBALS['index'][ $refused_school ]['name'],
 	WPCPM_Institution_Request::facts( $refused_req )['closed_at'],
 	count( log_for( $refused_school ) ),
@@ -1787,15 +1771,10 @@ ck( 'nothing was written on the site: the index as it was, no closing, no row of
 ), array( 'Example University ', 0, $logged, array() ) );
 ck( 'and the lock is let go, so the next press can decide it', array_filter( array_keys( $GLOBALS['opts'] ), static function ( $name ) { return 0 === strpos( (string) $name, 'wpcpm_req_lock_' ); } ), array() );
 
-$GLOBALS['airtable'] = array();
+$GLOBALS['list_takes'] = true;
 clear_flash( 1 );
 det_decide( 1, $refused_req, 'approve' );
-ck( 'a base that answers with nothing written is a refusal too', array( flash_for( 1, 'institutions' ), det_state( $refused_req ), $GLOBALS['index'][ $refused_school ]['name'] ), array( 'details-airtable', 'open', 'Example University ' ) );
-
-$GLOBALS['airtable'] = true;
-clear_flash( 1 );
-det_decide( 1, $refused_req, 'approve' );
-ck( 'and once Airtable takes it, the same request is approved', array( flash_for( 1, 'institutions' ), det_state( $refused_req ), $GLOBALS['index'][ $refused_school ]['name'] ), array( 'details-approved', 'done', 'Example University of Valencia' ) );
+ck( 'and once the list takes it, the same request is approved', array( flash_for( 1, 'institutions' ), det_state( $refused_req ), $GLOBALS['index'][ $refused_school ]['name'] ), array( 'details-approved', 'done', 'Example University of Valencia' ) );
 
 echo "\n=== Approve: what the details class refuses leaves the request open too ===\n";
 
@@ -1806,7 +1785,7 @@ $orphan_req = det_raise( $orphan_school, array( 'name' => array( 'from' => 'Exam
 clear_flash( 1 );
 $GLOBALS['mail'] = array();
 det_decide( 1, $orphan_req, 'approve' );
-ck( 'a school the index does not hold is not written to Airtable, and the Administrator is told why', array( flash_for( 1, 'institutions' ), det_state( $orphan_req ), $GLOBALS['patched'], $GLOBALS['mail'] ), array( 'details-index', 'open', array(), array() ) );
+ck( 'a school the index does not hold is not written, and the Administrator is told why', array( flash_for( 1, 'institutions' ), det_state( $orphan_req ), $GLOBALS['patched'], $GLOBALS['mail'] ), array( 'details-index', 'open', array(), array() ) );
 
 $stale_school = det_school( 11 );
 $stale_req    = det_raise( $stale_school );
@@ -1858,7 +1837,7 @@ det_decide( 1, $decline, 'decline', $lossy );
 ck( 'a note WordPress\'s cleaner would take words from is refused in its own sentence, and kept as typed', array( flash_for( 1, 'institutions' ), det_state( $decline ), $kept( 1, $decline ) ), array( 'details-declined-loss', 'open', array( 'note' => $lossy ) ) );
 unset( $GLOBALS['umeta'][1]['wpcpm_flash'] );
 
-ck( 'none of the refusals wrote a row, sent an email or touched Airtable', array( count( log_for( $decline_school ) ), $GLOBALS['mail'], $GLOBALS['patched'], WPCPM_Institution_Request::facts( $decline )['closed_at'] ), array( $logged, array(), array(), 0 ) );
+ck( 'none of the refusals wrote a row, sent an email or touched the list', array( count( log_for( $decline_school ) ), $GLOBALS['mail'], $GLOBALS['patched'], WPCPM_Institution_Request::facts( $decline )['closed_at'] ), array( $logged, array(), array(), 0 ) );
 ck( 'and the sentences are the plan\'s', array(
 	WPCPM_Institution_Request::messages()['details-note'] ?? null,
 	WPCPM_Institution_Request::messages()['details-declined-loss'] ?? null,
@@ -1873,7 +1852,7 @@ unset( $GLOBALS['umeta'][1]['wpcpm_flash'] );
 $went = det_decide( 1, $decline, 'decline', $note );
 
 ck( 'a note of the right length declines it: closed as declined, with the note, ending on the queue', array( $went, det_state( $decline ), get_post_meta( $decline, '_wpcpm_req_note', true ), flash_for( 1, 'institutions' ) ), array( $queue, 'declined', $note, 'details-declined' ) );
-ck( 'nothing was written to Airtable or the index, and the school\'s details are as they were', array( $GLOBALS['patched'], $GLOBALS['index'][ $decline_school ]['name'], $GLOBALS['index'][ $decline_school ]['website'] ), array( array(), 'Example University ', 'https://example.edu' ) );
+ck( 'nothing was written to the index, and the school\'s details are as they were', array( $GLOBALS['patched'], $GLOBALS['index'][ $decline_school ]['name'], $GLOBALS['index'][ $decline_school ]['website'] ), array( array(), 'Example University ', 'https://example.edu' ) );
 $closing = det_rows( $decline_school, 'request_resolved' );
 ck( 'one request_resolved row holds the state and the Administrator\'s words, and no details row was written', array(
 	count( $closing ),
@@ -1945,7 +1924,7 @@ $GLOBALS['settled'][] = $withdraw_school;
 // Institutions release 1 (Review Focus 4): a tutor of the school, whose agreement is settled, posts the withdrawal with a valid nonce.
 $GLOBALS['levels'] = array( 31 => 'tutor' );
 $rows_before       = count( det_rows( $withdraw_school, 'request_resolved' ) );
-ck( 'a tutor of the school is refused the withdrawal with the one refusal: the request stays open, nobody is mailed, no row is written, nothing goes to Airtable', array(
+ck( 'a tutor of the school is refused the withdrawal with the one refusal: the request stays open, nobody is mailed, no row is written, nothing goes to the list', array(
 	det_withdraw( 31, $withdraw ),
 	det_state( $withdraw ),
 	$GLOBALS['mail'],
@@ -1979,7 +1958,7 @@ ck( 'the people the setting names are emailed, once each, who withdrew it and fo
 	'[Example Site] Example University withdrew its request',
 	"Another Representative withdrew the request to correct Example University's details. Nothing waits for you.",
 ) );
-ck( 'nothing was written to Airtable or the index', array( $GLOBALS['patched'], $GLOBALS['index'][ $withdraw_school ]['name'] ), array( array(), 'Example University ' ) );
+ck( 'nothing was written to the index', array( $GLOBALS['patched'], $GLOBALS['index'][ $withdraw_school ]['name'] ), array( array(), 'Example University ' ) );
 ck( 'it is not open any more and is among the recently closed, and the school may ask again', array(
 	WPCPM_Institution_Request::open_details_for( $withdraw_school ),
 	in_array( $withdraw, WPCPM_Institution_Request::closed_requests(), true ),
@@ -2191,7 +2170,7 @@ det_decide( 1, $race, 'approve' );
 clear_flash( 2 );
 det_decide( 2, $race, 'decline', $note );
 
-ck( 'Approve in one tab and Decline in the other leave one Airtable write, one email and one closing row', array(
+ck( 'Approve in one tab and Decline in the other leave one change of the list, one email and one closing row', array(
 	count( $GLOBALS['patched'] ),
 	count( det_mails( 'institution-details-approved' ) ),
 	count( det_mails( 'institution-details-declined' ) ),
@@ -2209,7 +2188,7 @@ $GLOBALS['mail'] = array();
 det_decide( 2, $race, 'decline', $note );
 clear_flash( 1 );
 det_decide( 1, $race, 'approve' );
-ck( 'the other way round, Decline first, Approve is refused: no Airtable write, one email, one closing row', array(
+ck( 'the other way round, Decline first, Approve is refused: no change of the list, one email, one closing row', array(
 	flash_for( 1, 'institutions' ),
 	count( $GLOBALS['patched'] ),
 	count( $GLOBALS['mail'] ),
@@ -2306,7 +2285,7 @@ clear_flash( 1 );
 $GLOBALS['uid'] = 1;
 $_POST          = array( 'request' => $own, 'state' => 'done', 'wpcpm_request_note' => 'Handled by hand.' );
 run( 'handle_resolve' );
-ck( 'Mark as handled cannot close a details request: it would close it without writing a word to the base', array( flash_for( 1, 'institutions' ), det_state( $own ), $GLOBALS['patched'] ), array( 'request-state', 'open', array() ) );
+ck( 'Mark as handled cannot close a details request: it would close it without writing a word to the list', array( flash_for( 1, 'institutions' ), det_state( $own ), $GLOBALS['patched'] ), array( 'request-state', 'open', array() ) );
 
 clear_flash( 1 );
 $mentor_req = seed_open( 'mentor', $A, 'recS0000000000201' );
@@ -2412,12 +2391,8 @@ ck( 'the Administrator\'s sentences for a details request are the plan\'s', arra
 	array( 'success', 'The request is declined and the school is told.' ),
 	array( 'warning', 'The records are updated. The school was not told: the account that asked is gone, or the mail host refused the message.' ),
 	array( 'warning', 'The request is declined. The school was not told: the account that asked is gone, or the mail host refused the message.' ),
-	array( 'error', 'Airtable could not be updated, so nothing was changed here either. The request stays open.' ),
+	array( 'error', 'The site could not save the change, so nothing was changed. The request stays open. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.' ),
 ) );
-$GLOBALS['index_on_site'] = true;
-$details_on_site          = WPCPM_Institution_Request::messages();
-$GLOBALS['index_on_site'] = false;
-ck( 'in site mode a details request the site could not save says so, and what to do', $details_on_site['details-airtable'] ?? null, array( 'error', 'The site could not save the change, so nothing was changed. The request stays open. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.' ) );
 ck( 'and the two the details class\'s refusals get are their own', array(
 	WPCPM_Institution_Request::messages()['details-index'] ?? null,
 	WPCPM_Institution_Request::messages()['details-refused'] ?? null,

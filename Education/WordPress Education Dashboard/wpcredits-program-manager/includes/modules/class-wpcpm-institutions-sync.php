@@ -1,6 +1,6 @@
 <?php
 /**
- * Institutions module - Airtable sync.
+ * Institutions module - the accounts check.
  *
  * @package WPCreditsProgramManager
  */
@@ -10,22 +10,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads the Institutions and Countries tables into the site's own copies and keeps the
- * agreement gate in step with them.
+ * Gives a school its first account, keeps the agreement gate in step with the school's record, and
+ * takes the accounts of a school that has left the pipeline away.
+ *
+ * It keeps the name it had when it read the schools from Airtable. The site keeps their record now,
+ * in `WPCPM_Institutions_Index`, and a run asks nothing of any other system.
  *
  * Built on the same resumable, budgeted cron machinery as the Students sync, and shaped
  * like it on purpose: the state option, the phase table, the lock, the tick budget and the
- * progress payload are the same, so a reader who knows one knows the other. The work is
- * far smaller (106 records, two pages) but it still leaves the site, and a run that cannot
- * be resumed is a run that fails on the one pass where the API is slow.
+ * progress payload are the same, so a reader who knows one knows the other.
  *
- * Four phases. `countries` refreshes the routing map, first, because the records phase
- * names each institution's country through it. `records` reads the Institutions table with
- * an explicit column list, writes `WPCPM_Institutions_Index` in one go, gives each school new to
- * it the Administrator of its country's area (`assign_new()`, 1.123.84), then rebuilds every
- * `wpcpm_agreement_<record>` option from what the base says (T12 in the design). `provision`
- * creates the one account an institution starts with from its `Contact Email`, and only for
- * an institution with no membership history at all. `revoke` closes the gate and detaches
+ * Four phases. `countries` is the run starting: it counts the countries the site keeps. `records`
+ * takes the site's own rows and rebuilds every `wpcpm_agreement_<record>` option from them (T12 in
+ * the design). `provision` creates the one account an institution starts with from its contact email,
+ * and only for an institution with no membership history at all. `revoke` closes the gate and detaches
  * the members of every institution that has left the pipeline.
  */
 class WPCPM_Institutions_Sync {
@@ -63,9 +61,9 @@ class WPCPM_Institutions_Sync {
 	/**
 	 * Minutes into the three-hour cycle this sync runs at.
 	 *
-	 * Since 1.98.2 every Airtable sync shares one recurrence
+	 * Since 1.98.2 every sync shares one recurrence
 	 * (`WPCPM_Students_Sync::EVERY_THREE_HOURS`), so the offset is the whole of what keeps two of
-	 * them out of the same WP-Cron request and off the same Airtable rate limit: the students run
+	 * them out of the same WP-Cron request: the students run
 	 * takes +0:30, the mentors run +1:00 and this one +1:30. Measured from the cycle's own start
 	 * rather than from the neighbor before it, so a sync whose event is missing cannot drag the
 	 * rest along with it.
@@ -88,11 +86,11 @@ class WPCPM_Institutions_Sync {
 	 */
 	const AGAIN_ARGS = array( 'again' );
 
-	/** Minutes after a patch of the index the extra run comes: past the end of the run that was reading. */
+	/** Minutes after a patch of the index the extra run comes: past the end of the run that was going. */
 	const AGAIN_MINUTES = 5;
 
 	/**
-	 * Agreement options rebuilt per slice, once the index is written.
+	 * Agreement options rebuilt per slice, once the rows are taken.
 	 *
 	 * Each rebuild is an option write and a post query; twenty-five of them sit well inside
 	 * one browser-driven tick and still move the bar between slices.
@@ -108,25 +106,6 @@ class WPCPM_Institutions_Sync {
 	 * stopped rather than starting the phase again.
 	 */
 	const PROVISION_BATCH = 5;
-
-	/**
-	 * Assignment emails one run sends at most (1.123.84): a school new to the index past these is still
-	 * given its area's Administrator, without the email, and the run's report names it.
-	 *
-	 * A ceiling and not a cadence: a run finds a school or two new in the base, and five is room for a
-	 * busy week. What it guards against is the run that finds dozens at once (a table reopened, a filter
-	 * taken off a view), which would otherwise be dozens of emails to one person in a minute.
-	 */
-	const ASSIGN_EMAILS = 5;
-
-	/**
-	 * Schools new to the index in one run past which none is assigned (1.123.84).
-	 *
-	 * Ten new in one read is a busy week; more is a table switched under the setting or an index that was
-	 * lost, and every school in it would read as new. Then nobody is assigned, and an Administrator assigns
-	 * the schools on their details cards.
-	 */
-	const ASSIGN_MAX_NEW = 10;
 
 	/**
 	 * The `WP_Error` code every refused provisioning carries.
@@ -157,34 +136,31 @@ class WPCPM_Institutions_Sync {
 	const BLOCK_CONFLICT      = 'account_exists';
 
 	/**
-	 * The date the consent checkbox joined the Airtable form.
+	 * The date the consent checkbox joined the application form.
 	 *
 	 * Every consent-ticked record was created on or after it and none before; the manager
-	 * screen's consent report counts rows against it. Recorded here, beside the sync that
-	 * stores `created`, so the two are read together.
+	 * screen's consent report counts rows against it.
 	 */
 	const CONSENT_QUESTION_ADDED = '2026-07-20';
 
 	/**
 	 * Phases, in order. See WPCPM_Mentors_Sync::phases() for how the weights are used;
-	 * `records` is weighted heavily because it is the phase that pages the base and then
-	 * rebuilds an option per institution.
+	 * `records` is weighted heavily because it is the phase that rebuilds an option per
+	 * institution.
 	 *
 	 * @return array<string, array{label: string, weight: int, steps: int}>
 	 */
 	public static function phases() {
-		$on_site = WPCPM_Institutions_Index::on_site();
-
 		return array(
-			// Once the site keeps the record the countries step reads nothing and only counts the countries the site keeps,
-			// so it is the run starting, and the records step reads the site's own list (1.123.102).
+			// The countries step reads nothing and only counts the countries the site keeps, so it is the run
+			// starting, and the records step reads the site's own list (1.123.102).
 			'countries' => array(
-				'label'  => $on_site ? __( 'Starting', 'wpcredits-program-manager' ) : __( 'Reading the Countries table', 'wpcredits-program-manager' ),
+				'label'  => __( 'Starting', 'wpcredits-program-manager' ),
 				'weight' => 15,
 				'steps'  => 1,
 			),
 			'records'   => array(
-				'label'  => $on_site ? __( 'Reading the site\'s institutions', 'wpcredits-program-manager' ) : __( 'Reading the Institutions table', 'wpcredits-program-manager' ),
+				'label'  => __( 'Reading the site\'s institutions', 'wpcredits-program-manager' ),
 				'weight' => 45,
 				'steps'  => 7,
 			),
@@ -204,19 +180,11 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * The Institutions columns the records phase asks for, keyed by what the row calls them.
+	 * The names a school's answers are stored under, keyed by what the index row calls them.
 	 *
-	 * An explicit list, and only ever this list. The table has 45 columns and most of the
-	 * rest are prose: the application's "why are you interested" answer, comments, notes,
-	 * a department. None of that belongs in an option every manager screen reads. The name
-	 * column may be overridden by the `institutions_name_field` setting, as the mentors sync
-	 * allows; every other name is pinned by bin/fixtures/institutions-table-fields.json.
-	 *
-	 * Reading a named column is also the fix for a bug this table has already produced:
-	 * `WPCPM_Mentors_Sync::phase_lookups()` once asked for every field and took the first
-	 * string it found, on the assumption that the primary field comes first. It does not.
-	 * That read Institutions as "Current Stage", and every student's institution rendered
-	 * as "Confirmed".
+	 * They are the column names of the Institutions table the record came from, and an application keeps
+	 * its answers under them still: the approval, the queue and the details card each find a value through
+	 * this map, so the spelling is asserted in one place (bin/fixtures/institutions-table-fields.json).
 	 *
 	 * @return array<string, string>
 	 */
@@ -305,20 +273,10 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * On plugin activation: the schedule, and a first read of the Countries table so the
-	 * application form and the queue can route before the first sync has run.
-	 *
-	 * A failed read is not an activation error. The map stays empty, the manager screen
-	 * says so, and the first sync fills it. Once the site keeps the record of institutions
-	 * (`WPCPM_Institutions_Index::on_site()`), the Countries table is not read at all, here as in
-	 * the sync: the map stays as last read.
+	 * On plugin activation: the schedule.
 	 */
 	public static function activate() {
 		self::schedule();
-
-		if ( WPCPM_Settings::is_connected() && ! WPCPM_Institutions_Index::on_site() ) {
-			WPCPM_Countries::refresh();
-		}
 	}
 
 	/**
@@ -366,20 +324,11 @@ class WPCPM_Institutions_Sync {
 	 *
 	 * @param bool $run_first_tick Process one slice before returning, for WP-CLI.
 	 * @param bool $restart        Start again from the beginning even while a run is going.
-	 * @return true|WP_Error `wpcpm_sync_running` while a run is going and not restarted; `wpcpm_not_connected` with no
-	 *                       connection while the institutions' record is in Airtable.
+	 * @return true|WP_Error `wpcpm_sync_running` while a run is going and not restarted.
 	 */
 	public static function start( $run_first_tick = false, $restart = false ) {
 		if ( ! $restart && self::is_going() ) {
 			return new WP_Error( 'wpcpm_sync_running', __( 'A sync is already running.', 'wpcredits-program-manager' ) );
-		}
-
-		// Once the site keeps the record a run reads nothing from Airtable, so it needs no connection.
-		if ( ! WPCPM_Institutions_Index::on_site() && ! WPCPM_Settings::is_connected() ) {
-			$error = new WP_Error( 'wpcpm_not_connected', __( 'Add an Airtable Personal Access Token and Base ID before syncing.', 'wpcredits-program-manager' ) );
-			update_option( self::OPT_ERROR, $error->get_error_message(), false );
-
-			return $error;
 		}
 
 		if ( $restart ) {
@@ -390,18 +339,17 @@ class WPCPM_Institutions_Sync {
 			self::OPT_STATE,
 			array(
 				'phase'     => 'countries',
-				'offset'    => null,
 				'started'   => time(),
 				'touched'   => time(),
 				'steps'     => array(),
-				// The index rows as they accumulate over the pages, keyed by record ID.
+				// The index rows as the records phase took them, keyed by record ID.
 				'rows'      => array(),
 				// Drive links, keyed by record ID, kept out of the index on purpose: they
 				// belong on the per-institution agreement option and go there through
-				// `rebuild()`. Held here only between the page that read them and the
+				// `rebuild()`. Held here only between the slice that took them and the
 				// slice that rebuilds them.
 				'documents' => array(),
-				// Set once the index is written; the records phase then rebuilds.
+				// Set once the rows are taken; the records phase then rebuilds.
 				'indexed'   => false,
 				'rebuild'   => array(),
 				'stats'     => self::empty_stats(),
@@ -543,7 +491,7 @@ class WPCPM_Institutions_Sync {
 
 		switch ( $phase ) {
 			case 'countries':
-				return WPCPM_Institutions_Index::on_site() ? __( 'Counting the countries the site keeps…', 'wpcredits-program-manager' ) : __( 'Reading the country routing map…', 'wpcredits-program-manager' );
+				return __( 'Counting the countries the site keeps…', 'wpcredits-program-manager' );
 
 			case 'records':
 				return sprintf(
@@ -577,7 +525,7 @@ class WPCPM_Institutions_Sync {
 	 * Claim the right to run a tick (1.123.58: on the atomic lock).
 	 *
 	 * Both the browser poll and cron drive a run, and two ticks at once would process the same
-	 * Airtable page and double-count. `WPCPM_Lock::take()` decides who holds the row in one statement
+	 * slice and double-count. `WPCPM_Lock::take()` decides who holds the row in one statement
 	 * the database answers by its unique key, so of two ticks taking it a moment apart one is refused;
 	 * the token it answers is kept for `hold_lock()` and `release_lock()`. A lock left by a tick that
 	 * died runs out after `LOCK_TIMEOUT`, and the next tick takes it over.
@@ -597,12 +545,12 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * Hold the tick lock for one more `LOCK_TIMEOUT`, after a page of a long read (1.123.58).
+	 * Hold the tick lock for one more `LOCK_TIMEOUT`, after a slice (1.123.58).
 	 *
-	 * The budget is checked only between slices, and one slice of a long read can outlast the lock,
-	 * which would let a second tick take it over and read the same pages beside this one. So every
-	 * phase that pages through Airtable calls this after each page. False means the lock ran out and
-	 * another tick took it: this tick stops at once, as one that lost its lock, and writes nothing.
+	 * The budget is checked only between slices, and one long slice can outlast the lock, which would
+	 * let a second tick take it over and do the same work beside this one. So the tick calls this after
+	 * each slice. False means the lock ran out and another tick took it: this tick stops at once, as one
+	 * that lost its lock, and writes nothing.
 	 *
 	 * @return bool Whether this tick still holds the lock.
 	 */
@@ -626,7 +574,7 @@ class WPCPM_Institutions_Sync {
 	 * Whether a tick holds the run's lock at this moment.
 	 *
 	 * The lock is a row of the options table whose value is the time it runs to (`acquire_lock()`,
-	 * `WPCPM_Lock`), held longer after each page of a long read (`hold_lock()`). The tick is another
+	 * `WPCPM_Lock`), held longer after each slice (`hold_lock()`). The tick is another
 	 * request, so the row is read in one statement straight from the table (`WPCPM_Lock::until()`),
 	 * and never through this request's options cache.
 	 *
@@ -639,11 +587,10 @@ class WPCPM_Institutions_Sync {
 	/**
 	 * Ask for one more run a few minutes from now, when a tick holds the run's lock at this moment.
 	 *
-	 * For a row of the index patched on the site (`WPCPM_Institutions_Index::patch()`) once Airtable has
-	 * taken the change: the records phase writes the whole index from what it read of the base, and a
-	 * tick that read the table before the patch writes the old values after it, which would stand until
-	 * the next three-hour run. One more run, `AGAIN_MINUTES` later on the recurring run's hook, reads the
-	 * change from the base, so the site heals in minutes. Only one is asked for at a time
+	 * For a row of the index patched on the site (`WPCPM_Institutions_Index::patch()`): a tick that read
+	 * the rows before the patch gives and takes accounts by the old row, which would stand until the next
+	 * three-hour run. One more run, `AGAIN_MINUTES` later on the recurring run's hook, goes by the row as
+	 * it is now, so the site heals in minutes. Only one is asked for at a time
 	 * (`AGAIN_ARGS`), however many patches are made meanwhile; the run is the recurring run's, so it
 	 * keeps to the automatic sync setting and leaves a run still in progress alone.
 	 *
@@ -675,7 +622,6 @@ class WPCPM_Institutions_Sync {
 
 		$budget   = ( null === $budget ) ? self::BUDGET : max( 1, (int) $budget );
 		$deadline = microtime( true ) + $budget;
-		$airtable = new WPCPM_Airtable();
 		$settings = WPCPM_Settings::get();
 
 		while ( microtime( true ) < $deadline && 'done' !== $state['phase'] ) {
@@ -683,10 +629,10 @@ class WPCPM_Institutions_Sync {
 
 			switch ( $state['phase'] ) {
 				case 'countries':
-					$result = self::phase_countries( $state, $airtable );
+					$result = self::phase_countries( $state );
 					break;
 				case 'records':
-					$result = self::phase_records( $state, $airtable, $settings );
+					$result = self::phase_records( $state );
 					break;
 				case 'provision':
 					$result = self::phase_provision( $state, $settings );
@@ -702,8 +648,8 @@ class WPCPM_Institutions_Sync {
 
 			// Every slice holds the lock longer before its state is written (`hold_lock()`), whatever its
 			// phase: a tick whose lock was taken over, by a restart or by a tick that found it run out,
-			// or lost under a long read, stops at once, since another tick holds the run now and a state
-			// written here would be written over its work.
+			// stops at once, since another tick holds the run now and a state written here would be
+			// written over its work.
 			if ( ! self::hold_lock() ) {
 				return;
 			}
@@ -715,31 +661,11 @@ class WPCPM_Institutions_Sync {
 			$state['touched'] = time();
 
 			if ( is_wp_error( $result ) ) {
+				// The run stops here and says why: what stops it (`records_from_site()`) is for a person to put
+				// right, so no tick is booked for after a wait.
 				update_option( self::OPT_ERROR, $result->get_error_message(), false );
-
-				// A refusal the base takes back is waited out, as the students sync waits one out
-				// (1.123.58): the tick is booked for after the wait, and the run says once that it
-				// waited. One that will not take itself back still stops the run for a person.
-				$delay = WPCPM_Students_Sync::retry_delay( $result );
-
-				if ( $delay > 0 ) {
-					if ( empty( $state['retried'] ) ) {
-						$state['notices'][] = sprintf(
-							/* translators: %s: the error message Airtable, or the HTTP client, returned. */
-							__( 'A read was refused during this run (%s). The run waited and carried on from where it stopped.', 'wpcredits-program-manager' ),
-							$result->get_error_message()
-						);
-					}
-
-					$state['retried'] = ( isset( $state['retried'] ) ? (int) $state['retried'] : 0 ) + 1;
-				}
-
 				update_option( self::OPT_STATE, $state, false );
 				self::release_lock();
-
-				if ( $delay > 0 && ! wp_next_scheduled( self::CRON_TICK ) ) {
-					wp_schedule_single_event( time() + $delay, self::CRON_TICK );
-				}
 
 				return;
 			}
@@ -761,214 +687,53 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * Phase 1 - refresh the country routing map.
+	 * Phase 1 - count the countries the site keeps.
 	 *
-	 * First, because the records phase resolves each institution's country name through
-	 * it. A failed read stops the run: the same request that could not read Countries is
-	 * not going to read Institutions either, and the error is better reported once.
-	 *
-	 * @param array          $state    Sync state, by reference.
-	 * @param WPCPM_Airtable $airtable Client.
-	 * @return true|WP_Error
+	 * @param array $state Sync state, by reference.
+	 * @return true
 	 */
-	private static function phase_countries( array &$state, WPCPM_Airtable $airtable ) {
-		// Site mode (release 2): the Countries table is not read. The map stays as last read, and the
-		// phase counts it and moves on.
-		$result = WPCPM_Institutions_Index::on_site() ? true : WPCPM_Countries::refresh( $airtable );
-
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-
+	private static function phase_countries( array &$state ) {
 		$state['stats']['countries'] = count( WPCPM_Countries::all() );
 		$state['phase']              = 'records';
-		$state['offset']             = null;
 
 		return true;
 	}
 
 	/**
-	 * Phase 2 - page through the Institutions table, write the index, rebuild the gate.
+	 * Phase 2 - read the site's own rows, then rebuild the gate from them.
 	 *
-	 * Two halves under one phase key. While `indexed` is false, each slice reads one page
-	 * and accumulates rows; the last page writes the index in a single `write()`, so an
-	 * error on any page leaves the previous index untouched, and compares it with the index it
-	 * replaces to give each school new to it its area's Administrator (`assign_new()`). Once written, each slice
-	 * rebuilds `REBUILD_BATCH` agreement options from the columns just read, the Drive link
-	 * included, which is how a manager typing `On file` and a link into the grid settles an
-	 * institution on the next run (T12).
+	 * Two halves under one phase key. While `indexed` is false, one slice takes the rows and the Drive links
+	 * (`records_from_site()`). Once they are taken, each slice rebuilds `REBUILD_BATCH` agreement options from
+	 * them (`rebuild_slice()`).
 	 *
-	 * @param array          $state    Sync state, by reference.
-	 * @param WPCPM_Airtable $airtable Client.
-	 * @param array          $settings Plugin settings.
-	 * @return bool|WP_Error False when the tick lost its lock (`hold_lock()`).
+	 * @param array $state Sync state, by reference.
+	 * @return true|WP_Error
 	 */
-	private static function phase_records( array &$state, WPCPM_Airtable $airtable, array $settings ) {
+	private static function phase_records( array &$state ) {
 		if ( ! empty( $state['indexed'] ) ) {
 			return self::rebuild_slice( $state );
 		}
 
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			return self::records_from_site( $state );
-		}
-
-		$fields = self::fields();
-
-		if ( ! empty( $settings['institutions_name_field'] ) ) {
-			$fields['name'] = (string) $settings['institutions_name_field'];
-		}
-
-		$page = $airtable->fetch_page(
-			$settings['institutions_table'],
-			array(
-				'fields' => array_values( $fields ),
-				'offset' => $state['offset'],
-			)
-		);
-
-		if ( is_wp_error( $page ) ) {
-			return $page;
-		}
-
-		if ( ! self::hold_lock() ) {
-			return false;
-		}
-
-		foreach ( $page['records'] as $record ) {
-			$record_id = isset( $record['id'] ) ? trim( (string) $record['id'] ) : '';
-
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
-				++$state['stats']['skipped'];
-				continue;
-			}
-
-			$cells = isset( $record['fields'] ) && is_array( $record['fields'] ) ? $record['fields'] : array();
-
-			$read = static function ( $key ) use ( $cells, $fields ) {
-				return WPCPM_Airtable::flatten( isset( $cells[ $fields[ $key ] ] ) ? $cells[ $fields[ $key ] ] : '' );
-			};
-
-			$country_ids = WPCPM_Airtable::link_ids( isset( $cells[ $fields['country'] ] ) ? $cells[ $fields['country'] ] : array() );
-			$country     = ( ! empty( $country_ids ) && WPCPM_Mentors_Sync::is_record_id( $country_ids[0] ) ) ? $country_ids[0] : '';
-			$document    = trim( $read( 'agr_document' ) );
-			$name        = $read( 'name' );
-
-			if ( '' === trim( $name ) ) {
-				++$state['stats']['nameless'];
-				$state['notices'][] = sprintf(
-					/* translators: %s: Airtable record ID. */
-					__( 'Record %s has no Name in Airtable. It is in the pipeline under its record ID.', 'wpcredits-program-manager' ),
-					$record_id
-				);
-			}
-
-			$state['rows'][ $record_id ] = array(
-				'record_id'      => $record_id,
-				// As stored, trailing space and all: the index is the one place that must
-				// agree with the base byte for byte. Renderers trim.
-				'name'           => $name,
-				'stage'          => trim( $read( 'stage' ) ),
-				'country'        => $country,
-				'country_name'   => '' !== $country ? WPCPM_Countries::name_of( $country ) : '',
-				'city'           => trim( $read( 'city' ) ),
-				'website'        => trim( $read( 'website' ) ),
-				'contact_person' => trim( $read( 'contact_person' ) ),
-				'contact_email'  => strtolower( trim( $read( 'contact_email' ) ) ),
-				'created'        => self::date_part( isset( $record['createdTime'] ) ? $record['createdTime'] : '' ),
-				'consent'        => ! empty( $cells[ $fields['consent'] ] ),
-				'confirmed_on'   => self::date_part( $read( 'confirmed_on' ) ),
-				'agreement'      => array(
-					'status'           => trim( $read( 'agr_status' ) ),
-					'kind'             => trim( $read( 'agr_kind' ) ),
-					'accepted_on'      => self::date_part( $read( 'agr_accepted_on' ) ),
-					'signed_on'        => self::date_part( $read( 'agr_signed_on' ) ),
-					'accepted_by'      => trim( $read( 'agr_accepted_by' ) ),
-					'submitted_on'     => self::date_part( $read( 'agr_submitted_on' ) ),
-					'template_version' => trim( $read( 'agr_template' ) ),
-					'has_document'     => '' !== $document,
-				),
-			);
-
-			if ( '' !== $document ) {
-				$state['documents'][ $record_id ] = $document;
-			}
-
-			++$state['stats']['records_seen'];
-		}
-
-		$state['offset'] = $page['offset'];
-
-		if ( ! empty( $page['offset'] ) ) {
-			return true;
-		}
-
-		// Airtable answers a read for an unknown field name with records carrying no
-		// fields rather than an error, and a filtered or renamed table answers 200 with no
-		// records at all. Neither is an empty table, and neither may replace a good index:
-		// the revoke phase reads the index back and would detach every member on the site.
-		// Read from the table, not this request's copy (1.123.84): an approval may have inserted its
-		// row since this request first read the option, and the comparison below must see it.
-		WPCPM_Institutions_Index::forget_cached();
-
-		$held = WPCPM_Institutions_Index::rows();
-
-		if ( 0 === self::named_rows( $state['rows'] ) && ! empty( $held ) ) {
-			return new WP_Error(
-				'wpcpm_institutions_no_fields',
-				sprintf(
-					/* translators: %s: Airtable table ID. */
-					__( 'Read %s but no record came back with a name or a stage. Check the institutions table and name field settings; the stored index was kept.', 'wpcredits-program-manager' ),
-					$settings['institutions_table']
-				)
-			);
-		}
-
-		// What a school is part of (`WPCPM_Institution_Groups`) is kept on its row and nowhere in the base, so a row
-		// built from the base takes it from the row the index holds, or this write would drop it.
-		foreach ( $state['rows'] as $record_id => $row ) {
-			if ( is_array( $row ) && ! isset( $row[ WPCPM_Institution_Groups::ROW_KEY ] ) && isset( $held[ $record_id ][ WPCPM_Institution_Groups::ROW_KEY ] ) ) {
-				$state['rows'][ $record_id ][ WPCPM_Institution_Groups::ROW_KEY ] = $held[ $record_id ][ WPCPM_Institution_Groups::ROW_KEY ];
-			}
-		}
-
-		// The test institutions are remembered at the write that may drop them from the index.
-		WPCPM_Test_Institutions::remember( $held, $state['rows'] );
-		WPCPM_Institutions_Index::write( $state['rows'], $state['started'] );
-
-		// Here and nowhere else (1.123.84). `$held` is the whole index as the last run left it, and
-		// `$state['rows']` the whole one this run read, every page of it gathered in the run state across
-		// ticks; this write, once per run, is the one moment both are whole. A page earlier sees half the
-		// table, and a phase later, or `finish()`, sees only the new index, the old one written over. After
-		// the write, so the email names the school as the index now holds it.
-		self::assign_new( $held, $state );
-
-		$state['indexed'] = true;
-		$state['rebuild'] = array_keys( $state['rows'] );
-		$state['offset']  = null;
-
-		return true;
+		return self::records_from_site( $state );
 	}
 
 	/**
-	 * The records phase's first half once the site keeps the record (release 2): the rows are the index's
-	 * and the Drive links the institutions' records', and nothing of the Institutions table is read.
+	 * The records phase's first half (release 2): the rows are the index's and the Drive links the
+	 * institutions' records'.
 	 *
-	 * The index is not written, so it stays byte for byte as it was, and with no write there is nothing to
-	 * compare and nobody to assign (`assign_new()`) and no test institution to remember
-	 * (`WPCPM_Test_Institutions::remember()`): the site's own paths do each of those as they change a row.
-	 * The rebuild half then runs as it does after a read, so every agreement option is rebuilt from the
-	 * row's agreement block and the link, and the provision and revoke phases follow as today.
+	 * The index is not written, so it stays byte for byte as it was. The rebuild half then rebuilds every
+	 * agreement option from the row's agreement block and the link, and the provision and revoke phases
+	 * follow.
 	 *
 	 * The link is the one kept in the institution's record (`WPCPM_Institution_Agreement::RECORD_DOCUMENT`),
 	 * read for every row at once. A school whose record holds none keeps the link its agreement option
-	 * already holds, so a link the site was never given in the record does not lock a school out at the
-	 * switch.
+	 * already holds, so a link the site was never given in the record does not lock a school out.
 	 *
 	 * **An empty list with agreements standing is a list lost.** The revoke phase takes every member off a
 	 * school the index does not hold, and an index that reads as empty (lost, or stored at another version)
-	 * would take everybody off. In Airtable mode the base's answer guards that; here the other witnesses are
-	 * the agreement options, one per school the site has known, and the accounts that hold a membership, so
-	 * an empty index while either stands stops the run with its sentence, and nobody's access changes.
+	 * would take everybody off. The witnesses against that are the agreement options, one per school the site
+	 * has known, and the accounts that hold a membership, so an empty index while either stands stops the run
+	 * with its sentence, and nobody's access changes.
 	 *
 	 * @param array $state Sync state, by reference.
 	 * @return true|WP_Error
@@ -1015,7 +780,6 @@ class WPCPM_Institutions_Sync {
 
 		$state['indexed'] = true;
 		$state['rebuild'] = array_map( 'strval', array_keys( $rows ) );
-		$state['offset']  = null;
 
 		return true;
 	}
@@ -1044,153 +808,7 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * Give each school this run read for the first time the Administrator of its country's area (1.123.84).
-	 *
-	 * A school added in Airtable (the interest form there, a lead promoted there, a row typed in by hand)
-	 * reaches the site through this sync alone, and without this nobody would follow it up: its
-	 * Institution Dashboard would name no contact and no Administrator would be told. The site's own
-	 * approval assigns the schools it creates, and inserts them in the index before this compares.
-	 *
-	 * - **Only when there was an index before.** A first read, or one after the index was emptied or
-	 *   stored at another version (`WPCPM_Institutions_Index::read()` answers empty), would find every
-	 *   school new and mail every Administrator about every school in their area.
-	 * - **Only a record the previous index did not hold.** A school the site already knew keeps whatever
-	 *   it has, unassigned included: assigning those is the seed's and the details card's.
-	 * - **Never over an assignment**: one stored, even to somebody who is no Administrator now, and Nobody
-	 *   chosen on the details card (`has_choice()`), asked again under the school's lock.
-	 * - **Only from an area.** A country no area covers, or no country, leaves the school unassigned, as the
-	 *   Pipeline's "no area" mark shows, until an Administrator assigns it.
-	 * - **At most `ASSIGN_MAX_NEW` schools new in one run.** More reads as a switched table or a lost index,
-	 *   and none of them is assigned; the report says so.
-	 * - **At most `ASSIGN_EMAILS` emails a run**; a school past them, and a test institution, is assigned
-	 *   without one.
-	 * - **Under the school's lock**, as the details card's save takes it; a school whose lock another request
-	 *   holds is left, and the report says so.
-	 *
-	 * Each one assigned is named in the run's report, with whether its Administrator was emailed.
-	 *
-	 * @param array $held  The index before this run's write, keyed by record ID.
-	 * @param array $state Sync state, by reference: the rows just written, the statistics and the notices.
-	 */
-	private static function assign_new( array $held, array &$state ) {
-		// A deploy half done, with this file new and the assignment's old, assigns nothing rather than fatal the cron.
-		if ( empty( $held ) || ! is_callable( array( 'WPCPM_Institution_Assignment', 'has_choice' ) ) ) {
-			return;
-		}
-
-		$new = array_diff_key( $state['rows'], $held );
-
-		if ( count( $new ) > self::ASSIGN_MAX_NEW ) {
-			$state['notices'][] = sprintf(
-				/* translators: 1: how many schools are new, 2: how many a run assigns at most. */
-				__( '%1$d schools are new in the pipeline in this read, more than %2$d, so none was given an Administrator. Assign them on their details cards.', 'wpcredits-program-manager' ),
-				count( $new ),
-				self::ASSIGN_MAX_NEW
-			);
-
-			return;
-		}
-
-		foreach ( $new as $record_id => $row ) {
-			$record_id = (string) $record_id;
-
-			$country = isset( $row['country'] ) ? (string) $row['country'] : '';
-			$user_id = '' !== $country ? (int) WPCPM_Institution_Areas::administrator_for( $country ) : 0;
-
-			if ( $user_id < 1 ) {
-				continue;
-			}
-
-			$name   = isset( $row['name'] ) && '' !== trim( (string) $row['name'] ) ? trim( (string) $row['name'] ) : $record_id;
-			$sent   = isset( $state['stats']['assign_emails'] ) ? (int) $state['stats']['assign_emails'] : 0;
-			$test   = WPCPM_Test_Institutions::is_test( $record_id );
-			$notify = ! $test && $sent < self::ASSIGN_EMAILS;
-			$lock   = WPCPM_Institution_Request::school_lock_name( $record_id );
-			$token  = WPCPM_Lock::take( $lock, WPCPM_Institution_Request::LOCK_TTL );
-
-			if ( '' === $token ) {
-				$state['notices'][] = sprintf(
-					/* translators: %s: an institution's name. */
-					__( '%s is new in the pipeline, but its record was being changed, so it was not given its area\'s Administrator. Assign it on its details card.', 'wpcredits-program-manager' ),
-					$name
-				);
-
-				continue;
-			}
-
-			$result  = false;
-			$emailed = false;
-
-			try {
-				// The record is read under the lock, not from this request's copy from before it.
-				WPCPM_Institution_Record::forget_cached( $record_id );
-
-				if ( 0 === WPCPM_Institution_Assignment::stored_of( $record_id ) && ! WPCPM_Institution_Assignment::has_choice( $record_id ) ) {
-					$result = WPCPM_Institution_Assignment::assign( $record_id, $user_id, 0, $notify, $emailed );
-				}
-			} finally {
-				WPCPM_Lock::release( $lock, $token );
-			}
-
-			if ( is_wp_error( $result ) ) {
-				$state['notices'][] = sprintf(
-					/* translators: 1: an institution's name, 2: why the assignment was refused. */
-					__( '%1$s is new in the pipeline, but it was not assigned: %2$s', 'wpcredits-program-manager' ),
-					$name,
-					$result->get_error_message()
-				);
-
-				continue;
-			}
-
-			if ( true !== $result ) {
-				continue;
-			}
-
-			$state['stats']['assigned'] = ( isset( $state['stats']['assigned'] ) ? (int) $state['stats']['assigned'] : 0 ) + 1;
-
-			// Counted as asked, not as sent: the ceiling is on the emails a run tries to send.
-			if ( $notify ) {
-				$state['stats']['assign_emails'] = $sent + 1;
-			}
-
-			$who = WPCPM_Institution_Assignment::label( $user_id );
-
-			if ( $emailed ) {
-				$state['notices'][] = sprintf(
-					/* translators: 1: an institution's name, 2: an Administrator's name. */
-					__( '%1$s is new in the pipeline and is assigned to %2$s, the Administrator of its area, who was emailed.', 'wpcredits-program-manager' ),
-					$name,
-					$who
-				);
-			} elseif ( $notify ) {
-				$state['notices'][] = sprintf(
-					/* translators: 1: an institution's name, 2: an Administrator's name. */
-					__( '%1$s is new in the pipeline and is assigned to %2$s, the Administrator of its area. The email to them could not be sent.', 'wpcredits-program-manager' ),
-					$name,
-					$who
-				);
-			} elseif ( $test ) {
-				$state['notices'][] = sprintf(
-					/* translators: 1: an institution's name, 2: an Administrator's name. */
-					__( '%1$s is new in the pipeline and is assigned to %2$s, the Administrator of its area. No email was sent: it is a test institution.', 'wpcredits-program-manager' ),
-					$name,
-					$who
-				);
-			} else {
-				$state['notices'][] = sprintf(
-					/* translators: 1: an institution's name, 2: an Administrator's name, 3: how many assignment emails a run sends at most. */
-					__( '%1$s is new in the pipeline and is assigned to %2$s, the Administrator of its area. No email was sent: this run had sent %3$d already.', 'wpcredits-program-manager' ),
-					$name,
-					$who,
-					self::ASSIGN_EMAILS
-				);
-			}
-		}
-	}
-
-	/**
-	 * Rebuild one slice of agreement options from the columns the records phase read.
+	 * Rebuild one slice of agreement options from the schools' rows.
 	 *
 	 * @param array $state Sync state, by reference.
 	 * @return true
@@ -1198,44 +816,36 @@ class WPCPM_Institutions_Sync {
 	private static function rebuild_slice( array &$state ) {
 		$pending = isset( $state['rebuild'] ) ? array_values( (array) $state['rebuild'] ) : array();
 		$batch   = array_splice( $pending, 0, self::REBUILD_BATCH );
-		$on_site = WPCPM_Institutions_Index::on_site();
 
-		if ( $on_site ) {
-			WPCPM_Institutions_Index::forget_cached();
-		}
+		WPCPM_Institutions_Index::forget_cached();
 
 		foreach ( $batch as $record_id ) {
 			if ( ! isset( $state['rows'][ $record_id ] ) ) {
 				continue;
 			}
 
-			$row = $state['rows'][ $record_id ];
+			// The row is the record, and an agreement write may have changed it since the records phase took it
+			// (release 2): the option is rebuilt from the row as it is now, and a school whose row still lacks a
+			// change the agreement path owes keeps the option that write left.
+			if ( WPCPM_Institution_Agreement::owes_index( $record_id ) ) {
+				continue;
+			}
 
-			// In site mode the row is the record, and an agreement write may have changed it since the records phase
-			// read it (release 2): the option is rebuilt from the row as it is now, and a school whose row still lacks
-			// a change the agreement path owes keeps the option that write left.
-			if ( $on_site ) {
-				if ( WPCPM_Institution_Agreement::owes_index( $record_id ) ) {
-					continue;
-				}
+			$now = WPCPM_Institutions_Index::row( $record_id );
+			$row = is_array( $now ) ? $now : $state['rows'][ $record_id ];
 
-				$now = WPCPM_Institutions_Index::row( $record_id );
-				$row = is_array( $now ) ? $now : $row;
+			// A row behind its school's option, with no change owed to explain it (a change to the row that was
+			// lost): a settled option over a row whose status does not settle is left as it is, so nobody's access
+			// is taken away, and the run names the school (the outside review of release 2, O1, narrowed in its
+			// round 2, R1). Nothing is written. Any other difference, a row ahead of its option (a template
+			// generated), is rebuilt from the row as before.
+			if ( self::is_behind( $record_id, $row, false ) ) {
+				++$state['stats']['behind'];
+				++$state['stats']['settled'];
 
-				// A row behind its school's option, with no change owed to explain it (an agreement decided in the instant
-				// the setting was turned on, a change to the row that was lost): a settled option over a row whose status
-				// does not settle is left as it is, so nobody's access is taken away, and the run names the school (the
-				// outside review of release 2, O1, narrowed in its round 2, R1). Nothing is written. Any other difference,
-				// a row ahead of its option (a template generated, an upload whose own Airtable write was refused), is
-				// rebuilt from the row as before.
-				if ( self::is_behind( $record_id, $row, false ) ) {
-					++$state['stats']['behind'];
-					++$state['stats']['settled'];
+				$state['notices'][] = self::behind_sentence( $record_id, $row );
 
-					$state['notices'][] = self::behind_sentence( $record_id, $row );
-
-					continue;
-				}
+				continue;
 			}
 
 			$option = WPCPM_Institution_Agreement::rebuild(
@@ -1268,7 +878,7 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * Whether the site's list is behind on a school's agreement, the one case a site-mode run leaves the school's option
+	 * Whether the site's list is behind on a school's agreement, the one case a run leaves the school's option
 	 * as it is (the outside review of release 2, O1, narrowed in round 2, R1): its option is settled, its row's agreement
 	 * status does not settle (`WPCPM_Institution_Agreement::status_settles()`), and no change is owed to its row. The
 	 * run's `rebuild_slice()` and the Institutions screen's notice (`render_behind_notice()`) ask this alone, so the two
@@ -1291,17 +901,12 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * The Institutions screen's notice of the schools the site's list is behind on (round 3, P3): in site mode, and only
-	 * when the last finished run counted at least one (`behind` in its report), one warning notice in WordPress's own
-	 * markup, a line for each school `is_behind()`
-	 * answers for now, in the run's own sentence. Otherwise nothing is read and nothing is drawn. The run's report keeps
-	 * its lines as they are.
+	 * The Institutions screen's notice of the schools the site's list is behind on (round 3, P3): only when the last
+	 * finished run counted at least one (`behind` in its report), one warning notice in WordPress's own markup, a line
+	 * for each school `is_behind()` answers for now, in the run's own sentence. Otherwise nothing is read and nothing is
+	 * drawn. The run's report keeps its lines as they are.
 	 */
 	public static function render_behind_notice() {
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return;
-		}
-
 		$report = get_option( self::OPT_REPORT );
 
 		if ( ! is_array( $report ) || empty( $report['stats']['behind'] ) || (int) $report['stats']['behind'] < 1 ) {
@@ -1366,7 +971,7 @@ class WPCPM_Institutions_Sync {
 	 * off the phase does nothing at all, and the manager screen's Create account, on the
 	 * Accounts tab's No account view, is the way in instead.
 	 *
-	 * The candidate list is every Confirmed row of the index this run has just written, built
+	 * The candidate list is every Confirmed row of the index, built
 	 * once and then worked through `PROVISION_BATCH` at a time, with the remainder in the run
 	 * state so a tick that ends mid-phase is resumed rather than restarted. Whether each
 	 * candidate is actually provisioned is `provision_block()`'s decision and nowhere else's,
@@ -1429,7 +1034,7 @@ class WPCPM_Institutions_Sync {
 	 * order to count and report it. Both passes are a handful of reads about one institution.
 	 *
 	 * A conflict is named in the notices because it is the one outcome a person has to
-	 * resolve: the address Airtable holds already belongs to an account, which is a conflict
+	 * resolve: the school's contact email already belongs to an account, which is a conflict
 	 * and not a match, and adopting it would hand an institution's roster to whoever that is.
 	 *
 	 * @param array  $state     Sync state, by reference.
@@ -1561,22 +1166,15 @@ class WPCPM_Institutions_Sync {
 	public static function provision_message( $reason ) {
 		switch ( (string) $reason ) {
 			case self::BLOCK_NOT_INDEXED:
-				// Once the site keeps the record no sync can bring a school the list does not hold (1.123.102).
-				return WPCPM_Institutions_Index::on_site()
-					? __( 'That institution is not among the site\'s institutions.', 'wpcredits-program-manager' )
-					: __( 'The pipeline index does not hold that institution. Run the institutions sync, then try again.', 'wpcredits-program-manager' );
+				return __( 'That institution is not among the site\'s institutions.', 'wpcredits-program-manager' );
 
 			case self::BLOCK_NOT_CONFIRMED:
-				// Once the site keeps the record (release 2), the agreement makes a school Confirmed.
-				return WPCPM_Institutions_Index::on_site()
-					? __( 'Only a Confirmed institution is given an account. It is Confirmed once its Collaboration Agreement is accepted or recorded as on file.', 'wpcredits-program-manager' )
-					: __( 'Only a Confirmed institution is given an account. Move it to Confirmed in Airtable first.', 'wpcredits-program-manager' );
+				// The agreement makes a school Confirmed (release 2).
+				return __( 'Only a Confirmed institution is given an account. It is Confirmed once its Collaboration Agreement is accepted or recorded as on file.', 'wpcredits-program-manager' );
 
 			case self::BLOCK_NO_EMAIL:
-				// In site mode an Administrator corrects a school's contact email on its details card (1.123.102).
-				return WPCPM_Institutions_Index::on_site()
-					? __( 'It has no contact email, and WordPress cannot create an account without an address. Add one in Your institution\'s details, on its Institution Dashboard.', 'wpcredits-program-manager' )
-					: __( 'Airtable holds no Contact Email for it, and WordPress cannot create an account without an address.', 'wpcredits-program-manager' );
+				// An Administrator corrects a school's contact email on its details card (1.123.102).
+				return __( 'It has no contact email, and WordPress cannot create an account without an address. Add one in Your institution\'s details, on its Institution Dashboard.', 'wpcredits-program-manager' );
 
 			case self::BLOCK_NO_AGREEMENT:
 				return __( 'No agreement is recorded for it. Record the one on file with its Drive link, or accept a signed one, before the account is created.', 'wpcredits-program-manager' );
@@ -1590,9 +1188,7 @@ class WPCPM_Institutions_Sync {
 			case self::BLOCK_CONFLICT:
 				// Asked after the former members, so the account is never one of this institution's
 				// former members, the other kind Manage members adopts (`WPCPM_Institution_People`).
-				return WPCPM_Institutions_Index::on_site()
-					? __( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.', 'wpcredits-program-manager' )
-					: __( 'The Contact Email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor\'s; for any other, correct the Contact Email in Airtable or the account\'s address first.', 'wpcredits-program-manager' );
+				return __( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.', 'wpcredits-program-manager' );
 		}
 
 		return '';
@@ -1637,8 +1233,7 @@ class WPCPM_Institutions_Sync {
 			$name = trim( (string) $row['name'] );
 		}
 
-		// A record with neither a contact person nor a name is one of the blank rows the base
-		// collects; its ID is at least something a manager can search the grid for.
+		// A school with neither a contact person nor a name still has its record ID.
 		if ( '' === $name ) {
 			$name = $record_id;
 		}
@@ -1674,7 +1269,7 @@ class WPCPM_Institutions_Sync {
 	 * A free username, from the local part of the contact address.
 	 *
 	 * The same shape the students sync uses for a student with no WordPress.org handle, for
-	 * the same reason: the address is the only identifier Airtable gives us, and a login is
+	 * the same reason: the address is the only identifier the record gives us, and a login is
 	 * not an identity here. Plenty of institutions will send `info@`, so the numeric suffix
 	 * is the common case rather than an edge one; what matters is that it is free.
 	 *
@@ -1754,7 +1349,7 @@ class WPCPM_Institutions_Sync {
 	 * and `detach()` removes it, and an administrator is never a member. Each one's live
 	 * institution comes from `institution_of()`, so a stamp that is malformed or inactive is
 	 * skipped here the way the policy skips it. An institution has left when the index no
-	 * longer holds it (deleted from the base, or never read) or its stage is outside
+	 * longer holds it or its stage is outside
 	 * `institution_active_stages`.
 	 *
 	 * The agreement option is deleted first and always, because a lost write must leave the
@@ -1763,21 +1358,11 @@ class WPCPM_Institutions_Sync {
 	 * `detach()` rather than a second copy of its steps, with actor 0 so the log says the
 	 * sync did it.
 	 *
-	 * The run's agreement retry runs before any of that, so the gate decision is the last
-	 * word of the phase rather than something a later step can undo.
-	 *
 	 * @param array $state    Sync state, by reference.
 	 * @param array $settings Plugin settings.
 	 * @return true
 	 */
 	private static function phase_revoke( array &$state, array $settings ) {
-		// First, before the gate closes below. A cleared mark ends in a `rebuild()`, which
-		// writes the agreement option back, and one written after the lock-down would reopen
-		// an institution the program has dropped for as long as it took the next run to
-		// come round. Running it here means whatever it writes is read by the loop below and
-		// closed again if the institution has left.
-		self::retry_agreements( $state );
-
 		$active = isset( $settings['institution_active_stages'] ) ? (array) $settings['institution_active_stages'] : array();
 		$rows   = WPCPM_Institutions_Index::rows();
 
@@ -1888,7 +1473,7 @@ class WPCPM_Institutions_Sync {
 	 * Open one school's gate again (Institutions off Airtable, release 2): the Partnership card's save, when it moves the school
 	 * back into the active stages, rebuilds the agreement option the save's move out deleted, from the site's own record:
 	 * the index row's agreement block and the Drive link the school's record keeps (`WPCPM_Institutions_Index::rebuild_block()`,
-	 * as the site-mode records phase rebuilds every option), so the school is never left locked (Review Focus 1).
+	 * as the records phase rebuilds every option), so the school is never left locked (Review Focus 1).
 	 *
 	 * A school that still owes its row an index change of the agreement path (`WPCPM_Institution_Agreement::owes_index()`)
 	 * has it paid first; one that still owes after that is not rebuilt from a row that lacks it, and the sync rebuilds it
@@ -1985,48 +1570,6 @@ class WPCPM_Institutions_Sync {
 	}
 
 	/**
-	 * The agreement cells an earlier request could not write, written now.
-	 *
-	 * A generate or an upload that met an unreachable base marks its document rather than
-	 * failing the institution's action, and this is what makes that mark mean something. It
-	 * runs in the last phase, because the query is empty on nearly every run and, on the one
-	 * it is not, fifty PATCHes are the ceiling; and first within that phase, because clearing
-	 * a mark rebuilds an agreement option and the gate lock-down that follows must be the one
-	 * that has the last word on which institutions hold one.
-	 *
-	 * Behind `method_exists()` rather than `class_exists()`: the agreement class is loaded
-	 * with this one and referenced unguarded all through this file, but a half-finished
-	 * deploy where the file is the old one must not fatal the cron.
-	 *
-	 * @param array $state Sync state, by reference.
-	 */
-	private static function retry_agreements( array &$state ) {
-		if ( ! method_exists( 'WPCPM_Institution_Agreement', 'retry_airtable' ) ) {
-			return;
-		}
-
-		$cleared = (int) call_user_func( array( 'WPCPM_Institution_Agreement', 'retry_airtable' ) );
-
-		if ( $cleared < 1 ) {
-			return;
-		}
-
-		// Read through `isset()` rather than added to: a run that was already in flight when
-		// this release landed carries the older statistics array, which has no such key.
-		$state['stats']['agreements'] = ( isset( $state['stats']['agreements'] ) ? (int) $state['stats']['agreements'] : 0 ) + $cleared;
-		$state['notices'][]           = sprintf(
-			/* translators: %s: how many Collaboration Agreements were written to the base. */
-			_n(
-				'%s Collaboration Agreement the base had not been told about was written in this sync run.',
-				'%s Collaboration Agreements the base had not been told about were written in this sync run.',
-				$cleared,
-				'wpcredits-program-manager'
-			),
-			number_format_i18n( $cleared )
-		);
-	}
-
-	/**
 	 * Store the run summary and clear the working state.
 	 *
 	 * @param array $state Final state.
@@ -2043,8 +1586,7 @@ class WPCPM_Institutions_Sync {
 			false
 		);
 
-		// A run that got here got past whatever refusal it waited out on the way: the report's notice
-		// says so, and the last error is for a run that stopped (1.123.58).
+		// The last error is for a run that stopped (1.123.58).
 		delete_option( self::OPT_ERROR );
 		update_option( self::OPT_LAST, time(), false );
 		delete_option( self::OPT_STATE );
@@ -2069,64 +1611,20 @@ class WPCPM_Institutions_Sync {
 		return array(
 			'countries'         => 0,
 			'records_seen'      => 0,
-			'nameless'          => 0,
-			'skipped'           => 0,
 			'rebuilt'           => 0,
 			'settled'           => 0,
-			// Site mode: schools whose index row is behind their agreement option, left as they are (the outside
-			// review of release 2, O1).
+			// Schools whose index row is behind their agreement option, left as they are (the outside review of
+			// release 2, O1).
 			'behind'            => 0,
 			// The provision phase's four numbers: accounts made, Confirmed institutions that
 			// were not ready for one, addresses that already belong to an account, and
-			// attempts that failed outright. Kept apart from `skipped`, which is the records
-			// phase's count of rows it could not read.
+			// attempts that failed outright.
 			'provisioned'       => 0,
 			'provision_skipped' => 0,
 			'conflicts'         => 0,
 			'provision_failed'  => 0,
 			'locked'            => 0,
 			'revoked'           => 0,
-			// The revoke phase's last step: agreement cells an earlier request could not
-			// write, finished in this run.
-			'agreements'        => 0,
-			// The records phase's schools new to the index given their area's Administrator, and the
-			// assignment emails it asked for (1.123.84).
-			'assigned'          => 0,
-			'assign_emails'     => 0,
 		);
-	}
-
-	/**
-	 * The `Y-m-d` part of an Airtable date or timestamp, or '' when there is none.
-	 *
-	 * Date columns arrive as `2025-06-26`; `createdTime` as `2025-07-17T13:13:11.000Z`. Only
-	 * the day matters to anything that reads the index, and a value in any other shape is
-	 * not a date the screens can sort.
-	 *
-	 * @param mixed $value Raw cell value.
-	 * @return string
-	 */
-	private static function date_part( $value ) {
-		$value = trim( WPCPM_Airtable::flatten( $value ) );
-
-		return preg_match( '/^(\d{4}-\d{2}-\d{2})/', $value, $m ) ? $m[1] : '';
-	}
-
-	/**
-	 * How many rows carry a name or a stage.
-	 *
-	 * @param array $rows Index rows.
-	 * @return int
-	 */
-	private static function named_rows( array $rows ) {
-		$named = 0;
-
-		foreach ( $rows as $row ) {
-			if ( '' !== trim( (string) $row['name'] ) || '' !== (string) $row['stage'] ) {
-				++$named;
-			}
-		}
-
-		return $named;
 	}
 }

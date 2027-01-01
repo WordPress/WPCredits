@@ -76,7 +76,8 @@ final class WPCPM_People_Guard {
 		}
 
 		return array(
-			'institutions' => array( 'on' => WPCPM_Institutions_Index::on_site() ),
+			// The site keeps the institutions' record, so this condition never refuses.
+			'institutions' => array( 'on' => true ),
 			'frozen'       => array( 'holds' => class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ),
 			'owed'         => self::owed(),
 			'sync'         => array(

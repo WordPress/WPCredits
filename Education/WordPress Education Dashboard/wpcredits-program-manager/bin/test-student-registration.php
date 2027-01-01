@@ -2230,7 +2230,7 @@ $closed      = array(
 		static function () {
 			$GLOBALS['settings']['student_registration_stages'] = array( 'Pipeline Stage Nobody Holds' );
 		},
-		'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms. New partners arrive with the institutions sync, every three hours.',
+		'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms.',
 	),
 	'no languages read yet'     => array(
 		static function () {
@@ -2255,22 +2255,6 @@ foreach ( $closed as $case => $set ) {
 		array( 1, true, false ) );
 	ck( sprintf( '   and a post is refused as closed, nothing stored', $case ), array( form_submit( form_posted() )['outcome'], count( form_regs() ) ), array( 'closed', 0 ) );
 }
-
-// The Institutions check (words only): with no institution to offer the reason names the run new partners arrive with,
-// the institutions sync while Airtable keeps the institutions' record (pinned above) and the Institutions check once the
-// site does.
-form_world();
-$GLOBALS['settings']['student_registration_stages'] = array( 'Pipeline Stage Nobody Holds' );
-$GLOBALS['settings']['institutions_on_site']        = true;
-$GLOBALS['uid']                                     = 9;
-$GLOBALS['manage']                                  = array( 9 );
-$admin                                              = WPCPM_Student_Registration_Form::render();
-ck( 'closed with no institution to offer once the site keeps the institutions\' record: new partners arrive with the Institutions check, and the reason says sync nowhere',
-	array(
-		false !== strpos( $admin, '<p class="wpcpm-application__notice">' . esc_html( 'This form is not shown yet: no institution the site holds is at a stage ticked under "Institutions a student can choose", in Settings on the Administrator Dashboard, under Public forms. New partners arrive with the Institutions check, every three hours.' ) . ' <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p>' ),
-		1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $admin ), ENT_QUOTES ) ),
-	),
-	array( true, false ) );
 
 form_world();
 $page = WPCPM_Student_Registration_Form::render();

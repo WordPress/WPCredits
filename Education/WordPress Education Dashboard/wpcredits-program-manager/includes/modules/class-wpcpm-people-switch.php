@@ -443,7 +443,7 @@ final class WPCPM_People_Switch {
 
 		// Asked first: a rehearsal's "stopped at each step and resumed" is no way to run the move on the live site.
 		if ( isset( $options['stop_after'] ) ) {
-			if ( ! WPCPM_Institutions_Move::rehearsal() ) {
+			if ( ! WPCPM_People_Move::rehearsal() ) {
 				return new WP_Error( 'wpcpm_people_switch_rehearsal', __( '--stop-after is for a rehearsal copy only, so nothing was run.', 'wpcredits-program-manager' ) );
 			}
 

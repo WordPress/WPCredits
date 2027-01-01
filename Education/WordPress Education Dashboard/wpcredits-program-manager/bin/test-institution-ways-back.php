@@ -16,7 +16,7 @@
  *   view prints it once.
  * - A referer is kept whole where a handler returned to it before; only the fallback changes.
  * - The wp-admin ways back (Manage members), the other three event-list pages and the mails that link the bare page
- *   are as before; the assignment mail opens the details card.
+ *   are as before; the assignment mail opens the Partnership card.
  * - On the dashboard, where the menu leads back, a card's own back link is not printed; anywhere else it is.
  *
  * Run from the plugin root: php bin/test-institution-ways-back.php
@@ -152,8 +152,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster
 /** The pipeline index: which schools it holds. */
 class WPCPM_Institutions_Index {
 	public static function has( $record ) { return isset( $GLOBALS['index'][ (string) $record ] ); }
-	/** Contract: whether the site keeps the record (release 2); off here, the ways back of today. */
-	public static function on_site() { return false; }
 }
 
 // The Institutions screen's channel, the value read from its own source so it cannot drift.
@@ -256,7 +254,6 @@ function exits( $rec ) {
 		'import leave with a batch'             => function () use ( $rec ) { call( 'WPCPM_Institution_Import_Form', 'leave', array( 'checked', array( 'batch' => 7 ), $rec ) ); },
 		'details finish'                        => function () use ( $rec ) { WPCPM_Institution_Details_Card::finish( $rec, 'sent' ); },
 		'tracks finish'                         => function () use ( $rec ) { WPCPM_Institution_Details_Card::finish( $rec, 'tracks-saved', array( 'section' => 'tracks' ), WPCPM_Institution_Tracks::OUTCOME_ID ); },
-		'assignment finish'                     => function () use ( $rec ) { WPCPM_Institution_Details_Card::finish( $rec, 'saved', array( 'section' => 'assignment' ), WPCPM_Institution_Assignment::OUTCOME_ID ); },
 		'details request bounce, no referer'    => function () { call( 'WPCPM_Institution_Request', 'bounce_details', array( 'withdrawn' ) ); },
 		'invite finish'                         => function () use ( $rec ) { call( 'WPCPM_Institution_Invite', 'finish', array( 'invite-sent', 'robin@example.org', $rec ) ); },
 		'invite accepted'                       => function () use ( $rec ) { call( 'WPCPM_Institution_Invite', 'welcome', array( $rec ) ); },
@@ -335,7 +332,6 @@ $rows = array(
 	array( 'import leave with a batch',             'enroll',       '#wpcpm-import',                             WPCPM_Institution_Import_Form::FLASH ),
 	array( 'details finish',                        'institution',  '#wpcpm-details',                            WPCPM_Institution_Request::FLASH_DETAILS ),
 	array( 'tracks finish',                         'institution',  '#' . WPCPM_Institution_Tracks::OUTCOME_ID,     WPCPM_Institution_Request::FLASH_DETAILS ),
-	array( 'assignment finish',                     'institution',  '#' . WPCPM_Institution_Assignment::OUTCOME_ID, WPCPM_Institution_Request::FLASH_DETAILS ),
 	array( 'details request bounce, no referer',    'institution',  '#wpcpm-details',                            WPCPM_Institution_Request::FLASH_DETAILS ),
 	array( 'invite finish',                         'institution',  '#wpcpm-people',                             WPCPM_Institution_Invite::FLASH ),
 	// Task 28, W1: an accepted invitation's welcome is said where it lands, on the people card.
@@ -616,7 +612,7 @@ ck( 'the invitation accepted lands on the people card that says its welcome, thr
 
 /* ---- Review Focus 1: links from elsewhere, and mails ---- */
 
-ck( 'the assignment mail opens the details card', WPCPM_Institution_Assignment::page_url( $rec ), $page . '?wpcpm_view=institution&wpcpm_page=details&wpcpm_institution_view=' . $rec . '#wpcpm-details' );
+ck( 'the assignment mail opens the Partnership card', WPCPM_Institution_Assignment::page_url( $rec ), $page . '?wpcpm_view=administrators&wpcpm_page=partnership&wpcpm_institution_view=' . $rec . '#wpcpm-talks' );
 ck( 'a report link', WPCPM_Semester_Report_Screen::report_url( '2026-H1' ), $page . '?wpcpm_view=reports&wpcpm_report=2026-H1#wpcpm-report' );
 ck( 'no report link for a semester that is none', WPCPM_Semester_Report_Screen::report_url( 'spring' ), '' );
 ck( 'the Administrator Dashboard\'s link to a school\'s report keeps the school', call( 'WPCPM_Administrators_Cards', 'report_link', array( $rec, '2026-H1' ) ), $page . '?wpcpm_view=reports&wpcpm_report=2026-H1&wpcpm_institution_view=' . $rec . '#wpcpm-report' );

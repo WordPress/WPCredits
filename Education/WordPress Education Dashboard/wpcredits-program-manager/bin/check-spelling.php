@@ -213,7 +213,6 @@ $prose = array_values(
 		array_merge(
 			array(
 				$root . '/bin/anonymize-fixtures.php',
-				$root . '/bin/dump-institutions-seed.php',
 				$root . '/bin/refused-strings.php',
 				$root . '/bin/test-fixtures.php',
 			),

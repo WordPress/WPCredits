@@ -24,10 +24,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * least one school assigned to it: the capability is also granted to every WordPress administrator account, which
  * must not be mailed for its capability alone.
  *
- * **When.** A daily event at 07:00 UTC, on the clock only in site mode (`sync_schedule()` takes it off when the
- * setting is off); it does nothing on any day but Monday (UTC), nothing before 07:00 UTC (Sunday's event run late,
- * after midnight), nothing outside site mode, and nothing a second time in an ISO week: the week is noted under the
- * lock before the first email goes. A Monday whose event only runs on Tuesday sends nothing that week. Each email is built in its reader's
+ * **When.** A daily event at 07:00 UTC (`sync_schedule()`); it does nothing on any day but Monday (UTC), nothing
+ * before 07:00 UTC (Sunday's event run late, after midnight), and nothing a second time in an ISO week: the week is
+ * noted under the lock before the first email goes. A Monday whose event only runs on Tuesday sends nothing that week. Each email is built in its reader's
  * language by `WPCPM_Mail::send()`, one recipient to an email, and nothing about a recipient is written to a log.
  */
 final class WPCPM_Institution_Talks_Weekly {
@@ -51,7 +50,7 @@ final class WPCPM_Institution_Talks_Weekly {
 	const HOUR = 7;
 
 	/**
-	 * Hang the run on its hook, and keep the event on the clock in site mode and off it otherwise.
+	 * Hang the run on its hook, and keep the event on the clock.
 	 */
 	public static function init() {
 		add_action( self::CRON_DAILY, array( __CLASS__, 'run_daily' ) );
@@ -59,22 +58,11 @@ final class WPCPM_Institution_Talks_Weekly {
 	}
 
 	/**
-	 * In site mode, put the daily event on the clock at the next 07:00 UTC when it is not there; outside it, take the
-	 * event off the clock, so the setting going off removes it at the next page load.
+	 * Put the daily event on the clock at the next 07:00 UTC when it is not there.
 	 */
 	public static function sync_schedule() {
-		$next = wp_next_scheduled( self::CRON_DAILY );
-
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			if ( ! $next ) {
-				wp_schedule_event( self::next_run( time() ), 'daily', self::CRON_DAILY );
-			}
-
-			return;
-		}
-
-		if ( $next ) {
-			self::unschedule();
+		if ( ! wp_next_scheduled( self::CRON_DAILY ) ) {
+			wp_schedule_event( self::next_run( time() ), 'daily', self::CRON_DAILY );
 		}
 	}
 
@@ -132,17 +120,13 @@ final class WPCPM_Institution_Talks_Weekly {
 	}
 
 	/**
-	 * The Monday run: on a Monday (UTC), in site mode, once in the ISO week, one email to each recipient with follow-ups
-	 * due in their Mine.
+	 * The Monday run: on a Monday (UTC), once in the ISO week, one email to each recipient with follow-ups due in their
+	 * Mine.
 	 *
 	 * @param int $now Unix time; 0 for the current time.
 	 * @return int How many emails were handed off.
 	 */
 	public static function run( $now = 0 ) {
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return 0;
-		}
-
 		$now = $now > 0 ? (int) $now : time();
 
 		if ( '1' !== gmdate( 'N', $now ) || (int) gmdate( 'G', $now ) < self::HOUR ) {

@@ -917,8 +917,8 @@ class WPCPM_Institutions_Dashboard {
 	 * In this order:
 	 *
 	 * - an Administrator, while the agreement is not settled: one row, the banner's sentences (the planner's
-	 *   ruling P1). It waits while the Administrator acts on it (a signed copy waiting for review, or the site and
-	 *   Airtable disagreeing: accepted or on file); while the school acts (none recorded, generated and not
+	 *   ruling P1). It waits while the Administrator acts on it (a signed copy waiting for review, or the agreement
+	 *   and the site's list disagreeing: accepted or on file); while the school acts (none recorded, generated and not
 	 *   uploaded, returned, revoked) it is "With the school";
 	 * - a school's reader the agreement asks (`ACT_AGREEMENT`), while it is not settled and the school is the one
 	 *   to act (none, generated, returned, revoked): the agreement waits. A signed copy waiting for review is no
@@ -2246,7 +2246,7 @@ class WPCPM_Institutions_Dashboard {
 		}
 
 		if ( $can_manage && '' !== $profile['stage'] ) {
-			/* translators: %s: the Airtable Current Stage, e.g. "Confirmed". */
+			/* translators: %s: the school's stage, e.g. "Confirmed". */
 			$facts[] = array( 'html' => esc_html( sprintf( __( 'Stage: %s', 'wpcredits-program-manager' ), $profile['stage'] ) ) );
 		}
 
@@ -2833,9 +2833,8 @@ class WPCPM_Institutions_Dashboard {
 				break;
 
 			case self::VIEW_ADMINISTRATORS:
-				// The talks with the school first, once the site keeps the record of institutions (Institutions off Airtable,
-				// release 2; PROVISIONAL, owner question 1): the card asks the policy and the setting itself, and draws the
-				// part of it the page is for.
+				// The talks with the school first (Institutions off Airtable, release 2; PROVISIONAL, owner question 1): the
+				// card asks the policy itself, and draws the part of it the page is for.
 				if ( in_array( $page, array( self::PAGE_PARTNERSHIP, self::PAGE_NOTES ), true ) ) {
 					self::card( 'WPCPM_Institution_Talks', $record, array_merge( $context, array( 'part' => $page ) ) );
 				}
@@ -2943,7 +2942,7 @@ class WPCPM_Institutions_Dashboard {
 	 * and a record that has left the synced set never gets one back.
 	 *
 	 * Key by key rather than one array or the other, because either source can be short of a
-	 * field: an index row holds an empty string wherever Airtable does, and an older stamp
+	 * field: an index row holds an empty string where nothing is on record, and an older stamp
 	 * simply lacks a key added to the profile later. A manager has no stamp at all -
 	 * `attach()` refuses administrators - so for them this is always the index row.
 	 *
@@ -3382,18 +3381,18 @@ class WPCPM_Institutions_Dashboard {
 
 	/**
 	 * The banner's sentences, as the Agreement view's panel prints them and the Overview's Administrator row reads them: the
-	 * state in words, then, when Airtable records an Agreement Status, what it records. Not escaped.
+	 * state in words, then, when the site's list gives an agreement status, what it gives. Not escaped.
 	 *
 	 * The other half of the predicate is named rather than left to be guessed at: the gate is closed when either
-	 * source says so, and a manager reading "a signed copy is waiting" needs to know whether the base is what is
+	 * source says so, and a manager reading "a signed copy is waiting" needs to know whether the list is what is
 	 * holding it.
 	 *
 	 * On the Agreement view (`$agreement_view`, S2 of 1.123.99) the panel's own sentence for the state is printed under
 	 * the banner and names the state in more words, so the banner says each fact once there: for no agreement and a
 	 * revoked one the panel's sentence also says what the school's people see, and the first sentence goes whole; for a
 	 * generated, submitted or returned copy it keeps what the school's people see and drops the state. The two states
-	 * where the sources disagree keep the whole sentence: it alone says Airtable has not confirmed the site's copy (fix
-	 * round F3). What Airtable records stays. The Overview's row reads every sentence, as before.
+	 * where the sources disagree keep the whole sentence: it alone says the site's list has not confirmed the agreement (fix
+	 * round F3). What that list gives stays. The Overview's row reads every sentence, as before.
 	 *
 	 * @param string $record         Institutions record ID.
 	 * @param bool   $agreement_view Whether the Agreement view's panel prints them, under its own sentence.
@@ -3421,11 +3420,8 @@ class WPCPM_Institutions_Dashboard {
 
 		if ( '' !== $summary['airtable_status'] ) {
 			$sentences[] = sprintf(
-				self::on_site()
-					/* translators: %s: the agreement status the site's list of institutions holds, e.g. "Awaiting review". */
-					? __( 'The site\'s list of institutions gives the agreement status as %s.', 'wpcredits-program-manager' )
-					/* translators: %s: the Airtable Agreement Status, e.g. "Awaiting review". */
-					: __( 'Airtable records the Agreement Status as %s.', 'wpcredits-program-manager' ),
+				/* translators: %s: the agreement status the site's list of institutions holds, e.g. "Awaiting review". */
+				__( 'The site\'s list of institutions gives the agreement status as %s.', 'wpcredits-program-manager' ),
 				$summary['airtable_status']
 			);
 		}
@@ -3434,21 +3430,11 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
-	 * Whether the site keeps the institutions' record (`WPCPM_Institutions_Index::on_site()`).
-	 *
-	 * @return bool
-	 */
-	private static function on_site() {
-		return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
-	}
-
-	/**
 	 * One agreement summary state, in words.
 	 *
 	 * `accepted` and `on_file` reach this only when the two sources disagree, since the
 	 * banner is drawn for an unsettled institution alone. They are worded as what they are:
-	 * a site-side acceptance the base has not confirmed, or, once the site keeps the institutions'
-	 * record, one the site's list of institutions does not hold.
+	 * an acceptance the site's list of institutions does not hold.
 	 *
 	 * @param string $state A summary state from `WPCPM_Institution_Agreement::summary()`.
 	 * @return string
@@ -3468,14 +3454,10 @@ class WPCPM_Institutions_Dashboard {
 				return __( 'revoked', 'wpcredits-program-manager' );
 
 			case WPCPM_Institution_Agreement::SUMMARY_ACCEPTED:
-				return self::on_site()
-					? __( 'accepted here, but not in the site\'s list of institutions', 'wpcredits-program-manager' )
-					: __( 'accepted on this site, which Airtable has not confirmed', 'wpcredits-program-manager' );
+				return __( 'accepted here, but not in the site\'s list of institutions', 'wpcredits-program-manager' );
 
 			case WPCPM_Institution_Agreement::SUMMARY_ON_FILE:
-				return self::on_site()
-					? __( 'on file here, but not in the site\'s list of institutions', 'wpcredits-program-manager' )
-					: __( 'on file according to this site, which Airtable has not confirmed', 'wpcredits-program-manager' );
+				return __( 'on file here, but not in the site\'s list of institutions', 'wpcredits-program-manager' );
 		}
 
 		return __( 'not started', 'wpcredits-program-manager' );

@@ -1961,13 +1961,12 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 
 $waiting_said = array();
 
-foreach ( array( 'neither' => array( false, false ), 'people only' => array( true, false ), 'institutions only' => array( false, true ), 'both' => array( true, true ) ) as $state => $on ) {
-	$GLOBALS['people_on_site']       = $on[0];
-	$GLOBALS['institutions_on_site'] = $on[1];
-	$waiting_said[ $state ]          = WPCPM_Abilities::definitions()['wpcpm/waiting-for-decision']['description'];
+foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
+	$GLOBALS['people_on_site'] = $on;
+	$waiting_said[ $state ]    = WPCPM_Abilities::definitions()['wpcpm/waiting-for-decision']['description'];
 }
 
-unset( $GLOBALS['people_on_site'], $GLOBALS['institutions_on_site'] );
+unset( $GLOBALS['people_on_site'] );
 
 echo "\n=== The lists of people, asked as the MCP address asks them ===\n";
 
@@ -2037,10 +2036,8 @@ readers_reset();
 $waiting_syncs = 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each sync last ran and runs next. ' . $LOGGED . ' ' . $NOTICE;
 $waiting_tasks = 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each scheduled task last ran and runs next. ' . $LOGGED . ' ' . $NOTICE;
 
-ck( 'waiting-for-decision says each sync until the site keeps both records',
-	array_diff_key( $waiting_said, array( 'both' => 1 ) ),
-	array( 'neither' => $waiting_syncs, 'people only' => $waiting_syncs, 'institutions only' => $waiting_syncs ) );
-ck( 'and each scheduled task once the site keeps both', $waiting_said['both'], $waiting_tasks );
+ck( 'waiting-for-decision says each sync until the site keeps the record of students and mentors', $waiting_said['off'], $waiting_syncs );
+ck( 'and each scheduled task once it does', $waiting_said['on'], $waiting_tasks );
 
 printf( "\n%s\n", $fail ? "$fail FAILED" : 'ALL PASS' );
 exit( $fail ? 1 : 0 );

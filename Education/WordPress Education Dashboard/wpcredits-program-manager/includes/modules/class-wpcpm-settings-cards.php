@@ -858,6 +858,7 @@ final class WPCPM_Settings_Cards {
 		echo self::country_form( WPCPM_Settings_Screen::COUNTRY_ADD_ACTION, $fields . WPCPM_UI::actions( array( $button ) ) );
 
 		$added = WPCPM_Countries_Added::listed();
+		$own   = WPCPM_Institution_Areas::areas()['countries'];
 
 		if ( $added ) {
 			echo WPCPM_UI::list_open();
@@ -876,7 +877,7 @@ final class WPCPM_Settings_Cards {
 				echo WPCPM_UI::row(
 					array(
 						'name'    => $row['name'],
-						'facts'   => array( $regions[ WPCPM_Institution_Areas::region_of( (string) $key ) ] ?? '' ),
+						'facts'   => array_filter( array( $regions[ WPCPM_Institution_Areas::region_of( (string) $key ) ] ?? '', isset( $own[ $key ] ) && WPCPM_Institution_Areas::administrator_for( $key ) === $own[ $key ] ? __( 'Has its own Administrator', 'wpcredits-program-manager' ) : '' ) ),
 						'actions' => array( self::country_form( WPCPM_Settings_Screen::COUNTRY_OFF_ACTION, '<input type="hidden" name="wpcpm_country" value="' . esc_attr( $key ) . '" />' . $press ) ),
 					)
 				);

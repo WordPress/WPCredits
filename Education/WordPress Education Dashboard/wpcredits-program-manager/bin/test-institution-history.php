@@ -126,10 +126,6 @@ class WPCPM_Institutions_Dashboard {
 	public static function card_url( string $card, string $record = '', string $item = '', array $args = array() ): string { return self::view_url( self::VIEW_ADMINISTRATORS, $record, array( 'wpcpm_page' => self::PAGE_HISTORY ) + $args ) . '#wpcpm-' . $card; }
 	public static function view_url( string $view = '', string $record = '', array $args = array() ): string { return 'https://example.test/institution-dashboard/?' . http_build_query( array( 'wpcpm_view' => $view ) + $args + array( 'wpcpm_institution_view' => $record ) ); }
 }
-/** The switch of the institutions' record, as the people card's reason words ask it (T5). */
-class WPCPM_Institutions_Index {
-	public static function on_site() { return ! empty( $GLOBALS['t5_on_site'] ); }
-}
 class WPCPM_Institution_Application {
 	public static function site_fields() {
 		return array(
@@ -597,13 +593,13 @@ $kinds = array(
 ck( 'forty kinds, each once', array( count( $kinds ), count( array_unique( $kinds ) ) ), array( 40, 40 ) );
 
 $declared = '';
-foreach ( array_merge( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ), array( __DIR__ . '/../includes/modules/class-wpcpm-institutions.php', __DIR__ . '/../includes/modules/class-wpcpm-agreement-generate.php', __DIR__ . '/../includes/modules/class-wpcpm-institutions-move.php' ) ) as $file ) {
+foreach ( array_merge( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ), array( __DIR__ . '/../includes/modules/class-wpcpm-institutions.php', __DIR__ . '/../includes/modules/class-wpcpm-agreement-generate.php' ) ) as $file ) {
 	$declared .= (string) file_get_contents( $file );
 }
 
-// The two kinds the institution's notes wrote (retired in Institutions release 2, with the class that
-// declared them): nothing writes them now, and a row an older site holds is still worded below.
-$retired = array( 'note_added', 'note_deleted' );
+// The two kinds the institution's notes wrote, and the one the move of the record wrote: nothing writes them now,
+// and a row the site holds is still worded below.
+$retired = array( 'note_added', 'note_deleted', 'talks_imported' );
 
 $undeclared = array();
 foreach ( array_diff( $kinds, $retired ) as $kind ) {
@@ -611,7 +607,7 @@ foreach ( array_diff( $kinds, $retired ) as $kind ) {
 		$undeclared[] = $kind;
 	}
 }
-ck( 'every kind but the two retired ones is a constant the plugin declares', $undeclared, array() );
+ck( 'every kind but the three retired ones is a constant the plugin declares', $undeclared, array() );
 
 // What each writer stores, as it stores it (translated at write time, so in English here).
 $stored = array(
@@ -741,15 +737,8 @@ ck( 'for all forty kinds, a stored message, an empty one or a leaking one gives 
 ck( 'each kind has words of its own', array( count( $worded ), count( array_unique( $worded ) ) ), array( 40, 40 ) );
 ck( 'a single list of forty is worded at its forty', WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => '', 'data' => array( 'rows' => 40, 'user' => 7 ) ) ), '40 rows of that day\'s lists could not be imported by the time of this check.' );
 ck( 'a day of rows that could not be imported is worded from its count, whatever the message says', array( $returned['import_rows_unimportable'], WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => 'Record recABCDEFGHIJKLMN anna@example.edu', 'data' => array( 'rows' => 34, 'user' => 7 ) ) ) ), array( '21 rows of that day\'s lists could not be imported by the time of this check.', '34 rows of that day\'s lists could not be imported by the time of this check.' ) );
-ck( 'the import\'s row has its own words, and keeps the stored sentence, which says what came', array( $worded['talks_imported'], $returned['talks_imported'] ), array( 'The partnership with the institution was brought over from Airtable.', 'Brought over from Airtable: 4 notes, the next step and the follow-up.' ) );
-$GLOBALS['t5_on_site'] = true;
-$imported_on_site      = array(
-	WPCPM_Institution_History::sentence( array( 'kind' => 'talks_imported', 'message' => '', 'data' => array() ) ),
-	WPCPM_Institution_History::sentence( array( 'kind' => 'talks_imported', 'message' => $stored['talks_imported'], 'data' => array() ) ),
-	WPCPM_Institution_History::sentence( array( 'kind' => 'talks_imported', 'message' => 'Brought over from the Outreach Tracker: 2 notes and the lead owner.', 'data' => array() ) ),
-);
-$GLOBALS['t5_on_site'] = false;
-ck( 'once the site keeps the institutions\' record the import\'s row says the old records, and still says what came', $imported_on_site, array( 'The partnership with the institution was brought over from the old records.', 'Brought over from the old records: 4 notes, the next step and the follow-up.', 'Brought over from the Outreach Tracker: 2 notes and the lead owner.' ) );
+ck( 'the import\'s row has its own words, and keeps the stored sentence, which says what came', array( $worded['talks_imported'], $returned['talks_imported'] ), array( 'The partnership with the institution was brought over from the old records.', 'Brought over from the old records: 4 notes, the next step and the follow-up.' ) );
+ck( 'and a row about another source keeps it', WPCPM_Institution_History::sentence( array( 'kind' => 'talks_imported', 'message' => 'Brought over from the Outreach Tracker: 2 notes and the lead owner.', 'data' => array() ) ), 'Brought over from the Outreach Tracker: 2 notes and the lead owner.' );
 ck( 'the talks\' save has its own words, and keeps the stored sentence, which names the fields', array( $worded['talks_saved'], $returned['talks_saved'] ), array( 'The partnership with the institution was updated.', 'The partnership was updated: Next step, Follow up on.' ) );
 ck( 'a change of Part of is read as stored: the institution now, and the one before', WPCPM_Institution_History::sentence( array( 'kind' => 'talks_saved', 'message' => 'The partnership was updated: Part of. The institution is now part of Example City College. Before, it was part of Example College.', 'data' => array( 'changed' => array( 'part_of' ), 'part_of' => array( 'from' => 'Example College', 'to' => 'Example City College' ) ) ) ), 'The partnership was updated: Part of. The institution is now part of Example City College. Before, it was part of Example College.' );
 ck( 'the stage row has its own words, and keeps the stored sentence, which names the stages', array( $worded['talks_stage'], $returned['talks_stage'] ), array( 'The stage of the partnership with the institution was changed.', 'The stage of the partnership moved from Agreement Sent to Confirmed.' ) );
@@ -757,7 +746,7 @@ ck( 'the tutor rows have their own words, and keep the stored sentence, which na
 ck( 'the assignment row has its own words, and keeps the stored one when it is plain', array( $worded['assignment_changed'], $returned['assignment_changed'] ), array( 'The institution\'s assigned Administrator was changed.', 'Ana Admin is now the assigned Administrator.' ) );
 ck( 'and a sentence ends with a full stop', array_values( array_filter( $worded, static function ( $sentence ) { return '.' !== substr( $sentence, -1 ); } ) ), array() );
 
-$plain = array_diff( $kinds, array( 'import_stopped', 'import_rows_unimportable', 'student_linked', 'request_resolved', 'agreement_revoke', 'member_added', 'member_removed' ) );
+$plain = array_diff( $kinds, array( 'talks_imported', 'import_stopped', 'import_rows_unimportable', 'student_linked', 'request_resolved', 'agreement_revoke', 'member_added', 'member_removed' ) );
 $kept  = array();
 foreach ( $plain as $kind ) {
 	if ( $returned[ $kind ] !== $stored[ $kind ] ) {
@@ -841,7 +830,7 @@ $bare = static function ( $kind ) {
 };
 
 $hows = array(
-	'provisioned' => 'Added by the institutions sync',
+	'provisioned' => 'Added by the Institutions check',
 	'approved'    => 'Added when the application was approved',
 	'manager'     => 'Added by an Administrator',
 	'invited'     => 'Joined by invitation',
@@ -860,7 +849,7 @@ foreach ( $hows as $how => $words ) {
 $reasons = array(
 	'removed'   => 'Their access was removed',
 	'left'      => 'They removed their own access',
-	'revoked'   => 'Ended by the institutions sync',
+	'revoked'   => 'Ended when the institution left the active stages',
 	'something' => 'Why this access ended was not recorded',
 	''          => 'Why this access ended was not recorded',
 );
@@ -871,29 +860,8 @@ foreach ( $reasons as $reason => $words ) {
 		array( 'Renamed Member is no longer a member. ' . $words . '.', $words )
 	);
 }
-// T5 (the trial's second pass): once the site keeps the record, a revoked membership ended when the school left the
-// active stages, by the Partnership card's move or the sync's revoke phase; with the setting off, the words as before.
-$GLOBALS['t5_on_site'] = true;
-$t5_on                 = array( WPCPM_Institution_People::reason_label( 'revoked' ), $member_row( 'member_removed', array( 'user' => 10, 'reason' => 'revoked' ) ), WPCPM_Institution_People::reason_label( 'removed' ) );
-$GLOBALS['t5_on_site'] = false;
-ck( 'T5: in site mode the revoked reason reads "Ended when the institution left the active stages", in the label and the History row; the other reasons and the setting off as before', array( $t5_on, WPCPM_Institution_People::reason_label( 'revoked' ) ), array(
-	array( 'Ended when the institution left the active stages', 'Renamed Member is no longer a member. Ended when the institution left the active stages.', 'Their access was removed' ),
-	'Ended by the institutions sync',
-) );
-
-// The Institutions check (words only): once the site keeps the record the run that adds a member by itself syncs with
-// nothing, and the way it added one says so, in the label and the History row; the other ways and the setting off as before.
-$GLOBALS['t5_on_site'] = true;
-$check_on              = array( WPCPM_Institution_People::how_label( 'provisioned' ), $member_row( 'member_added', array( 'user' => 10, 'how' => 'provisioned' ) ), WPCPM_Institution_People::how_label( 'manager' ) );
-$GLOBALS['t5_on_site'] = false;
-ck( 'in site mode a member the run added reads "Added by the Institutions check", in the label and the History row; the other ways and the setting off as before', array( $check_on, WPCPM_Institution_People::how_label( 'provisioned' ), $member_row( 'member_added', array( 'user' => 10, 'how' => 'provisioned' ) ) ), array(
-	array( 'Added by the Institutions check', 'Renamed Member was added as a member. Added by the Institutions check.', 'Added by an Administrator' ),
-	'Added by the institutions sync',
-	'Renamed Member was added as a member. Added by the institutions sync.',
-) );
-
 $provisioned = $member_row( 'member_added', array( 'user' => 7, 'how' => 'provisioned' ), 'Test Member was added as a member (provisioned).' );
-ck( 'a stored "(provisioned)" never shows, nor its slug', array( $provisioned, false !== strpos( $provisioned, '(' ), false !== stripos( $provisioned, 'provisioned' ) ), array( 'Test Member was added as a member. Added by the institutions sync.', false, false ) );
+ck( 'a stored "(provisioned)" never shows, nor its slug', array( $provisioned, false !== strpos( $provisioned, '(' ), false !== stripos( $provisioned, 'provisioned' ) ), array( 'Test Member was added as a member. Added by the Institutions check.', false, false ) );
 ck( 'the name is the account\'s now, and not the one the message stored', false !== strpos( $member_row( 'member_added', array( 'user' => 10, 'how' => 'manager' ), 'Old Name was added as a member (manager).' ), 'Old Name' ), false );
 ck(
 	'an account that is gone is "A former member", for a row of either kind',
@@ -1280,9 +1248,9 @@ sort( $listed );
 $generic = WPCPM_Institution_History::sentence( array( 'kind' => 'a_kind_nothing_writes', 'message' => '' ) );
 
 ck( 'every call to record( in includes/ is read: none is left whose kind cannot be told, and the calls are found', array( $scan['unresolved'], $scan['calls'] > 25 ), array( array(), true ) );
-ck( 'the source of includes/ passes 38 kinds to record( and record_lead(', count( $written ), 38 );
+ck( 'the source of includes/ passes 37 kinds to record( and record_lead(', count( $written ), 37 );
 ck( 'every kind it passes is in this suite\'s list, so a new one is a line here before it reaches a row', array_values( array_diff( $written, $listed ) ), array() );
-ck( 'and every kind in the list but the two retired ones is passed there, so a kind renamed or dropped fails here', array_values( array_diff( $listed, $written ) ), array() );
+ck( 'and every kind in the list but the three retired ones is passed there, so a kind renamed or dropped fails here', array_values( array_diff( $listed, $written ) ), array() );
 ck(
 	'every kind it passes has words of its own, and not the sentence that names nothing',
 	array_values(
@@ -1296,7 +1264,7 @@ ck(
 	),
 	array()
 );
-ck( 'the two retired kinds keep their words, for the rows an older site holds', array( $worded['note_added'] === $generic, $worded['note_deleted'] === $generic ), array( false, false ) );
+ck( 'the three retired kinds keep their words, for the rows the site holds', array( $worded['note_added'] === $generic, $worded['note_deleted'] === $generic, $worded['talks_imported'] === $generic ), array( false, false, false ) );
 
 echo "\n=== Who ===\n";
 

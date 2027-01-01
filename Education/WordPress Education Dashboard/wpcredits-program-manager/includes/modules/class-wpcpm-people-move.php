@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The body of `wp wpcredits people_import`: it reads what the fill does not carry, plans it, saves a read outside
  * every repository and outside the site, and plans from a saved read on a rehearsal copy (design of 20 November
- * 2026, sections 3.6, 7, 7.3, 7.4 and 14.4). The shape of `WPCPM_Institutions_Move`.
+ * 2026, sections 3.6, 7, 7.3, 7.4 and 14.4).
  *
  * **What it reads.** Every row of Students, Students Reports, Feedback and Mentors. Students, Feedback and Mentors
  * with the columns of `WPCPM_People_Fill::COLUMNS`, Mentors with the application's answers too
@@ -308,7 +308,7 @@ final class WPCPM_People_Move {
 	 *
 	 * A saved read that holds no time is refused first, whatever the copy: the site cannot tell how old it is. The
 	 * read and the last complete fill of both groups (`WPCPM_People_Fill::last_complete()`) must be within
-	 * `FRESH` of each other, either way. On a rehearsal copy (`WPCPM_Institutions_Move::rehearsal()`) a saved read
+	 * `FRESH` of each other, either way. On a rehearsal copy (`rehearsal()`) a saved read
 	 * with a time is taken whatever its age, since such a copy has no fresh fill to give. A dry run never asks.
 	 *
 	 * @param int  $read_at When the read was made (now, for a read about to be made).
@@ -322,7 +322,7 @@ final class WPCPM_People_Move {
 			return new WP_Error( 'wpcpm_people_read_time', __( 'This saved read holds no time, so the site cannot tell how old it is. Save a new one.', 'wpcredits-program-manager' ) );
 		}
 
-		if ( $saved && $read_at > 0 && WPCPM_Institutions_Move::rehearsal() ) {
+		if ( $saved && $read_at > 0 && self::rehearsal() ) {
 			return true;
 		}
 
@@ -892,7 +892,7 @@ final class WPCPM_People_Move {
 					continue;
 				}
 
-				$pieces = WPCPM_Institutions_Move::pieces( $text );
+				$pieces = self::pieces( $text );
 				$source = 'airtable-notes:' . $id;
 				$kept   = self::kept_notes( $source );
 				$prior  = $kept['texts'];
@@ -989,7 +989,7 @@ final class WPCPM_People_Move {
 
 			foreach ( $list as $comment ) {
 				$id     = is_array( $comment ) && isset( $comment['id'] ) && is_scalar( $comment['id'] ) ? trim( (string) $comment['id'] ) : '';
-				$pieces = '' !== $id && isset( $comment['text'] ) && is_string( $comment['text'] ) ? WPCPM_Institutions_Move::pieces( $comment['text'] ) : array();
+				$pieces = '' !== $id && isset( $comment['text'] ) && is_string( $comment['text'] ) ? self::pieces( $comment['text'] ) : array();
 
 				if ( array() === $pieces ) {
 					continue;
@@ -1134,14 +1134,14 @@ final class WPCPM_People_Move {
 
 	/**
 	 * Whether this site is a copy, told from the live site by the constant itself (section 11, item 167): the
-	 * environment is `local` or `development` (`WPCPM_Institutions_Move::rehearsal()`) and the constant
+	 * environment is `local` or `development` (`rehearsal()`) and the constant
 	 * `WP_ENVIRONMENT_TYPE` is defined as one of the two. WordPress answers a variable of the shell of that name where
 	 * no constant is defined, and the live site defines none, so a variable alone never makes a copy here.
 	 *
 	 * @return bool
 	 */
 	private static function on_copy() {
-		return WPCPM_Institutions_Move::rehearsal() && defined( 'WP_ENVIRONMENT_TYPE' ) && in_array( constant( 'WP_ENVIRONMENT_TYPE' ), array( 'local', 'development' ), true );
+		return self::rehearsal() && defined( 'WP_ENVIRONMENT_TYPE' ) && in_array( constant( 'WP_ENVIRONMENT_TYPE' ), array( 'local', 'development' ), true );
 	}
 
 	/**
@@ -1217,7 +1217,7 @@ final class WPCPM_People_Move {
 	 * @return array|WP_Error The read, or `wpcpm_import_file`.
 	 */
 	public static function read_file( $path ) {
-		$path = WPCPM_Institutions_Move::expanded( $path );
+		$path = self::expanded( $path );
 		$text = '' !== $path && is_file( $path ) && is_readable( $path ) ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file the operator named on the command line.
 		$file = is_string( $text ) ? json_decode( $text, true ) : null;
 
@@ -1253,7 +1253,7 @@ final class WPCPM_People_Move {
 	}
 
 	/**
-	 * Save a read to a file its owner alone can open, as `WPCPM_Institutions_Move::save()` does.
+	 * Save a read to a file its owner alone can open.
 	 *
 	 * The file holds personal data, so it is refused inside the plugin's folder, inside WordPress's and inside any
 	 * git work tree, and refused at a link. It is made as the archive makes its files (`write_private()`): an
@@ -1261,7 +1261,7 @@ final class WPCPM_People_Move {
 	 * already there; the open handle's mode and owner checked before and after the write. A name already there is
 	 * refused, nothing written; a file whose mode or owner cannot be made private is removed and the save stops
 	 * (section 11, item 167). Each attachment, in any column of any table, is written as its ID, file name, size and
-	 * type alone. A text that is not valid UTF-8 is repaired and counted (`WPCPM_Institutions_Move::encode()`).
+	 * type alone. A text that is not valid UTF-8 is repaired and counted (`encode()`).
 	 *
 	 * @param array  $read What `read()` returned.
 	 * @param string $path Where.
@@ -1287,7 +1287,7 @@ final class WPCPM_People_Move {
 	 *                         `wpcpm_import_save_exists`.
 	 */
 	private static function save_target( $path ) {
-		$path   = WPCPM_Institutions_Move::expanded( $path );
+		$path   = self::expanded( $path );
 		$folder = '' !== $path ? realpath( dirname( $path ) ) : false;
 
 		if ( false === $folder || ! is_dir( $folder ) || is_dir( $path ) ) {
@@ -1297,7 +1297,7 @@ final class WPCPM_People_Move {
 		$target = $folder . '/' . basename( $path );
 
 		// A link would put the file wherever it points, a repository or the site among the places.
-		if ( WPCPM_Institutions_Move::in_repository_or_site( $folder ) || is_link( $target ) ) {
+		if ( self::in_repository_or_site( $folder ) || is_link( $target ) ) {
 			return new WP_Error( 'wpcpm_import_save_place', __( 'That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.', 'wpcredits-program-manager' ) );
 		}
 
@@ -1747,7 +1747,7 @@ final class WPCPM_People_Move {
 			return self::held_place_refusal();
 		}
 
-		$path  = WPCPM_Institutions_Move::expanded( $path );
+		$path  = self::expanded( $path );
 		$bytes = isset( $options['part_bytes'] ) && is_numeric( $options['part_bytes'] ) && (int) $options['part_bytes'] > 0 ? (int) $options['part_bytes'] : self::PART_BYTES;
 
 		if ( '-' === $path ) {
@@ -1762,7 +1762,7 @@ final class WPCPM_People_Move {
 
 		$name = basename( $path );
 
-		if ( WPCPM_Institutions_Move::in_repository_or_site( $folder ) ) {
+		if ( self::in_repository_or_site( $folder ) ) {
 			return self::place_refusal();
 		}
 
@@ -3660,8 +3660,7 @@ final class WPCPM_People_Move {
 	}
 
 	/**
-	 * A read as a file or a pipe holds it: each attachment without its link, encoded as the institutions' import
-	 * encodes a read (`WPCPM_Institutions_Move::encode()`).
+	 * A read as a file or a pipe holds it: each attachment without its link, encoded (`encode()`).
 	 *
 	 * @param array $read A read.
 	 * @return string
@@ -3680,7 +3679,7 @@ final class WPCPM_People_Move {
 			}
 		}
 
-		return WPCPM_Institutions_Move::encode( self::without_attachment_links( $read ) );
+		return self::encode( self::without_attachment_links( $read ) );
 	}
 
 	/**
@@ -3761,5 +3760,202 @@ final class WPCPM_People_Move {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether this site is a rehearsal copy: its environment is `local` or `development`.
+	 *
+	 * @return bool
+	 */
+	public static function rehearsal() {
+		return function_exists( 'wp_get_environment_type' ) && in_array( wp_get_environment_type(), array( 'local', 'development' ), true );
+	}
+
+	/**
+	 * A text cut into notes the notes' limit takes, in order, each cut at a paragraph's or a sentence's end
+	 * where there is one in the second half of the piece. Nothing is dropped but the space at a cut.
+	 *
+	 * @param string $text Well-formed UTF-8.
+	 * @return string[] One piece for a text within the limit; none for an empty one.
+	 */
+	public static function pieces( $text ) {
+		$rest   = trim( (string) $text );
+		$limit  = WPCPM_Institution_Talk_Notes::MAX_LENGTH;
+		$pieces = array();
+
+		while ( mb_strlen( $rest, 'UTF-8' ) > $limit ) {
+			$window = mb_substr( $rest, 0, $limit, 'UTF-8' );
+			$cut    = 0;
+
+			// A paragraph's end, a sentence's (the full-width marks of Chinese and Japanese among them, which no space
+			// follows), a line's, a word's.
+			foreach ( array( '/\n\s*\n/u', '/[.!?]["\')\]]?\s|[\x{3002}\x{FF01}\x{FF1F}][\x{300D}\x{300F}\x{FF09}]?/u', '/\n/u', '/\s/u' ) as $boundary ) {
+				if ( preg_match_all( $boundary, $window, $found, PREG_OFFSET_CAPTURE ) > 0 ) {
+					$last = end( $found[0] );
+					$at   = mb_strlen( substr( $window, 0, $last[1] + strlen( $last[0] ) ), 'UTF-8' );
+
+					if ( $at > $limit / 2 ) {
+						$cut = $at;
+
+						break;
+					}
+				}
+			}
+
+			$cut      = $cut > 0 ? $cut : self::cluster_cut( $rest, $limit );
+			$pieces[] = trim( mb_substr( $rest, 0, $cut, 'UTF-8' ) );
+			$rest     = trim( mb_substr( $rest, $cut, null, 'UTF-8' ) );
+		}
+
+		if ( '' !== $rest ) {
+			$pieces[] = $rest;
+		}
+
+		return $pieces;
+	}
+
+	/**
+	 * Where a text with no place to cut is cut: at the limit, or before it where the limit falls inside one grapheme
+	 * cluster (a letter and its marks), so no piece starts with a mark that belongs to the one before.
+	 *
+	 * @param string $text  The text, longer than the limit.
+	 * @param int    $limit The limit, in characters.
+	 * @return int The cut, in characters.
+	 */
+	private static function cluster_cut( $text, $limit ) {
+		if ( false === preg_match_all( '/\X/u', mb_substr( $text, 0, $limit + 32, 'UTF-8' ), $clusters ) ) {
+			return $limit;
+		}
+
+		$at = 0;
+
+		foreach ( $clusters[0] as $cluster ) {
+			$length = mb_strlen( $cluster, 'UTF-8' );
+
+			if ( $at + $length > $limit ) {
+				break;
+			}
+
+			$at += $length;
+		}
+
+		return $at > 0 ? $at : $limit;
+	}
+
+	/**
+	 * A read as the JSON `save()` writes: what was read, repaired where a text was not valid UTF-8.
+	 *
+	 * @param array $read What `read()` returned.
+	 * @return string
+	 */
+	public static function encode( array $read ) {
+		$count             = 0;
+		$clean             = self::repaired( $read, $count );
+		$clean['repaired'] = ( isset( $read['repaired'] ) ? (int) $read['repaired'] : 0 ) + $count;
+		unset( $clean['saved'] );
+
+		return (string) wp_json_encode( $clean, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+	}
+
+	/**
+	 * Every string of a read, repaired where it is not valid UTF-8: each broken sequence becomes U+FFFD.
+	 *
+	 * @param mixed $value A read, or a part of one.
+	 * @param int   $count How many strings were repaired, added to.
+	 * @return mixed
+	 */
+	private static function repaired( $value, &$count ) {
+		if ( is_array( $value ) ) {
+			$out = array();
+
+			foreach ( $value as $key => $item ) {
+				$out[ self::repaired( $key, $count ) ] = self::repaired( $item, $count );
+			}
+
+			return $out;
+		}
+
+		if ( ! is_string( $value ) || mb_check_encoding( $value, 'UTF-8' ) ) {
+			return $value;
+		}
+
+		++$count;
+
+		$was = mb_substitute_character();
+		mb_substitute_character( 0xFFFD );
+		$fixed = mb_convert_encoding( $value, 'UTF-8', 'UTF-8' );
+		mb_substitute_character( $was );
+
+		return $fixed;
+	}
+
+	/**
+	 * A path as the operator typed it, a leading `~/` read as their home folder (a shell leaves it as it is after `=`).
+	 *
+	 * @param mixed $path Candidate.
+	 * @return string
+	 */
+	public static function expanded( $path ) {
+		$path = is_string( $path ) ? trim( $path ) : '';
+		$home = (string) getenv( 'HOME' );
+
+		return 0 === strpos( $path, '~/' ) && '' !== $home ? rtrim( $home, '/' ) . substr( $path, 1 ) : $path;
+	}
+
+	/**
+	 * Whether a folder is inside the plugin, inside WordPress or inside a git work tree.
+	 *
+	 * "Inside WordPress" is every folder the site serves or keeps files in, since a host may keep core apart from
+	 * the content folder (core under its own versioned folder, `wp-content` in a web root of its own): WordPress's
+	 * own folder (`ABSPATH`), the content folder (`WP_CONTENT_DIR`), the folder above it both as written and where the
+	 * content folder really is (the web root, which holds the content folder or a link to it), and the uploads
+	 * folder (`wp_upload_dir()`, asked without making it), wherever each one sits.
+	 *
+	 * @param string $folder A real path.
+	 * @return bool
+	 */
+	public static function in_repository_or_site( $folder ) {
+		$folder = rtrim( $folder, '/' ) . '/';
+		$roots  = array( WPCPM_PLUGIN_DIR, ABSPATH );
+
+		if ( defined( 'WP_CONTENT_DIR' ) ) {
+			$content = realpath( WP_CONTENT_DIR );
+			$roots[] = WP_CONTENT_DIR;
+			// The folder above the content folder as written: when the content folder is a link into another
+			// place, this is the web root that holds the link.
+			$roots[] = dirname( rtrim( WP_CONTENT_DIR, '/' ) );
+
+			if ( false !== $content ) {
+				$roots[] = dirname( $content );
+			}
+		}
+
+		if ( function_exists( 'wp_upload_dir' ) ) {
+			$uploads = wp_upload_dir( null, false );
+
+			if ( is_array( $uploads ) && isset( $uploads['basedir'] ) && is_string( $uploads['basedir'] ) && '' !== $uploads['basedir'] ) {
+				$roots[] = $uploads['basedir'];
+			}
+		}
+
+		foreach ( $roots as $root ) {
+			$real = realpath( $root );
+
+			if ( false !== $real && 0 === strpos( $folder, rtrim( $real, '/' ) . '/' ) ) {
+				return true;
+			}
+		}
+
+		for ( $at = rtrim( $folder, '/' ); '' !== $at; $at = dirname( $at ) ) {
+			if ( file_exists( $at . '/.git' ) ) {
+				return true;
+			}
+
+			if ( dirname( $at ) === $at ) {
+				break;
+			}
+		}
+
+		return false;
 	}
 }

@@ -11,7 +11,7 @@
  * form (FSUIT-5). Four suites carried invented local parts at a partner university's own
  * deliverable mail domain (FSUIT-13). The fixture is the pipeline index the suites are built on, so it
  * cannot simply be deleted; it is made synthetic instead, here, by a script that is kept in
- * the repository so the fixture can be regenerated the same way after every refresh.
+ * the repository so that a suite quoting a real value again can be swept the same way.
  *
  * What it rewrites, in one deterministic mapping across the whole of bin/:
  *
@@ -56,11 +56,9 @@
  * names through the suites (one city in the base is called "Test", and the word is everywhere).
  * Cities are reported instead, at the end of the run, for a person to judge.
  *
- * Run from the plugin root, after every refresh of the seed and before committing it:
+ * Run from the plugin root:
  *
- *   ssh wpcredits-dashboard 'wp eval-file -' < bin/dump-institutions-seed.php \
- *     > bin/fixtures/institutions-index-seed.json   (the raw dump, from the site)
- *   php bin/anonymize-fixtures.php                  (rewrites it, and every suite quoting it)
+ *   php bin/anonymize-fixtures.php                  (rewrites the fixture, and every suite quoting it)
  *   php bin/anonymize-fixtures.php --dry-run        (says what would change, writes nothing)
  *   php bin/anonymize-fixtures.php --hash 'A Name'  (prints one hash for the refused list, so
  *                                                    a name is never typed into a tracked file)
@@ -263,7 +261,7 @@ foreach ( $wpcpm_data['institutions'] as $wpcpm_row ) {
 
 $wpcpm_cells = array( 'name' => 0, 'city' => 0, 'website' => 0 );
 
-$wpcpm_data['_comment'] = 'A synthetic fixture. The Institutions table (' . $wpcpm_data['institutions_table'] . ') and the Countries table (' . $wpcpm_data['countries_table'] . ') as read on ' . $wpcpm_data['read'] . ', with every personal field left out at the dump (bin/dump-institutions-seed.php) and every remaining real value replaced by bin/anonymize-fixtures.php: record IDs are recSEED0 and an index, institutions are "Institution N", cities "City N" and websites institution-N.example. It holds no real record: no organization, person, address or site here names anybody, and the pipeline stages, dates and counts are what the suites measure. Country names are the world\'s own. Refresh with bin/dump-institutions-seed.php and run bin/anonymize-fixtures.php before committing, then update the counts and the values bin/test-institutions-index.php pins.';
+$wpcpm_data['_comment'] = 'A synthetic fixture. The Institutions table (' . $wpcpm_data['institutions_table'] . ') and the Countries table (' . $wpcpm_data['countries_table'] . ') as read on ' . $wpcpm_data['read'] . ', with every personal field left out and every remaining real value replaced by bin/anonymize-fixtures.php: record IDs are recSEED0 and an index, institutions are "Institution N", cities "City N" and websites institution-N.example. It holds no real record: no organization, person, address or site here names anybody, and the pipeline stages, dates and counts are what the suites measure. Country names are the world\'s own.';
 
 foreach ( $wpcpm_data['institutions'] as $wpcpm_i => $wpcpm_row ) {
 	foreach ( array( 'name' => $wpcpm_names, 'city' => $wpcpm_cities, 'website' => $wpcpm_sites ) as $wpcpm_key => $wpcpm_map ) {

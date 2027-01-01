@@ -31,7 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `redirects`), streamed into a temporary file that is removed on every path, success and failure alike.
  *
  * **Never on a rehearsal or development copy.** `may_fetch()` answers false where
- * `WPCPM_Institutions_Move::rehearsal()` answers true; there every listed file stays listed and none is stored.
+ * `WPCPM_People_Move::rehearsal()` answers true; there every listed file stays listed and none is stored.
  *
  * **The account's own screenshots** (`WPCPM_Student_Report_Form::META_IMAGES`) are read and answered by column by
  * `copy_account_images()`, and left in place on the account (I12): nothing here writes an account's meta. One
@@ -179,7 +179,7 @@ final class WPCPM_People_Files {
 	 * @return bool
 	 */
 	public static function may_fetch(): bool {
-		return ! WPCPM_Institutions_Move::rehearsal();
+		return ! WPCPM_People_Move::rehearsal();
 	}
 
 	/**

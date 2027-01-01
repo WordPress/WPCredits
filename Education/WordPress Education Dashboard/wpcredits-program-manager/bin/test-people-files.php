@@ -27,7 +27,7 @@
  * - **`progress()`** counts listed, stored and failed per column.
  * - **Nothing leaves the site but the GETs of the listed links:** no email, no Airtable write.
  *
- * `WPCPM_Image_Upload`, `WPCPM_Student_Report_Form` and `WPCPM_Institutions_Move` are the plugin's own classes,
+ * `WPCPM_Image_Upload`, `WPCPM_Student_Report_Form` and `WPCPM_People_Move` are the plugin's own classes,
  * loaded as they are; `WPCPM_Private_Files` and `WPCPM_Settings` are stood in, each whole.
  *
  * Run from the plugin root:  php bin/test-people-files.php
@@ -525,7 +525,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-image-upload.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-report-pictures.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
 
 $total = 0;
 $fails = 0;
@@ -663,7 +663,7 @@ echo "\n=== may_fetch() reads the environment as the rehearsal does ===\n";
 foreach ( array( 'production' => true, 'staging' => true, 'local' => false, 'development' => false ) as $env => $may ) {
 	$GLOBALS['env'] = $env;
 	ck( "environment {$env}: " . ( $may ? 'fetches' : 'never fetches' ), WPCPM_People_Files::may_fetch(), $may );
-	ck( "environment {$env}: the same answer as WPCPM_Institutions_Move::rehearsal(), negated", WPCPM_People_Files::may_fetch(), ! WPCPM_Institutions_Move::rehearsal() );
+	ck( "environment {$env}: the same answer as WPCPM_People_Move::rehearsal(), negated", WPCPM_People_Files::may_fetch(), ! WPCPM_People_Move::rehearsal() );
 }
 
 $GLOBALS['env'] = 'production';
@@ -741,15 +741,11 @@ foreach ( array( 'local', 'development' ) as $env ) {
 
 $GLOBALS['env'] = 'production';
 
-echo "\n=== Nothing is fetched once the site keeps both records ===\n";
+echo "\n=== Nothing is fetched once the site keeps the record ===\n";
 
-// The two records' own switches, as far as the client asks: declared here, so every check above ran without them.
-if ( ! class_exists( 'WPCPM_People' ) && ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+// The record's own switch, as far as the client asks: declared here, so every check above ran without it.
+if ( ! class_exists( 'WPCPM_People' ) ) {
 	class WPCPM_People {
-		public static $on = false;
-		public static function on_site() { return self::$on; }
-	}
-	class WPCPM_Institutions_Index {
 		public static $on = false;
 		public static function on_site() { return self::$on; }
 	}
@@ -758,7 +754,6 @@ if ( ! class_exists( 'WPCPM_People' ) && ! class_exists( 'WPCPM_Institutions_Ind
 $listed_before                = serialize( get_option( WPCPM_People_Files::OPT ) );
 $GLOBALS['http']              = array();
 WPCPM_People::$on             = true;
-WPCPM_Institutions_Index::$on = true;
 ck( 'nothing fetched, nothing failed, four left', WPCPM_People_Files::fetch_listed( 0 ), array( 'fetched' => 0, 'failed' => 0, 'left' => 4 ) );
 ck( 'no request made, no temporary file, and the list left as it was, no file marked refused', array( http_calls(), leftovers(), serialize( get_option( WPCPM_People_Files::OPT ) ) === $listed_before ), array( 0, array(), true ) );
 
@@ -767,8 +762,7 @@ if ( PHP_VERSION_ID < 80100 ) {
 	$download->setAccessible( true );
 }
 ck( 'the download itself refuses too, before its request', array( $download->invoke( null, 'https://v5.airtableusercontent.com/invented/a2', '', 0.0 ), http_calls() ), array( 'closed', 0 ) );
-WPCPM_People::$on             = false;
-WPCPM_Institutions_Index::$on = false;
+WPCPM_People::$on = false;
 
 echo "\n=== A deadline in the past fetches nothing ===\n";
 

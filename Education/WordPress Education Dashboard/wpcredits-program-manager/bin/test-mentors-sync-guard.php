@@ -461,10 +461,9 @@ function lookups_run() {
 }
 
 /** A site whose index holds two schools and whose countries map holds two countries, the directory linking the Countries table. */
-function lookups_site( $on_site ) {
+function lookups_site() {
 	fresh(
 		array(
-			'institutions_on_site'    => $on_site,
 			'countries_table'         => 'Countries',
 			'institutions_name_field' => 'Name',
 			'teams_name_field'        => 'Name',
@@ -504,9 +503,9 @@ function lookups_site( $on_site ) {
 	);
 }
 
-lookups_site( true );
+lookups_site();
 $site_state = lookups_run();
-ck( 'Review Focus 2: in site mode the lookups read no Institutions and no Countries table, and still read the others',
+ck( 'Review Focus 2: the lookups read no Institutions and no Countries table, and still read the others',
 	$GLOBALS['lookup_reads'],
 	array( 'Teams', 'Languages' ) );
 ck( 'the institutions are named from the index\'s names, trimmed, a nameless row left out, and stored for the mentor page; the directory\'s countries from the stored map',
@@ -519,18 +518,12 @@ ck( 'the institutions are named from the index\'s names, trimmed, a nameless row
 		'mentors',
 	) );
 
-lookups_site( false );
-$airtable_state = lookups_run();
-ck( 'with the setting off, the lookups read every table as before, Institutions and Countries among them',
-	array( $GLOBALS['lookup_reads'], $airtable_state['lookups']['institutions'], $airtable_state['lookups']['directory_country'] ),
-	array( array( 'Institutions', 'Teams', 'Countries', 'Languages' ), array( 'recEXA00000000021' => 'From Airtable' ), array( 'recEXA00000000031' => 'Country From Airtable' ) ) );
-
-// An empty stored countries map in site mode does not blank the public list: the lookup is false, as a
+// An empty stored countries map does not blank the public list: the lookup is false, as a
 // failed read's is, with the same notice, so the list of the last whole read stands. Still no read.
-lookups_site( true );
+lookups_site();
 update_option( WPCPM_Countries::OPT_NAME, array( 'v' => WPCPM_Countries::VERSION, 'read' => time(), 'rows' => array() ) );
 $empty_state = lookups_run();
-ck( 'in site mode an empty countries map makes that lookup false with the failed lookup\'s notice, and reads nothing of Countries',
+ck( 'an empty countries map makes that lookup false with the failed lookup\'s notice, and reads nothing of Countries',
 	array( $empty_state['lookups']['directory_country'], $empty_state['notices'], $GLOBALS['lookup_reads'] ),
 	array( false, array( 'The public list of mentors was not updated: the names in the linked table Countries could not be read (the site holds no countries map).' ), array( 'Teams', 'Languages' ) ) );
 

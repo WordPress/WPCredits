@@ -1141,10 +1141,6 @@ class WPCPM_Tracks {
 
 /** The institutions index, stood in: one school. */
 class WPCPM_Institutions_Index {
-	/** The institutions' record stays in Airtable here, so the client is open (`WPCPM_Airtable::is_closed()`). */
-	public static function on_site() {
-		return false;
-	}
 	public static function row( $record_id ) {
 		return 'recSCH00000000001' === $record_id ? array( 'name' => 'School A' ) : null;
 	}
@@ -8717,13 +8713,8 @@ if ( ! function_exists( 'wp_safe_remote_get' ) ) {
 	}
 }
 
-if ( ! class_exists( 'WPCPM_Institutions_Move', false ) ) {
-	class WPCPM_Institutions_Move {
-		public static function rehearsal() {
-			return false;
-		}
-	}
-}
+// Whether this is a rehearsal copy is the import's answer: no environment is told here, so it is not one.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
 
 /** A page of the Students Reports table with one PDF attachment on one row. */
 function wpcpm_test_pdf_page( $row, $attachment ) {

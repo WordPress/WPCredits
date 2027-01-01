@@ -17,7 +17,7 @@
  *   name, then the ID, so no account shows on two pages while another is on none.
  * - The search reaches the institution's name as well as the username, the email and the name.
  * - No account is the provisioning worklist: the Confirmed institutions with no live member, ready
- *   ones first, each saying whether Airtable holds an address for it and why it cannot be given an
+ *   ones first, each saying whether the index holds an address for it and why it cannot be given an
  *   account yet, never the address. Create account is that view's bulk action and a ready row's own
  *   action, and that view alone offers it; the invitations are the account views' alone.
  * - The bulk Create account keeps the rules of the button it replaces: nothing is created while any
@@ -181,7 +181,7 @@ function sanitize_html_class( $classname, $fallback = '' ) {
 
 /**
  * The settings, as far as the screen reads them: whether Airtable is connected, and whether the
- * sync creates institution accounts too, which the No account view says.
+ * check creates institution accounts too, which the No account view says.
  */
 class WPCPM_Settings {
 	public static $connected = true;
@@ -189,21 +189,6 @@ class WPCPM_Settings {
 	public static function is_connected() { return self::$connected; }
 	public static function get() { return self::$values; }
 	public static function get_value( $key, $fallback = null ) { return isset( self::$values[ $key ] ) ? self::$values[ $key ] : $fallback; }
-}
-
-/**
- * What a drawing gives once the site keeps the record of institutions (1.123.102, Part A), the setting off again after.
- *
- * @param callable $draw What to draw.
- * @return mixed What it returned.
- */
-function in_site_mode( callable $draw ) {
-	WPCPM_Settings::$values['institutions_on_site'] = true;
-	try {
-		return $draw();
-	} finally {
-		unset( WPCPM_Settings::$values['institutions_on_site'] );
-	}
 }
 
 require_once __DIR__ . '/stubs/institution-card-url.php';
@@ -476,8 +461,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.ph
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
-// The Airtable copy's notice the screen draws under the not-connected one (release 2): nothing here is pending.
-// And the Monday email of follow-ups due (release 2), which boot() starts.
+// The Monday email of follow-ups due (release 2), which boot() starts.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
@@ -867,7 +851,7 @@ define( 'XRAY', 'recINSTMIKEX00009' );
  * One row of the pipeline index, in the shape the institutions sync writes it.
  *
  * @param string $record The record ID.
- * @param string $name   The name, as Airtable holds it.
+ * @param string $name   The name, as the index holds it.
  * @param string $stage  The stage.
  * @param string $email  The Contact Email, or '' for none.
  * @return array
@@ -1627,21 +1611,12 @@ ck( 'on it: the checkbox, then Institution, Contact and Account, the institution
 $ecole = record_row( $html, ECOLE );
 $delta = record_row( $html, DELTA );
 
-ck( 'École\'s row: its name as the index holds it, trimmed, over its record ID; Airtable holds an address for it, not printed; Ready',
+ck( 'École\'s row: its name as the index holds it, trimmed, over its record ID; the index holds an address for it, not printed; Ready',
 	array( cell( $ecole, 'institution' ), cell( $ecole, 'contact' ), cell( $ecole, 'account' ) ),
 	array( '<strong>École Example Charlie</strong><br /><code class="wpcpm-inst-record">recINSTECOLE00003</code>', 'email on record', 'Ready' ) );
-ck( 'Delta\'s: its address belongs to an account already, so the Account column says why in the institutions sync\'s own words, and the row\'s actions are View page and Manage members, where an account is added by hand',
+ck( 'Delta\'s: its address belongs to an account already, so the Account column says why, sending the reader to the school\'s details card and not to Airtable, and the row\'s actions are View page and Manage members, where an account is added by hand',
 	array( cell( $delta, 'contact' ), cell( $delta, 'account' ), array_keys( actions_in( $delta ) ), substr_count( $delta, 'toggle-row' ) ),
-	array( 'email on record', 'The Contact Email already belongs to an account on this site, which is a conflict and not a match. Under Manage members that account is adopted only when it is a mentor&#039;s; for any other, correct the Contact Email in Airtable or the account&#039;s address first.', array( 'view', 'members' ), 1 ) );
-
-// 1.123.102, Part A, items 16 and 17: in site mode the view's warning names the institution's contact email, and Delta's
-// conflict sends the reader to the school's details card, not to Airtable.
-$a16_html = in_site_mode( static function () { return html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) ); } );
-ck( 'A16 and A17: in site mode the warning names the institution\'s contact email and the conflict the details card; Airtable on neither', array(
-	has( $a16_html, '<p>Creating an account emails a password-set link to the institution&#039;s contact email. An invitation cannot be recalled once sent.</p>' ),
-	cell( record_row( $a16_html, DELTA ), 'account' ),
-	has( $a16_html, 'address Airtable holds' ),
-), array( true, esc_html( 'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school\'s page, that account is adopted only when it is a mentor\'s; for any other, correct the contact email in Your institution\'s details, on the same page, or the account\'s address first.' ), false ) );
+	array( 'email on record', 'The contact email already belongs to an account on this site, which is a conflict and not a match. Added on the school&#039;s page, that account is adopted only when it is a mentor&#039;s; for any other, correct the contact email in Your institution&#039;s details, on the same page, or the account&#039;s address first.', array( 'view', 'members' ), 1 ) );
 
 $create = actions_in( $ecole );
 
@@ -1727,10 +1702,10 @@ ck( 'a search no institution matches says so, rather than that every institution
 	array( record_ids( $no_match ), has( $no_match, 'No institutions found.' ), has( $no_match, 'Every Confirmed institution has an account.' ) ),
 	array( array(), true, false ) );
 
-$warning = '<p>Creating an account emails a password-set link to the address Airtable holds for the institution. An invitation cannot be recalled once sent.</p>';
-$switch  = '<p class="description">The sync does not create accounts: this tab is the only way one is made.</p>';
+$warning = '<p>Creating an account emails a password-set link to the institution&#039;s contact email. An invitation cannot be recalled once sent.</p>';
+$switch  = '<p class="description">The Institutions check does not create accounts: this tab is the only way one is made.</p>';
 
-ck( 'above the view\'s list, what a Create account sends, which cannot be recalled; under it, whether the sync creates these accounts too',
+ck( 'above the view\'s list, what a Create account sends, which cannot be recalled; under it, whether the Institutions check creates these accounts too',
 	array(
 		false !== strpos( $html, $warning ) && strpos( $html, $warning ) < strpos( $html, "<ul class='subsubsub'>" ),
 		false !== strpos( $html, $switch ) && strpos( $html, $switch ) > strpos( $html, '</table>' ),
@@ -1740,37 +1715,18 @@ ck( 'above the view\'s list, what a Create account sends, which cannot be recall
 
 $read_line = '<p class="wpcpm-inst-read">(from the pipeline index read 2026-09-21 14:13; memberships counted now)</p>';
 
-ck( 'and last, which half of what it lists is as old as the last sync, the index, and which was read now, the memberships, as every count on the screen that joins the two says',
+ck( 'and last, which half of what it lists was read when it was last written, the index, and which was read now, the memberships, as every count on the screen that joins the two says',
 	false !== strpos( $html, $read_line ) && strpos( $html, $read_line ) > strpos( $html, $switch ),
 	true );
-ck( 'the account views say none of it', array( has( $all_view, 'Creating an account' ), has( $all_view, 'The sync does not create accounts' ), has( $all_view, 'memberships counted now' ) ), array( false, false, false ) );
+ck( 'the account views say none of it', array( has( $all_view, 'Creating an account' ), has( $all_view, 'The Institutions check does not create accounts' ), has( $all_view, 'memberships counted now' ) ), array( false, false, false ) );
 
 WPCPM_Settings::$values['institution_provision'] = true;
-$sync_on                                         = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
+$check_on                                        = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
 WPCPM_Settings::$values['institution_provision'] = false;
 
-ck( 'and when the sync creates them too, it says so', has( $sync_on, '<p class="description">The sync creates these accounts too, by the same rule, on top of anything made here.</p>' ), true );
+ck( 'and when the Institutions check creates them too, it says so', has( $check_on, '<p class="description">The Institutions check creates these accounts too, by the same rule, on top of anything made here.</p>' ), true );
 
-// The Institutions check (words only): once the site keeps the institutions' record the run that creates these accounts
-// syncs with nothing, and the line under the list names it, in both of its forms; with the setting off both are as above.
-$check_lines = in_site_mode(
-	static function () {
-		$off = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
-
-		WPCPM_Settings::$values['institution_provision'] = true;
-		$on                                              = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
-		WPCPM_Settings::$values['institution_provision'] = false;
-
-		return array(
-			has( $off, '<p class="description">The Institutions check does not create accounts: this tab is the only way one is made.</p>' ),
-			has( $on, '<p class="description">The Institutions check creates these accounts too, by the same rule, on top of anything made here.</p>' ),
-			1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $off . $on ), ENT_QUOTES ) ),
-		);
-	}
-);
-ck( 'in site mode the line under the list names the Institutions check, whether it creates these accounts or not, and nothing on the view says sync; with the setting off the view says it',
-	array( $check_lines, 1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $html . $sync_on ), ENT_QUOTES ) ) ),
-	array( array( true, true, false ), true ) );
+ck( 'and nothing on the view says sync, whether it creates these accounts or not', preg_match( '/sync/i', html_entity_decode( strip_tags( $html . $check_on ), ENT_QUOTES ) ), 0 );
 ck( 'no address is printed on the view, only whether there is one', array( has( $html, '@' ), has( $all_view, '@' ) ), array( false, false ) );
 
 // École's agreement not recorded, and nobody acting for it: its own row says so, and no other row waits for it.
@@ -1854,7 +1810,7 @@ the_site();
 manager( 60 );
 $both = $tick( array( ECOLE, DELTA ) );
 
-ck( 'Create account on École and Delta provisions École alone, once, as the manager who pressed, from the address Airtable holds for it, and queues its invitation',
+ck( 'Create account on École and Delta provisions École alone, once, as the manager who pressed, from the address the index holds for it, and queues its invitation',
 	array(
 		count( $GLOBALS['inserted'] ),
 		isset( $GLOBALS['inserted'][0] ) ? array( $GLOBALS['inserted'][0]['user_email'], $GLOBALS['inserted'][0]['role'] ) : null,
@@ -2245,17 +2201,14 @@ ck( 'every form on it comes back to it: Nora\'s and Ben\'s Remove, Re-add for Ad
 			array( '_wpnonce' => wp_create_nonce( 'wpcpm_agreement_upload_' . ZETA ), 'action' => 'wpcpm_agreement_upload', 'wpcpm_agreement_record' => ZETA, 'wpcpm_agreement_signed' => '0' ),
 		),
 	) );
-ck( 'the members\' addresses are printed on the view, as the Institution Dashboard\'s People card prints them, since a manager adds and removes accounts by address: Nora\'s and Ben\'s, Ada\'s among the former members, and the Contact Email no member holds',
+ck( 'the members\' addresses are printed on the view, as the Institution Dashboard\'s People card prints them, since a manager adds and removes accounts by address: Nora\'s and Ben\'s, Ada\'s among the former members, and the contact email no member holds',
 	array(
 		has( $view_body, '<span class="wpcpm-people__email">nquist@example.test</span>' ),
 		has( $view_body, '<span class="wpcpm-people__email">bokafor@example.test</span>' ),
 		has( (string) strstr( $view_body, '>Former members<' ), '<span class="wpcpm-people__email">amoreau@example.test</span>' ),
-		has( $view_body, 'Airtable names office@zeta.example as the contact' ),
+		has( $view_body, esc_html( 'office@zeta.example is the institution\'s contact, and no member holds that address. Add it below if that person should see the school\'s students here.' ) ) && ! has( $view_body, 'Airtable names' ),
 	),
 	array( true, true, true, true ) );
-// 1.123.102, Part A, item 19: in site mode the contact is the institution's own.
-$a19_body = in_site_mode( static function () { return html_of( page_for( screen( array( 'wpcpm_institution' => ZETA ) ) ) ); } );
-ck( 'A19: in site mode the line names office@zeta.example as the institution\'s contact, and Airtable no longer', array( has( $a19_body, esc_html( 'office@zeta.example is the institution\'s contact, and no member holds that address. Add it below if that person should see the school\'s students here.' ) ), has( $a19_body, 'Airtable names' ) ), array( true, false ) );
 ck( 'with no signed copy waiting, every button on the view is one of core\'s: Nora\'s and Ben\'s Remove as Re-add and Add account are, and Upload the signed agreement as the primary one, the Institution Dashboard\'s own button classes nowhere on it',
 	array(
 		substr_count( $view_body, '<button type="submit" class="button button-secondary wpcpm-people__remove" data-wpcpm-confirm=' ),
@@ -2371,20 +2324,16 @@ seat( 113, 'Ana Manager', 'amanager', array( 'administrator' ) );
 $unknown = array();
 foreach ( array( 'recINSTNOPEX00099', strtolower( ZETA ), 'not-a-record' ) as $asked ) {
 	$asked_page        = html_of( page_for( screen( array( 'wpcpm_institution' => $asked ) ) ) );
-	$unknown[ $asked ] = array( has( $asked_page, '<p>No institution record has that ID. If it should be here, run the institutions sync on the <a href="https://example.test/wp-admin/admin.php?page=wpcpm-institutions&#038;tab=sync">Sync and storage tab</a>.</p>' ), back_of( $asked_page ), has( $asked_page, 'wpcpm-people' ), has( $asked_page, '<form' ), has( $asked_page, $asked ), $GLOBALS['queries'], $GLOBALS['member_reads'] );
+	$unknown[ $asked ] = array( has( $asked_page, '<p>No institution record has that ID.</p>' ), back_of( $asked_page ), has( $asked_page, 'wpcpm-people' ), has( $asked_page, '<form' ), has( $asked_page, $asked ), $GLOBALS['queries'], $GLOBALS['member_reads'] );
 }
 
-ck( 'a record the pipeline index does not hold, one in another case among them, and a value that is no record ID at all are each said to be none, with the remedy, the sync, on its tab, and the way back to the list, and nothing else is drawn or read for them; the value is never printed',
+ck( 'a record the pipeline index does not hold, one in another case among them, and a value that is no record ID at all are each said to be none, with the way back to the list, and nothing else is drawn or read for them; the value is never printed',
 	$unknown,
 	array_fill_keys(
 		array( 'recINSTNOPEX00099', strtolower( ZETA ), 'not-a-record' ),
 		array( true, array( 'https://example.test/wp-admin/admin.php', array( 'page' => 'wpcpm-institutions', 'tab' => 'accounts' ) ), false, false, false, array(), array() )
 	) );
-// 1.123.102, Part A, item 15: in site mode no sync can bring the record, so the sentence stands alone.
-$a15_page = in_site_mode( static function () { return html_of( page_for( screen( array( 'wpcpm_institution' => 'recINSTNOPEX00099' ) ) ) ); } );
-ck( 'A15: in site mode the view says no record has that ID and sends nobody to the sync', array( has( $a15_page, '<p>No institution record has that ID.</p>' ), has( $a15_page, 'If it should be here' ) ), array( true, false ) );
-
-// An Add account pressed on a view whose record a sync has since dropped lands on that record's
+// An Add account pressed on a view whose record the index has since dropped lands on that record's
 // view, which draws no block: the outcome is printed all the same, on the block's anchor, and is
 // taken, not left in user meta for the next block to print.
 manager( 116 );
@@ -2405,7 +2354,7 @@ ck( 'a press that landed on the view of a record the index no longer holds is to
 		in_order(
 			$dropped,
 			array(
-				'outcome'  => '<div class="wpcpm-people wpcpm-people--admin" id="wpcpm-people"><p class="wpcpm-people__message is-error" role="status">That institution is not in the pipeline index. Run the institutions sync, then try again.</p></div>',
+				'outcome'  => '<div class="wpcpm-people wpcpm-people--admin" id="wpcpm-people"><p class="wpcpm-people__message is-error" role="status">That institution is not among the site&#039;s institutions.</p></div>',
 				'sentence' => '<p>No institution record has that ID.',
 			)
 		),
@@ -2763,28 +2712,24 @@ ck( 'the module\'s names for the option and the tab are the table\'s; the bulk n
 
 the_site();
 manager( 90 );
-WPCPM_Settings::$connected = false;
 WPCPM_Flash::set( 'institutions', 'invited' );
-$top_to_bottom             = html_of( page_for( screen() ) );
-WPCPM_Settings::$connected = true;
+$top_to_bottom = html_of( page_for( screen() ) );
 
-ck( 'the Accounts tab reads top to bottom: the press\'s notice and the warning that Airtable is not connected, each once, above the tab bar, then the accounts locked today, the invitations card and the list',
+ck( 'the Accounts tab reads top to bottom: the press\'s notice, once, above the tab bar, then the accounts locked today, the invitations card and the list',
 	array(
 		in_order(
 			$top_to_bottom,
 			array(
 				'notice'      => '<div class="notice notice-success is-dismissible">',
-				'warning'     => 'Airtable is not connected yet, so no institutions can be synced.',
 				'bar'         => '<nav class="nav-tab-wrapper',
 				'locked'      => '1 institution account is locked out of roster changes for the rest of today.',
 				'invitations' => '<div class="wpcpm-card wpcpm-invites">',
 				'list'        => '<h2>Institution accounts <span class="wpcpm-count">6</span></h2>',
 			)
 		),
-		substr_count( $top_to_bottom, 'Airtable is not connected yet' ),
 		substr_count( $top_to_bottom, 'is-dismissible' ),
 	),
-	array( array( 'notice', 'warning', 'bar', 'locked', 'invitations', 'list' ), 1, 1 ) );
+	array( array( 'notice', 'bar', 'locked', 'invitations', 'list' ), 1 ) );
 ck( 'and no address is printed anywhere on it: the locked accounts are named by name and username', array( has( $top_to_bottom, '@' ), has( $top_to_bottom, 'Ben Okafor (bokafor)' ) ), array( false, true ) );
 
 the_site();

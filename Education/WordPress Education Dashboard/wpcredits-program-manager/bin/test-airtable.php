@@ -1048,11 +1048,16 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 /**
  * The code, the sentence and the data of each error a read of the old base can end in, in the mode given.
  *
- * @param bool $on Whether the site keeps the record.
+ * @param bool $on Whether the site keeps the record, and a command run by hand does the reading: nothing else can then.
  * @return array[] By case: the code, the sentence, the data.
  */
 function mode_errors( $on ) {
 	WPCPM_People::$on = $on;
+	$read             = static function ( $client, $table ) use ( $on ) {
+		$call = static function () use ( $client, $table ) { return $client->fetch_page( $table ); };
+
+		return $on ? WPCPM_Airtable::by_hand( $call ) : $call();
+	};
 	$client           = new WPCPM_Airtable( array( 'api_token' => 'pat-test', 'base_id' => 'appTEST' ) );
 	$said             = array();
 	$cases            = array(
@@ -1066,16 +1071,16 @@ function mode_errors( $on ) {
 	foreach ( $cases as $case => $answers ) {
 		fresh();
 		array_map( 'queue', $answers );
-		$error         = $client->fetch_page( 'tblStudents' );
+		$error         = $read( $client, 'tblStudents' );
 		$said[ $case ] = is_wp_error( $error ) ? array( $error->get_error_code(), $error->get_error_message() ) : array( 'no error', '' );
 	}
 
 	fresh();
-	$error            = $client->fetch_page( '' );
+	$error            = $read( $client, '' );
 	$said['no table'] = is_wp_error( $error ) ? array( $error->get_error_code(), $error->get_error_message() ) : array( 'no error', '' );
 
 	fresh();
-	$error                 = ( new WPCPM_Airtable( array( 'api_token' => '', 'base_id' => 'appTEST' ) ) )->fetch_page( 'tblStudents' );
+	$error                 = $read( new WPCPM_Airtable( array( 'api_token' => '', 'base_id' => 'appTEST' ) ), 'tblStudents' );
 	$said['not connected'] = is_wp_error( $error ) ? array( $error->get_error_code(), $error->get_error_message() ) : array( 'no error', '' );
 	WPCPM_People::$on      = false;
 
@@ -1083,11 +1088,74 @@ function mode_errors( $on ) {
 }
 
 $errors_off = mode_errors( false );
-$errors_on  = mode_errors( true );
 ck( 'before the switch every one of them names Airtable but a dead connection, which is told in WordPress\'s own words',
 	array_keys( array_filter( $errors_off, static function ( $said ) { return false === strpos( $said[1], 'Airtable' ); } ) ),
 	array( 'no answer' ) );
-ck( 'once the site keeps the record none does, and each keeps its code',
+/* ---- the site keeps the record: no request leaves ------------------------- */
+
+echo "\n=== The site keeps the record of students and mentors: no request leaves ===\n";
+
+/**
+ * Every way the client sends, once each: its error's code, or 'sent' when the request left, and how many left.
+ *
+ * The transport answers every request the same way, so a call that gets through counts as sent whatever it makes of
+ * the answer.
+ *
+ * @param bool  $people   Whether the site keeps the record of students and mentors.
+ * @param bool  $by_hand  Whether each call is made through `by_hand()`.
+ * @param array $settings Connection settings over the usual ones.
+ * @return array[] By way: the error's code or 'sent', and the number of requests.
+ */
+function every_way( $people, $by_hand = false, array $settings = array() ) {
+	WPCPM_People::$on = $people;
+	$client           = new WPCPM_Airtable( array_merge( array( 'api_token' => 'pat-test', 'base_id' => 'appTEST', 'schema_token' => 'pat-schema' ), $settings ) );
+	$row              = 'recAAAAAAAAAAAAAA';
+	$ways             = array(
+		'read page'       => static function () use ( $client ) { return $client->fetch_page( 'tblStudents' ); },
+		'read table'      => static function () use ( $client ) { return $client->fetch_all( 'tblStudents' ); },
+		'get record'      => static function () use ( $client, $row ) { return $client->get_record( 'tblStudents', $row ); },
+		'read comments'   => static function () use ( $client, $row ) { return $client->fetch_comments( 'tblStudents', $row ); },
+		'create'          => static function () use ( $client ) { return $client->create_records( 'tblStudents', array( array( 'fields' => array( 'Name' => 'Example' ) ) ) ); },
+		'update'          => static function () use ( $client, $row ) { return $client->update_records( 'tblStudents', array( array( 'id' => $row, 'fields' => array( 'Name' => 'Example' ) ) ) ); },
+		'delete'          => static function () use ( $client, $row ) { return $client->delete_records( 'tblStudents', array( $row ) ); },
+		'schema'          => static function () use ( $client ) { return $client->fetch_schema(); },
+		'schema copy'     => static function () use ( $client ) { return $client->cached_schema(); },
+		'bases'           => static function () use ( $client ) { return $client->read_bases(); },
+		'create column'   => static function () use ( $client ) { return $client->create_field( 'tblStudents', array( 'name' => 'Example', 'type' => 'singleLineText' ) ); },
+		'test connection' => static function () use ( $client ) { return $client->test_connection( 'tblStudents' ); },
+	);
+	$said             = array();
+
+	foreach ( $ways as $way => $call ) {
+		fresh();
+		queue( response( 200, array( 'records' => array(), 'comments' => array(), 'bases' => array(), 'tables' => array( array( 'id' => 'tblStudents', 'name' => 'Students' ) ) ) ) );
+		$answer       = $by_hand ? WPCPM_Airtable::by_hand( $call ) : $call();
+		$said[ $way ] = array( sent() ? 'sent' : ( is_wp_error( $answer ) ? $answer->get_error_code() : 'answered' ), sent() );
+	}
+
+	WPCPM_People::$on = false;
+
+	return $said;
+}
+
+$ways       = array( 'read page', 'read table', 'get record', 'read comments', 'create', 'update', 'delete', 'schema', 'schema copy', 'bases', 'create column', 'test connection' );
+$all_sent   = array_fill_keys( $ways, array( 'sent', 1 ) );
+$all_closed = array_fill_keys( $ways, array( 'wpcpm_airtable_closed', 0 ) );
+
+ck( 'while the site does not keep the record of students and mentors, every way of the client sends', every_way( false ), $all_sent );
+ck( 'once it does, no way sends: each answers the closed error, with a token and a base saved', every_way( true ), $all_closed );
+ck( 'and the same with none saved, so no screen is told to add one',
+	every_way( true, false, array( 'api_token' => '', 'base_id' => '', 'schema_token' => '' ) ),
+	$all_closed );
+ck( 'outside WP-CLI by_hand() opens nothing', array( defined( 'WP_CLI' ), every_way( true, true ) ), array( false, $all_closed ) );
+
+define( 'WP_CLI', true );
+
+ck( 'being in WP-CLI alone opens nothing either: a command asks for it', every_way( true ), $all_closed );
+ck( 'a command run by hand that asks through by_hand() still sends, every way', every_way( true, true ), $all_sent );
+
+$errors_on = mode_errors( true );
+ck( 'once the site keeps the record, what goes wrong in such a command names Airtable nowhere, and each error keeps its code',
 	array( array_keys( array_filter( $errors_on, static function ( $said ) { return false !== strpos( $said[1], 'Airtable' ); } ) ), array_map( static function ( $said ) { return $said[0]; }, $errors_on ) ),
 	array( array(), array_map( static function ( $said ) { return $said[0]; }, $errors_off ) ) );
 ck( 'and each says what happened and what to do, in the words of the old base',
@@ -1102,96 +1170,16 @@ ck( 'and each says what happened and what to do, in the words of the old base',
 		'not connected' => 'The connection to the old base is not set up, so nothing was sent to it. Tell the person who maintains the site.',
 	) );
 
-/* ---- the site keeps both records: no request leaves ------------------------ */
-
-echo "\n=== The site keeps both records: no request leaves ===\n";
-
-if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
-	/** The institutions' record, as far as the client asks: whether the site keeps it. */
-	class WPCPM_Institutions_Index {
-		public static $on = false;
-
-		public static function on_site() {
-			return self::$on;
-		}
-	}
-}
-
-/**
- * Every way the client sends, once each: its error's code, or 'sent' when the request left, and how many left.
- *
- * The transport answers every request the same way, so a call that gets through counts as sent whatever it makes of
- * the answer.
- *
- * @param bool  $people       Whether the site keeps the record of students and mentors.
- * @param bool  $institutions Whether it keeps the institutions' record.
- * @param bool  $by_hand      Whether each call is made through `by_hand()`.
- * @param array $settings     Connection settings over the usual ones.
- * @return array[] By way: the error's code or 'sent', and the number of requests.
- */
-function every_way( $people, $institutions, $by_hand = false, array $settings = array() ) {
-	WPCPM_People::$on             = $people;
-	WPCPM_Institutions_Index::$on = $institutions;
-	$client                       = new WPCPM_Airtable( array_merge( array( 'api_token' => 'pat-test', 'base_id' => 'appTEST', 'schema_token' => 'pat-schema' ), $settings ) );
-	$row                          = 'recAAAAAAAAAAAAAA';
-	$ways                         = array(
-		'read page'       => static function () use ( $client ) { return $client->fetch_page( 'tblStudents' ); },
-		'read table'      => static function () use ( $client ) { return $client->fetch_all( 'tblStudents' ); },
-		'get record'      => static function () use ( $client, $row ) { return $client->get_record( 'tblStudents', $row ); },
-		'read comments'   => static function () use ( $client, $row ) { return $client->fetch_comments( 'tblStudents', $row ); },
-		'create'          => static function () use ( $client ) { return $client->create_records( 'tblStudents', array( array( 'fields' => array( 'Name' => 'Example' ) ) ) ); },
-		'update'          => static function () use ( $client, $row ) { return $client->update_records( 'tblStudents', array( array( 'id' => $row, 'fields' => array( 'Name' => 'Example' ) ) ) ); },
-		'delete'          => static function () use ( $client, $row ) { return $client->delete_records( 'tblStudents', array( $row ) ); },
-		'schema'          => static function () use ( $client ) { return $client->fetch_schema(); },
-		'schema copy'     => static function () use ( $client ) { return $client->cached_schema(); },
-		'bases'           => static function () use ( $client ) { return $client->read_bases(); },
-		'create column'   => static function () use ( $client ) { return $client->create_field( 'tblStudents', array( 'name' => 'Example', 'type' => 'singleLineText' ) ); },
-		'test connection' => static function () use ( $client ) { return $client->test_connection( 'tblStudents' ); },
-	);
-	$said                         = array();
-
-	foreach ( $ways as $way => $call ) {
-		fresh();
-		queue( response( 200, array( 'records' => array(), 'comments' => array(), 'bases' => array(), 'tables' => array( array( 'id' => 'tblStudents', 'name' => 'Students' ) ) ) ) );
-		$answer       = $by_hand ? WPCPM_Airtable::by_hand( $call ) : $call();
-		$said[ $way ] = array( sent() ? 'sent' : ( is_wp_error( $answer ) ? $answer->get_error_code() : 'answered' ), sent() );
-	}
-
-	WPCPM_People::$on             = false;
-	WPCPM_Institutions_Index::$on = false;
-
-	return $said;
-}
-
-$ways       = array( 'read page', 'read table', 'get record', 'read comments', 'create', 'update', 'delete', 'schema', 'schema copy', 'bases', 'create column', 'test connection' );
-$all_sent   = array_fill_keys( $ways, array( 'sent', 1 ) );
-$all_closed = array_fill_keys( $ways, array( 'wpcpm_airtable_closed', 0 ) );
-
-ck( 'while the site keeps neither record, or only one of the two, every way of the client sends as before',
-	array( every_way( false, false ), every_way( true, false ), every_way( false, true ) ),
-	array( $all_sent, $all_sent, $all_sent ) );
-ck( 'once it keeps both, no way sends: each answers the closed error, with a token and a base saved', every_way( true, true ), $all_closed );
-ck( 'and the same with none saved, so no screen is told to add one',
-	every_way( true, true, false, array( 'api_token' => '', 'base_id' => '', 'schema_token' => '' ) ),
-	$all_closed );
-ck( 'outside WP-CLI by_hand() opens nothing', array( defined( 'WP_CLI' ), every_way( true, true, true ) ), array( false, $all_closed ) );
-
-define( 'WP_CLI', true );
-
-ck( 'being in WP-CLI alone opens nothing either: a command asks for it', every_way( true, true ), $all_closed );
-ck( 'a command run by hand that asks through by_hand() still sends, every way', every_way( true, true, true ), $all_sent );
-
-WPCPM_People::$on             = true;
-WPCPM_Institutions_Index::$on = true;
-$during                       = array();
-$answer                       = WPCPM_Airtable::by_hand( static function () use ( &$during ) {
+WPCPM_People::$on = true;
+$during           = array();
+$answer           = WPCPM_Airtable::by_hand( static function () use ( &$during ) {
 	$during[] = WPCPM_Airtable::is_closed();
 	WPCPM_Airtable::by_hand( static function () {} );
 	$during[] = WPCPM_Airtable::is_closed();
 
 	return 'its answer';
 } );
-$after                        = WPCPM_Airtable::is_closed();
+$after            = WPCPM_Airtable::is_closed();
 
 try {
 	WPCPM_Airtable::by_hand( static function () { throw new RuntimeException( 'the command stopped' ); } );
@@ -1219,8 +1207,7 @@ ck( 'by_hand() asks once to be closed first at shutdown, and that closes a base 
 fresh();
 $closed_error = ( new WPCPM_Airtable( array( 'api_token' => '', 'base_id' => '' ) ) )->fetch_page( 'tblStudents' );
 ck( 'the closed error names neither Airtable nor a connection to set up', array( $closed_error->get_error_message() ), array( 'The site works from its own records, so nothing is read from the old base or sent to it.' ) );
-WPCPM_People::$on             = false;
-WPCPM_Institutions_Index::$on = false;
+WPCPM_People::$on = false;
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 

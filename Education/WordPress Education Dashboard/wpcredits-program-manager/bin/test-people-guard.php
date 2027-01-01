@@ -93,10 +93,6 @@ function get_posts( array $args ) {
 	return $out;
 }
 
-/** The institutions' index, as far as institutions reads it. */
-class WPCPM_Institutions_Index {
-	public static function on_site() { rec( 'institutions:on_site' ); return $GLOBALS['S']['institutions']; }
-}
 /** The two syncs: whether each runs, and the copies the students sync keeps. */
 class WPCPM_Students_Sync {
 	public static function is_running() { rec( 'students:is_running' ); return $GLOBALS['S']['running']['students']; }
@@ -278,7 +274,6 @@ function run( $started, array $extra = array() ) {
 /** A site where every condition is met. */
 function site() {
 	$GLOBALS['S'] = array(
-		'institutions'  => true,
 		'running'       => array( 'students' => false, 'mentors' => false ),
 		'opts'          => array(
 			'wpcpm_people_freeze'        => array( 'since' => FROZE, 'until' => FROZE + 7140, 'by' => 1, 'moved' => 0 ),

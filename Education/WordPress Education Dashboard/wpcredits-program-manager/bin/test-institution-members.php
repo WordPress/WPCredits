@@ -187,8 +187,6 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 	class WPCPM_Institutions_Index {
 		public static function has( $r ) { return isset( $GLOBALS['index'][ $r ] ); }
 		public static function row( $r ) { return $GLOBALS['index'][ $r ] ?? null; }
-		// The record of institutions is Airtable's here unless a check says the site keeps it.
-		public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
 	}
 }
 if ( ! class_exists( 'WPCPM_Institutions' ) ) {
@@ -644,15 +642,8 @@ $bad_on                    = $bad_record();
 $GLOBALS['people_on_site'] = false;
 ck( 'a malformed record ID is refused in each mode\'s words', array( $bad_off, $bad_on ), array( 'That is not an Airtable record ID.', 'That is not an institution\'s record ID.' ) );
 
-// The Institutions check (words only): a record the index does not hold is refused with the run to try named, the
-// institutions sync while Airtable keeps the institutions' record and the Institutions check once the site does.
-$unheld     = static function () use ( $NONE ) { return WPCPM_Institution_Members::attach( 7, $NONE, 'manager', 1 )->get_error_message(); };
-$unheld_off = $unheld();
-
-$GLOBALS['institutions_on_site'] = true;
-$unheld_on                       = $unheld();
-$GLOBALS['institutions_on_site'] = false;
-ck( 'a record the index does not hold is refused naming the run in each state\'s words', array( $unheld_off, $unheld_on ), array( 'That institution is not in the pipeline index yet. Run the institutions sync, then try again.', 'That institution is not in the pipeline index yet. Run the Institutions check, then try again.' ) );
+// No run adds a school to the site's list, so none is named.
+ck( 'a record the site\'s list does not hold is refused, and no run is named', WPCPM_Institution_Members::attach( 7, $NONE, 'manager', 1 )->get_error_message(), 'That institution is not among the site\'s institutions.' );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -611,8 +611,6 @@ class WPCPM_Institution_Roster {
 	public static function locked_today() { return isset( $GLOBALS['locked'] ) ? $GLOBALS['locked'] : array(); }
 }
 class WPCPM_Institutions_Index {
-	// Whether the site keeps the record of institutions (1.123.102, Part B): off unless a check turns it on.
-	public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
 	public static function rows() { return isset( $GLOBALS['inst_rows'] ) ? $GLOBALS['inst_rows'] : array(); }
 	public static function row( $id ) { return isset( $GLOBALS['inst_rows'][ (string) $id ] ) ? $GLOBALS['inst_rows'][ (string) $id ] : null; }
 	public static function has( $id ) { return isset( $GLOBALS['inst_rows'][ (string) $id ] ); }
@@ -757,8 +755,8 @@ class WPCPM_Institutions {
 	const ACTION_SYNC   = 'wpcpm_institutions_sync';
 	const ACTION_CANCEL = 'wpcpm_institutions_cancel';
 	const ACTION_PROBE  = 'wpcpm_institutions_probe';
-	/** The run's outcomes in the words the real class gives once the site keeps the institutions' record; none before. */
-	public static function check_messages() { return empty( $GLOBALS['on_site'] ) ? array() : array( 'started' => array( 'success', 'Check started.' ) ); }
+	/** The run's outcomes, in the real class's words. */
+	public static function check_messages() { return array( 'started' => array( 'success', 'Check started.' ) ); }
 	public static function queue_messages() { return array_merge( array( 'app-approved' => array( 'success', 'The application is approved.' ) ), isset( $GLOBALS['wpcpm_test_extra_queue_messages'] ) ? (array) $GLOBALS['wpcpm_test_extra_queue_messages'] : array() ); }
 	/**
 	 * The answers table, the real one's: the Institutions screen's class is read in under another
@@ -834,15 +832,12 @@ class WPCPM_Institution_People {
 }
 /**
  * What an approval would do with a school the site already has, as a check says it: the verdict itself is
- * bin/test-institution-approval.php's. Null with the setting off, as the real one answers; every ask is recorded,
- * so a check can say none was made.
+ * bin/test-institution-approval.php's. Null where no school matches; every ask is recorded, so a check can say
+ * which were made.
  */
 class WPCPM_Institution_Approval {
 	public static function join_preview( $application_id ) {
 		$GLOBALS['join_previews'][] = (int) $application_id;
-		if ( ! WPCPM_Institutions_Index::on_site() ) {
-			return null;
-		}
 		return $GLOBALS['join_preview'][ (int) $application_id ] ?? null;
 	}
 	public static function is_half_done( $application_id ) { return in_array( (int) $application_id, $GLOBALS['half_done'] ?? array(), true ); }
@@ -859,7 +854,7 @@ class WPCPM_Institution_Agreement {
 	public static function summary( $record ) { $GLOBALS['summary_read'] = ( $GLOBALS['summary_read'] ?? 0 ) + 1; return array( 'state' => isset( $GLOBALS['agr_summary'][ $record ] ) ? $GLOBALS['agr_summary'][ $record ] : 'none' ); }
 	/** The real rule, word for word (1.123.102, Part B and round 3, V4): why a revoked agreement may not be reinstated. */
 	// The real words, which bin/test-institution-agreements-view.php reads from the class itself.
-	public static function reinstate_blocked_line( array $block ) { return 'unlisted' === $block['reason'] ? 'Not in the site\'s list of institutions any more, so its agreement cannot be reinstated.' : sprintf( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ? 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.' : 'At the stage "%s". Reinstate after it moves to an active stage in Airtable.', (string) $block['stage'] ); }
+	public static function reinstate_blocked_line( array $block ) { return 'unlisted' === $block['reason'] ? 'Not in the site\'s list of institutions any more, so its agreement cannot be reinstated.' : sprintf( 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.', (string) $block['stage'] ); }
 	public static function reinstate_block( $record ) {
 		$row = WPCPM_Institutions_Index::row( trim( (string) $record ) );
 		if ( ! is_array( $row ) ) {
@@ -2323,16 +2318,11 @@ $join_line_of = static function ( $html ) {
 };
 
 $GLOBALS['join_previews'] = array();
-$GLOBALS['join_preview']  = array( 501 => $join_school( array( 'members' => 2, 'refusal' => 'wpcpm_app_has_member', 'reason' => 'The reason.' ) ) );
-$join_off                 = $join_card();
+$GLOBALS['join_preview']  = array();
+$join_none                = $join_card();
 // The digest is the card's markup as the code before this line was drawn it, from this fixture, as any day draws it.
 // Repinned 30 Dec 2026 (1.123.145): each application is a line now; between the two drawings nothing else differs.
-ck( 'with the setting off the card asks for no preview and is drawn exactly as today', array( $GLOBALS['join_previews'], $join_off === $apps, md5( on_any_day( card_before_139( $join_off ), clock_days() ) ), $join_line_of( $join_off ) ), array( array(), true, '2411c895024ad3ee3b0fb94f17c38905', '' ) );
-
-$GLOBALS['on_site']      = true;
-$GLOBALS['join_preview'] = array();
-$join_none               = $join_card();
-ck( 'with the setting on and no school matched, the card is drawn exactly as today', array( md5( on_any_day( card_before_139( $join_none ), clock_days() ) ), $join_line_of( $join_none ) ), array( '2411c895024ad3ee3b0fb94f17c38905', '' ) );
+ck( 'with no school matched the card asks about each open application and is drawn exactly as before the line', array( $GLOBALS['join_previews'], md5( on_any_day( card_before_139( $join_none ), clock_days() ) ), $join_line_of( $join_none ) ), array( array( 501, 502 ), '2411c895024ad3ee3b0fb94f17c38905', '' ) );
 
 $join_href = 'https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=recEXA00000000003';
 $join_cases = array(
@@ -2458,7 +2448,6 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Institution applications: a match that will be joined', $join_real_will, 'administrator' );
 	wpcpm_layout_keep( 'Institution applications: a match that cannot be joined', $join_real_wont, 'administrator' );
 }
-$GLOBALS['on_site'] = false;
 unset( $GLOBALS['join_preview'], $GLOBALS['join_previews'] );
 
 // "Read the application" folds in the Institutions screen's own answers table, drawn by its real
@@ -2504,11 +2493,9 @@ ck( 'each application says what the site noticed, before its answers, its state 
 	1 === preg_match( '#id="wpcpm-application-501"><h4.*?</p><ol class="wpcpm-ui-stages"><li class="wpcpm-ui-stages__item wpcpm-ui-stages__item--now" aria-current="step">(?:(?!</ol>).)*</ol><p data-checks="501[^>]*></p><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary[^>]*>.*?Read the application#s', $apps ),
 	has( $apps, 'Institutions screen to read which' ),
 ), array( array( '501|new|', '502|held|' ), true, false ) );
-$GLOBALS['on_site']      = true;
 $GLOBALS['join_preview'] = array( 501 => $join_school( array() ) );
 $GLOBALS['join_previews'] = array();
 ck( 'and the school an approval joins is handed over with it, asked for once', array( $checks_at( $join_card() )[0] ?? '', count( array_keys( $GLOBALS['join_previews'], 501, true ) ) ), array( '501|new|recEXA00000000003', 1 ) );
-$GLOBALS['on_site'] = false;
 unset( $GLOBALS['join_preview'], $GLOBALS['join_previews'] );
 
 $GLOBALS['look_alikes'] = array( 502 => array( 501 ) );
@@ -2821,7 +2808,7 @@ unset( $GLOBALS['flags_mode'], $GLOBALS['student_page'], $GLOBALS['opts'][ WPCPM
 $health = capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_health( $data['health'], $data['locked'] ); } );
 ck( 'the error is printed verbatim and escaped', has( $health, 'HTTP 429 from Airtable &lt;b&gt;x&lt;/b&gt;' ), true );
 ck( 'the locked account is named', has( $health, 'Rep One' ), true );
-ck( 'the probe verdict and the invitation run are there', has( $health, 'blocked' ) && has( $health, '3 of 5' ), true );
+ck( 'the probe verdict and the invitation run are there', has( $health, 'The storage test passed: no stored agreement opens from outside the site.' ) && has( $health, '3 of 5' ), true );
 // The mail line reads the email log: the latest email by its name, its address masked, when, and its
 // status in a sentence of its own; then the last day's failures; each linked to the Email log.
 // Some names hold a "to" of their own ("..., to Administrators"), so the address follows "sent to"
@@ -2912,7 +2899,7 @@ $figures_at = static function ( $t ) { return esc_html( wp_date( get_option( 'da
 ck( 'and the card draws it as every sync: its name, Idle, when the stored set was read, the next Monday, the failed run\'s sentence as its last error, and Open to the Connection tab of Settings', array(
 	substr_count( $figures_health, '<tr role="row"><th scope="row"' ),
 	has_words( $figures_health, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">Outcome figures</th><td class="wpcpm-ui-cell--text" role="cell" data-label="State">Idle</td><td class="wpcpm-ui-cell--date" role="cell" data-label="Last run">' . $figures_at( 1756710000 ) . '</td><td class="wpcpm-ui-cell--date" role="cell" data-label="Next run">' . $figures_at( 1757919600 ) . '</td><td class="wpcpm-ui-cell--token" role="cell" data-label="Last error">Failed: Airtable refused the token.</td><td class="wpcpm-ui-cell--action" role="cell"><a class="wpcpm-btn wpcpm-btn--quiet" href="https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=connection">Open<span class="screen-reader-text"> Outcome figures</span></a></td></tr>' ),
-), array( 4, true ) );
+), array( 5, true ) );
 
 
 // The weekly read is judged on the card's closed row by its own last read and by its age, never by
@@ -3204,24 +3191,13 @@ ck( 'the two-factor prompt is for the viewer', $GLOBALS['prompted'], array( 3 ) 
 ck( 'the flash on the institutions channel is drawn in the queue\'s words', has( $out, 'The application is approved.' ) && has( $out, 'wpcpm-dashboard__message--success' ), true );
 ck( 'and taken, so it shows once', isset( $GLOBALS['flash']['institutions'] ), false );
 
-// The page reads the Institutions screen's channel, so an outcome of that screen's run can be printed here. It is said
-// in the shared words until the site keeps the institutions' record, and in the Institutions check's own then.
-$check_started = array();
-
-foreach ( array( 'off' => false, 'on' => true ) as $check_state => $check_on ) {
-	$GLOBALS['on_site'] = $check_on;
-	$GLOBALS['flash']   = array( 'institutions' => 'started' );
-	$check_page         = (string) WPCPM_Administrators_Dashboard::render( array( 'title' => 'Today' ) );
-	$GLOBALS['on_site'] = false;
-
-	$check_started[ $check_state ] = array( has( $check_page, 'Sync started.' ), has( $check_page, 'Check started.' ) );
-}
-
+// The page reads the Institutions screen's channel, so an outcome of the Institutions check's run can be printed here,
+// in the check's own words.
+$GLOBALS['flash'] = array( 'institutions' => 'started' );
+$check_page       = (string) WPCPM_Administrators_Dashboard::render( array( 'title' => 'Today' ) );
 $GLOBALS['flash'] = array();
 
-ck( 'a run\'s outcome found on the Institutions screen\'s channel says sync until the site keeps the institutions\' record, and check then',
-	$check_started,
-	array( 'off' => array( true, false ), 'on' => array( false, true ) ) );
+ck( 'a run\'s outcome found on the Institutions screen\'s channel is said in the Institutions check\'s words', array( has( $check_page, 'Sync started.' ), has( $check_page, 'Check started.' ) ), array( false, true ) );
 
 // The Partnerships view (Institutions off Airtable, release 2, Task 16): its own class draws it (bin/test-institution-talks-view.php);
 // here the page's part, with the view stood in for at its contract, declared only now so every check above ran without it.
@@ -3247,7 +3223,7 @@ $talks_menu_before = array_keys( menu_items( WPCPM_Administrators_Dashboard::ren
 $GLOBALS['talks_on'] = false;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_TALKS;
 $talks_off = WPCPM_Administrators_Dashboard::render( array() );
-ck( 'Partnerships: outside site mode the menu has no Partnerships item and ?wpcpm_view=talks draws the Overview', array( array_keys( menu_items( $talks_off ) ) === $talks_menu_before, has( $talks_off, 'wpcpm-administrator--overview' ), has( $talks_off, 'data-talks-view' ), isset( menu_items( $talks_off )['Talks'] ) ), array( true, true, false, false ) );
+ck( 'Partnerships: while the view is not shown the menu has no Partnerships item and ?wpcpm_view=talks draws the Overview', array( array_keys( menu_items( $talks_off ) ) === $talks_menu_before, has( $talks_off, 'wpcpm-administrator--overview' ), has( $talks_off, 'data-talks-view' ), isset( menu_items( $talks_off )['Talks'] ) ), array( true, true, false, false ) );
 $GLOBALS['talks_on']      = true;
 $GLOBALS['talks_due']     = 3;
 $GLOBALS['talks_due_for'] = array();
@@ -3255,7 +3231,7 @@ $talks_on  = WPCPM_Administrators_Dashboard::render( array() );
 $talks_nav = menu_items( $talks_on );
 $talks_html = $talks_on;
 $talks_at  = array_search( 'Partnerships', array_keys( $talks_nav ), true );
-ck( 'Partnerships: in site mode the view is drawn in the page\'s root, named talks, with the page\'s name and its messages and card slot', array( has( $talks_on, 'wpcpm-administrator--talks' ), has( $talks_on, 'data-talks-view="' . (int) $GLOBALS['uid'] . '"' ), substr_count( $talks_on, '<!-- wpcpm-card-message -->' ) ), array( true, true, 0 ) );
+ck( 'Partnerships: shown, the view is drawn in the page\'s root, named talks, with the page\'s name and its messages and card slot', array( has( $talks_on, 'wpcpm-administrator--talks' ), has( $talks_on, 'data-talks-view="' . (int) $GLOBALS['uid'] . '"' ), substr_count( $talks_on, '<!-- wpcpm-card-message -->' ) ), array( true, true, 0 ) );
 ck( 'Partnerships: the first item of the menu\'s Institutions section, after the sections of students and mentors, current on the view, the viewer\'s own due count in amber', array( array_keys( $talks_nav )[ $talks_at - 1 ] ?? null, $talks_nav['Partnerships']['current'] ?? null, $talks_nav['Partnerships']['badge'] ?? null, $talks_nav['Partnerships']['tone'] ?? null, $talks_nav['Partnerships']['url'] ?? null, array_values( array_unique( $GLOBALS['talks_due_for'] ) ) ), array( 'All students', true, '3', 'amber', WPCPM_Administrators_Dashboard::page_url() . '?wpcpm_view=talks', array( (int) $GLOBALS['uid'] ) ) );
 ck( 'Partnerships: its icon is the chat bubble', has( $talks_on, WPCPM_Icons::svg( 'chat', 20 ) ) || has( $talks_on, 'M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z' ), true );
 $GLOBALS['talks_due'] = 0;
@@ -3346,8 +3322,6 @@ unset( $_POST['wpcpm_work_country'] );
 $plain = WPCPM_Return::url( 'https://example.test/other' );
 $_POST = array();
 ck( 'the way back holds the choice and lands on the card; a wrong choice is dropped', array( has( $back, 'wpcpm_work_admin=12' ), has( $back, 'wpcpm_work_country=Poland' ), 1 === preg_match( '/#wpcpm-requests$/', $back ), has( $plain, 'wpcpm_work' ) ), array( true, true, true, false ) );
-$GLOBALS['talks_on'] = false;
-ck( 'while the site does not keep the record of institutions the page has no fields and takes no choice', array( has( work_page( array( 'wpcpm_work_admin' => '12' ) ), 'wpcpm_work_admin' ), work_head( work_page( array( 'wpcpm_work_admin' => '12' ) ) )[0] ), array( false, '16 decisions wait for you' ) );
 
 echo "\n=== The view Students gone quiet (1.123.148): one table, the longest quiet first, twenty a page ===\n";
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
@@ -3468,10 +3442,6 @@ $qv_none = $qv_page( $qv_rows, array( 'wpcpm_work_country' => 'Brazil' ) );
 ck( 'a choice that holds nobody says so and keeps the fields', array( $qv_names( $qv_none ), $qv_say( $qv_none, 'wpcpm-ui-list__empty' ), has( $qv_none, 'id="wpcpm-work-admin"' ), has( $qv_none, 'Clear all' ) ), array( array(), 'No student in what you chose has been quiet that long.', true, true ) );
 $qv_far = $qv_page( $qv_rows, array( 'wpcpm_work_admin' => '12', 'wpcpm_quiet_page' => '2' ) );
 ck( 'the pages keep the choice', array( $qv_names( $qv_far ), 1 === preg_match( '#href="[^"]*wpcpm_view=students-quiet[^"]*wpcpm_work_admin=12[^"]*"[^>]*>#', (string) strstr( $qv_main( $qv_far ), 'wpcpm-ui-paging' ) ) ), array( array( 'Quiet 21', 'Quiet 22', 'Quiet 23' ), true ) );
-$GLOBALS['talks_on'] = false;
-$qv_before           = $qv_page( $qv_rows, array( 'wpcpm_work_admin' => '3' ) );
-$GLOBALS['talks_on'] = true;
-ck( 'while the site does not keep the record of institutions there is nothing to choose by, and the list and its file are whole', array( has( $qv_before, 'id="wpcpm-work-admin"' ), $qv_say( $qv_before, 'wpcpm-ui-list-head__count' ), has( $qv_before, 'Download all 25 as CSV' ) ), array( false, '25 students', true ) );
 
 // The file.
 ck( 'the file\'s form carries the choice and its own nonce', array( 1 === preg_match( '#name="action" value="wpcpm_quiet_csv"#', $qv_mine ), 1 === preg_match( '#name="action" value="wpcpm_quiet_csv".*?name="wpcpm_work_admin" value="3"#s', $qv_mine ) ), array( true, true ) );
@@ -5135,7 +5105,7 @@ ck( 'a card to look at is folded even while it holds something, its row saying w
 		'tiers-ending' => array( 'open' => false, 'state' => '1 term ending within 60 days', 'action' => null ),
 		'health'       => array( 'open' => false, 'state' => '3 syncs need a look', 'action' => null ),
 	),
-	array( tab_url( 'wpcpm-students', 'sync' ), tab_url( 'wpcpm-mentors', 'sync' ), tab_url( 'wpcpm-institutions', 'sync' ) ),
+	array( tab_url( 'wpcpm-students', 'sync' ), tab_url( 'wpcpm-mentors', 'sync' ) ),
 ) );
 ck( 'and each phrase counts in the plural as its number asks', rows_of( array(
 	'interests'    => static function () use ( $data ) { WPCPM_Administrators_Cards::render_interests( array( $data['interests'][0], $data['interests'][0] ) ); },
@@ -7512,57 +7482,47 @@ $b_data['revoked'][]             = array( 'id' => 605, 'record' => $b_school, 'a
 // Round 3, V4: a revoked school the site's list no longer holds, last, with no note.
 $b_gone                          = 'recEXA00000000061';
 $b_data['revoked'][]             = array( 'id' => 606, 'record' => $b_gone, 'at' => $b_data['revoked'][0]['at'], 'note' => '' );
-$b_draw                          = static function ( $on_site ) use ( $b_data ) {
-	$GLOBALS['on_site'] = $on_site;
+$b_draw                          = static function () use ( $b_data ) {
 	WPCPM_UI::set_live( array( 'administrator' ) );
 	WPCPM_UI::enter( 'administrator' );
 	$html = capture( static function () use ( $b_data ) { WPCPM_Administrators_Cards::render_agreements( $b_data ); } );
 	WPCPM_UI::leave();
 	WPCPM_UI::set_live( array() );
-	unset( $GLOBALS['on_site'] );
 	return $html;
 };
 $b_row = static function ( $html, $name ) {
 	return preg_match( '#<li class="wpcpm-ui-list__row[^"]*">(?:(?!</li>).)*?' . preg_quote( esc_html( $name ), '#' ) . '(?:(?!</li>).)*</li>#s', $html, $m ) ? $m[0] : '';
 };
-$b_off      = $b_draw( false );
-$b_on       = $b_draw( true );
-$b_line_off = '<p class="wpcpm-ui-note">' . esc_html( 'At the stage "' . $b_stage . '". Reinstate after it moves to an active stage in Airtable.' ) . '</p>';
-$b_line_on  = '<p class="wpcpm-ui-note">' . esc_html( 'At the stage "' . $b_stage . '". Reinstate after it moves to an active stage on its Partnership card.' ) . '</p>';
-ck( 'B2: the school outside the active stages is listed with its name, its date and its note, no Reinstate form, and the line in Airtable\'s words with the setting off', array(
-	'' !== $b_row( $b_off, $b_name ),
-	has( $b_row( $b_off, $b_name ), '<p class="wpcpm-ui-list__note">' . esc_html( 'Revoked after the rector wrote ' . $b_word . ' twice.' ) . '</p>' ),
-	has( $b_row( $b_off, $b_name ), '<div class="wpcpm-ui-list__more">' . $b_line_off . '</div>' ),
-	has( $b_row( $b_off, $b_name ), '<form' ),
-	has( $b_row( $b_off, $b_name ), 'Reinstate<' ),
-	has( $b_off, 'name="wpcpm_agreement_post" value="605"' ),
-), array( true, true, true, false, false, false ) );
-ck( 'B2: in site mode the line sends the Administrator to the Partnership card, and nothing else of the row changes', array(
-	has( $b_row( $b_on, $b_name ), '<div class="wpcpm-ui-list__more">' . $b_line_on . '</div>' ),
+$b_on   = $b_draw();
+$b_line = '<p class="wpcpm-ui-note">' . esc_html( 'At the stage "' . $b_stage . '". Reinstate after it moves to an active stage on its Partnership card.' ) . '</p>';
+ck( 'B2: the school outside the active stages is listed with its name, its date and its note, no Reinstate form, and the line that sends the Administrator to the Partnership card', array(
+	'' !== $b_row( $b_on, $b_name ),
+	has( $b_row( $b_on, $b_name ), '<p class="wpcpm-ui-list__note">' . esc_html( 'Revoked after the rector wrote ' . $b_word . ' twice.' ) . '</p>' ),
+	has( $b_row( $b_on, $b_name ), '<div class="wpcpm-ui-list__more">' . $b_line . '</div>' ),
 	has( $b_on, 'in Airtable.' ),
-	str_replace( $b_line_on, $b_line_off, $b_on ) === $b_off,
-), array( true, false, true ) );
+	has( $b_row( $b_on, $b_name ), '<form' ),
+	has( $b_row( $b_on, $b_name ), 'Reinstate<' ),
+	has( $b_on, 'name="wpcpm_agreement_post" value="605"' ),
+), array( true, true, true, false, false, false, false ) );
 ck( 'B2: the revoked school at an active stage keeps its form and draws no such line, and the fold still counts both', array(
-	has( $b_off, 'name="wpcpm_agreement_post" value="604"' ),
-	substr_count( $b_off, 'value="wpcpm_agreement_reinstate"' ),
-	substr_count( $b_off, 'wpcpm-ui-list__more' ),
-	has( $b_off, '3 revoked agreements' ),
+	has( $b_on, 'name="wpcpm_agreement_post" value="604"' ),
+	substr_count( $b_on, 'value="wpcpm_agreement_reinstate"' ),
+	substr_count( $b_on, 'wpcpm-ui-list__more' ),
+	has( $b_on, '3 revoked agreements' ),
 ), array( true, 1, 2, true ) );
 $b_gone_line = '<div class="wpcpm-ui-list__more"><p class="wpcpm-ui-note">' . esc_html( 'Not in the site\'s list of institutions any more, so its agreement cannot be reinstated.' ) . '</p></div>';
-ck( 'V4: a revoked school the site\'s list no longer holds is listed by its record ID with the line and no form, the same in both modes', array(
-	has( $b_row( $b_off, $b_gone ), $b_gone_line ),
+ck( 'V4: a revoked school the site\'s list no longer holds is listed by its record ID with the line and no form', array(
 	has( $b_row( $b_on, $b_gone ), $b_gone_line ),
-	has( $b_row( $b_off, $b_gone ), '<form' ),
-	has( $b_off, 'name="wpcpm_agreement_post" value="606"' ),
-), array( true, true, false, false ) );
+	has( $b_row( $b_on, $b_gone ), '<form' ),
+	has( $b_on, 'name="wpcpm_agreement_post" value="606"' ),
+), array( true, false, false ) );
 ck( 'V6a: the shared part keeps a noted last row\'s note padding when the row has a more under it, so the two are two paragraphs', 1 === preg_match( '/\.wpcpm-ui-list__row:last-child:not\( \.wpcpm-ui-list__row--more \) > \.wpcpm-ui-list__note \{\s*padding-bottom: 0;/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/parts.css' ) ), true );
 ck( 'B2: the card asks the agreement class\'s one predicate, the one the handler asks', array(
 	1 === preg_match( '/function render_agreement_rows\(.*?WPCPM_Institution_Agreement::reinstate_block\(/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php' ) ),
 	1 === preg_match( '/function handle_reinstate\(.*?self::reinstate_block\(/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreement.php' ) ),
 ), array( true, true ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
-	wpcpm_layout_keep( 'Collaboration Agreements: a revoked school outside the pipeline, a 60-character name, a 40-character word, a long stage', $b_off, 'administrator' );
-	wpcpm_layout_keep( 'Collaboration Agreements: the same row in site mode', $b_on, 'administrator' );
+	wpcpm_layout_keep( 'Collaboration Agreements: a revoked school outside the pipeline, a 60-character name, a 40-character word, a long stage', $b_on, 'administrator' );
 }
 unset( $GLOBALS['inst_rows'][ $b_school ] );
 
@@ -9275,11 +9235,14 @@ $wh_when = static function ( $t ) { return esc_html( wp_date( get_option( 'date_
 ck( 'each row: the sync as its header; its state in today\'s words, plain in the cell\'s own ink, no tag and no old class (Task 16, the first step: a tag never wraps, and a step\'s name is not a short word); a run never made or none booked in today\'s words, muted as empty values; its error escaped; and Open, the quiet row action to its screen naming its sync for a screen reader, or nothing where it has no screen', array(
 	has_words( $wh_on, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">Students</th><td class="wpcpm-ui-cell--text" role="cell" data-label="State">Running: Reading &lt;page&gt; 2</td><td class="wpcpm-ui-cell--date" role="cell" data-label="Last run">' . $wh_when( 1756990000 ) . '</td><td class="wpcpm-ui-cell--date" role="cell" data-label="Next run">' . $wh_when( 1757000000 ) . '</td><td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Last error"></td><td class="wpcpm-ui-cell--action" role="cell">' . $wh_open( 'https://example.test/wp-admin/admin.php?page=wpcpm-students&tab=sync', 'Students' ) . '</td></tr>' ),
 	has_words( $wh_on, '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">Mentors</th><td class="wpcpm-ui-cell--text" role="cell" data-label="State">Idle</td><td class="wpcpm-ui-cell--date wpcpm-ui-cell--empty" role="cell" data-label="Last run">Never</td><td class="wpcpm-ui-cell--date wpcpm-ui-cell--empty" role="cell" data-label="Next run">Not scheduled</td><td class="wpcpm-ui-cell--token" role="cell" data-label="Last error">HTTP 429 from Airtable &lt;b&gt;x&lt;/b&gt;</td><td class="wpcpm-ui-cell--action" role="cell">' . $wh_open( 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=sync', 'Mentors' ) . '</td></tr>' ),
-	has_words( $wh_on, '<td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Last error"></td><td class="wpcpm-ui-cell--action wpcpm-ui-cell--blank" role="cell"></td></tr></tbody></table>' ),
+	has_words( $wh_on, '<td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Last error"></td><td class="wpcpm-ui-cell--action wpcpm-ui-cell--blank" role="cell"></td></tr><tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">Storage test</th>' ),
 	substr_count( $wh_on, '<tr role="row">' ),
-	strpos( implode( '', array( $wr_on['health full'], $wr_on['health calm'], $wr_on['health unread'] ) ), 'wpcpm-status' ),
-), array( true, true, true, 4, false ) );
-// Three syncs, each with its screen: three Open actions, each heard with its own sync's name, as the row prints it.
+	// The one tag of the table is the storage test's, in its own row.
+	substr_count( $wh_on, '<span class="wpcpm-status ' ),
+	has( $wh_on, 'wpcpm-status--green">Passed</span>' ),
+), array( true, true, true, 5, 1, true ) );
+// Two syncs with a screen: two Open actions, each heard with its own sync's name, as the row prints it. The Institutions
+// check is run from its own row.
 WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
 $wh_three = capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_health( $data['health'], array() ); } );
@@ -9289,29 +9252,28 @@ $wh_names = array_map(
 	static function ( $a ) { return trim( preg_replace( '/\s+/', ' ', $a->textContent ) ); },
 	iterator_to_array( $wr_x( $wh_three )->query( '//td[contains(@class,"wpcpm-ui-cell--action")]/a' ) )
 );
-ck( 'three syncs, three Open actions, and three different accessible names, each "Open" and the sync\'s own name as its row\'s header prints it, the name for screen readers only', array(
+ck( 'two syncs with a screen, two Open actions, and two different accessible names, each "Open" and the sync\'s own name as its row\'s header prints it, the name for screen readers only', array(
 	$wh_names,
 	count( array_unique( $wh_names ) ),
 	substr_count( $wh_three, 'Open<span class="screen-reader-text"> ' ),
-), array( array( 'Open Students', 'Open Mentors', 'Open Institutions' ), 3, 3 ) );
+), array( array( 'Open Students', 'Open Mentors' ), 2, 2 ) );
 // Where each leads, read off the parts (Task 18c: the old rows' checks left in Task 18b): the students' and mentors'
-// syncs to their screens' Sync tab, the institutions' to its Sync and storage tab, never the queue its screen opens on.
-ck( 'each Open leads to its sync\'s own tab: Students and Mentors at their Sync tab, Institutions at the Sync and storage tab', array_map(
+// syncs to their screens' Sync tab.
+ck( 'each Open leads to its sync\'s own tab: Students and Mentors at their Sync tab', array_map(
 	static function ( $a ) { return $a->getAttribute( 'href' ); },
 	iterator_to_array( $wr_x( $wh_three )->query( '//td[contains(@class,"wpcpm-ui-cell--action")]/a' ) )
 ), array(
 	'https://example.test/wp-admin/admin.php?page=wpcpm-students&tab=sync',
 	'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=sync',
-	'https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=sync',
 ) );
 // Task 18d, point 10: the card's own facts (storage, email, invitations) follow the syncs table, before the heading,
 // whether or not an account is locked; under "Locked accounts" today's sentence is the muted intro, then the accounts
 // as a plain list of rows (the people rows' list, facts under the name), one a line, every word as it was.
 $wh_row = static function ( $name ) { return '<li class="wpcpm-ui-list__row"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">' . $name . '</span><span class="wpcpm-ui-list__facts"></span></div></li>'; };
 ck( '"Locked accounts" is the heading part, today\'s words, no id today and none added, after the card\'s storage, email and invitation lines; under it today\'s sentence as the parts\' muted intro, then the accounts as a list, one a row, escaped, closing the body; none locked, today\'s sentence as the parts\' muted line', array(
-	has( $wh_on, '</table><p class="wpcpm-ui-intro">Private storage: ' ),
+	has( $wh_on, '</table><p class="wpcpm-ui-intro">The storage test passed: ' ),
 	has( $wh_on, '</p><h4 class="wpcpm-ui-h">Locked accounts</h4><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Each was refused more claims than the daily ceiling allows; the lock lifts by itself tomorrow.</p><ul class="wpcpm-ui-list wpcpm-ui-list--under">' . $wh_row( 'Rep One (repone)' ) . $wh_row( 'Rep &lt;b&gt;Two&lt;/b&gt; (rep&lt;b&gt;two&lt;/b&gt;)' ) . '</ul></div></details></section>' ),
-	has( $wr_on['health calm'], '</table><p class="wpcpm-ui-intro">Private storage: ' ),
+	has( $wr_on['health calm'], '</table><p class="wpcpm-ui-intro">The storage test passed: ' ),
 	has( $wr_on['health calm'], '</p><h4 class="wpcpm-ui-h">Locked accounts</h4><p class="wpcpm-ui-list__empty">No account is locked today.</p></div></details></section>' ),
 	has( $wr_on['health unread'], '<h4 class="wpcpm-ui-h">Locked accounts</h4><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Each was refused more claims than the daily ceiling allows; the lock lifts by itself tomorrow.</p><ul class="wpcpm-ui-list wpcpm-ui-list--under">' . $wh_row( 'Rep One (repone)' ) . '</ul>' ),
 	has( $wh_on . $wr_on['health unread'], ') Each was refused' ),
@@ -9323,7 +9285,8 @@ $wh_lines = static function ( $html ) { return preg_match( '#(?:<p class="wpcpm-
 // The old list left with its branch (Task 18b); each line is still `health_lines()`'s, which drew the list items.
 ck( 'the storage, email and invitation lines are one intro line each, holding today\'s list item\'s words and link, in today\'s order, in every state, right before the Locked accounts heading; no old list is left on the parts', array_map( static function ( $state ) use ( $wr_on, $wh_lines ) {
 	$on = (array) $wh_lines( $wr_on[ $state ] );
-	return array( count( $on ) > 1, strpos( $wr_on[ $state ], 'wpcpm-administrator__list' ) );
+	// With no data at all there is no storage test to speak of: the email line is the one line.
+	return array( count( $on ) > ( 'health empty' === $state ? 0 : 1 ), strpos( $wr_on[ $state ], 'wpcpm-administrator__list' ) );
 }, array( 'health full', 'health calm', 'health unread', 'health no syncs', 'health empty' ) ), array_fill( 0, 5, array( true, false ) ) );
 // The email lines' words and links, read off the parts in every state the old list's checks covered (Task 18c: they
 // left with the old list in Task 18b though the parts print the same words): the last day's failures linked to the
@@ -9374,8 +9337,8 @@ ck( 'the email lines on the parts: the last day\'s failures counted, linked to t
 ck( 'and the first email line names the latest email, its address masked, and its status in a sentence of its own, linked to the Log', 0 === strpos( (string) ( $wh_mail( $wr_on['health full'] )[0] ?? '' ), 'Last email: Semester report drafted, to Administrators, sent to m***@example.test on ' ) && '. Status: Handed to the mail server. ' . $wh_log === substr( (string) ( $wh_mail( $wr_on['health full'] )[0] ?? '' ), -strlen( '. Status: Handed to the mail server. ' . $wh_log ) ), true );
 ck( 'with no sync to speak of the card draws no table, where today drew one with no row; the lines open the body and the heading follows them, as with syncs', array(
 	strpos( $wr_on['health no syncs'] . $wr_on['health empty'], '<table' ),
-	has( $wr_on['health no syncs'], '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro">Private storage: ' ),
-	has( $wr_on['health empty'], '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro">Private storage: ' ),
+	has( $wr_on['health no syncs'], '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro">The storage test passed: ' ),
+	has( $wr_on['health empty'], '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro">No email has been sent yet. ' ),
 	has( $wr_on['health empty'], '</p><h4 class="wpcpm-ui-h">Locked accounts</h4><p class="wpcpm-ui-list__empty">No account is locked today.</p></div></details></section>' ),
 ), array( false, true, true, true ) );
 ck( 'the card has no action after the fold, as today: no one screen holds the three syncs', array_map( static function ( $state ) use ( $wr_on ) { return substr_count( $wr_on[ $state ], 'wpcpm-ui-fold__action' ) + substr_count( $wr_on[ $state ], 'wpcpm-ui-fold__foot' ); }, array( 'health full', 'health calm', 'health empty' ) ), array( 0, 0, 0 ) );
@@ -10611,9 +10574,8 @@ ck( 'site mode, every queue empty: the sentence says "Nothing waits in any of th
 ), array( true, 12, false, false, true, true ) );
 
 // ---- The Institutions screen moved to this page (1.123.139): both records on the site.
-$mv_kept            = array( $_GET, $GLOBALS['on_site'] ?? null );
-$GLOBALS['on_site'] = true;
-$mv_links           = static function ( $sentence ) {
+$mv_kept  = $_GET;
+$mv_links = static function ( $sentence ) {
 	preg_match_all( '#<a href="([^"]*)">([^<]*)</a>#', $sentence, $links );
 	return array_intersect_key( array_combine( $links[2], $links[1] ), array_flip( array( 'Institution applications', 'Collaboration Agreements', 'Semester reports', 'Requests from institutions' ) ) );
 };
@@ -10807,9 +10769,8 @@ ck( 'each card ends with the way to its own view, and the two listed here alone 
 	ends_with( $mv_cards[1], card_foot( $admin_page_url . '?wpcpm_view=institution-agreements', 'Open Agreements' ) ),
 	ends_with( $mv_cards[2], card_foot( $admin_page_url . '?wpcpm_view=institution-reports', 'Open Semester reports' ) ),
 ), array( false, false, true, true ) );
-list( $_GET, $mv_on ) = $mv_kept;
+$_GET = $mv_kept;
 unset( $GLOBALS['talks_on'] );
-if ( null === $mv_on ) { unset( $GLOBALS['on_site'] ); } else { $GLOBALS['on_site'] = $mv_on; }
 if ( null === $dq_kept_tiers ) { unset( $GLOBALS['tiers_live'] ); } else { $GLOBALS['tiers_live'] = $dq_kept_tiers; }
 list( $GLOBALS['posts'], $GLOBALS['agr'], $GLOBALS['reports'], $GLOBALS['sreports'], $dq_se, $GLOBALS['requests'], $GLOBALS['sponsor_posts'], $GLOBALS['sponsor_apps'], $GLOBALS['agr_review'], $dq_mw, $GLOBALS['opts']['wpcpm_people_list'] ) = $dq_all;
 if ( null !== $dq_se ) { $GLOBALS['sevents'] = $dq_se; }
@@ -10922,18 +10883,18 @@ foreach ( array( 'off' => false, 'on' => true ) as $retired_state => $retired_on
 	preg_match_all( '#<th scope="row" role="rowheader"[^>]*>(.*?)</th>#s', $retired_drawn, $retired_heads );
 
 	$retired_sight[ $retired_state ] = array(
-		array_values( array_intersect( array( 'Students', 'Mentors', 'Institutions' ), array_map( 'strip_tags', $retired_heads[1] ) ) ),
+		array_values( array_intersect( array( 'Students', 'Mentors', 'Institutions', 'Institutions check' ), array_map( 'strip_tags', $retired_heads[1] ) ) ),
 		substr_count( $retired_drawn, 'Not used: the site keeps the record' ),
 		has( $retired_drawn, 'page=wpcpm-students&amp;tab=sync' ) || has( $retired_drawn, 'page=wpcpm-students&#038;tab=sync' ) || has( $retired_drawn, 'page=wpcpm-students&tab=sync' ),
 		has( $retired_drawn, 'page=wpcpm-mentors&amp;tab=sync' ) || has( $retired_drawn, 'page=wpcpm-mentors&#038;tab=sync' ) || has( $retired_drawn, 'page=wpcpm-mentors&tab=sync' ),
-		has( $retired_drawn, 'page=wpcpm-institutions&amp;tab=sync' ) || has( $retired_drawn, 'page=wpcpm-institutions&#038;tab=sync' ) || has( $retired_drawn, 'page=wpcpm-institutions&tab=sync' ),
+		has( $retired_drawn, 'page=wpcpm-institutions&' ),
 	);
 }
 ck( 'the card draws the three audiences\' rows until the site keeps the record, and the institutions\' alone then: no row says a sync is not used, and nothing on the card leads to either Sync tab',
 	$retired_sight,
 	array(
-		'off' => array( array( 'Students', 'Mentors', 'Institutions' ), 0, true, true, true ),
-		'on'  => array( array( 'Institutions' ), 0, false, false, true ),
+		'off' => array( array( 'Students', 'Mentors', 'Institutions' ), 0, true, true, false ),
+		'on'  => array( array( 'Institutions check' ), 0, false, false, false ),
 	) );
 
 $GLOBALS['people_on_site'] = true;
@@ -10956,14 +10917,12 @@ ck( 'the card counts none of them, and its words claim nothing for the two that 
 $retired_three['institutions']['last'] = time() - 7 * HOUR_IN_SECONDS;
 ck( 'an institutions sync that stopped is still counted', $retired_row->invoke( null, $retired_three, true )['count'], 1 );
 
-// The Institutions check (words only). Once the site keeps both records, the students' and mentors' and the
-// institutions', the one run of an audience left on this card syncs with nothing: the card speaks of scheduled tasks
-// and of the Institutions check. In each of the three other states every word is the one it had.
+// The Institutions check (words only). Once the site keeps the students' and mentors' record too, the one run of an
+// audience left on this card syncs with nothing: the card speaks of scheduled tasks and of the Institutions check. On a
+// way back, with those two syncs running again, every word is the one it had.
 $check_states  = array(
-	'neither'           => array( false, false ),
-	'people only'       => array( true, false ),
-	'institutions only' => array( false, true ),
-	'both'              => array( true, true ),
+	'way back' => false,
+	'site'     => true,
 );
 $check_row     = new ReflectionMethod( 'WPCPM_Administrators_Cards', 'syncs_row' );
 $check_figures = new ReflectionMethod( 'WPCPM_Administrators_Cards', 'figures_phrase' );
@@ -10977,7 +10936,7 @@ $check_no_sync = array();
 $check_opens   = array();
 
 foreach ( $check_states as $check_state => $check_on ) {
-	list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = $check_on;
+	$GLOBALS['people_on_site'] = $check_on;
 
 	$check_health = WPCPM_Administrators_Cards::health();
 	$check_health['syncs']['institutions']['progress']['error'] = 'HTTP 503';
@@ -11042,19 +11001,19 @@ foreach ( $check_states as $check_state => $check_on ) {
 	);
 }
 
-list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( false, false );
+$GLOBALS['people_on_site'] = false;
 
 // The runs the wp-admin tab Checks and storage held, on the card itself (1.123.139): the check's Run now, Stop while it
 // goes, and the storage test in a row of its own with what it found. Every press comes back to this card.
 $hr_draw = static function ( array $progress = array(), $probe = null, $on = true ) {
-	list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( $on, $on );
+	$GLOBALS['people_on_site'] = $on;
 	$was              = $GLOBALS['probe'] ?? null;
 	$GLOBALS['probe'] = $probe;
 	$health           = WPCPM_Administrators_Cards::health();
 	$health['syncs']['institutions']['progress'] = $progress;
 	$html             = capture( static function () use ( $health ) { WPCPM_Administrators_Cards::render_health( $health, array() ); } );
 	$GLOBALS['probe'] = $was;
-	list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( false, false );
+	$GLOBALS['people_on_site'] = false;
 	return $html;
 };
 $hr_rows = static function ( $html ) {
@@ -11127,22 +11086,20 @@ $hr_both                = $hr_draw( array(), array( 'status' => 200, 'time' => t
 $hr_before              = $hr_draw( array(), $hr_blocked, false );
 WPCPM_Presence::$health = '';
 ck( 'the closed card says a missing check on who is online in an amber tag and counts it; beside a failed storage test both are counted and the red tag stays', array( $hr_head( $hr_no_check ), has( (string) strstr( $hr_no_check, '</summary>', true ), 'wpcpm-status--amber">Online list is off<' ), $hr_head( $hr_both ), has( (string) strstr( $hr_both, '</summary>', true ), 'wpcpm-status--red">Storage test failed<' ) ), array( 'Scheduled tasks and health 21 scheduled task needs a lookOnline list is off', true, 'Scheduled tasks and health 31 scheduled task needs a lookStorage test failed', true ) );
-ck( 'where the storage test has no row the card says it too, and a site where all is well says nothing of it', array( has( (string) strstr( $hr_before, '</summary>', true ), 'Online list is off' ), has( $hr_idle, 'Online list is off' ) ), array( true, false ) );
+ck( 'on a way back the card says it too, and a site where all is well says nothing of it', array( has( (string) strstr( $hr_before, '</summary>', true ), 'Online list is off' ), has( $hr_idle, 'Online list is off' ) ), array( true, false ) );
 $GLOBALS['no_encryption'] = true;
 $hr_plain                 = $hr_draw( array(), $hr_blocked );
 unset( $GLOBALS['no_encryption'] );
 $hr_warning = 'This site cannot encrypt files, so it refuses every upload of an agreement. Ask the web host to turn on OpenSSL with AES-256-GCM.';
 ck( 'a site that cannot encrypt says so, and what to ask for; one that can says nothing of it', array( has( $hr_plain, $hr_warning ), has( $hr_idle, 'encrypt' ) ), array( true, false ) );
 $hr_failed_before = $hr_draw( array(), array( 'status' => 200, 'time' => time(), 'blocked' => false, 'error' => '' ), false );
-ck( 'a failed storage test is said wherever the test is run: where the row is not drawn too, the card counts it, tags it red and says what to do about it, and only the button stays away', array(
+ck( 'on a way back a failed storage test is said as it is otherwise: counted, tagged red, with what to do about it and its row', array(
 	has( (string) strstr( $hr_failed_before, '</summary>', true ), 'wpcpm-status--red">Storage test failed<' ),
 	substr_count( $hr_failed_before, '<p class="wpcpm-ui-intro">' . $hr_served . '</p>' ),
 	isset( $hr_rows( $hr_failed_before )['Storage test'] ),
-	has( $hr_draw( array(), $hr_blocked, false ), 'The storage test' ),
-	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'runs' => false, 'time' => 1757000000, 'verdict' => 'served' ) ) )['storage'],
-	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'runs' => false, 'time' => 0, 'verdict' => 'served' ) ) )['storage'],
-), array( true, 1, false, false, true, false ) );
-ck( 'and the old storage line stays only where the row is not drawn', array( has( $hr_idle, 'Private storage:' ), has( $hr_draw( array(), $hr_blocked, false ), 'Private storage: blocked' ), isset( $hr_rows( $hr_draw( array(), $hr_blocked, false ) )['Storage test'] ) ), array( false, true, false ) );
+	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'time' => 1757000000, 'verdict' => 'served' ) ) )['storage'],
+	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'time' => 0, 'verdict' => 'served' ) ) )['storage'],
+), array( true, 1, true, true, false ) );
 
 // An Administrator who cannot open the dashboard: the accounts are read when the card is drawn, never with health(),
 // which every page of the dashboard reads.
@@ -11172,28 +11129,22 @@ ck( 'the card names each Administrator who cannot manage the program and says wh
 ) );
 list( $GLOBALS['users'], $GLOBALS['manage'] ) = $hr_users;
 
-$check_card_before = array( 'title' => 'Syncs and health', 'phrase' => '1 sync needs a look', 'column' => 'Sync', 'row' => array( 'Institutions' ), 'open' => 'Institutions', 'run' => null, 'label' => 'Institutions', 'tile' => 'Sync needs a look' );
-
 ck( 'the outcome figures\' row has its Open to the Connection tab while Airtable keeps the students\' and mentors\' record; once the site does, the row stays and nothing on the card leads to that tab',
 	$check_opens,
 	array(
-		'neither'           => array( true, true, true ),
-		'people only'       => array( true, false, false ),
-		'institutions only' => array( true, true, true ),
-		'both'              => array( true, false, false ),
+		'way back' => array( true, true, true ),
+		'site'     => array( true, false, false ),
 	) );
-ck( 'the card is Syncs and health, its first column Sync and the run\'s row Institutions until the site keeps both records; then it is Scheduled tasks and health, the column Task and the row Institutions check, in the row, in its Open and on the Overview\'s tile',
+ck( 'the card is Syncs and health, its first column Sync and the run\'s row Institutions on a way back; otherwise it is Scheduled tasks and health, the column Task and the row Institutions check, in the row, in its Open and on the Overview\'s tile',
 	$check_card,
 	array(
-		// With the students' and mentors' rows drawn too, three syncs need a look, not one.
-		'neither'           => array_merge( $check_card_before, array( 'phrase' => '3 syncs need a look', 'tile' => 'Syncs need a look' ) ),
-		'people only'       => $check_card_before,
-		// The site keeps the institutions' record: the run is started here, and no link leads to the old tab.
-		'institutions only' => array_merge( $check_card_before, array( 'phrase' => '3 syncs need a look', 'tile' => 'Syncs need a look', 'open' => null, 'run' => 'Institutions' ) ),
-		'both'              => array( 'title' => 'Scheduled tasks and health', 'phrase' => '1 scheduled task needs a look', 'column' => 'Task', 'row' => array( 'Institutions check' ), 'open' => null, 'run' => 'Institutions check', 'label' => 'Institutions check', 'tile' => 'Scheduled task needs a look' ),
+		// With the students' and mentors' rows drawn too, three syncs need a look, not one. In both the run is started here,
+		// and no link leads to the old tab.
+		'way back' => array( 'title' => 'Syncs and health', 'phrase' => '3 syncs need a look', 'column' => 'Sync', 'row' => array( 'Institutions' ), 'open' => null, 'run' => 'Institutions', 'label' => 'Institutions', 'tile' => 'Syncs need a look' ),
+		'site'     => array( 'title' => 'Scheduled tasks and health', 'phrase' => '1 scheduled task needs a look', 'column' => 'Task', 'row' => array( 'Institutions check' ), 'open' => null, 'run' => 'Institutions check', 'label' => 'Institutions check', 'tile' => 'Scheduled task needs a look' ),
 	) );
 
-$check_phrases_before = array(
+$check_phrases_back = array(
 	'Every audience\'s sync ran in the last six hours',
 	'1 sync needs a look',
 	'2 syncs need a look',
@@ -11208,13 +11159,11 @@ $check_phrases_before = array(
 	'2 syncs need a look',
 );
 
-ck( 'the row\'s phrases say sync and Automatic sync until the site keeps both records, and scheduled task, the Institutions check and the automatic check then',
+ck( 'the row\'s phrases say sync and Automatic sync on a way back, and scheduled task, the Institutions check and the automatic check otherwise',
 	$check_phrases,
 	array(
-		'neither'           => $check_phrases_before,
-		'people only'       => $check_phrases_before,
-		'institutions only' => $check_phrases_before,
-		'both'              => array(
+		'way back' => $check_phrases_back,
+		'site'     => array(
 			'The Institutions check ran in the last six hours',
 			'1 scheduled task needs a look',
 			'2 scheduled tasks need a look',
@@ -11229,9 +11178,9 @@ ck( 'the row\'s phrases say sync and Automatic sync until the site keeps both re
 			'2 scheduled tasks need a look',
 		),
 	) );
-ck( 'and once the site keeps both records nothing the card draws and no phrase of its row says sync; in each other state both do',
+ck( 'and with every record on the site nothing the card draws and no phrase of its row says sync; on a way back both do',
 	$check_no_sync,
-	array( 'neither' => array( false, false ), 'people only' => array( false, false ), 'institutions only' => array( false, false ), 'both' => array( true, true ) ) );
+	array( 'way back' => array( false, false ), 'site' => array( true, true ) ) );
 
 $GLOBALS['people_on_site'] = false;
 WPCPM_Mentor_Engagement::for_tests( null );
@@ -11555,7 +11504,7 @@ ck( 'the real reading of what needs a look: the fixture\'s last run that failed 
 	array_intersect_key( WPCPM_Administrators_Cards::health_look( $data['health'] ), array( 'tasks' => 1, 'failed' => 1, 'online' => 1, 'storage' => 1 ) ),
 	substr_count( $out_full, '</span><span class="wpcpm-status wpcpm-status--amber">Last run failed</span>' ),
 	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'auto_sync' => true ) )['failed'],
-	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'runs' => true, 'time' => 1757000000, 'verdict' => 'served' ) ) )['storage'],
+	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'time' => 1757000000, 'verdict' => 'served' ) ) )['storage'],
 ), array( array( 'tasks' => 3, 'failed' => true, 'online' => false, 'storage' => false ), 1, false, true ) );
 ck( 'and none of these pages says the name of the page that is gone', array_filter( array( $out_full, $out_checks, $out_ref, $out_watch ), static function ( $html ) { return 1 === preg_match( '/\bWatch\b/', strip_tags( $html ) ); } ), array() );
 
@@ -11590,7 +11539,7 @@ $sc_stale = array( 'institutions' => array( 'progress' => array( 'error' => 'HTT
 $sc_health = static function ( $provider, array $daily, array $syncs, $auto = true, $storage = 'blocked' ) {
 	WPCPM_AI_Call::$state               = $provider;
 	WPCPM_Mentor_Checker_Runner::$daily = $daily;
-	return array( 'syncs' => $syncs, 'auto_sync' => $auto, 'probe' => array( 'runs' => true, 'time' => time(), 'verdict' => $storage, 'error' => '' ) ) + WPCPM_Administrators_Cards::health();
+	return array( 'syncs' => $syncs, 'auto_sync' => $auto, 'probe' => array( 'time' => time(), 'verdict' => $storage, 'error' => '' ) ) + WPCPM_Administrators_Cards::health();
 };
 $sc_draw = static function ( array $health ) { return capture( static function () use ( $health ) { WPCPM_Administrators_Cards::render_health( $health, array() ); } ); };
 /** The closed card's phrase, its number and its tag. */
@@ -11601,9 +11550,9 @@ $sc_head = static function ( $html ) {
 		preg_match( '#wpcpm-status--([a-z]+">[^<]*)<#', $head, $m ) ? str_replace( '">', ': ', $m[1] ) : '',
 	);
 };
-$sc_was = array( $GLOBALS['people_on_site'], $GLOBALS['on_site'], $GLOBALS['opts'] );
+$sc_was = array( $GLOBALS['people_on_site'], $GLOBALS['opts'] );
 $GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( 'wpcpm_outcome_figures' => 1, 'wpcpm_outcome_figures_run' => 1 ) );
-list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( true, true );
+$GLOBALS['people_on_site'] = true;
 
 $sc_well = $sc_draw( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) );
 $sc_bad  = $sc_draw( $sc_health( 'refused', $sc_daily( 29, 5 ), $sc_fresh ) );
@@ -11648,7 +11597,7 @@ ck( 'a row that needs a look counts on the card: the daily check as one of the s
 ) );
 
 $sc_before = array();
-list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( false, false );
+$GLOBALS['people_on_site'] = false;
 foreach ( array( 'on' => true, 'off' => false ) as $sc_case => $sc_auto ) {
 	$sc_before[ $sc_case ] = array(
 		WPCPM_Administrators_Cards::health_look( $sc_health( 'ready', $sc_daily( 5 ), $sc_stale, $sc_auto ) )['state'],
@@ -11661,7 +11610,7 @@ ck( 'on a way back, where syncs run again, a daily check beside them makes them 
 	'off' => array( 'Automatic sync is off; 1 sync reports an error', 'Automatic sync is off; 2 scheduled tasks need a look', 'Automatic sync is off; 1 scheduled task needs a look' ),
 ) );
 ck( 'and the first column is Task there as well, since neither new row is a sync', array( preg_match( '#<thead role="rowgroup"><tr role="row"><th[^>]*>([^<]*)</th>#', $sc_draw( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) ), $sc_found ), $sc_found[1] ?? null ), array( 1, 'Task' ) );
-list( $GLOBALS['people_on_site'], $GLOBALS['on_site'], $GLOBALS['opts'] ) = $sc_was;
+list( $GLOBALS['people_on_site'], $GLOBALS['opts'] ) = $sc_was;
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

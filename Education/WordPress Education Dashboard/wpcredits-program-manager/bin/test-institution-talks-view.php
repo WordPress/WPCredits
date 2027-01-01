@@ -58,7 +58,6 @@ $GLOBALS['manage']  = array( 7, 11, 12 );
 $GLOBALS['uid']     = 0;
 $GLOBALS['members'] = array();
 $GLOBALS['detach']  = array();
-$GLOBALS['on_site'] = true;
 $GLOBALS['remote']  = array();
 
 class WP_Error {
@@ -287,7 +286,6 @@ class WPCPM_Settings {
 	public static $values = array();
 	public static function get() { return self::$values; }
 	public static function get_value( $key, $default = null ) {
-		if ( 'institutions_on_site' === $key ) { return $GLOBALS['on_site']; }
 		return array_key_exists( $key, self::$values ) ? self::$values[ $key ] : $default;
 	}
 }
@@ -440,7 +438,6 @@ function fresh() {
 	$GLOBALS['during_send']  = null;
 	$GLOBALS['during_mail']  = null;
 	$GLOBALS['meta_fails']   = '';
-	$GLOBALS['on_site']      = true;
 	$GLOBALS['manage']       = array( 7, 11, 12 );
 	$GLOBALS['members']      = array( 40 => S, 41 => S );
 	$GLOBALS['uid']          = 7;
@@ -610,7 +607,6 @@ if ( isset( $argv[1] ) && 'csv-child' === $argv[1] ) {
 	$GLOBALS['students_now'] = $spec['students'] ?? array();
 	$GLOBALS['test_schools'] = $spec['tests'] ?? array();
 	if ( ! empty( $spec['tracks'] ) ) { tracks_world(); }
-	$GLOBALS['on_site']  = $spec['on_site'] ?? true;
 	$_GET                = $spec['get'] ?? array();
 	$_REQUEST            = $spec['request'] ?? array( '_wpnonce' => 'nonce-wpcpm_talks_csv' );
 	$GLOBALS['nonces']   = array();
@@ -698,9 +694,6 @@ WPCPM_Institution_Talks_View::forget();
 $all = WPCPM_Institution_Talks::all_facts();
 ck( 'a school assigned to an account that no longer manages the program is nobody\'s: in every Mine (Mei\'s too), tagged Not assigned', array( in_array( A3, keys_of( WPCPM_Institution_Talks_View::rows( $all, 'mine', 12, '' ) ), true ), in_array( A3, keys_of( WPCPM_Institution_Talks_View::rows( $all, 'mine', 7, '' ) ), true ), has( row_of( view( 12 ), 'Universitatea Câmpiei Rîușițeni' ), '<span class="wpcpm-status">Not assigned</span>' ), has( plain( row_of( view( 12 ), 'Universitatea Câmpiei Rîușițeni' ) ), 'Not Staff' ) ), array( true, true, true, false ) );
 world();
-$GLOBALS['on_site'] = false;
-ck( 'outside site mode the view is not shown and the count is 0', array( WPCPM_Institution_Talks_View::shown(), WPCPM_Institution_Talks_View::due_count( 7 ) ), array( false, 0 ) );
-$GLOBALS['on_site'] = true;
 WPCPM_Institution_Talks_View::forget();
 $reads = WPCPM_Institution_Talks_View::reads();
 WPCPM_Institution_Talks_View::due_count( 7 );
@@ -1069,7 +1062,6 @@ foreach ( array(
 	'none'   => array( 'get' => array( 'wpcpm_talks_country' => 'Atlantis' ) ),
 	'nonce'  => array( 'request' => array( '_wpnonce' => 'nonce-wpcpm_students_csv' ) ),
 	'member' => array( 'uid' => 40 ),
-	'off'    => array( 'on_site' => false ),
 ) as $name => $spec ) {
 	$runs[ $name ] = csv_run( $spec );
 }
@@ -1095,7 +1087,6 @@ ck( 'what Find found, in its order, the closed lead said so and the Student scho
 ck( 'nothing left: the headings alone', csv_cells( $runs['none']['body'] ), array( $csv_heads ) );
 ck( 'the nonce comes first, for the file\'s own action; another action\'s does not pass, with nothing read', array( $runs['all']['referer'], $runs['nonce']['died'], $runs['nonce']['body'], $runs['nonce']['reads'] ), array( array( array( 'wpcpm_talks_csv', '_wpnonce' ) ), 'nonce:wpcpm_talks_csv', '', 0 ) );
 ck( 'a signed-in person who does not manage the program is refused, 403, with nothing read and nothing sent', array( $runs['member']['died'], $runs['member']['code'], $runs['member']['body'], $runs['member']['reads'], $runs['member']['sent'] ), array( 'wp_die:You do not have permission to manage the program.', 403, '', 0, array() ) );
-ck( 'outside site mode there is no such list: 403, nothing read', array( $runs['off']['died'], $runs['off']['code'], $runs['off']['body'], $runs['off']['reads'] ), array( 'wp_die:Partnerships are listed here only once the site keeps the record of institutions.', 403, '', 0 ) );
 
 /* ---- Add a lead ------------------------------------------------------------------ */
 
@@ -1132,9 +1123,6 @@ $leads_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/cl
 ck( 'handle_add() decides through the policy with ACT_TALKS, as the card\'s handlers do (G3)', 1 === preg_match( '/function handle_add\(\) \{.*?WPCPM_Institution_Policy::decide\( WPCPM_Institution_Policy::ACT_TALKS/s', $leads_src ) && false === strpos( (string) strstr( (string) strstr( $leads_src, 'function handle_add()' ), 'function added_just_now', true ), 'current_user_can' ), true );
 $before = array( $GLOBALS['posts'], $GLOBALS['pmeta'] );
 ck( 'a member\'s post with a valid nonce answers 403, nothing written', array( add_post( 40, array( 'name' => 'Szkoła Członka' ) ), $GLOBALS['posts'] === $before[0], $GLOBALS['pmeta'] === $before[1] ), array( $refusal, true, true ) );
-$GLOBALS['on_site'] = false;
-ck( 'an Administrator\'s post outside site mode answers 403, nothing written', array( add_post( 7, array( 'name' => 'Szkoła Poza Trybem' ) ), $GLOBALS['posts'] === $before[0] ), array( $refusal, true ) );
-$GLOBALS['on_site'] = true;
 ck( 'a post without the nonce is refused by the nonce', add_post( 7, array( '_wpnonce' => 'other', 'name' => 'X' ) ), 'nonce:wpcpm_talks_add_lead' );
 
 WPCPM_Institution_Talks_View::facts();

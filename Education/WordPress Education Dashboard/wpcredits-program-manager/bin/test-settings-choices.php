@@ -2441,21 +2441,12 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 	}
 }
 
-if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
-	class WPCPM_Institutions_Index {
-		public static function on_site() {
-			return ! empty( WPCPM_Settings::get()['institutions_on_site'] );
-		}
-	}
-}
-
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreement.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switch.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
 
 $GLOBALS['held'] = array( 'In Sensei' => 12, 'On  leave' => 2, 'Fail' => 1, 'Dropped out' => 3 );
-$on_site         = array_merge( $stored_now, array( 'people_on_site' => 1, 'institutions_on_site' => 1, 'base_id' => '', 'api_token' => '' ) );
+$on_site         = array_merge( $stored_now, array( 'people_on_site' => 1, 'base_id' => '', 'api_token' => '' ) );
 $site_stages     = array( 'First Contact Made', 'Call Scheduled', 'Info Sent', 'Waiting on Reply', 'Under Review', 'Agreement Sent', 'Confirmed', 'Student', 'Not Moving Forward', 'SPAM', 'Revisit Later' );
 
 store( $on_site, $live );

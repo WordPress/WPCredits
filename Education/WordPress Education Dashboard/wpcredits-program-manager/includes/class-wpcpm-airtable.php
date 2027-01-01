@@ -1681,15 +1681,16 @@ class WPCPM_Airtable {
 	}
 
 	/**
-	 * Whether the old base is closed: the site keeps the record of students and mentors and that of institutions, and
-	 * no command run by hand holds the base open (`by_hand()`). With either record still in Airtable it is open.
+	 * Whether the old base is closed: the site keeps the record of students and mentors, as it keeps that of
+	 * institutions, and no command run by hand holds the base open (`by_hand()`). With the students' and mentors'
+	 * record in Airtable it is open.
 	 *
-	 * @phpstan-impure It reads two settings, which a request can change (the way back turns them off).
+	 * @phpstan-impure It reads a setting, which a request can change (the way back turns it off).
 	 *
 	 * @return bool
 	 */
 	public static function is_closed() {
-		return ! self::$by_hand && self::site_keeps_people() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+		return ! self::$by_hand && self::site_keeps_people();
 	}
 
 	/**

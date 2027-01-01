@@ -25,10 +25,6 @@ function sanitize_text_field( $v ) { return trim( strip_tags( (string) $v ) ); }
 final class WPCPM_Roles {
 	const CAP_MANAGE = 'wpcpm_manage';
 }
-$GLOBALS['on_site'] = true;
-final class WPCPM_Institutions_Index {
-	public static function on_site() { return $GLOBALS['on_site']; }
-}
 // The countries as they are called now: one was renamed after an application kept its old name.
 final class WPCPM_Countries {
 	public static function name_of( $country ) { return array( 'PL' => 'Poland', 'IT' => 'Italy', 'BR' => 'Brazil', 'TR' => 'Türkiye' )[ $country ] ?? ''; }
@@ -159,9 +155,6 @@ ck( 'nobody assigned is a choice', asked( 'none' ), array( 'admin' => 'none', 'c
 ck( 'a country no school is in is no choice, and neither is a list', array( asked( null, 'Atlantis' ), asked( null, array( 'Poland' ) ) ), array( $none, $none ) );
 ck( 'no country on record is a choice', asked( null, 'none' ), array( 'admin' => '', 'country' => 'none' ) );
 
-$GLOBALS['on_site'] = false;
-ck( 'while the record is elsewhere there is nothing to choose', array( WPCPM_Work_Filter::shown(), asked( '7', 'Poland' ) ), array( false, $none ) );
-$GLOBALS['on_site'] = true;
 ck( 'no choice holds every school', held( $none ), 'one two thr fou fiv six' );
 ck( 'a person holds the schools assigned to them, and those of their countries nobody is assigned to', array( held( asked( '7' ) ), held( asked( '11' ) ) ), array( 'one six', 'two thr' ) );
 ck( 'nobody assigned holds every school with no Administrator, one assigned to somebody who is none any more too', held( asked( 'none' ) ), 'thr fou fiv six' );

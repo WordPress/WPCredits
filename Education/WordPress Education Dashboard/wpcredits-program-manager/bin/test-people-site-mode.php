@@ -144,9 +144,7 @@ foreach ( WPCPM_Settings_Screen::settings_tabs() as $tab => $label ) {
 foreach ( array( 'escaped', 'empty' ) as $case ) {
 	$entries[ 'screen connection/' . $case . ' WPCPM_Settings_Screen::render_settings' ] = array( array( new WPCPM_Settings_Screen(), 'render_settings' ), array() );
 }
-foreach ( array( '00', '01', '10' ) as $flags ) {
-	$entries[ 'connection flags=' . $flags . ' WPCPM_Settings_Screen::render_settings' ] = array( array( new WPCPM_Settings_Screen(), 'render_settings' ), array() );
-}
+$entries['connection people off WPCPM_Settings_Screen::render_settings'] = array( array( new WPCPM_Settings_Screen(), 'render_settings' ), array() );
 foreach ( array_keys( $entries ) as $entry_name ) {
 	$hook = strtok( $entry_name, ' ' );
 	if ( in_array( $hook, array( 'screen', 'rest', 'command' ), true ) || in_array( $hook, $scheduled, true ) || 0 === strpos( $hook, 'shortcode:' ) || 0 === strpos( $hook, 'block:' ) ) {
@@ -190,10 +188,11 @@ if ( '--worker' !== ( $argv[1] ?? '' ) ) {
 		list( $output, $errors ) = wpcpm_test_read_pipes( $pipes[1], $pipes[2] );
 		$status = proc_close( $process );
 		$result = json_decode( $output, true );
-		// The three pins: the Connection tab with a switch off is the page it was.
-		if ( is_array( $result ) && 0 === strpos( $name, 'connection flags=' ) ) {
+		// The pin: the Connection tab, and what it asks Airtable, while the students' and mentors' record is not on the
+		// site, which is how the tab is drawn on the way back.
+		if ( is_array( $result ) && 0 === strpos( $name, 'connection people off ' ) ) {
 			$pins = json_decode( file_get_contents( __DIR__ . '/fixtures/people-connection.json' ), true );
-			if ( ( $pins[ $name ] ?? null ) !== array( 'html_hash' => $result['html_hash'], 'http' => $result['http'] ) ) { $result['error'] = 'Connection output or requests changed with a switch off'; }
+			if ( ( $pins[ $name ] ?? null ) !== array( 'html_hash' => $result['html_hash'], 'http' => $result['http'] ) ) { $result['error'] = 'Connection output or requests changed with the switch off'; }
 		}
 		$ok = 0 === $status && is_array( $result ) && empty( $result['error'] ) && isset( $result['reached'] ) && $result['reached'];
 		if ( ! $ok ) {
@@ -243,7 +242,7 @@ register_shutdown_function( static function () use ( &$result, $level ) {
 	if ( false !== strpos( $GLOBALS['site_entry'], 'WPCPM_Student_Feedback::handle_save' ) && empty( WPCPM_Enrollments::get( 501 )['feedback']['f1']['answers'] ) ) {
 		$result['error'] = $result['error'] ?: 'The feedback was not saved on the enrollment';
 	}
-	// The settings' own address opens the first page of the program's cards, Public forms, once the site keeps both records, when the bar no longer
+	// The settings' own address opens the first page of the program's cards, Public forms, once the site keeps the record, when the bar no longer
 	// lists Connection: none of the old connection's values is on that page, as text or as a field. The Connection
 	// tab's own address still shows each as plain text, which the three entries below it hold.
 	if ( 'screen wpcpm-settings WPCPM_Settings_Screen::render_settings' === $GLOBALS['site_entry'] ) {
@@ -280,10 +279,9 @@ try {
 	if ( preg_match( '#screen ' . WPCPM_Admin_Redirects::PAGE_EMAILS . '/([\w-]+) #', $name, $match ) ) {
 		$_GET = $_REQUEST = array( WPCPM_Emails_View::ARG_SHOW => $match[1] );
 	}
-	if ( preg_match( '/connection flags=(\d)(\d)/', $name, $match ) ) {
+	if ( 0 === strpos( $name, 'connection people off ' ) ) {
 		$GLOBALS['connection_pin'] = true;
-		$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = (bool) (int) $match[1];
-		$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = (bool) (int) $match[2];
+		$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = false;
 	}
 	if ( false !== strpos( $name, 'WPCPM_Student_Report_Form::handle_save' ) || false !== strpos( $name, 'WPCPM_Student_Feedback::handle_save' ) ) {
 		site_student_fixture();

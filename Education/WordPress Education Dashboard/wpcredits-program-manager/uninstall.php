@@ -234,12 +234,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-bulk.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-bulk-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-details.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-switch.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-tracks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-tutors.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-areas.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-seed.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-move.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-move.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity-retention.php';

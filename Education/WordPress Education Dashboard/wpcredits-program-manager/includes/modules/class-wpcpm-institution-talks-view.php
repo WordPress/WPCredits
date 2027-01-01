@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Where the Administrators follow every school's talks once the site keeps the record of institutions: a view of the
+ * Where the Administrators follow every school's talks: a view of the
  * Administrator Dashboard's frame, at `?wpcpm_view=talks`, in the menu while `shown()`.
  *
  * **The view:** its head says how many follow-ups are due, once, in words, for the schools shown (Mine, the default for
@@ -243,12 +243,12 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * Whether the view is the page's: only once the site keeps the record of institutions.
+	 * Whether the view is the page's. The site keeps the record of institutions, so it always is.
 	 *
 	 * @return bool
 	 */
 	public static function shown() {
-		return WPCPM_Institutions_Index::on_site();
+		return true;
 	}
 
 	/**
@@ -325,16 +325,12 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * The menu's count: the follow-ups due of the viewer's own schools (Mine), 0 outside site mode.
+	 * The menu's count: the follow-ups due of the viewer's own schools (Mine).
 	 *
 	 * @param int $viewer_id The viewer.
 	 * @return int
 	 */
 	public static function due_count( $viewer_id ) {
-		if ( ! self::shown() ) {
-			return 0;
-		}
-
 		return count( self::due_for( $viewer_id ) );
 	}
 
@@ -492,18 +488,13 @@ final class WPCPM_Institution_Talks_View {
 	/**
 	 * Send the schools shown as a CSV file: the ones the address's choices leave, in the view's order.
 	 *
-	 * In this order, before the talks are read: the nonce, the capability, then the mode (the view is there only once the
-	 * site keeps the record of institutions).
+	 * In this order, before the talks are read: the nonce, then the capability.
 	 */
 	public static function handle_csv() {
 		check_admin_referer( self::ACTION_CSV );
 
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
-		}
-
-		if ( ! self::shown() ) {
-			wp_die( esc_html__( 'Partnerships are listed here only once the site keeps the record of institutions.', 'wpcredits-program-manager' ), 403 );
 		}
 
 		$find = self::asked( self::ARG_FIND, true );

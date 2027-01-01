@@ -13,14 +13,10 @@
  *   card.** Two halves of one gate, and a page showing both would be a gate nobody believes.
  * - **The card names the date and the route.** "We never signed anything on this website" is a
  *   reasonable thing for a long-standing partner to think, and the answer is on the card.
- * - **`handle_on_file()` writes Airtable first and refuses on failure.** The order is asserted
- *   as an order, from a journal the stubs keep, because an institution opened on the site while
- *   the base still says `Not started` is the shape the whole design exists to prevent. An
- *   `example.com` link is refused by name before any of it, and a second recording over a
+ * - **`handle_on_file()` writes in one order.** The order is asserted as an order, from a
+ *   journal the stubs keep: the post, the log row, and only then the option that opens the
+ *   account. An `example.com` link is refused by name before any of it, and a second recording over a
  *   standing accepted document is refused before any of it too.
- * - **The base's spelling is the fixture's.** `update_records()` sends no `typecast`, so a
- *   choice or a column spelled any other way is a 422 for the whole record; every cell name and
- *   both choice values are checked against `bin/fixtures/institutions-table-fields.json`.
  * - **`render_manager_upload()` decides everything for itself.** Its call site is one row in
  *   a table of every institution, so the only thing it takes from the caller is the record ID:
  *   the capability, the fence, and the state that would make the handler refuse are all read
@@ -50,8 +46,8 @@
  *   convention is logical puts a bar on the wrong edge in an RTL locale; free text on paper
  *   has to wrap. Each was found by hand once, and each is read off the source here.
  *
- * The other pieces are stood in for exactly at their contracts: the policy, the sync's field
- * map, the Airtable client, the manager screen's flash channel. Nothing else is loaded.
+ * The other pieces are stood in for exactly at their contracts: the policy, the one
+ * lock, the manager screen's flash channel. Nothing else is loaded.
  *
  * Run from the plugin root:  php bin/test-institution-panel.php
  */
@@ -78,8 +74,6 @@ $GLOBALS['next_id']    = 500;
 $GLOBALS['nonces']     = array();
 $GLOBALS['journal']    = array();
 $GLOBALS['audit']      = array();
-$GLOBALS['patched']    = array();
-$GLOBALS['airtable']   = null;
 $GLOBALS['allow']      = true;
 $GLOBALS['member_of']  = array();
 $GLOBALS['decisions']  = array();
@@ -412,28 +406,10 @@ if ( ! class_exists( 'WPCPM_Institution_Policy' ) ) {
 }
 
 if ( ! class_exists( 'WPCPM_Institutions_Sync' ) ) {
-	/** Only the field map the on-file write reads. Checked against the fixture below. */
+	/** A patch of the index asks for one more run while a tick holds the run's lock; none is held here. */
 	class WPCPM_Institutions_Sync {
-		public static function fields() {
-			return array(
-				'name'             => 'Name',
-				'stage'            => 'Current Stage',
-				'country'          => 'Country',
-				'city'             => 'City',
-				'website'          => 'Website',
-				'contact_person'   => 'Contact Person',
-				'contact_email'    => 'Contact Email',
-				'confirmed_on'     => 'Confirmed on',
-				'consent'          => 'Privacy Policy Compliance',
-				'agr_status'       => 'Agreement Status',
-				'agr_kind'         => 'Agreement Kind',
-				'agr_accepted_on'  => 'Agreement Accepted On',
-				'agr_signed_on'    => 'Agreement Signed On',
-				'agr_accepted_by'  => 'Agreement Accepted By',
-				'agr_document'     => 'Agreement Document',
-				'agr_submitted_on' => 'Agreement Submitted On',
-				'agr_template'     => 'Agreement Template Version',
-			);
+		public static function read_again_soon() {
+			return false;
 		}
 	}
 }
@@ -445,7 +421,7 @@ if ( ! class_exists( 'WPCPM_Settings' ) ) {
 	 */
 	class WPCPM_Settings {
 		public static function get() {
-			// A suite sets $GLOBALS['stub_settings'] for a setting it needs, `institutions_on_site` among them.
+			// A suite sets $GLOBALS['stub_settings'] for a setting it needs.
 			return ( isset( $GLOBALS['stub_settings'] ) ? (array) $GLOBALS['stub_settings'] : array() ) + array(
 				'institutions_table' => 'tbl4V0FEbzRP7I2w2',
 				'agreement_max_mb'   => 10,
@@ -458,17 +434,11 @@ if ( ! class_exists( 'WPCPM_Settings' ) ) {
 	}
 }
 
-if ( ! class_exists( 'WPCPM_Airtable' ) ) {
-	/** The one write path, journaled so its position among the three writes can be asserted. */
-	class WPCPM_Airtable {
-		public function __construct( $settings = null ) {}
-		public function update_records( $table, array $records ) {
-			$GLOBALS['journal'][] = 'airtable';
-			$GLOBALS['patched'][] = array( $table, $records );
-			if ( $GLOBALS['airtable'] instanceof WP_Error ) { return $GLOBALS['airtable']; }
-			if ( is_array( $GLOBALS['airtable'] ) ) { return $GLOBALS['airtable']; }
-			return array( $records[0]['id'] => true );
-		}
+if ( ! class_exists( 'WPCPM_Lock' ) ) {
+	/** The one lock a change of the index is made under, free here. */
+	class WPCPM_Lock {
+		public static function take( $name, $ttl ) { return 'token'; }
+		public static function release( $name, $token ) { return true; }
 	}
 }
 
@@ -531,7 +501,7 @@ if ( ! class_exists( 'WPCPM_Agreement_Generate' ) ) {
 	 * The generate route, for the one thing the panel needs of it: the action name.
 	 *
 	 * A stub rather than the real class, which reaches the template files, the ceiling, the
-	 * mail queue and the Airtable client to do its job and would drag all four into a suite
+	 * mail queue and the sync to do its job and would drag all four into a suite
 	 * about markup. The string is pinned against the real file below, byte for byte, because
 	 * a form posting to an action nobody registered is a page that silently does nothing.
 	 */
@@ -603,6 +573,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
 if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
 	class WPCPM_Institution_Record {
 		public static function get( $record_id ) { return isset( $GLOBALS['kept'][ $record_id ] ) ? $GLOBALS['kept'][ $record_id ] : array(); }
+		public static function set( $record_id, array $changed ) { $GLOBALS['kept'][ $record_id ] = $changed + self::get( $record_id ); return true; }
 	}
 }
 if ( ! class_exists( 'WPCPM_Manager_Booking' ) ) {
@@ -776,10 +747,8 @@ function reset_world() {
 	$GLOBALS['umeta']      = array();
 	$GLOBALS['journal']    = array();
 	$GLOBALS['audit']      = array();
-	$GLOBALS['patched']    = array();
 	$GLOBALS['nonces']     = array();
 	$GLOBALS['decisions']  = array();
-	$GLOBALS['airtable']   = null;
 	$GLOBALS['allow']      = true;
 	$GLOBALS['member_of']  = array();
 	$GLOBALS['post_fails'] = false;
@@ -833,7 +802,7 @@ function seed_post( $record, $state, $kind = 'template', array $meta = array() )
 }
 
 /**
- * The Airtable agreement block for a record, every field present.
+ * The index row's agreement block for a record, every field present.
  *
  * @param string $status   Agreement Status.
  * @param string $document Agreement Document.
@@ -907,6 +876,32 @@ function card( $record, $can_manage = false, $member_of = null ) {
 }
 
 /**
+ * A drawing with the sentences that named Airtable or a sync put back as they were, so a pin taken before the site's own
+ * words replaced them holds every other byte.
+ *
+ * @param string $html Markup.
+ * @return string
+ */
+function in_the_old_words( $html ) {
+	$put_back = array(
+		'The Institution Dashboard then opens for everyone there who has an account. No email is sent.' => 'Airtable is written first; the account opens on the next page load.',
+		'and sets its agreement status to On file. No email is sent.' => 'and sets Agreement Status to On file in Airtable.',
+		'sets the institution\'s stage to Confirmed, and emails' => 'sets Current Stage to Confirmed in Airtable, and emails',
+		'The site\'s name for this institution is' => 'Airtable\'s Name for this institution is',
+		'from the Institutions check or from somebody else pressing the same button' => 'from a sync or from somebody else pressing the same button',
+		'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.' => 'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.',
+		'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next Institutions check.' => 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.',
+		'This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first:' => 'Airtable\'s Current Stage for this institution says the program is not going ahead with it. Change the stage in Airtable first:',
+		'Nothing was generated. That document is no longer on the site; reload the page to see the agreement as it stands.' => 'Nothing was recorded. That institution is not in the pipeline index; run a sync and try again.',
+	);
+	$escaped = array();
+	foreach ( $put_back as $now => $then ) {
+		$escaped[ esc_html( $now ) ] = esc_html( $then );
+	}
+	return strtr( (string) $html, $escaped );
+}
+
+/**
  * Post the on-file form and say where the handler went.
  *
  * @param string $record Institutions record ID posted.
@@ -925,7 +920,6 @@ function on_file( $record, $drive, $signed = '', $where = '' ) {
 
 	$GLOBALS['journal'] = array();
 	$GLOBALS['audit']   = array();
-	$GLOBALS['patched'] = array();
 	$GLOBALS['nonces']  = array();
 
 	try {
@@ -969,18 +963,9 @@ ck( 'On file is an Agreement Status choice', in_array( WPCPM_Institution_Agreeme
 ck( 'Legacy is an Agreement Kind choice', in_array( WPCPM_Institution_Agreement::AIRTABLE_KIND_LEGACY, $fixture['choices']['Agreement Kind'], true ), true );
 ck( 'the site kind and the base kind are not the same string, and both are needed', array( WPCPM_Institution_Agreement::KIND_LEGACY, WPCPM_Institution_Agreement::AIRTABLE_KIND_LEGACY ), array( 'legacy', 'Legacy' ) );
 
-$map    = WPCPM_Institutions_Sync::fields();
-$stub   = array( $map['agr_status'], $map['agr_kind'], $map['agr_document'], $map['agr_accepted_on'], $map['agr_accepted_by'], $map['agr_signed_on'] );
-ck( 'every column the write names is a field of the table', array_values( array_diff( $stub, $fixture['fields'] ) ), array() );
-
 $screen = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php' );
 preg_match( "/const FLASH\s*=\s*'([^']+)'/", $screen, $m );
 ck( 'the flash channel stubbed here is the manager screen\'s own', WPCPM_Institutions::FLASH, $m[1] ?? '' );
-
-$sync = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php' );
-foreach ( array( 'agr_status', 'agr_kind', 'agr_document', 'agr_accepted_on', 'agr_accepted_by', 'agr_signed_on' ) as $key ) {
-	ck( sprintf( 'the sync really maps %s to the name the stub gives it', $key ), false !== strpos( $sync, "'" . $key . "'" . str_repeat( ' ', max( 1, 17 - strlen( $key ) ) ) . "=> '" . $map[ $key ] . "'," ), true );
-}
 
 /* ---- every locked state says its own words ------------------------------- */
 
@@ -1232,7 +1217,7 @@ ck( 'a plain http Drive link is refused too', on_file( $rec_a, 'http://drive.goo
 ck( 'nothing written', array( $GLOBALS['journal'], flashed() ), array( array(), 'agreement-link' ) );
 
 ck( 'a record the index does not hold is refused', on_file( $rec_b, $drive ), 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions' );
-ck( 'and named', array( flashed(), $GLOBALS['journal'] ), array( 'agreement-unknown', array() ) );
+ck( 'and named', array( flashed(), $GLOBALS['journal'] ), array( 'agreement-on-file-unlisted', array() ) );
 
 $GLOBALS['allow'] = false;
 ck( 'a decision that refuses dies with the one refusal', on_file( $rec_a, $drive ), 'wp_die: That record is not on your roster.' );
@@ -1244,24 +1229,6 @@ ck( 'no capability dies 403 before the nonce is read', on_file( $rec_a, $drive )
 ck( 'and no nonce was read', $GLOBALS['nonces'], array() );
 $GLOBALS['caps'] = true;
 
-/* ---- the on-file route: Airtable first ----------------------------------- */
-
-echo "\n=== Airtable is written first, and a failure writes nothing here ===\n";
-
-reset_world();
-seed_index( $rec_a, $country );
-$GLOBALS['uid']      = 9;
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'Airtable said 503.' );
-
-ck( 'a failed PATCH bounces', on_file( $rec_a, $drive ), 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions' );
-ck( 'and is named as the base refusing, not as a site error', flashed(), 'agreement-airtable' );
-ck( 'the base was asked, and nothing followed it', $GLOBALS['journal'], array( 'airtable' ) );
-ck( 'no post, no option, no open account', array( count( $GLOBALS['posts'] ), WPCPM_Institution_Agreement::option( $rec_a ), WPCPM_Institution_Agreement::is_settled( $rec_a ) ), array( 0, null, false ) );
-
-$GLOBALS['airtable'] = array();
-ck( 'a PATCH that updated nothing is a failure too', on_file( $rec_a, $drive ), 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions' );
-ck( 'named the same way, and nothing written', array( flashed(), count( $GLOBALS['posts'] ) ), array( 'agreement-airtable', 0 ) );
-
 /* ---- the on-file route: the happy path ----------------------------------- */
 
 echo "\n=== A Drive link opens the account, in the one order that is safe ===\n";
@@ -1272,18 +1239,14 @@ $GLOBALS['uid']     = 9;
 $GLOBALS['referer'] = 'https://example.test/institution-dashboard/';
 
 ck( 'the manager is returned to where the form was', on_file( $rec_a, $drive, '2023-10-02', 'second folder, the 2025 copy' ), 'redirect: https://example.test/institution-dashboard/' );
-ck( 'Airtable first, then the post, then the log row, then the option', $GLOBALS['journal'], array( 'airtable', 'post', 'audit', 'option' ) );
+ck( 'the post first, then the log row, then the option', $GLOBALS['journal'], array( 'post', 'audit', 'option' ) );
 ck( 'and the lock it took is released, so the rebuild that follows is not skipped', isset( $GLOBALS['opts'][ WPCPM_Institution_Agreement::lock_name( $rec_a ) ] ), false );
 ck( 'and the outcome says the account is open', flashed(), 'agreement-on-file' );
 ck( 'the institution is settled', WPCPM_Institution_Agreement::is_settled( $rec_a ), true );
 
-$patch = $GLOBALS['patched'][0];
-ck( 'the PATCH named the institutions table and the one record', array( $patch[0], count( $patch[1] ), $patch[1][0]['id'] ), array( 'tbl4V0FEbzRP7I2w2', 1, $rec_a ) );
-ck( 'and carried exactly T7\'s columns',
-    array_keys( $patch[1][0]['fields'] ),
-    array( 'Agreement Status', 'Agreement Kind', 'Agreement Document', 'Agreement Accepted On', 'Agreement Accepted By', 'Agreement Signed On' ) );
-ck( 'with the base\'s own spellings and today\'s date',
-    array( $patch[1][0]['fields']['Agreement Status'], $patch[1][0]['fields']['Agreement Kind'], $patch[1][0]['fields']['Agreement Accepted On'], $patch[1][0]['fields']['Agreement Signed On'], $patch[1][0]['fields']['Agreement Accepted By'] ),
+$said = WPCPM_Institutions_Index::row( $rec_a )['agreement'];
+ck( 'and the index row holds T7\'s five parts, in the words the record has always used',
+    array( $said['status'], $said['kind'], $said['accepted_on'], $said['signed_on'], $said['accepted_by'] ),
     array( 'On file', 'Legacy', '2025-09-01', '2023-10-02', 'Ada Manager' ) );
 
 $post_id = array_key_first( $GLOBALS['posts'] );
@@ -1327,7 +1290,7 @@ ck( 'the prose is in the message, where the log caps it', false !== strpos( $GLO
 ck( 'the event says a person did it here, not that the base was read', get_post_meta( $post_id, WPCPM_Institution_Agreement::META_EVENT, false )[0]['event'], 'recorded on file' );
 ck( 'so the summary calls the route the site', WPCPM_Institution_Agreement::summary( $rec_a )['route'], 'site' );
 ck( 'and the option holds the link with no name on it',
-    array( WPCPM_Institution_Agreement::option( $rec_a )['drive_url'], false !== strpos( serialize( $GLOBALS['opts'] ), 'Ada Manager' ) ),
+    array( WPCPM_Institution_Agreement::option( $rec_a )['drive_url'], false !== strpos( serialize( WPCPM_Institution_Agreement::option( $rec_a ) ), 'Ada Manager' ) ),
     array( $drive, false ) );
 
 $site_card = card( $rec_a );
@@ -1382,7 +1345,7 @@ WPCPM_Flash::set( WPCPM_Institutions::FLASH, 'agreement-busy', 13 );
 $busy = panel( $rec_b, true );
 
 ck( 'a recording that lost the race to another write says nothing was saved', false !== strpos( $busy, 'Nothing was saved. Either another write to this institution' ), true );
-ck( 'and names the two writers it could have lost to', false !== strpos( $busy, 'from a sync or from somebody else pressing the same button' ), true );
+ck( 'and names the two writers it could have lost to', false !== strpos( $busy, 'from the Institutions check or from somebody else pressing the same button' ), true );
 ck( 'and the other producer of the same slug, the daily ceiling', false !== strpos( $busy, 'used up the documents one day allows it to generate and upload' ), true );
 ck( 'as an error rather than as news', false !== strpos( $busy, 'wpcpm-agreement-panel__message--error' ), true );
 ck( 'and the form is still there to try again with', false !== strpos( $busy, 'name="wpcpm_agreement_drive"' ), true );
@@ -1403,7 +1366,7 @@ $uploaded             = panel( $rec_b, true );
 echo "\n=== Two recordings in flight cannot both open the account ===\n";
 
 // Without the lock, two managers pressing Record it in the same second both read "no
-// accepted post", both PATCH the base and both insert an accepted legacy row: the duplicate
+// accepted post" and both insert an accepted legacy row: the duplicate
 // that makes "an accepted one stands" mean two different things to T3, T6 and T10. The held
 // row stands in for the other request, because `add_option()` is the test-and-set.
 reset_world();
@@ -1417,7 +1380,7 @@ $GLOBALS['opts'][ WPCPM_Institution_Agreement::lock_name( $rec_a ) ] = time();
 
 ck( 'a recording that arrives while another write holds the lock bounces', on_file( $rec_a, $drive ), 'redirect: https://example.test/institution-dashboard/' );
 ck( 'and is named as a race, not as a failure of the base', flashed(), 'agreement-busy' );
-ck( 'nothing was written anywhere: no PATCH, no post, no log row', array( $GLOBALS['journal'], count( $GLOBALS['posts'] ), $GLOBALS['audit'] ), array( array(), 0, array() ) );
+ck( 'nothing was written anywhere: no post, no log row', array( $GLOBALS['journal'], count( $GLOBALS['posts'] ), $GLOBALS['audit'] ), array( array(), 0, array() ) );
 ck( 'and the lock it did not take is still the other request\'s', isset( $GLOBALS['opts'][ WPCPM_Institution_Agreement::lock_name( $rec_a ) ] ), true );
 
 delete_option( WPCPM_Institution_Agreement::lock_name( $rec_a ) );
@@ -1435,13 +1398,6 @@ $GLOBALS['uid'] = 9;
 
 ck( 'the first recording opens the account', array( on_file( $rec_b, $drive ), flashed() ), array( 'redirect: https://example.test/institution-dashboard/', 'agreement-on-file' ) );
 ck( 'a second press over it is refused as standing, with the lock given back', array( on_file( $rec_b, $drive ), flashed(), isset( $GLOBALS['opts'][ $lock_b ] ) ), array( 'redirect: https://example.test/institution-dashboard/', 'agreement-standing', false ) );
-
-reset_world();
-seed_index( $rec_b, '' );
-$GLOBALS['uid']      = 9;
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'Airtable said 503.' );
-
-ck( 'a failed PATCH gives it back too', array( on_file( $rec_b, $drive ), flashed(), isset( $GLOBALS['opts'][ $lock_b ] ) ), array( 'redirect: https://example.test/institution-dashboard/', 'agreement-airtable', false ) );
 
 reset_world();
 seed_index( $rec_b, '' );
@@ -1558,7 +1514,6 @@ $offsets = array(
 	'decide'     => strpos( $body, 'WPCPM_Institution_Policy::decide(' ),
 	'link'       => strpos( $body, 'self::is_drive_link(' ),
 	'lock'       => strpos( $body, 'self::lock(' ),
-	'airtable'   => strpos( $body, 'update_records(' ),
 	'post'       => strpos( $body, 'wp_insert_post(' ),
 	'option'     => strpos( $body, 'self::rebuild(' ),
 );
@@ -1567,11 +1522,11 @@ asort( $sorted );
 
 ck( 'the route reads in the order the design fixes', array_keys( $sorted ), array_keys( $offsets ) );
 
-// Four refusals after the lock (the fourth, in site mode, a school the index does not hold or holds at a
+// The refusals after the lock (one of them a school the index does not hold or holds at a
 // closed stage: Institutions off Airtable R2, Task 13), plus the release before the rebuild. Counted rather
 // than read, because the one that goes missing is the one nobody notices until an institution cannot be
 // recorded for five minutes.
-ck( 'every exit after the lock gives it back', substr_count( $write, 'self::unlock(' ), 5 );
+ck( 'every exit after the lock gives it back', substr_count( $write, 'self::unlock(' ), 4 );
 ck( 'and the log row is written while the lock is still held', strpos( $write, 'WPCPM_Institution_Audit::record(' ) < strrpos( $write, 'self::unlock(' ), true );
 ck( 'the write never redirects: the handler that called it decides where the reader lands', strpos( $write, 'bounce_on_file(' ), false );
 
@@ -1606,7 +1561,7 @@ function forms_in( $html ) {
  *
  * @param string $record Institutions record ID.
  * @param string $state  A `STATE_*` value, or an empty string for nothing recorded at all.
- * @param string $status The Airtable `Agreement Status` the rebuild reads.
+ * @param string $status The agreement status the rebuild reads.
  * @param array  $meta   Extra meta rows on the seeded document.
  * @return array `array( html, post id )`.
  */
@@ -2150,12 +2105,7 @@ ck( 'a site with another date format reads its own', false !== strpos( review( $
 $GLOBALS['opts']['date_format'] = 'F j, Y';
 ck( 'the checklist is read, not ticked: three sentences and no boxes', array( substr_count( $template_review, '<li class="wpcpm-ui-checklist__item">' ), substr_count( $template_review, 'type="checkbox"' ) ), array( 3, 0 ) );
 ck( 'a template-kind document names the version the footer should carry', false !== strpos( $template_review, 'The footer on the signed copy names template version 2025-11-04.' ), true );
-ck( 'and the two names, side by side', false !== strpos( $template_review, 'The name on the document is Universidad Example Sede Central. Airtable&#039;s Name for this institution is Universidad Example.' ), true );
-// 1.123.102, Part A, item 12: in site mode the second name is the site's.
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$a12_review               = review( $review_id );
-$GLOBALS['stub_settings'] = array();
-ck( 'A12: in site mode the checklist sets the name on the document beside the site\'s name for the institution', array( false !== strpos( $a12_review, 'The name on the document is Universidad Example Sede Central. The site&#039;s name for this institution is Universidad Example.' ), false !== strpos( $a12_review, 'Airtable&#039;s Name' ) ), array( true, false ) );
+ck( 'and the two names, side by side', false !== strpos( $template_review, 'The name on the document is Universidad Example Sede Central. The site&#039;s name for this institution is Universidad Example.' ), true );
 ck( 'and asks whether the signature block is filled', false !== strpos( $template_review, 'signature block is filled in' ), true );
 ck( 'the flags line says what the scan noticed in words, each with the PDF\'s own name for it', false !== strpos( $template_review, 'The scan noticed these in the file: JavaScript code (/JavaScript), an action that runs when the file is opened (/OpenAction).' ), true );
 ck( 'and says in the same breath that it is not evidence', false !== strpos( $template_review, 'The scan is a courtesy and not evidence' ), true );
@@ -2189,11 +2139,11 @@ ck( 'drawn on the Administrator Dashboard, Accept and Return each carry the way 
 	substr_count( $template_review, 'wpcpm_return' ),
 ), array( 2, true, 0 ) );
 
-// The confirm names everything that leaves the building: the institution, the Airtable stage
-// and the number of inboxes. The count comes from members_of(), so a fourth member added
+// The confirm names everything the press does: the institution, its stage and the number of
+// inboxes. The count comes from members_of(), so a fourth member added
 // this morning is a four in the dialog this afternoon.
 ck( 'the Accept confirm names the institution', false !== strpos( $template_review, 'Accept the signed agreement from Universidad Example?' ), true );
-ck( 'names Confirmed', false !== strpos( $template_review, 'sets Current Stage to Confirmed in Airtable' ), true );
+ck( 'names Confirmed', false !== strpos( $template_review, 'sets the institution&#039;s stage to Confirmed' ), true );
 ck( 'names how many people it emails', false !== strpos( $template_review, 'emails the 3 people at the institution' ), true );
 ck( 'and says it can be undone, and where: the Agreements tab of the Institutions screen, which is true wherever the dialog is drawn', array(
 	false !== strpos( $template_review, 'and emails the 3 people at the institution. You can revoke it later, in Agreements.' ),
@@ -2920,7 +2870,6 @@ ck( 'messages() names every slug the contract lists',
 		'agreement-note',
 		'agreement-stage',
 		'agreement-unlisted',
-		'agreement-generated-later',
 		'agreement-name',
 	), $named ) ),
 	array() );
@@ -2935,11 +2884,11 @@ ck( 'a PDF whose protection the scan cannot read is refused in its own sentence,
 	'Nothing was uploaded. That PDF is password protected, so an Administrator could not open it. Save an unprotected copy and upload that instead.',
 ) );
 
-// Site mode (release 2): an acceptance for a school the site's list no longer holds has words of its own,
+// An acceptance for a school the site's list no longer holds has words of its own,
 // not the ones of a document somebody else decided.
 ck( 'a school not on the site\'s list any more is refused in its own sentence', WPCPM_Institution_Panel::messages()['agreement-unlisted'] ?? null, array( 'error', 'This institution is not on the site\'s list any more, so the agreement was not accepted. Nothing was changed.' ) );
 
-// Site mode (R2, Task 13 fix round 1): on file at a closed stage is refused in a sentence naming the stage, tied
+// On file (R2, Task 13 fix round 1) at a closed stage is refused in a sentence naming the stage, tied
 // to the on-file form, and saying nothing of accepting.
 $on_file_closed = array();
 foreach ( array( 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam' ) as $slug ) {
@@ -2978,11 +2927,7 @@ ck( 'and ten is what the real defaults say', false !== strpos( $settings_src, "'
 
 ck( 'every message is a known notice type', array_values( array_unique( array_map( function ( $row ) { return $row[0]; }, WPCPM_Institution_Panel::messages() ) ) ), array( 'success', 'error', 'info' ) );
 
-// The two outcomes that send a manager to the Institutions screen name what it has: the
-// institutions sync, run from its Sync and storage tab. It has no Refresh control, and never had.
 $panel_messages = WPCPM_Institution_Panel::messages();
-ck( 'a record the site could not write after Airtable took it sends the manager to the institutions sync, on the tab that runs it', $panel_messages['agreement-not-saved'][1], 'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.' );
-ck( 'and a state that was being rebuilt says the account opens after the next institutions sync', $panel_messages['agreement-later'][1], 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.' );
 // Task 25, fix round 1, B1: the sentence says what a school with no settled agreement shows its people now.
 ck( 'the revocation\'s outcome says what the institution\'s people see from their next page load, the representatives the Overview and the Agreement and the tutors no page, and that everybody there has been emailed the note', $panel_messages['agreement-revoked'], array( 'success', 'The agreement is revoked. From their next page load the institution\'s representatives see only the Overview and the Agreement, its tutors see no page, and everybody there has been emailed your note.' ) );
 ck( 'and no outcome calls that card a panel', array_values( array_filter( array_keys( $panel_messages ), function ( $slug ) use ( $panel_messages ) { return false !== stripos( (string) $panel_messages[ $slug ][1], 'agreement panel' ); } ) ), array() );
@@ -3005,7 +2950,7 @@ echo "\n=== A Drive link keeps every percent octet ===\n";
 
 // A link is a code, not prose: the one-line cleaner removes every "%" followed by two hexadecimal
 // digits, which takes "%20" out of a query and "%C3%B3" out of a name in another alphabet. The
-// route reads the link as typed, so the base, the post and the log hold the link as it was given.
+// route reads the link as typed, so the record, the post and the log hold the link as it was given.
 $octet_links = array(
 	'%20'    => 'https://drive.google.com/drive/folders/1AbC?usp=sharing&q=Collaboration%20Agreement%202026',
 	'%C3%B3' => 'https://drive.google.com/drive/folders/1AbC?q=Colaboraci%C3%B3n',
@@ -3019,11 +2964,11 @@ foreach ( $octet_links as $octet => $link ) {
 
 	$recorded = on_file( $rec_a, $link );
 	$post_id  = array_key_first( $GLOBALS['posts'] );
-	ck( 'a Drive link with ' . $octet . ' recorded as on file is written with it, in the base, on the post and in the log',
+	ck( 'a Drive link with ' . $octet . ' recorded as on file is written with it, in the school\'s record, on the post and in the log',
 		array(
 			$recorded,
 			flashed(),
-			$GLOBALS['patched'][0][1][0]['fields']['Agreement Document'] ?? null,
+			WPCPM_Institution_Agreement::record_document( $rec_a ),
 			null === $post_id ? null : get_post_meta( $post_id, WPCPM_Institution_Agreement::META_DRIVE_URL, true ),
 			$GLOBALS['audit'][0]['data']['drive'] ?? null,
 		),
@@ -3044,11 +2989,11 @@ $GLOBALS['uid']     = 9;
 $GLOBALS['referer'] = 'https://example.test/institution-dashboard/';
 $recorded           = on_file( $rec_a, 'https://drive.google.com/drive/folders/1AbC?q=Line%0Atwo' );
 $post_id            = array_key_first( $GLOBALS['posts'] );
-ck( 'so a Drive link with "%0A" in it is recorded without it, in the base and on the post',
+ck( 'so a Drive link with "%0A" in it is recorded without it, in the school\'s record and on the post',
 	array(
 		$recorded,
 		flashed(),
-		$GLOBALS['patched'][0][1][0]['fields']['Agreement Document'] ?? null,
+		WPCPM_Institution_Agreement::record_document( $rec_a ),
 		null === $post_id ? null : get_post_meta( $post_id, WPCPM_Institution_Agreement::META_DRIVE_URL, true ),
 	),
 	array( 'redirect: https://example.test/institution-dashboard/', 'agreement-on-file', 'https://drive.google.com/drive/folders/1AbC?q=Linetwo', 'https://drive.google.com/drive/folders/1AbC?q=Linetwo' ) );
@@ -3060,7 +3005,7 @@ seed_index( $rec_a, $country );
 $GLOBALS['uid']     = 9;
 $GLOBALS['referer'] = 'https://example.test/institution-dashboard/';
 ck( 'the stand-in is core\'s wp_check_invalid_utf8(): a valid text kept, one that is not emptied', array( wp_check_invalid_utf8( "Colaboraci\u{F3}n" ), wp_check_invalid_utf8( "Colaboraci\xC3n" ) ), array( "Colaboraci\u{F3}n", '' ) );
-ck( 'so a link posted with a byte that is not UTF-8 is refused by name, and nothing is patched', array( on_file( $rec_a, "https://drive.google.com/drive/folders/1AbC?q=Colaboraci\xC3n" ), flashed(), count( $GLOBALS['patched'] ) ), array( 'redirect: https://example.test/institution-dashboard/', 'agreement-link', 0 ) );
+ck( 'so a link posted with a byte that is not UTF-8 is refused by name, and nothing is recorded', array( on_file( $rec_a, "https://drive.google.com/drive/folders/1AbC?q=Colaboraci\xC3n" ), flashed(), $GLOBALS['journal'] ), array( 'redirect: https://example.test/institution-dashboard/', 'agreement-link', array() ) );
 
 /* ---- the review block on the shared parts, behind the switch ---------------- */
 
@@ -3199,7 +3144,7 @@ $read_admin   = review_drawn( $agr_one, 'wpcpm-institutions/queue', false );
 $read_none    = review_drawn( $agr_one, '', false );
 ck( 'on the Institutions screen\'s queue (its tab is off in this release) the block drawn to be read is today\'s, byte for byte: the same as with no surface named, and as before Task 11', array(
 	$read_admin === $read_none,
-	md5( $read_admin ),
+	md5( in_the_old_words( $read_admin ) ),
 	strpos( $read_admin, 'wpcpm-ui-' ),
 ), array( true, '5704ddbda9b61f7ffdf5dcda2657a203', false ) );
 
@@ -3243,7 +3188,7 @@ $agr_posted = static function ( $action, $busy, array $boxes, $asks ) use ( $agr
 	);
 };
 ck( 'on, Accept and Return post exactly what the handlers read: the same address and encoding, the same guard and busy words, the same hidden fields in order with the nonce keyed to the document and its referer, the same box and bounds, the same question (posted fields)', review_posted( $on_one ), array(
-	WPCPM_Institution_Agreement::ACTION_ACCEPT => $agr_posted( 'wpcpm_agreement_accept', 'Accepting...', array(), 'Accept the signed agreement from ' . $rec_a . '? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later, in Agreements.' ),
+	WPCPM_Institution_Agreement::ACTION_ACCEPT => $agr_posted( 'wpcpm_agreement_accept', 'Accepting...', array(), 'Accept the signed agreement from ' . $rec_a . '? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later, in Agreements.' ),
 	WPCPM_Institution_Agreement::ACTION_RETURN => $agr_posted( 'wpcpm_agreement_return', 'Returning...', array( 'wpcpm_agreement_note minlength=20 maxlength=2000 required' ), '' ),
 ) );
 
@@ -3871,9 +3816,9 @@ foreach ( array( 'drive hostile', 'drive tag', 'drive javascript', 'drive data',
 }
 $t21_cases['accepted, administrator, with drive'] = array( 'accepted', 'administrator', '', 'with drive' );
 $t21_cases['accepted, representative, undated']   = array( 'accepted', 'representative', '', 'undated' );
-// The outcomes the old branch drew. `agreement-unlisted` and the four on-file refusals of site mode (a school not
+// The outcomes the old branch drew. `agreement-unlisted` and the four on-file refusals about the school's place in the list (a school not
 // listed, a closed stage) came after it
-// (release 2, site mode), so the old branch has no drawing of them to hold the parts to; their words are pinned in the
+// (release 2), so the old branch has no drawing of them to hold the parts to; their words are pinned in the
 // outcomes block above.
 // `agreement-reinstate-left` (1.123.102) came after it too, and so did `agreement-protection-unread` (Scan release 2).
 foreach ( array_diff( array_keys( WPCPM_Institution_Panel::messages() ), array( 'agreement-unlisted', 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam', 'agreement-reinstate-left', 'agreement-reinstate-unlisted', 'agreement-protection-unread' ) ) as $t21_slug ) {
@@ -3994,7 +3939,6 @@ $t21_old_pins = array(
 	'message agreement-not-revoked, none, administrator' => array( false, 'fcd1444a22aa86cd0cd48b0a21f8afe0', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
 	'message agreement-reinstate-standing, none, administrator' => array( false, 'af2b0f592277112701be2d96aeb41b51', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
 	'message agreement-reinstated, none, administrator' => array( false, '4143aa5755bb13cc3ee3f1213487cdf7', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
-	'message agreement-airtable, none, administrator' => array( false, '1f257923f0c6114d0340405447cdfbc6', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'see', 'settled' ), false ),
 	'message agreement-not-saved, none, administrator' => array( false, 'a1155cf4b169475d9f1252c0250dc85d', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'see', 'settled' ), false ),
 	'message agreement-later, none, administrator' => array( false, '5e5e0b38f1e00a0e624b08f5b37f36c3', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
 	'message agreement-uploaded, none, administrator' => array( false, '6b51810a155f2ad7b147f24e8af5ec12', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
@@ -4014,7 +3958,6 @@ $t21_old_pins = array(
 	'message agreement-note, none, administrator' => array( false, '0bfc5fbe4362da2ac9d923ef64e3932e', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
 	'message agreement-return-loss, none, administrator' => array( false, '9b35381e558785bc23652286938378df', array( 'exactly', 'optional', 'required', 'words' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
 	'message agreement-stage, none, administrator' => array( false, 'c68c2709ff3323076c1a022c4db41d71', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'see', 'settled' ), false ),
-	'message agreement-generated-later, none, administrator' => array( false, 'd97b05dc33f2577916812772fbe39119', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'see', 'settled' ), false ),
 	'message agreement-name, none, administrator' => array( false, 'b8ca5bf520b3d1d016312155cbf6cbd9', array( 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'see', 'settled' ), false ),
 	'message agreement-name-brackets, none, administrator' => array( false, '1ab3763d284c55ed30c70d4d8bd04037', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
 	'message agreement-generate-in-review, none, administrator' => array( false, 'd8233ef856e7a6556f50ea56e0b5f1a2', array( 'exactly', 'optional', 'required' ), array( 'Choose', 'Exactly', 'Its', 'No', 'Optional', 'Required', 'chosen', 'none', 'not', 'see', 'settled' ), false ),
@@ -4085,7 +4028,7 @@ function t21_reworded( $html ) {
 	// 1.123.175: one that came back is an orange notice, its tag in place of "Returned" before the sentence.
 	$html = (string) preg_replace( '#<div class="wpcpm-ui-decide wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head">.*?Needs you</span></div><p class="wpcpm-ui-intro">(An Administrator returned your agreement, with this note:</p>(?:<blockquote.*?</blockquote>|<p [^>]*>.*?</p>)<p [^>]*>.*?</p>)</div>#s', '<p class="wpcpm-ui-intro"><span class="wpcpm-status wpcpm-status--red">Returned</span> $1', (string) $html );
 	$html = (string) preg_replace( '#<span class="wpcpm-ui-steps__mark" aria-hidden="true">\d</span>|<h3 class="wpcpm-ui-h">Or have a new agreement signed and uploaded here</h3>#', '', t21_without_document( $html ) );
-	$html = str_replace( WPCPM_UI::state_tag( 'done', 'Done' ), '', $html );
+	$html = in_the_old_words( str_replace( WPCPM_UI::state_tag( 'done', 'Done' ), '', $html ) );
 	return strtr(
 		$html,
 		array(
@@ -4518,7 +4461,6 @@ $t21_old_posts = array(
 	'message agreement-not-revoked, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-reinstate-standing, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-reinstated, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
-	'message agreement-airtable, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-not-saved, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-later, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-uploaded, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
@@ -4538,7 +4480,6 @@ $t21_old_posts = array(
 	'message agreement-note, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-return-loss, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-stage, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
-	'message agreement-generated-later, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-name, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-name-brackets, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
 	'message agreement-generate-in-review, none, administrator' => array( 'cd940da686b38311872e82dd1a8ee1f6', '40cd750bba9870f18aada2478b24840a', '689cfa6ca0a0c622f04c050de9d1079e' ),
@@ -4589,7 +4530,7 @@ $t21_in_order = static function ( array $forms ) {
 foreach ( $t21_cases as $t21_name => $t21_case ) {
 	$t21_now = t21_parts( $t21_case[0], $t21_case[1], $t21_case[2], $t21_case[3] );
 	// The form 1.123.160 added is the one of the state with no agreement, whose own case holds it to its pin.
-	$t21_was = t21_forms( t21_without_document( $t21_now ) );
+	$t21_was = t21_forms( in_the_old_words( t21_without_document( $t21_now ) ) );
 	if ( ! isset( $t21_old_posts[ $t21_name ] ) || md5( serialize( $t21_in_order( $t21_was ) ) ) !== $t21_old_posts[ $t21_name ][0] ) {
 		$t21_posts_differ[ $t21_name ] = $t21_was;
 	}
@@ -4611,7 +4552,7 @@ foreach ( $t21_cases as $t21_name => $t21_case ) {
 	}
 }
 $GLOBALS['faithful_nonces'] = false;
-ck( 'Task 21: every form posts on the parts exactly what the old branch posted, in every state, for every reader and every outcome', array( $t21_posts_differ, count( $t21_old_posts ), count( $t21_cases ) ), array( array(), 145, 145 ) );
+ck( 'Task 21: every form posts on the parts exactly what the old branch posted, in every state, for every reader and every outcome', array( $t21_posts_differ, count( $t21_old_posts ), count( $t21_cases ) ), array( array(), 143, 143 ) );
 ck( 'Task 21: and every link goes where the old branch\'s went and opens as it did', $t21_links_differ, array() );
 ck( 'Task 21: each parts form carries the referer once', array( count( $t21_referers ) > 0, array_unique( $t21_referers ) ), array( true, array( 1 ) ) );
 ck( 'Task 21: the parts\' nonce carries no id', substr_count( implode( '', $t21_new ), 'id="_wpnonce"' ), 0 );
@@ -4840,7 +4781,7 @@ foreach ( $t21_new as $t21_name => $t21_html ) {
 		trim( $t21_one->textContent ) === $t21_msgs_on[ $t21_slug ][1],
 	) : 'no message';
 }
-$t21_at_form = array( 'agreement-too-big', 'agreement-not-pdf', 'agreement-no-file', 'agreement-file', 'agreement-encrypted', 'agreement-launch', 'agreement-in-review', 'agreement-declare', 'agreement-kind', 'agreement-name', 'agreement-name-brackets', 'agreement-generate-in-review', 'agreement-generate-standing', 'agreement-generate-not-saved', 'agreement-link', 'agreement-standing', 'agreement-unknown' );
+$t21_at_form = array( 'agreement-too-big', 'agreement-not-pdf', 'agreement-no-file', 'agreement-file', 'agreement-encrypted', 'agreement-launch', 'agreement-in-review', 'agreement-declare', 'agreement-kind', 'agreement-name', 'agreement-name-brackets', 'agreement-generate-in-review', 'agreement-generate-standing', 'agreement-generate-not-saved', 'agreement-link', 'agreement-standing' );
 // The generate form is drawn only while no agreement stands or waits: elsewhere its refusal opens the block.
 ck( 'Task 21: every outcome is the shell\'s message, in its tone, in today\'s words: the block\'s first line, or a refusal of a form the block draws directly over that form\'s first field', $t21_messages, array_map( static function ( $name ) use ( $t21_msgs, $t21_at_form, $t21_new ) {
 	$slug  = (string) preg_replace( '/^message (\S+),.*$/', '$1', $name );
@@ -4849,7 +4790,7 @@ ck( 'Task 21: every outcome is the shell\'s message, in its tone, in today\'s wo
 	return array( 1, 'wpcpm-agreement-panel__message wpcpm-agreement-panel__message--' . $tone . ' is-' . $tone, in_array( $slug, $t21_at_form, true ) && $drawn ? 'form' : 'wpcpm-agreement', true, true );
 }, array_combine( array_keys( $t21_messages ), array_keys( $t21_messages ) ) ) );
 
-// Fix wave, D3: the four on-file refusals of site mode are drawn over the on-file form, directly above its first
+// Fix wave, D3: the four on-file refusals about the school's place in the list are drawn over the on-file form, directly above its first
 // field, in the error tone and in their own words.
 $t21_on_file_site = array();
 $t21_on_file_kept = array();
@@ -4871,7 +4812,7 @@ foreach ( array( 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agr
 		trim( $t21_one->textContent ) === $t21_msgs_on[ $t21_slug ][1],
 	) : 'no message';
 }
-ck( 'D3: each on-file refusal of site mode is the one message, in the error tone, in the on-file form directly over its first field, in its own words', $t21_on_file_site, array_fill_keys( array_keys( $t21_on_file_site ), array( 1, 'wpcpm-agreement-panel__message wpcpm-agreement-panel__message--error is-error', true, true, true ) ) );
+ck( 'D3: each on-file refusal about the school\'s place in the list is the one message, in the error tone, in the on-file form directly over its first field, in its own words', $t21_on_file_site, array_fill_keys( array_keys( $t21_on_file_site ), array( 1, 'wpcpm-agreement-panel__message wpcpm-agreement-panel__message--error is-error', true, true, true ) ) );
 
 // Ruling 5: the file box is WPCPM_UI::file(), its control named once, by its label alone.
 $t21_x    = review_doc( $t21_new['none, representative'] );
@@ -5259,7 +5200,7 @@ ck( 'fix 7: the Drive link passes through esc_url() (core strips a quote and a t
 // Point 4: checklist() keeps its bytes for plain lines (the Administrator Dashboard's review checklist, drawn for real
 // above, md5 at 1c7468a1), and a line may carry a body of parts.
 preg_match( '#<ul class="wpcpm-ui-checklist">.*?</ul>#s', $on_one, $t21_review_list );
-ck( 'fix 4: the review\'s checklist on the Administrator Dashboard prints the base\'s bytes (md5 at 1c7468a1)', md5( $t21_review_list[0] ?? '' ), '0ad046c671caae8520f3cc7f430d5a8a' );
+ck( 'fix 4: the review\'s checklist on the Administrator Dashboard prints the base\'s bytes (md5 at 1c7468a1) but for the sentence on the two names', md5( in_the_old_words( $t21_review_list[0] ?? '' ) ), '0ad046c671caae8520f3cc7f430d5a8a' );
 ck( 'fix 4: checklist(): a line may carry a body of parts after its words; a line with an empty body, or a plain line, prints as before', array(
 	WPCPM_UI::checklist( array( array( 'text' => 'Get <it>.', 'body' => '<form method="post"></form>' ), 'Sign it.', array( 'text' => 'Upload it.', 'body' => '' ) ), true ),
 	WPCPM_UI::checklist( array( array( 'text' => 'A' ), 'B' ) ) === WPCPM_UI::checklist( array( 'A', 'B' ) ),
@@ -5375,7 +5316,7 @@ $t21_of['over-long'][2] = array_map( static function ( $value ) {
 }, (array) $t21_of['over-long'][2] );
 ck( 'fix 9: a refused on-file record keeps the Drive link, the date and the location as typed, its status and way back unchanged; one that records keeps nothing', $t21_of, array(
 	'a link that is not Drive'          => array( 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions', 'agreement-link', array( 'wpcpm_agreement_drive' => 'https://example.com/our "copy" & <b>', 'wpcpm_agreement_signed_on' => '2024-05-06', 'wpcpm_agreement_where' => 'second folder, <the> "2019" & copy' ) ),
-	'a record the index does not hold'  => array( 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions', 'agreement-unknown', array( 'wpcpm_agreement_drive' => $drive, 'wpcpm_agreement_signed_on' => '', 'wpcpm_agreement_where' => 'shelf' ) ),
+	'a record the index does not hold'  => array( 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions', 'agreement-on-file-unlisted', array( 'wpcpm_agreement_drive' => $drive, 'wpcpm_agreement_signed_on' => '', 'wpcpm_agreement_where' => 'shelf' ) ),
 	'recorded, an earlier refusal kept' => array( 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions', 'agreement-on-file', null ),
 	'over-long'                         => array( 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions', 'agreement-link', array( 'wpcpm_agreement_drive' => strlen( $t21_long_link ), 'wpcpm_agreement_signed_on' => WPCPM_Institution_Agreement::DATE_LENGTH, 'wpcpm_agreement_where' => WPCPM_Institution_Agreement::MAX_LOCATION ) ),
 ) );
@@ -5403,78 +5344,33 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	}
 	// A returned agreement with both buttons under the upload form (1.123.160).
 	wpcpm_layout_keep( 'Collaboration Agreement: returned, representative, with document', t21_parts( 'returned', 'representative', '', 'with document' ) );
-	// Fix wave, D3: one of the four on-file refusals of site mode, over the on-file form.
+	// Fix wave, D3: one of the four on-file refusals about the school's place in the list, over the on-file form.
 	wpcpm_layout_keep( 'Collaboration Agreement: message agreement-on-file-revisit, none, administrator', $t21_on_file_kept['agreement-on-file-revisit'] );
 }
 
-// F3 (a): once the site keeps the record, the stage that refuses an acceptance is the site's own, moved on the Partnership card.
-$f3_off                   = WPCPM_Institution_Panel::messages()['agreement-stage'][1];
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$f3_on                    = WPCPM_Institution_Panel::messages()['agreement-stage'][1];
-$GLOBALS['stub_settings'] = array();
-ck( 'F3: the stage refusal names the site\'s stage and the Partnership card in site mode, and Airtable with the setting off', array( $f3_on, $f3_off ), array(
-	'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.',
-	'Nothing was accepted. Airtable\'s Current Stage for this institution says the program is not going ahead with it. Change the stage in Airtable first: accepting is the program saying yes, and it must not say yes to a record it has said no to.',
-) );
+// The sentences about the school's record: the stage is moved on the Partnership card, the run that finishes a change is the
+// Institutions check, and no sentence of the agreement's forms names Airtable or a sync.
+$said = WPCPM_Institution_Panel::messages();
+ck( 'F3: the stage refusal names the site\'s stage and the Partnership card', $said['agreement-stage'][1],
+	'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.' );
+// Said by the Regenerate link for a document that is gone (class-wpcpm-agreement-generate.php, print_again()).
+ck( 'A3: agreement-unknown says the document is gone', $said['agreement-unknown'],
+	array( 'error', 'Nothing was generated. That document is no longer on the site; reload the page to see the agreement as it stands.' ) );
 
-// 1.123.102, Part A, item 3: in site mode the on-file form never says agreement-unknown (agreement-on-file-unlisted is
-// its refusal there); what still says it is the Regenerate link for a document that is gone (class-wpcpm-agreement-generate.php,
-// print_again()), so in site mode the words say that.
-$a3_off                   = WPCPM_Institution_Panel::messages()['agreement-unknown'];
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$a3_on                    = WPCPM_Institution_Panel::messages()['agreement-unknown'];
-$GLOBALS['stub_settings'] = array();
-ck( 'A3: agreement-unknown in site mode says the document is gone, and with the setting off reads as before', array( $a3_on, $a3_off ), array(
-	array( 'error', 'Nothing was generated. That document is no longer on the site; reload the page to see the agreement as it stands.' ),
-	array( 'error', 'Nothing was recorded. That institution is not in the pipeline index; run a sync and try again.' ),
-) );
-
-// 1.123.102, round 3: V2, a generated document whose Airtable write failed is in site mode the plain success (the site's row is
-// written; the sync's retry writes Airtable's copy), and no such success sentence exists, so it reads as ruled; V3, in site mode
-// agreement-unknown is Regenerate's alone and is said at the block's top, not in the on-file form; V4, its own refusal.
-$v_form                   = new ReflectionMethod( 'WPCPM_Institution_Panel', 'outcome_form' );
+$v_form = new ReflectionMethod( 'WPCPM_Institution_Panel', 'outcome_form' );
 $v_form->setAccessible( true );
-$v_off                    = array( WPCPM_Institution_Panel::messages()['agreement-generated-later'], $v_form->invoke( null, 'agreement-unknown' ), WPCPM_Institution_Panel::messages()['agreement-reinstate-unlisted'] ?? null );
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$v_on                     = array( WPCPM_Institution_Panel::messages()['agreement-generated-later'], $v_form->invoke( null, 'agreement-unknown' ), WPCPM_Institution_Panel::messages()['agreement-reinstate-unlisted'] ?? null, $v_form->invoke( null, 'agreement-link' ) );
-$GLOBALS['stub_settings'] = array();
-$v_unlisted               = array( 'error', 'Nothing was reinstated. That institution is not in the site\'s list of institutions any more.' );
-ck( 'V2 to V4: with the setting off generated-later and agreement-unknown are as before and the unlisted refusal has its sentence', $v_off, array(
-	array( 'info', 'The document was generated and downloaded, but the program\'s own record could not be updated at that moment. The next sync writes it. Nothing is lost and there is nothing to do.' ),
-	'on-file',
-	$v_unlisted,
-) );
-ck( 'V2 to V4: in site mode generated-later is the plain success, agreement-unknown belongs to no form, the unlisted refusal is the same sentence, and the on-file form keeps its own refusals', $v_on, array(
-	array( 'success', 'The document was generated and downloaded.' ),
+ck( 'V3 and V4: agreement-unknown belongs to no form, the unlisted refusal has its sentence, and the on-file form keeps its own refusals', array( $v_form->invoke( null, 'agreement-unknown' ), $said['agreement-reinstate-unlisted'] ?? null, $v_form->invoke( null, 'agreement-link' ) ), array(
 	'',
-	$v_unlisted,
+	array( 'error', 'Nothing was reinstated. That institution is not in the site\'s list of institutions any more.' ),
 	'on-file',
 ) );
-
-// 1.123.102, round 2, R1: in site mode the old base refusing says nothing changed, and what to do; a site record not written
-// after it took the change is finished by pressing Record it again (the site-mode sync reads the site's list, not Airtable);
-// a state being rebuilt opens after the next run in both modes, the institutions sync off and the Institutions check in site
-// mode, where the run syncs with nothing. None of the three names Airtable then.
-$r1_off                   = WPCPM_Institution_Panel::messages();
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$r1_on                    = WPCPM_Institution_Panel::messages();
-$GLOBALS['stub_settings'] = array();
-ck( 'R1: in site mode agreement-airtable, agreement-not-saved and agreement-later read their site-mode words; off, all three as before', array(
-	$r1_on['agreement-airtable'][1], $r1_on['agreement-not-saved'][1], $r1_on['agreement-later'], $r1_off['agreement-later'],
-	$r1_off['agreement-airtable'][1], $r1_off['agreement-not-saved'][1],
-), array(
-	'The site did not save the change, so nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.',
+ck( 'R1: a record the site did not save, and a state being rebuilt, say what to do and when the account opens', array( $said['agreement-not-saved'][1], $said['agreement-later'] ), array(
 	'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.',
 	array( 'info', 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next Institutions check.' ),
-	array( 'info', 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.' ),
-	'Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.',
-	'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.',
 ) );
+ck( 'no sentence an agreement\'s press can flash names Airtable, or says sync', array_keys( array_filter( $said, static function ( $one ) { return 1 === preg_match( '/airtable|sync/i', is_array( $one ) ? (string) ( $one[1] ?? '' ) : (string) $one ); } ) ), array() );
 
-ck( 'in site mode no sentence an agreement\'s press can flash names Airtable', array_keys( array_filter( $r1_on, static function ( $one ) { return false !== stripos( (string) $one[1], 'airtable' ); } ) ), array() );
-
-// The two forms' own questions and the on-file form's lede: what the old base is told is not named once the site keeps the
-// institutions' record.
+// The two forms' own questions and the on-file form's lede.
 $said_on_file = static function ( $method, array $args = array() ) {
 	$call = new ReflectionMethod( 'WPCPM_Institution_Panel', $method );
 	if ( PHP_VERSION_ID < 80100 ) {
@@ -5489,50 +5385,22 @@ $said_accept = static function ( $members ) use ( $said_on_file, $panel_into, $a
 	$panel_into->setValue( null, null );
 	return $handed[0]['confirm'] ?? $handed;
 };
-$said_off                 = array( $said_on_file( 'on_file_lede' ), $said_on_file( 'on_file_confirm', array( 'Uni A' ) ), $said_accept( 1 ), $said_accept( 3 ) );
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$said_on                  = array( $said_on_file( 'on_file_lede' ), $said_on_file( 'on_file_confirm', array( 'Uni A' ) ), $said_accept( 1 ), $said_accept( 3 ) );
-$GLOBALS['stub_settings'] = array();
-ck( 'Accept, Record it and the on-file lede: the old words with the setting off, and in site mode the same with no Airtable', array( $said_off, $said_on ), array(
-	array(
-		'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.',
-		'Record a signed agreement on file for Uni A? This opens their account on the site and sets Agreement Status to On file in Airtable.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 1 person at the institution. You can revoke it later, in Agreements.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
-	),
-	array(
-		'For an institution that signed before this site existed. The Institution Dashboard then opens for everyone there who has an account. No email is sent.',
-		'Record a signed agreement on file for Uni A? This opens their account on the site and sets its agreement status to On file. No email is sent.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 1 person at the institution. You can revoke it later, in Agreements.',
-		'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
-	),
+ck( 'Accept, Record it and the on-file lede say what the press does on the site, and who is emailed', array( $said_on_file( 'on_file_lede' ), $said_on_file( 'on_file_confirm', array( 'Uni A' ) ), $said_accept( 1 ), $said_accept( 3 ) ), array(
+	'For an institution that signed before this site existed. The Institution Dashboard then opens for everyone there who has an account. No email is sent.',
+	'Record a signed agreement on file for Uni A? This opens their account on the site and sets its agreement status to On file. No email is sent.',
+	'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 1 person at the institution. You can revoke it later, in Agreements.',
+	'Accept the signed agreement from Uni A? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the 3 people at the institution. You can revoke it later, in Agreements.',
 ) );
 
-// 1.123.102, Part B: a reinstatement refused for a school outside the active stages, in each mode's words, an error as the
-// handler's other refusals are, and said at the block's top as they are (no one form owns it).
-$b_off                    = WPCPM_Institution_Panel::messages()['agreement-reinstate-left'] ?? null;
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$b_on                     = WPCPM_Institution_Panel::messages()['agreement-reinstate-left'] ?? null;
-$GLOBALS['stub_settings'] = array();
-ck( 'B1: the refusal of a reinstatement outside the pipeline names Airtable and the institutions sync with the setting off, and the Partnership card and the Institutions check in site mode', array( $b_off, $b_on ), array(
-	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.' ),
-	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.' ),
-) );
+// 1.123.102, Part B: a reinstatement refused for a school outside the active stages, an error as the handler's other
+// refusals are, and said at the block's top as they are (no one form owns it).
+ck( 'B1: the refusal of a reinstatement outside the pipeline names the Partnership card and the Institutions check', $said['agreement-reinstate-left'] ?? null,
+	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.' ) );
 ck( 'B1: and, like agreement-reinstate-standing, no one form of the block owns it', array( 1 === preg_match( "/'on-file'\\s*=> array\\([^)]*'agreement-reinstate-left'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php' ) ), 1 === preg_match( "/'on-file'\\s*=> array\\([^)]*'agreement-reinstate-standing'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php' ) ) ), array( false, false ) );
 
-// The Institutions check (words only): a write that lost to another names the two writers it could have lost to, a sync
-// while Airtable keeps the institutions' record and the Institutions check once the site does; the rest word for word.
-$busy_off                 = WPCPM_Institution_Panel::messages()['agreement-busy'] ?? null;
-$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
-$busy_on                  = WPCPM_Institution_Panel::messages();
-$GLOBALS['stub_settings'] = array();
-ck( 'a write that lost to another names a sync with the setting off and the Institutions check in site mode', array( $busy_off, $busy_on['agreement-busy'] ?? null ), array(
-	array( 'error', 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from a sync or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.' ),
-	array( 'error', 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from the Institutions check or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.' ),
-) );
-ck( 'and in site mode no outcome of the agreement\'s forms says sync',
-	array_keys( array_filter( $busy_on, static function ( $message ) { return 1 === preg_match( '/sync/i', is_array( $message ) ? (string) ( $message[1] ?? '' ) : (string) $message ); } ) ),
-	array() );
+// A write that lost to another names the two writers it could have lost to.
+ck( 'a write that lost to another names the Institutions check', $said['agreement-busy'] ?? null,
+	array( 'error', 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from the Institutions check or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.' ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

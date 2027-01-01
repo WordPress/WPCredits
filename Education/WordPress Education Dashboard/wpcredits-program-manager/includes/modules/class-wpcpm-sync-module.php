@@ -344,7 +344,7 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 	 * The sync's own words (`sync_messages()`) point to the last sync's error, which a screen drawn in
 	 * tabs prints on the tab that runs the sync alone; on its other tabs the sentence would point
 	 * nowhere, so this one sends the reader to the screen again. The Institutions screen prints it on
-	 * every tab but Sync and storage and Accounts; the Sponsors screen, which runs no sync and prints
+	 * every tab but Checks and storage and Accounts; the Sponsors screen, which runs no sync and prints
 	 * no error below the notice on any tab, on every tab but Accounts. On both, Accounts words `error`
 	 * for the invitation.
 	 *

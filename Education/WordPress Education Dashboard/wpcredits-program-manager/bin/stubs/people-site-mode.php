@@ -221,7 +221,6 @@ class WP_User_Query {
 require_once dirname( __DIR__, 2 ) . '/wpcredits-program-manager.php';
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array(
 	'people_on_site' => true,
-	'institutions_on_site' => true,
 	'api_token' => 'patSITEFIXTURE',
 	'base_id' => 'appSITEFIXTURE0001',
 	'students_table' => 'Students',

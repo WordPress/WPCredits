@@ -108,7 +108,7 @@ class WPCPM_Institution_Panel {
 	public static function messages() {
 		$max_mb = max( 1, (int) WPCPM_Settings::get_value( 'agreement_max_mb', 10 ) );
 
-		// On file at a closed stage, in site mode (Institutions off Airtable, release 2): one outcome per stage, so
+		// On file at a closed stage: one outcome per stage, so
 		// the sentence can name it.
 		$closed = static function ( $stage ) {
 			return array(
@@ -125,21 +125,16 @@ class WPCPM_Institution_Panel {
 			'agreement-on-file'            => array( 'success', __( 'The agreement is recorded as on file. The institution\'s account is open.', 'wpcredits-program-manager' ) ),
 			'agreement-link'               => array( 'error', __( 'Nothing was recorded. Paste the Drive link to the folder or the file: it has to be an https address on drive.google.com or docs.google.com.', 'wpcredits-program-manager' ) ),
 			'agreement-standing'           => array( 'error', __( 'Nothing was recorded. An accepted agreement already stands for this institution.', 'wpcredits-program-manager' ) ),
-			// In site mode the on-file form says agreement-on-file-unlisted instead; what still says this is the Regenerate link for a
-			// document that is gone (`WPCPM_Agreement_Generate`), so the site's words say that (1.123.102).
+			// Said by the Regenerate link for a document that is gone (`WPCPM_Agreement_Generate`).
 			'agreement-unknown'            => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was generated. That document is no longer on the site; reload the page to see the agreement as it stands.', 'wpcredits-program-manager' )
-					: __( 'Nothing was recorded. That institution is not in the pipeline index; run a sync and try again.', 'wpcredits-program-manager' ),
+				__( 'Nothing was generated. That document is no longer on the site; reload the page to see the agreement as it stands.', 'wpcredits-program-manager' ),
 			),
-			// Once the site keeps the record the run that writes an agreement syncs with nothing: it is the Institutions
-			// check, here and in the two sentences below that name the next run.
+			// The run that writes an agreement is the Institutions check, here and in the two sentences below that name
+			// the next run.
 			'agreement-busy'               => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from the Institutions check or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' )
-					: __( 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from a sync or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' ),
+				__( 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from the Institutions check or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' ),
 			),
 			// Revoke and reinstate, T8 and T9. Named here with everything else the two agreement
 			// forms can flash, because a slug with no row prints nothing at all: the button
@@ -153,32 +148,18 @@ class WPCPM_Institution_Panel {
 			// A school outside the active stages (1.123.102): read on wp-admin and on the Administrator Dashboard alone.
 			'agreement-reinstate-left'     => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
-					: __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' ),
+				__( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Partnership card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' ),
 			),
-			// A school the site's list no longer holds (round 3): the same sentence in both modes.
+			// A school the site's list no longer holds.
 			'agreement-reinstate-unlisted' => array( 'error', __( 'Nothing was reinstated. That institution is not in the site\'s list of institutions any more.', 'wpcredits-program-manager' ) ),
 			'agreement-reinstated'         => array( 'success', __( 'The agreement is back in force and the account is open again. Everybody at the institution has been emailed.', 'wpcredits-program-manager' ) ),
-			// Once the site keeps the record no agreement step sends Airtable anything, so this is said only before that; the
-			// other sentence stands in case a step is ever refused there all the same.
-			'agreement-airtable'           => array(
-				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'The site did not save the change, so nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
-					: __( 'Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.', 'wpcredits-program-manager' ),
-			),
 			'agreement-not-saved'          => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
-					: __( 'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.', 'wpcredits-program-manager' ),
+				__( 'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' ),
 			),
 			'agreement-later'              => array(
 				'info',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next Institutions check.', 'wpcredits-program-manager' )
-					: __( 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.', 'wpcredits-program-manager' ),
+				__( 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next Institutions check.', 'wpcredits-program-manager' ),
 			),
 			'agreement-uploaded'           => array( 'success', __( 'The signed agreement is uploaded. An Administrator reviews it and you will get an email either way.', 'wpcredits-program-manager' ) ),
 			'agreement-too-big'            => array(
@@ -205,24 +186,17 @@ class WPCPM_Institution_Panel {
 			'agreement-withdrawn'          => array( 'success', __( 'The signed agreement is withdrawn and its file is deleted. Upload another whenever you are ready.', 'wpcredits-program-manager' ) ),
 			'agreement-note'               => array( 'error', __( 'Nothing was returned. The note has to be between 20 and 2000 characters: it is the whole of what the institution is told, so it has to say what to change.', 'wpcredits-program-manager' ) ),
 			'agreement-return-loss'        => array( 'error', WPCPM_Typed_Text::loss_message( self::return_label(), 'return' ) ),
-			// Site mode only (release 2), and only on wp-admin and the Administrator's review: a school never reads it.
+			// Only on wp-admin and the Administrator's review: a school never reads it.
 			'agreement-unlisted'           => array( 'error', __( 'This institution is not on the site\'s list any more, so the agreement was not accepted. Nothing was changed.', 'wpcredits-program-manager' ) ),
 			'agreement-on-file-unlisted'   => array( 'error', __( 'This institution is not on the site\'s list any more, so the agreement was not recorded. Nothing was changed.', 'wpcredits-program-manager' ) ),
 			'agreement-on-file-revisit'    => $closed( 'Revisit Later' ),
 			'agreement-on-file-not-moving' => $closed( 'Not Moving Forward' ),
 			'agreement-on-file-spam'       => $closed( 'SPAM' ),
-			// Once the site keeps the record (release 2), the stage is the site's own, moved on the school's Partnership card.
+			// The stage is the site's own, moved on the school's Partnership card.
 			'agreement-stage'              => array(
 				'error',
-				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.', 'wpcredits-program-manager' )
-					: __( 'Nothing was accepted. Airtable\'s Current Stage for this institution says the program is not going ahead with it. Change the stage in Airtable first: accepting is the program saying yes, and it must not say yes to a record it has said no to.', 'wpcredits-program-manager' ),
+				__( 'Nothing was accepted. This institution\'s stage says the program is not going ahead with it. Change the stage on its Partnership card first: accepting is the program saying yes, and it must not say yes to a record it has said no to.', 'wpcredits-program-manager' ),
 			),
-			// Once the site keeps the record its own row is written already and only Airtable's copy failed, which the sync's
-			// retry writes: for the school it is the plain success of a generated document (1.123.102).
-			'agreement-generated-later'    => class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? array( 'success', __( 'The document was generated and downloaded.', 'wpcredits-program-manager' ) )
-				: array( 'info', __( 'The document was generated and downloaded, but the program\'s own record could not be updated at that moment. The next sync writes it. Nothing is lost and there is nothing to do.', 'wpcredits-program-manager' ) ),
 			'agreement-name'               => array( 'error', __( 'Nothing was generated. The agreement needs the institution\'s name exactly as it should print on a document somebody signs. If you are not sure what to put, ask the Administrator who has been in touch with your institution.', 'wpcredits-program-manager' ) ),
 			'agreement-name-brackets'      => array( 'error', __( 'Nothing was generated. The name cannot contain square brackets. The agreement is filled in by replacing the bracketed words in the template, so a name with brackets of its own would print as an unfilled blank on a document somebody signs. Write it without them.', 'wpcredits-program-manager' ) ),
 			'agreement-generate-in-review' => array( 'error', __( 'Nothing was generated. A signed agreement from this institution is already waiting for review. Withdraw it first if you want to start again from the template.', 'wpcredits-program-manager' ) ),
@@ -532,8 +506,8 @@ class WPCPM_Institution_Panel {
 
 		// One read of one source. `review_facts()` has already been to the index and to the
 		// membership store for this document, and a queue drawing forty rows should not ask
-		// either of them twice per row. `institution_name` is Airtable's `Name` as the last
-		// sync read it, which is exactly what the checklist compares against.
+		// either of them twice per row. `institution_name` is the index's name for the
+		// institution, which is exactly what the checklist compares against.
 		$facts = (array) WPCPM_Institution_Agreement::review_facts( $post_id );
 
 		if ( ! $facts ) {
@@ -760,12 +734,12 @@ class WPCPM_Institution_Panel {
 	 * The three things to look at, chosen by which kind the uploader declared.
 	 *
 	 * The template kind is a comparison and can be stated exactly: the footer carries the
-	 * version, the document carries a name, and Airtable carries a name. The own kind cannot
+	 * version, the document carries a name, and the index carries a name. The own kind cannot
 	 * be reduced to a comparison at all, which is precisely why it is slower, and saying so
 	 * is more use to a reviewer than three checks that would not catch anything.
 	 *
 	 * @param array  $facts         From `WPCPM_Institution_Agreement::review_facts()`.
-	 * @param string $airtable_name Airtable's `Name` for the institution, as the index read it.
+	 * @param string $airtable_name The index's name for the institution.
 	 * @param bool   $parts         True on the Administrator Dashboard's parts: the sentences as `WPCPM_UI::checklist()`.
 	 */
 	private static function render_checklist( array $facts, $airtable_name, $parts = false ) {
@@ -787,11 +761,8 @@ class WPCPM_Institution_Panel {
 					'' !== $version ? $version : __( 'nothing this site recorded', 'wpcredits-program-manager' )
 				),
 				sprintf(
-					class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-						/* translators: 1: the name printed on the document, 2: the site's name for the institution. */
-						? __( 'The name on the document is %1$s. The site\'s name for this institution is %2$s.', 'wpcredits-program-manager' )
-						/* translators: 1: the name printed on the document, 2: Airtable's Name for the institution. */
-						: __( 'The name on the document is %1$s. Airtable\'s Name for this institution is %2$s.', 'wpcredits-program-manager' ),
+					/* translators: 1: the name printed on the document, 2: the site's name for the institution. */
+					__( 'The name on the document is %1$s. The site\'s name for this institution is %2$s.', 'wpcredits-program-manager' ),
 					'' !== $on_paper ? $on_paper : __( '(not recorded)', 'wpcredits-program-manager' ),
 					$airtable_name
 				),
@@ -866,21 +837,13 @@ class WPCPM_Institution_Panel {
 		}
 
 		$question = sprintf(
-			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				/* translators: 1: institution name, 2: number of people emailed. */
-				? _n(
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s person at the institution. You can revoke it later, in Agreements.',
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s people at the institution. You can revoke it later, in Agreements.',
-					(int) $members,
-					'wpcredits-program-manager'
-				)
-				/* translators: 1: institution name, 2: number of people emailed. */
-				: _n(
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later, in Agreements.',
-					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later, in Agreements.',
-					(int) $members,
-					'wpcredits-program-manager'
-				),
+			/* translators: 1: institution name, 2: number of people emailed. */
+			_n(
+				'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s person at the institution. You can revoke it later, in Agreements.',
+				'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s people at the institution. You can revoke it later, in Agreements.',
+				(int) $members,
+				'wpcredits-program-manager'
+			),
 			$name,
 			number_format_i18n( (int) $members )
 		);
@@ -1821,9 +1784,7 @@ class WPCPM_Institution_Panel {
 	 * @return string
 	 */
 	private static function on_file_lede() {
-		return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-			? __( 'For an institution that signed before this site existed. The Institution Dashboard then opens for everyone there who has an account. No email is sent.', 'wpcredits-program-manager' )
-			: __( 'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.', 'wpcredits-program-manager' );
+		return __( 'For an institution that signed before this site existed. The Institution Dashboard then opens for everyone there who has an account. No email is sent.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1852,11 +1813,8 @@ class WPCPM_Institution_Panel {
 	 */
 	private static function on_file_confirm( $name ) {
 		return sprintf(
-			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				/* translators: %s: institution name. */
-				? __( 'Record a signed agreement on file for %s? This opens their account on the site and sets its agreement status to On file. No email is sent.', 'wpcredits-program-manager' )
-				/* translators: %s: institution name. */
-				: __( 'Record a signed agreement on file for %s? This opens their account on the site and sets Agreement Status to On file in Airtable.', 'wpcredits-program-manager' ),
+			/* translators: %s: institution name. */
+			__( 'Record a signed agreement on file for %s? This opens their account on the site and sets its agreement status to On file. No email is sent.', 'wpcredits-program-manager' ),
 			$name
 		);
 	}
@@ -1936,15 +1894,10 @@ class WPCPM_Institution_Panel {
 	 * @return string `upload`, `generate`, `on-file` or ''.
 	 */
 	private static function outcome_form( $status ) {
-		// Once the site keeps the record only Regenerate says agreement-unknown, so it is said at the block's top (1.123.102).
-		if ( 'agreement-unknown' === (string) $status && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ) {
-			return '';
-		}
-
 		$forms = array(
 			'upload'   => array( 'agreement-too-big', 'agreement-not-pdf', 'agreement-no-file', 'agreement-file', 'agreement-encrypted', 'agreement-protection-unread', 'agreement-launch', 'agreement-in-review', 'agreement-declare', 'agreement-kind' ),
 			'generate' => array( 'agreement-name', 'agreement-name-brackets', 'agreement-generate-in-review', 'agreement-generate-standing', 'agreement-generate-not-saved' ),
-			'on-file'  => array( 'agreement-link', 'agreement-standing', 'agreement-unknown', 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam' ),
+			'on-file'  => array( 'agreement-link', 'agreement-standing', 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam' ),
 		);
 
 		foreach ( $forms as $form => $statuses ) {

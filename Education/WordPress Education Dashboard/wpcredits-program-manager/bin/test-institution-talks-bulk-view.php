@@ -158,14 +158,10 @@ echo "\n=== The page to confirm on ===\n";
 
 $lead = here();
 $html = page( array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_country' => 'Polska' ) );
-ck( 'without its nonce, for a member, and outside site mode: refused', array(
+ck( 'without its nonce, and for a member: refused', array(
 	press( $html, Bulk_View::ACTION_REVIEW, array( '_wpnonce' => 'x' ) ),
 	0 === strpos( press( $html, Bulk_View::ACTION_REVIEW, array(), 40 ), 'wp_die:' ),
 ), array( 'nonce:' . Bulk_View::ACTION_REVIEW, true ) );
-$GLOBALS['on_site'] = false;
-$off                = press( $html, Bulk_View::ACTION_REVIEW );
-$GLOBALS['on_site'] = true;
-ck( 'the site not keeping the record: refused too', 0 === strpos( $off, 'wp_die:' ), true );
 $end  = press( $html, Bulk_View::ACTION_REVIEW, array( 'assigned' => '12', 'follow_up' => '2026-12-15' ) );
 $back = land( $end );
 ck( 'no school ticked: back at the bar, the list as it was, the two choices kept', array( has( $end, 'wpcpm_talks_country=Polska' ), has( $end, '#wpcpm-talks-bulk' ), has( plain( bar_of( $back ) ), 'Select at least one school.' ), has( bar_of( $back ), '<option value="12" selected>' ), has( bar_of( $back ), 'value="2026-12-15"' ) ), array( true, true, true, true, true ) );

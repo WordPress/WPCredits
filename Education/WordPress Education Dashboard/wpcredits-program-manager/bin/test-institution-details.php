@@ -11,7 +11,7 @@
  *   languages and the page about WordPress Credits) and five an Administrator checks first (the name,
  *   website, city, country and the contact's email). The labels are the words the read view, the
  *   emails and the Administrator's table all use, so a change to one is a change to the table.
- *   Six keys are a column of the Institutions table, named by the key of
+ *   Six keys are fields of the site's list of institutions, named by the key of
  *   `WPCPM_Institutions_Sync::fields()` and never by a column's spelling here; the other five live on
  *   the institution's record on the site.
  * - **The application's rules, through the application's cleaners.** An answer is refused with the
@@ -20,23 +20,21 @@
  *   A key of the other group is not read: a form for one group cannot change the other's.
  * - **A change is a difference.** An unchanged value, a value that differs only by the space around
  *   it, an email that differs only by its case and a list of languages in another order are none.
- * - **One write, in an order that fails safe.** The Airtable PATCH first, holding exactly the changed
- *   columns (the country as a list of one record ID); the index row second; the record third; one audit
- *   row, with the names of the fields and none of their values, last. Airtable refusing the PATCH,
- *   with an error or with nothing written, leaves the index, the record and the history as they were.
- *   A change of the site's own keys alone makes no Airtable call, and a change of the Airtable columns
- *   alone makes no record.
+ * - **One write, in an order that fails safe, and nothing is sent to Airtable.** The index row first; the
+ *   record second; one audit row, with the names of the fields and none of their values, last. An index
+ *   that could not take the change leaves itself, the record and the history as they were. A change of the
+ *   record's keys alone writes no index, and a change of the index's alone makes no record.
  * - **Refused before the first write, or reported as refused.** A new value is cleaned again by the
  *   application's rules, so a stored request replayed by an approval meets the scheme rule and the 200
- *   characters of a web address as a typed one does; a correction of an Airtable detail for an
- *   institution the index does not hold is refused before the PATCH; and a correction of the site's own
+ *   characters of a web address as a typed one does; a correction of a detail the index keeps, for an
+ *   institution it does not hold, is refused before the first write; and a correction of the record's
  *   answers alone, which the site could not keep, is an error and no row of history, where one that
- *   follows an Airtable change stands (it cannot be undone with the base).
+ *   follows a change of the index stands.
  *
- * The other pieces are the real files: the Institutions sync (for its column names), the index, the
+ * The other pieces are the real files: the Institutions sync (for its field names), the index, the
  * Countries map, the audit log, the institution's record, the application and the field cleaners.
- * Stood in for at their contracts: the settings, the Airtable client (journaled, so the PATCH and its
- * order among the other writes can be read) and enough of WordPress for a private post type with
+ * Stood in for at their contracts: the settings, the Airtable client (journaled, so a call to
+ * it would be seen) and enough of WordPress for a private post type with
  * meta and an option.
  *
  * Run from the plugin root:  php bin/test-institution-details.php
@@ -57,7 +55,6 @@ $GLOBALS['pmeta']    = array();
 $GLOBALS['settings'] = array();
 $GLOBALS['journal']  = array();
 $GLOBALS['patched']  = array();
-$GLOBALS['airtable'] = true;
 $GLOBALS['next_id']  = 100;
 $GLOBALS['record_fails'] = ''; // 'post' for a record post WordPress refuses to make, 'meta' for answers it refuses to keep.
 
@@ -191,15 +188,13 @@ class WPCPM_Settings {
 	public static function get_value( $key, $fallback = null ) { return array_key_exists( $key, $GLOBALS['settings'] ) ? $GLOBALS['settings'][ $key ] : $fallback; }
 }
 
-/** The client, journaled: what it was asked to PATCH, and what it answers (the global `airtable`). */
+/** The client, journaled: what it was asked to write, which is to be nothing. */
 class WPCPM_Airtable {
 	public function __construct( $settings = null ) {}
 	public static function is_record_id( $value ) { return is_scalar( $value ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $value ) ); }
 	public function update_records( $table, array $records ) {
 		$GLOBALS['journal'][] = 'airtable';
 		$GLOBALS['patched'][] = array( $table, $records );
-
-		if ( true !== $GLOBALS['airtable'] ) { return $GLOBALS['airtable']; }
 
 		return array( $records[0]['id'] => true );
 	}
@@ -233,7 +228,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details.php';
-// The Airtable copy the site writes in site mode (Institutions release 2), through the same journaled client.
 
 $fail = 0;
 function ck( $label, $actual, $expected ) {
@@ -253,19 +247,17 @@ const COSTA   = 'recCR000000000001';
 const POLAND  = 'recPL000000000002';
 const READ_AT = 1788000000;
 
-/** The institution the suite is about: what Airtable and the index hold, and what the site's record holds. */
+/** The institution the suite is about: what the index holds, and what the site's record holds. */
 function reset_world() {
 	$GLOBALS['opts']     = array();
 	$GLOBALS['posts']    = array();
 	$GLOBALS['pmeta']    = array();
 	$GLOBALS['journal']  = array();
 	$GLOBALS['patched']  = array();
-	$GLOBALS['airtable'] = true;
 	$GLOBALS['next_id']  = 100;
 	$GLOBALS['record_fails'] = '';
 	$GLOBALS['settings'] = array(
 		'institutions_table'      => 'tblInstitutions1',
-		'institutions_name_field' => 'Name',
 	);
 
 	$GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ] = array(
@@ -378,7 +370,7 @@ ck(
 	array( 'Contact person', 'Their role', 'Signs the agreement', 'Their title', 'Students study in', 'Page about WordPress Credits', 'Name', 'Website', 'City', 'Country', 'Contact\'s email' )
 );
 ck(
-	'the contact person and the five checked details are Airtable\'s, the other five the site\'s record',
+	'the contact person and the five checked details are the index\'s, the other five the record\'s',
 	array_map( function ( $spec ) { return $spec['source']; }, $fields ),
 	array(
 		'contact_person'    => 'airtable',
@@ -395,7 +387,7 @@ ck(
 	)
 );
 ck(
-	'an Airtable detail names its column by the key of the sync\'s map, and a record detail names none',
+	'a detail the index keeps names its field by the key of the sync\'s map, and a record detail names none',
 	array_map( function ( $spec ) { return $spec['column']; }, $fields ),
 	array(
 		'contact_person'    => 'contact_person',
@@ -740,8 +732,8 @@ ck(
 );
 ck( 'a key the table does not have reads as nothing at all', WPCPM_Institution_Details::show( 'stage', 'Confirmed' ), '' );
 
-// A country row added in Airtable after the last read of the Countries table, or a map that is empty: the
-// index still keeps the name beside the ID, as the sync wrote it, so the card, the Administrator's table and
+// A country the site's map of countries does not hold, or a map that is empty: the
+// index still keeps the name beside the ID, so the card, the Administrator's table and
 // the emails read the name and not the record ID.
 reset_world();
 unset( $GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ]['rows'][ COSTA ] );
@@ -796,29 +788,9 @@ $before = WPCPM_Institutions_Index::rows();
 ck( 'a change is written and says true', WPCPM_Institution_Details::write( REC, $changes, 7, 'member' ), true );
 
 ck(
-	'one PATCH went to the Institutions table, for the record, holding exactly the changed Airtable columns and the country as a list of one record ID',
-	$GLOBALS['patched'],
-	array(
-		array(
-			'tblInstitutions1',
-			array(
-				array(
-					'id'     => REC,
-					'fields' => array(
-						'Contact Person' => 'Eva Example',
-						'Website'        => 'https://uev.edu',
-						'Country'        => array( POLAND ),
-						'Contact Email'  => 'Eva@Example.test',
-					),
-				),
-			),
-		),
-	)
-);
-ck(
-	'then the index, then the record, then one row of history, in that order',
+	'the index first, then the record, then one row of history, in that order, and nothing to Airtable',
 	$GLOBALS['journal'],
-	array( 'airtable', 'option:wpcpm_institutions_index', 'record', 'audit' )
+	array( 'option:wpcpm_institutions_index', 'record', 'audit' )
 );
 
 $row = WPCPM_Institutions_Index::row( REC );
@@ -877,63 +849,38 @@ ck(
 	array()
 );
 
-echo "\n-- write(): the name column is the one the sync reads ---------------------\n";
+echo "\n-- write(): an Administrator's name, and an index that could not take a change --\n";
 
 reset_world();
-$GLOBALS['settings']['institutions_name_field'] = 'Institution Name';
 
 WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'name' => 'Universidad Ejemplo del Sur', 'city' => 'Heredia' ) ), 1, 'manager' );
 
-ck( 'a setting that names the name column is written under, as the sync reads under', $GLOBALS['patched'][0][1][0]['fields'], array( 'Institution Name' => 'Universidad Ejemplo del Sur', 'City' => 'Heredia' ) );
-ck( 'and the index row holds the name', WPCPM_Institutions_Index::row( REC )['name'], 'Universidad Ejemplo del Sur' );
+ck( 'the index row holds the name', WPCPM_Institutions_Index::row( REC )['name'], 'Universidad Ejemplo del Sur' );
 ck( 'the ground an Administrator acts on is kept on the row', get_post_meta( audit_rows()[0]->ID, '_wpcpm_log_ground', true ), 'manager' );
 
 reset_world();
-unset( $GLOBALS['settings']['institutions_name_field'] );
 
-WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'name' => 'Universidad Nueva' ) ), 1, 'manager' );
+// Another request holds the index's lock for longer than a patch waits.
+$GLOBALS['opts']['wpcpm_institutions_index_lock'] = (string) ( time() + 60 );
 
-ck( 'with the setting empty the column is the sync\'s own', $GLOBALS['patched'][0][1][0]['fields'], array( 'Name' => 'Universidad Nueva' ) );
+$index_before = $GLOBALS['opts']['wpcpm_institutions_index'];
+$record_before = WPCPM_Institution_Record::get( REC );
+$result        = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'city' => 'Heredia', 'contact_role' => 'Registrar' ) ), 7, 'member' );
 
-echo "\n-- write(): Airtable refuses, and nothing is written on the site ----------\n";
+ck(
+	'a patch the index could not make refuses the change, in the site\'s words',
+	array( is_wp_error( $result ) ? $result->get_error_code() : $result, is_wp_error( $result ) ? $result->get_error_message() : '' ),
+	array( 'wpcpm_details_index', 'The change could not be saved on the site, so nothing was changed. Try again in a while.' )
+);
+ck(
+	'and nothing was sent or written: no request, no index change, no record, no history',
+	array( $GLOBALS['patched'], $GLOBALS['opts']['wpcpm_institutions_index'] === $index_before, WPCPM_Institution_Record::get( REC ) === $record_before, audit_rows() ),
+	array( array(), true, true, array() )
+);
 
-foreach (
-	array(
-		'an error'            => new WP_Error( 'wpcpm_airtable_error', 'Airtable request failed (HTTP 422): invalid value' ),
-		'an empty answer'     => array(),
-	) as $why => $answer
-) {
-	reset_world();
+unset( $GLOBALS['opts']['wpcpm_institutions_index_lock'] );
 
-	$GLOBALS['airtable'] = $answer;
-
-	$index_before  = $GLOBALS['opts']['wpcpm_institutions_index'];
-	$posts_before  = $GLOBALS['posts'];
-	$pmeta_before  = $GLOBALS['pmeta'];
-	$changes       = WPCPM_Institution_Details::changes( REC, array( 'contact_person' => 'Eva Example', 'contact_role' => 'Registrar', 'city' => 'Heredia' ) );
-	$result        = WPCPM_Institution_Details::write( REC, $changes, 7, 'member' );
-
-	ck( sprintf( 'with %s from Airtable the write is refused', $why ), is_wp_error( $result ), true );
-	ck( sprintf( 'with %s the one PATCH was tried and no other write was made', $why ), $GLOBALS['journal'], array( 'airtable' ) );
-	ck( sprintf( 'with %s the index is as it was', $why ), $GLOBALS['opts']['wpcpm_institutions_index'], $index_before );
-	ck( sprintf( 'with %s the record is as it was, and no post was made or changed', $why ), array( $GLOBALS['posts'] == $posts_before, $GLOBALS['pmeta'] == $pmeta_before ), array( true, true ) );
-	ck( sprintf( 'with %s no row of history was written', $why ), audit_rows(), array() );
-}
-
-reset_world();
-
-$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_error', 'Airtable request failed (HTTP 422): invalid value' );
-
-$result = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'city' => 'Heredia' ) ), 7, 'member' );
-
-ck( 'the refusal is Airtable\'s own, so the sentence can say what it said', array( $result->get_error_code(), $result->get_error_message() ), array( 'wpcpm_airtable_error', 'Airtable request failed (HTTP 422): invalid value' ) );
-
-$GLOBALS['airtable'] = array();
-$result              = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'city' => 'Heredia' ) ), 7, 'member' );
-
-ck( 'an empty answer is a refusal of the plugin\'s own, since nothing was updated', $result instanceof WP_Error ? $result->get_error_code() : $result, 'wpcpm_details_airtable' );
-
-echo "\n-- write(): the site's own keys alone, and Airtable's alone ----------------\n";
+echo "\n-- write(): the record's keys alone, and the index's alone ------------------\n";
 
 reset_world();
 
@@ -948,8 +895,8 @@ reset_world();
 
 $result = WPCPM_Institution_Details::write( OTHER, WPCPM_Institution_Details::changes( OTHER, array( 'city' => 'Heredia' ) ), 3, 'member' );
 
-ck( 'a change of Airtable\'s columns alone is written', $result, true );
-ck( 'with the PATCH, the index and the history in order', $GLOBALS['journal'], array( 'airtable', 'option:wpcpm_institutions_index', 'audit' ) );
+ck( 'a change of the index\'s keys alone is written', $result, true );
+ck( 'the index and the history in order', $GLOBALS['journal'], array( 'option:wpcpm_institutions_index', 'audit' ) );
 ck( 'and no record made for the institution, which has none: the one record is the other\'s', array_map( function ( $post ) { return $post->post_title; }, the_record_posts() ), array( REC ) );
 ck( 'its index row holds the city, and the other\'s is as it was', array( WPCPM_Institutions_Index::row( OTHER )['city'], WPCPM_Institutions_Index::row( REC )['city'] ), array( 'Heredia', 'San Jose' ) );
 
@@ -988,8 +935,7 @@ ck( 'no change at all is true, and nothing at all is done', array( $result, $GLO
 reset_world();
 WPCPM_Institution_Details::write( REC, array( 'country' => array( 'from' => COSTA, 'to' => '' ) ), 7, 'member' );
 
-ck( 'a country emptied clears the link with an empty list', $GLOBALS['patched'][0][1][0]['fields'], array( 'Country' => array() ) );
-ck( 'and the index row holds no country', array( WPCPM_Institutions_Index::row( REC )['country'], WPCPM_Institutions_Index::row( REC )['country_name'] ), array( '', '' ) );
+ck( 'a country emptied leaves the index row with no country and no name of one', array( WPCPM_Institutions_Index::row( REC )['country'], WPCPM_Institutions_Index::row( REC )['country_name'] ), array( '', '' ) );
 
 echo "\n-- write(): a stored change is cleaned again, as a typed one is ---------------\n";
 
@@ -1013,7 +959,7 @@ foreach (
 reset_world();
 
 ck( 'a change that is clean already is written as it is', WPCPM_Institution_Details::write( REC, array( 'website' => array( 'from' => 'https://ejemplo.edu', 'to' => 'https://uev.edu' ) ), 7, 'member' ), true );
-ck( 'and one that is not quite, the scheme missing and the space around it, is written as the form would have it', true === WPCPM_Institution_Details::write( REC, array( 'website' => array( 'from' => 'https://uev.edu', 'to' => '  ejemplo.edu/sur ' ), 'student_languages' => array( 'from' => array(), 'to' => array( 'English', 'K1ingon', 'English' ) ) ), 7, 'member' ) && 'https://ejemplo.edu/sur' === $GLOBALS['patched'][1][1][0]['fields']['Website'] && array( 'English' ) === WPCPM_Institution_Record::get( REC )['student_languages'], true );
+ck( 'and one that is not quite, the scheme missing and the space around it, is written as the form would have it', true === WPCPM_Institution_Details::write( REC, array( 'website' => array( 'from' => 'https://uev.edu', 'to' => '  ejemplo.edu/sur ' ), 'student_languages' => array( 'from' => array(), 'to' => array( 'English', 'K1ingon', 'English' ) ) ), 7, 'member' ) && 'https://ejemplo.edu/sur' === WPCPM_Institutions_Index::row( REC )['website'] && array( 'English' ) === WPCPM_Institution_Record::get( REC )['student_languages'], true );
 
 // A language the list lacks: one that was typed, and one the record holds in any spelling, are both written.
 reset_world();
@@ -1027,8 +973,8 @@ reset_world();
 $unknown = 'recNOSUCHONE00001';
 $result  = WPCPM_Institution_Details::write( $unknown, array( 'city' => array( 'from' => '', 'to' => 'Heredia' ), 'contact_role' => array( 'from' => '', 'to' => 'Registrar' ) ), 7, 'manager' );
 
-ck( 'a correction of an Airtable detail is refused before the PATCH', array( is_wp_error( $result ) ? $result->get_error_code() : $result, is_wp_error( $result ) ? $result->get_error_message() : '' ), array( 'wpcpm_details_index', 'This institution is not in the program records yet, so nothing was saved.' ) );
-ck( 'and nothing was called: no PATCH, no index write, no record, no history', array( $GLOBALS['journal'], $GLOBALS['patched'], WPCPM_Institution_Record::get( $unknown ), audit_rows( $unknown ), WPCPM_Institutions_Index::has( $unknown ) ), array( array(), array(), array(), array(), false ) );
+ck( 'a correction of a detail the index keeps is refused before the first write', array( is_wp_error( $result ) ? $result->get_error_code() : $result, is_wp_error( $result ) ? $result->get_error_message() : '' ), array( 'wpcpm_details_index', 'This institution is not in the program records yet, so nothing was saved.' ) );
+ck( 'and nothing was called: no client, no index write, no record, no history', array( $GLOBALS['journal'], $GLOBALS['patched'], WPCPM_Institution_Record::get( $unknown ), audit_rows( $unknown ), WPCPM_Institutions_Index::has( $unknown ) ), array( array(), array(), array(), array(), false ) );
 
 $result = WPCPM_Institution_Details::write( $unknown, array( 'contact_role' => array( 'from' => '', 'to' => 'Registrar' ) ), 7, 'manager' );
 
@@ -1053,50 +999,7 @@ $GLOBALS['record_fails'] = 'meta';
 
 $result = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'city' => 'Heredia', 'contact_role' => 'Registrar' ) ), 7, 'member' );
 
-ck( 'after an Airtable change the base took, a record the site could not keep leaves the change standing, as it cannot be undone with the base', array( $result, WPCPM_Institutions_Index::row( REC )['city'], $GLOBALS['journal'], count( audit_rows() ) ), array( true, 'Heredia', array( 'airtable', 'option:wpcpm_institutions_index', 'audit' ), 1 ) );
-
-echo "\n-- write() in site mode: the site alone ------------------------------------------\n";
-
-reset_world();
-$GLOBALS['settings']['institutions_on_site'] = true;
-
-$changes = WPCPM_Institution_Details::changes( REC, array( 'contact_person' => 'Eva Example', 'contact_role' => 'Registrar', 'city' => 'Heredia' ) );
-
-ck( 'in site mode a change is written and says true', WPCPM_Institution_Details::write( REC, $changes, 7, 'member' ), true );
-ck( 'the index comes first, then the record and the history, and nothing is sent to Airtable', array( $GLOBALS['journal'], $GLOBALS['patched'] ), array( array( 'option:wpcpm_institutions_index', 'record', 'audit' ), array() ) );
-ck(
-	'the index, the record and the history hold it',
-	array( WPCPM_Institutions_Index::row( REC )['city'], WPCPM_Institutions_Index::row( REC )['contact_person'], WPCPM_Institution_Record::get( REC )['contact_role'], count( audit_rows() ) ),
-	array( 'Heredia', 'Eva Example', 'Registrar', 1 )
-);
-
-reset_world();
-$GLOBALS['settings']['institutions_on_site'] = true;
-
-// Another request holds the index's lock for longer than a patch waits.
-$GLOBALS['opts']['wpcpm_institutions_index_lock'] = (string) ( time() + 60 );
-
-$index_before = $GLOBALS['opts']['wpcpm_institutions_index'];
-$record_before = WPCPM_Institution_Record::get( REC );
-$result        = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'city' => 'Heredia', 'contact_role' => 'Registrar' ) ), 7, 'member' );
-
-ck(
-	'a patch the index could not make refuses the change, in the site\'s words',
-	array( is_wp_error( $result ) ? $result->get_error_code() : $result, is_wp_error( $result ) ? $result->get_error_message() : '' ),
-	array( 'wpcpm_details_index', 'The change could not be saved on the site, so nothing was changed. Try again in a while.' )
-);
-ck(
-	'and nothing was sent or written: no request, no index change, no record, no history',
-	array( $GLOBALS['patched'], $GLOBALS['opts']['wpcpm_institutions_index'] === $index_before, WPCPM_Institution_Record::get( REC ) === $record_before, audit_rows() ),
-	array( array(), true, true, array() )
-);
-
-unset( $GLOBALS['opts']['wpcpm_institutions_index_lock'] );
-
-reset_world();
-$GLOBALS['settings']['institutions_on_site'] = true;
-
-ck( 'in site mode a change of the record\'s answers alone sends nothing', array( WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'contact_role' => 'Registrar' ) ), 7, 'member' ), $GLOBALS['patched'], $GLOBALS['journal'] ), array( true, array(), array( 'record', 'audit' ) ) );
+ck( 'after a change of the index, a record the site could not keep leaves that change standing', array( $result, WPCPM_Institutions_Index::row( REC )['city'], $GLOBALS['journal'], count( audit_rows() ) ), array( true, 'Heredia', array( 'option:wpcpm_institutions_index', 'audit' ), 1 ) );
 
 echo "\n-- the source ------------------------------------------------------------\n";
 
@@ -1106,7 +1009,7 @@ $mine = file_get_contents( __FILE__ );
 ck( 'no em dash or en dash in the class', preg_match( '/[\x{2013}\x{2014}]/u', $src ), 0 );
 ck( 'nor in this suite', preg_match( '/[\x{2013}\x{2014}]/u', $mine ), 0 );
 ck( 'the class prints nothing and is no form handler', array( strpos( $src, 'echo ' ), strpos( $src, 'wp_verify_nonce' ), strpos( $src, 'check_admin_referer' ) ), array( false, false, false ) );
-ck( 'the one Airtable write is through update_records(), and the column names are the sync\'s', array( substr_count( $src, '->update_records(' ), false !== strpos( $src, 'WPCPM_Institutions_Sync::fields()' ) ), array( 1, true ) );
+ck( 'the class makes no Airtable client and sends nothing to it, and the field names are the sync\'s', array( substr_count( $src, 'new WPCPM_Airtable' ), substr_count( $src, '->update_records(' ), false !== strpos( $src, 'WPCPM_Institutions_Sync::fields()' ) ), array( 0, 0, true ) );
 ck( 'the record ID is checked by the Airtable client', false !== strpos( $src, 'WPCPM_Airtable::is_record_id(' ), true );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );

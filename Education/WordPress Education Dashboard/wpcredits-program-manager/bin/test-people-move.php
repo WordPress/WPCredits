@@ -52,7 +52,9 @@
  *   `application_exists`; Declined, Needs more information, Dropped out and the row with no status plan four
  *   archived mentors; Active and Inactive rows plan nothing (the fill carries them).
  * - **`summary()`** prints counts only: no name, address or record ID in any line.
- * - **`WPCPM_Institutions_Move::expanded()` and `::in_repository_or_site()`** are public (plan 4.14).
+ * - **Its own helpers** (`rehearsal()`, `expanded()`, `pieces()`, `encode()`, `in_repository_or_site()`): a copy told
+ *   from the live site, a path with `~/`, a long text cut into notes, a broken byte repaired and counted, and the
+ *   places that are a repository or the site.
  * - **Nothing leaves and nothing is written:** no email, no Airtable write, no account or role changed, no option,
  *   post or meta written by any of these methods.
  *
@@ -706,7 +708,6 @@ $GLOBALS['schema_tables'] = array(
 );
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
@@ -1054,7 +1055,7 @@ foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 }
 sort( $methods );
 ck( 'the class is final', $class->isFinal(), true );
-ck( 'the import methods and the note and completion readers are public and static', array( $methods, count( array_filter( $class->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return $m->isStatic(); } ) ) ), array( array( 'apply', 'archive', 'bring', 'command', 'comments_only', 'is_dormant', 'last_run', 'may_write', 'plan', 'read', 'read_file', 'ready', 'save', 'summary' ), 14 ) );
+ck( 'the import methods, its helpers and the note and completion readers are public and static', array( $methods, count( array_filter( $class->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return $m->isStatic(); } ) ) ), array( array( 'apply', 'archive', 'bring', 'command', 'comments_only', 'encode', 'expanded', 'in_repository_or_site', 'is_dormant', 'last_run', 'may_write', 'pieces', 'plan', 'read', 'read_file', 'ready', 'rehearsal', 'save', 'summary' ), 19 ) );
 
 $public = array();
 foreach ( $class->getReflectionConstants() as $constant ) {
@@ -1085,12 +1086,66 @@ ck( 'apply( array $plan )', $signature( 'apply' ), 'array $plan' );
 ck( 'command( array $args, array $assoc_args, $client = null ): void', $signature( 'command' ), 'array $args, array $assoc_args, $client = NULL: void' );
 ck( 'archive( WPCPM_Airtable $airtable, $path, array $options = array() )', $signature( 'archive' ), "WPCPM_Airtable \$airtable, \$path, array \$options = array (\n)" );
 
-echo "\n=== The two helpers of the institutions' import are public (4.14) ===\n";
+echo "\n=== The import's own helpers: a copy, a path, a place, a long text, a broken one ===\n";
 
-foreach ( array( 'expanded', 'in_repository_or_site' ) as $helper ) {
-	$method = new ReflectionMethod( 'WPCPM_Institutions_Move', $helper );
-	ck( "WPCPM_Institutions_Move::{$helper}() is public and static", array( $method->isPublic(), $method->isStatic() ), array( true, true ) );
+$own = array();
+foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
+	if ( $method->isStatic() ) {
+		$own[] = $method->getName();
+	}
 }
+foreach ( array( 'rehearsal', 'pieces', 'encode', 'expanded', 'in_repository_or_site' ) as $helper ) {
+	ck( "{$helper}() is the import's own, public and static", in_array( $helper, $own, true ), true );
+}
+
+$env_was = $GLOBALS['env'] ?? null;
+$copies  = array();
+foreach ( array( 'production', 'staging', 'local', 'development' ) as $env ) {
+	$GLOBALS['env'] = $env;
+	$copies[ $env ] = WPCPM_People_Move::rehearsal();
+}
+$GLOBALS['env'] = $env_was;
+ck( 'rehearsal(): a local or a development site is a copy, and no other', $copies, array( 'production' => false, 'staging' => false, 'local' => true, 'development' => true ) );
+
+$home_was = getenv( 'HOME' );
+putenv( 'HOME=/home/example/' );
+ck( 'expanded(): a leading ~/ is the home folder, and any other path is as typed, trimmed', array( WPCPM_People_Move::expanded( '~/a/read.json' ), WPCPM_People_Move::expanded( ' /b/~/read.json ' ), WPCPM_People_Move::expanded( null ) ), array( '/home/example/a/read.json', '/b/~/read.json', '' ) );
+putenv( false === $home_was ? 'HOME' : 'HOME=' . $home_was );
+
+ck( 'pieces(): a text within the limit is one piece, an empty one none', array( WPCPM_People_Move::pieces( '  Short.  ' ), WPCPM_People_Move::pieces( '   ' ) ), array( array( 'Short.' ), array() ) );
+$unbroken = str_repeat( 'ą', 10001 );
+$japanese = str_repeat( '日本語の長い文章です。', 700 );
+ck( 'a sentence end of Japanese, which no space follows, is a place to cut', array_map( static function ( $p ) { return mb_substr( $p, -1, null, 'UTF-8' ); }, WPCPM_People_Move::pieces( $japanese ) ), array( '。', '。' ) );
+$marks = WPCPM_People_Move::pieces( 'a' . str_repeat( "e\u{0301}", 5000 ) );
+ck( 'and a cut never falls inside a letter and its mark', array( mb_strlen( $marks[0], 'UTF-8' ), mb_substr( $marks[1], 0, 1, 'UTF-8' ), implode( '', $marks ) === 'a' . str_repeat( "e\u{0301}", 5000 ) ), array( 4999, 'e', true ) );
+ck( 'a text with no place to cut is cut at the limit, in characters', array_map( static function ( $p ) { return mb_strlen( $p, 'UTF-8' ); }, WPCPM_People_Move::pieces( $unbroken ) ), array( 5000, 5000, 1 ) );
+
+ck(
+	'encode(): a broken byte is replaced and counted with the ones counted before, and the mark of a saved read is left out',
+	json_decode( WPCPM_People_Move::encode( array( 'v' => 1, 'repaired' => 2, 'saved' => true, 'tables' => array( 'a' => "Notatka z bajtem \xC3\x28 po drodze.", 'b' => 'Cała.' ) ) ), true ),
+	array( 'v' => 1, 'repaired' => 3, 'tables' => array( 'a' => "Notatka z bajtem \u{FFFD}( po drodze.", 'b' => 'Cała.' ) )
+);
+
+// The content folder is a link into another place, as a host may make it: the web root holds the link. The constant
+// is this process's, so another one asks, with a folder of its own.
+$linked = rtrim( sys_get_temp_dir(), '/' ) . '/wpcpm-test-people-move-linked-' . getmypid();
+foreach ( array( '', '/core', '/plugin', '/store', '/store/wp-content', '/store/wp-content/uploads', '/htdocs', '/private' ) as $folder ) {
+	mkdir( $linked . $folder, 0700 );
+}
+symlink( $linked . '/store/wp-content', $linked . '/htdocs/wp-content' );
+$linked_code = 'define( "ABSPATH", $argv[1] . "/core/" ); define( "WPCPM_PLUGIN_DIR", $argv[1] . "/plugin/" ); define( "WP_CONTENT_DIR", $argv[1] . "/htdocs/wp-content" );'
+	. ' function wp_upload_dir( $time = null, $make = true ) { $GLOBALS["made"] = $make; return array( "basedir" => $GLOBALS["argv"][1] . "/htdocs/wp-content/uploads" ); }'
+	. ' require $argv[2]; $out = array(); foreach ( array( "htdocs", "htdocs/wp-content", "store/wp-content", "store/wp-content/uploads", "store", "private" ) as $at ) { $out[ $at ] = WPCPM_People_Move::in_repository_or_site( realpath( $argv[1] . "/" . $at ) ); } $out["made"] = $made; echo json_encode( $out );';
+$linked_says = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $linked_code ) . ' ' . escapeshellarg( $linked ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php' ) ), true );
+unlink( $linked . '/htdocs/wp-content' );
+foreach ( array( '/private', '/htdocs', '/store/wp-content/uploads', '/store/wp-content', '/store', '/plugin', '/core', '' ) as $folder ) {
+	rmdir( $linked . $folder );
+}
+ck(
+	'in_repository_or_site(): with a linked content folder, the web root, the folder where it really is, the one above it and the uploads are the site; a folder beside them is not, and the uploads folder is asked without being made',
+	$linked_says,
+	array( 'htdocs' => true, 'htdocs/wp-content' => true, 'store/wp-content' => true, 'store/wp-content/uploads' => true, 'store' => true, 'private' => false, 'made' => false )
+);
 
 echo "\n=== The Mentors application columns, against the refreshed fixture ===\n";
 
