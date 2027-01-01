@@ -88,8 +88,8 @@ Step by step: [[Switch quiet-student reminders on or off]], [[Follow up students
 | --- | --- |
 | **Make mentors from applications** | Not ticked |
 | **Mentors' course invitation link** | Empty |
-| **Days before a selected application closes** | 90 |
-| **Email a reminder to selected applicants who have not completed the course** | Not ticked |
+| **Days before an approved application closes** | 90 |
+| **Email a reminder to approved applicants who have not completed the course** | Not ticked |
 
 **Mentors on the program**
 

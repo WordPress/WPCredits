@@ -97,7 +97,7 @@ $wpcpm_placeholders = static function () {
 			},
 		),
 		'program_contact' => array(
-			'means'   => __( 'The address in Contact address in emails, which a selected applicant writes to when the course is done. Empty leaves its sentence out.', 'wpcredits-program-manager' ),
+			'means'   => __( 'The address in Contact address in emails, which an approved applicant writes to when the course is done. Empty leaves its sentence out.', 'wpcredits-program-manager' ),
 			'example' => static function () {
 				$set = WPCPM_Mail_Templates::program_contact();
 
@@ -151,14 +151,14 @@ return array(
 				__( 'Thank you for submitting your application to become a mentor in the WordPress Credits Program. We truly appreciate your willingness to contribute your time and expertise to support our students.', 'wpcredits-program-manager' ),
 				__( 'Please note that it may take several weeks before we are able to review all applications. Once the selection process is complete, we will contact you to let you know whether you have been chosen as a mentor.', 'wpcredits-program-manager' ),
 				__( 'We are grateful for your patience and interest in being part of this program.', 'wpcredits-program-manager' ),
-				// Select, Ask for more information and Decline wait until the address is confirmed,
+				// Ask for more information and Decline wait until the address is confirmed, and Approve warns,
 				// and this link is the only thing that confirms it, so the sentence says so, as the
 				// institution application's does (1.123.26).
 				__( 'Please follow this link: we cannot take your application further until you do.', 'wpcredits-program-manager' ),
 				'{verify_link}',
 				sprintf(
 					/* translators: 1: the address the message went to, 2: site name. */
-					__( 'This message went to %1$s because that address was given on the mentor application form at %2$s. If it was not you, you can ignore it: nothing happens until the address is confirmed.', 'wpcredits-program-manager' ),
+					__( 'This message went to %1$s because that address was given on the mentor application form at %2$s. If it was not you, you can ignore it.', 'wpcredits-program-manager' ),
 					'{applicant_email}',
 					'{site_name}'
 				),
@@ -167,7 +167,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'site_name', 'verify_link', 'applicant_email' ), array( 'verify_link' ) ),
 	),
 	'mentor-selected'             => array(
-		'trigger'      => __( 'When an Administrator presses Select on a mentor application: to the address the application gives.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When an Administrator presses Approve on a mentor application: to the address the application gives.', 'wpcredits-program-manager' ),
 		'subject'      => __( 'WordPress Credits Program - Mentor welcome and mandatory course', 'wpcredits-program-manager' ),
 		'body'         => $wpcpm_body(
 			array(
@@ -207,7 +207,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'applicant_name', 'course_name', 'course_link', 'program_contact' ), array( 'course_link' ) ),
 	),
 	'mentor-course-reminder'      => array(
-		'trigger'      => __( 'Once, from 14 days after a selected applicant\'s days for the mentors\' course started, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'Once, from 14 days after an approved applicant\'s days for the mentors\' course started, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications.', 'wpcredits-program-manager' ),
 		'subject'      => __( 'WordPress Credits Program - Your mentors\' course', 'wpcredits-program-manager' ),
 		'body'         => $wpcpm_body(
 			array(
@@ -242,7 +242,7 @@ return array(
 		'placeholders' => $wpcpm_take( array( 'applicant_name', 'course_name', 'course_link', 'closes_on', 'program_contact' ), array( 'course_link' ) ),
 	),
 	'mentor-closing-reminder'     => array(
-		'trigger'      => __( 'Once, from 14 days before a selected applicant\'s application closes, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'Once, from 14 days before an approved applicant\'s application closes, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications.', 'wpcredits-program-manager' ),
 		'subject'      => __( 'WordPress Credits Program - Your mentor application closes soon', 'wpcredits-program-manager' ),
 		'body'         => $wpcpm_body(
 			array(

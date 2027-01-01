@@ -339,7 +339,7 @@ looked( $old );
 ck( 'the clock lapses a row selected longer ago than the days set, and only that one', array( WPCPM_Mentor_Application::lapse( $GLOBALS['now'] ), WPCPM_Mentor_Application::state_of( get_post( $young ) ), WPCPM_Mentor_Application::state_of( get_post( $old ) ), WPCPM_Mentor_Application::state_of( get_post( $open ) ) ), array( 1, 'selected', 'lapsed', 'info' ) );
 $lapsed_row = WPCPM_Mentor_Application::events( $old );
 $lapsed_row = end( $lapsed_row );
-ck( 'with a dated note in the history, written by the site', array( $lapsed_row['event'], $lapsed_row['actor'], $lapsed_row['note'] ), array( 'lapsed', 0, 'Selected on ' . wp_date( 'Y-m-d', $GLOBALS['now'] - 91 * DAY_IN_SECONDS ) . ', and the mentors\' course had not shown by ' . wp_date( 'Y-m-d', $GLOBALS['now'] ) . '.' ) );
+ck( 'with a dated note in the history, written by the site', array( $lapsed_row['event'], $lapsed_row['actor'], $lapsed_row['note'] ), array( 'lapsed', 0, 'Approved on ' . wp_date( 'Y-m-d', $GLOBALS['now'] - 91 * DAY_IN_SECONDS ) . ', and the mentors\' course had not shown by ' . wp_date( 'Y-m-d', $GLOBALS['now'] ) . '.' ) );
 WPCPM_Mentor_Application::decide( $old, 'selected', 'selected', 7, '', $GLOBALS['now'] );
 ck( 'a row selected again starts its days again', array( WPCPM_Mentor_Application::lapse( $GLOBALS['now'] ), WPCPM_Mentor_Application::state_of( get_post( $old ) ) ), array( 0, 'selected' ) );
 $GLOBALS['pmeta'][ $old ][ WPCPM_Mentor_Application::META_EVENT ][ count( $GLOBALS['pmeta'][ $old ][ WPCPM_Mentor_Application::META_EVENT ] ) - 1 ]['at'] = $GLOBALS['now'] - 91 * DAY_IN_SECONDS;
@@ -650,7 +650,7 @@ $after = answer_of( function () use ( $one, $two ) { looked( $one, 'not_complete
 ck( 'and on 29 March it lapses, and so does 803', $after, array( 2, 'lapsed', 'lapsed' ) );
 // Found by its event: the application was received on the real day, which may be later than the lapse above.
 $note = array_column( WPCPM_Mentor_Application::events( $one ), 'note', 'event' );
-ck( 'the note names the day the applicant was selected, never the day of the switch', $note[ WPCPM_Mentor_Application::EVENT_LAPSED ] ?? null, 'Selected on 2025-03-01, and the mentors\' course had not shown by 2027-03-29.' );
+ck( 'the note names the day the applicant was selected, never the day of the switch', $note[ WPCPM_Mentor_Application::EVENT_LAPSED ] ?? null, 'Approved on 2025-03-01, and the mentors\' course had not shown by 2027-03-29.' );
 ck( 'the feed then holds only what happened since the switch: the lapse, in March 2027, and no month before December 2026', answer_of( function () use ( $one ) { return counted_months( $one ); } ), array( '2027-03' => array( 'received' => 0, 'selected' => 0, 'activated' => 0, 'declined' => 0, 'lapsed' => 1 ) ) );
 
 list( $made, $one, $two ) = imported_world( true );
@@ -729,8 +729,8 @@ function closed_in( array $steps ) {
 	return array();
 }
 
-$not_shown = static function ( $day ) { return 'Selected on 2026-12-03, and the mentors\' course had not shown by ' . $day . '.'; };
-$not_read  = 'Selected on 2026-12-03. It was to close on 2027-03-03, and the profile was not read on that day or since.';
+$not_shown = static function ( $day ) { return 'Approved on 2026-12-03, and the mentors\' course had not shown by ' . $day . '.'; };
+$not_read  = 'Approved on 2026-12-03. It was to close on 2027-03-03, and the profile was not read on that day or since.';
 ck( 'the run of its closing day leaves it while the last look is of the day before, and the look of that day lets it close', array(
 	closed_in( array( array( '2027-03-02 06:00', 'not_completed' ), array( '2027-03-03 00:30', 'run' ) ) ),
 	closed_in( array( array( '2027-03-02 06:00', 'not_completed' ), array( '2027-03-03 00:30', 'run' ), array( '2027-03-03 06:00', 'not_completed' ), array( '2027-03-03 06:05', 'run' ) ) ),

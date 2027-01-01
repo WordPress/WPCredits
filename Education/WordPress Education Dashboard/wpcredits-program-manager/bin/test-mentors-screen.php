@@ -3487,7 +3487,7 @@ ck( 'once the site keeps the record neither tab says Airtable, not connected or 
 	array( substr_count( $words_on['accounts'], 'Airtable' ), substr_count( $words_on['sync'], 'Airtable' ), has( $words_on['sync'], 'Last sync report' ) ),
 	array( 0, 0, false ) );
 ck( 'and the Accounts tab says where accounts come from, and Inactive for a mentor whose record is not active, the word of the mentor\'s card',
-	array( has( $words_on['accounts'], 'Mentor accounts are created from the applications an Administrator selects' ), cell( row_for( $words_on['accounts'], 11 ), 'status' ), cell( row_for( $words_on['accounts'], 13 ), 'status' ) ),
+	array( has( $words_on['accounts'], 'Mentor accounts are created from the applications an Administrator approves' ), cell( row_for( $words_on['accounts'], 11 ), 'status' ), cell( row_for( $words_on['accounts'], 13 ), 'status' ) ),
 	array( true, 'Active', 'Inactive' ) );
 
 reset_site();

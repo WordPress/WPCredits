@@ -521,14 +521,21 @@ ck(
 );
 ck( 'and the history says selected, by whom, with the note', last_event( $id ), array( 'selected', 9, 'Strong Polyglots record.' ) );
 
-// Each of the three decisions that email the applicant waits for the address to be confirmed.
+// Ask for more information and Decline wait for the address to be confirmed. Approve does not (1.123.174): who presses it
+// was told that the email goes to an address nobody has confirmed.
 $refused = array();
 foreach ( array( WPCPM_Mentor_Application_Queue::ACTION_SELECT, WPCPM_Mentor_Application_Queue::ACTION_INFO, WPCPM_Mentor_Application_Queue::ACTION_DECLINE ) as $action ) {
 	reset_world();
 	$id                 = an_application( 'new', false );
-	$refused[ $action ] = array_intersect_key( press( $action, $id ), array_flip( array( 'flash', 'state', 'mail' ) ) );
+	$went               = press( $action, $id );
+	$refused[ $action ] = array( $went['flash'], $went['state'], count( $went['mail'] ), WPCPM_Mentor_Application::is_confirmed( $id ) );
 }
-ck( 'an address nobody confirmed is refused by Select, Ask for more information and Decline alike, nothing sent and nothing moved', $refused, array_fill_keys( array( 'wpcpm_mapp_select', 'wpcpm_mapp_info', 'wpcpm_mapp_decline' ), array( 'flash' => 'mapp-unconfirmed', 'state' => 'new', 'mail' => array() ) ) );
+ck( 'an address nobody confirmed is refused by Ask for more information and Decline, nothing sent and nothing moved; Approve takes it, and says nowhere that it is confirmed', $refused, array( 'wpcpm_mapp_select' => array( 'mapp-selected', 'selected', 1, false ), 'wpcpm_mapp_info' => array( 'mapp-unconfirmed', 'new', 0, false ), 'wpcpm_mapp_decline' => array( 'mapp-unconfirmed', 'new', 0, false ) ) );
+ck( '  Approve asks first, with that warning for such an address and for no other', array_map( static function ( $confirmed ) { reset_world(); $post = get_post( an_application( 'new', $confirmed ) ); return substr_count( WPCPM_Mentor_Application_Queue::offered( $post, 'new' )['select']['confirm'], 'Approve them only if you know that the address is theirs.' ); }, array( false, true ) ), array( 1, 0 ) );
+reset_world();
+$id = an_application( 'new', false );
+update_post_meta( $id, WPCPM_Mentor_Application::META_FIELDS, array( 'email' => '' ) + (array) WPCPM_Mentor_Application::fields_of( get_post( $id ) ) );
+ck( '  with no address at all it is still refused', array_intersect_key( press( WPCPM_Mentor_Application_Queue::ACTION_SELECT, $id ), array_flip( array( 'flash', 'state', 'mail' ) ) ), array( 'flash' => 'mapp-no-email', 'state' => 'new', 'mail' => array() ) );
 
 reset_world();
 $id                                     = an_application();
@@ -636,7 +643,7 @@ $selected = an_application( 'selected' );
 ck( 'Withdraw takes a selected row alone', press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, $open, array( 'note' => 'They wrote to stop.' ) )['flash'], 'mapp-state' );
 $withdraw = press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, $selected, array( 'note' => 'They wrote that they cannot continue.', 'view' => 'selected' ) );
 ck( 'it lapses the row with the note, sends nothing, and comes back to the view it was pressed on', array( $withdraw['state'], $withdraw['mail'], last_event( $selected ), $withdraw['stop'] ), array( 'lapsed', array(), array( 'withdrawn', 9, 'They wrote that they cannot continue.' ), 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue&mapp_view=selected' ) );
-ck( 'and says so, with where the application is now', WPCPM_Mentor_Application_Queue::messages()['mapp-withdrawn'], array( 'success', 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Select is offered there if they come back.' ) );
+ck( 'and says so, with where the application is now', WPCPM_Mentor_Application_Queue::messages()['mapp-withdrawn'], array( 'success', 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Approve is offered there if they come back.' ) );
 ck( 'under the application\'s lock, which the activation and the lapse clock take, let go once the row has lapsed',
 	array( count( preg_grep( '/^INSERT IGNORE .*\'' . WPCPM_Mentor_Application::lock_name( $selected ) . '\'/', $GLOBALS['wpdb']->statements ) ), count( preg_grep( '/^DELETE .*\'' . WPCPM_Mentor_Application::lock_name( $selected ) . '\'/', $GLOBALS['wpdb']->statements ) ), array_key_exists( WPCPM_Mentor_Application::lock_name( $selected ), $GLOBALS['opts'] ) ),
 	array( 1, 1, false ) );
@@ -829,15 +836,15 @@ ck( 'an invitation held because the account was linked by username alone, or bec
 // Task 3's step words a sentence for every outcome that is not a mentor made: the press carries it
 // with its outcome, and the notice prints it.
 reset_world();
-WPCPM_Mentor_Activation::$answer = array( 'outcome' => 'no-account', 'user_id' => 0, 'airtable' => '', 'invited' => false, 'held' => '', 'message' => 'The account could not be made, so the application stays selected: Sorry, that username already exists!' );
+WPCPM_Mentor_Activation::$answer = array( 'outcome' => 'no-account', 'user_id' => 0, 'airtable' => '', 'invited' => false, 'held' => '', 'message' => 'The account could not be made, so the application stays approved: Sorry, that username already exists!' );
 $failed                          = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, an_application( 'selected' ), array( 'view' => 'selected' ) );
 ck( 'an activation that made no mentor carries the step\'s own sentence with its outcome',
 	array( $failed['flash'], carried() ),
-	array( 'mapp-no-account', array( 'status' => 'mapp-no-account', 'message' => 'The account could not be made, so the application stays selected: Sorry, that username already exists!' ) ) );
+	array( 'mapp-no-account', array( 'status' => 'mapp-no-account', 'message' => 'The account could not be made, so the application stays approved: Sorry, that username already exists!' ) ) );
 ck( 'and nothing is told to Slack for it', WPCPM_Mentor_Checker_Slack::$flushed, 0 );
 $GLOBALS['uid'] = 31;
-WPCPM_Flash::set( WPCPM_Mentor_Application_Queue::FLASH_MESSAGE, array( 'status' => 'mapp-no-account', 'message' => 'The account could not be made, so the application stays selected: Sorry, that username already exists!' ) );
-ck( 'and the notice for that outcome prints it', WPCPM_Mentor_Application_Queue::notices()['mapp-no-account'], array( 'error', 'The account could not be made, so the application stays selected: Sorry, that username already exists!' ) );
+WPCPM_Flash::set( WPCPM_Mentor_Application_Queue::FLASH_MESSAGE, array( 'status' => 'mapp-no-account', 'message' => 'The account could not be made, so the application stays approved: Sorry, that username already exists!' ) );
+ck( 'and the notice for that outcome prints it', WPCPM_Mentor_Application_Queue::notices()['mapp-no-account'], array( 'error', 'The account could not be made, so the application stays approved: Sorry, that username already exists!' ) );
 $GLOBALS['uid'] = 32;
 WPCPM_Flash::set( WPCPM_Mentor_Application_Queue::FLASH_MESSAGE, array( 'status' => 'mapp-off', 'message' => 'Nothing was done: Make mentors from applications is off.' ) );
 ck( 'while a sentence carried for another outcome is that outcome\'s alone, and every other notice keeps its own', array_diff_key( WPCPM_Mentor_Application_Queue::notices(), array( 'mapp-off' => true ) ), array_diff_key( $words, array( 'mapp-off' => true ) ) );
@@ -1288,7 +1295,7 @@ $GLOBALS['wpdb']->before_takeover = function () use ( $told ) {
 };
 press( WPCPM_Mentor_Application_Queue::ACTION_DECLINE, $told, array( 'drawn' => 'new' ) );
 $GLOBALS['wpdb']->before_takeover = null;
-ck( 'nor a reminder of the course: it names who selected them', array( detail()['status'] ?? null, false !== strpos( detail()['message'] ?? '', 'Ida Admin already decided this application: selected, on ' ) ), array( 'mapp-decided', true ) );
+ck( 'nor a reminder of the course: it names who selected them', array( detail()['status'] ?? null, false !== strpos( detail()['message'] ?? '', 'Ida Admin already decided this application: approved, on ' ) ), array( 'mapp-decided', true ) );
 
 // One the site closed, with its history and with none: closed in both.
 reset_world();
@@ -1408,7 +1415,7 @@ ck( 'at exactly fifty, all fifty are listed and nothing says it was cut', array(
 
 echo "\n=== The marks: a row whose acknowledgement never went says so once ===\n";
 
-$none = ' The applicant has no link to confirm the address with, so Select for the course, Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.';
+$none = ' The applicant has no link to confirm the address with, so Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.';
 $mark = function ( $cause ) use ( $none ) {
 	return array( 'unacknowledged', 'acknowledgement not sent', 'The acknowledgement was not sent, because ' . $cause . '.' . $none );
 };
@@ -1440,7 +1447,7 @@ $rows = array(
 		array( 'held', false, array( 'links' ) ),
 		array(
 			array( 'held', 'held', 'The form\'s checks held it for a person to read first. Nobody was refused, and the applicant was acknowledged.' ),
-			array( 'unconfirmed', 'address not confirmed', 'The applicant has not followed the link in the acknowledgement yet, so Select for the course, Ask for more information and Decline wait.' ),
+			array( 'unconfirmed', 'address not confirmed', 'They have not opened the link that confirms their email address. Ask for more information and Decline wait until they do.' ),
 		),
 	),
 	'acknowledged and confirmed'             => array( array( 'new', true, array() ), array() ),
@@ -1517,7 +1524,7 @@ ck(
 ck( 'Activated is at its own address', WPCPM_Mentor_Application_Queue::view_url( 'active' ), 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue&mapp_view=active' );
 ck(
 	'the tab says what each decision sends, and how a selected applicant is made a mentor',
-	false !== strpos( $waiting, '<p class="description">People who applied to mentor through the form on the site, oldest first. Select for the course sends the mentors&#039; course invitation link; Ask for more information and Decline send their emails; Second opinion, Mark as spam and Withdraw send nothing. A decision that emails the applicant waits until they have confirmed the address. The course is completed, or the daily check finding the course on the profile, makes a selected applicant a mentor once Make mentors from applications is on.</p>' ),
+	false !== strpos( $waiting, '<p class="description">People who applied to mentor through the form on the site, oldest first. Approve sends the link to the mentors&#039; course; Ask for more information and Decline send their emails; Second opinion, Mark as spam and Withdraw send nothing. Ask for more information and Decline wait until the applicant has confirmed the address. Make active mentor, or the daily check finding the course on the profile, makes an approved applicant a mentor once Make mentors from applications is on.</p>' ),
 	true
 );
 preg_match_all( '#<li class="wpcpm-queue-item" id="wpcpm-mentor-application-(\d+)">#', view_part( $waiting ), $listed );
@@ -1814,7 +1821,7 @@ $second_select = press_after_a_rival( WPCPM_Mentor_Application_Queue::ACTION_SEL
 $decided_words = notice_of_last_press();
 ck( 'two Selects on one row send one email: the second, under the lock, finds the row selected and answers who decided it and when',
 	array( count( $first_select['mail'] ), count( $second_select['mail'] ), $second_select['flash'], $second_select['state'], $decided_words ),
-	array( 1, 0, 'mapp-decided', 'selected', 'Ada Example (' . WPCPM_Mentor_Application::reference_of( get_post( $rival_id ) ) . '): Administrator 7 already decided this application: selected, on ' . wp_date( 'F j, Y g:i a', WPCPM_Mentor_Application::last_at( $rival_id, WPCPM_Mentor_Application::EVENT_SELECTED ) ) . '. Nothing was sent.' ) );
+	array( 1, 0, 'mapp-decided', 'selected', 'Ada Example (' . WPCPM_Mentor_Application::reference_of( get_post( $rival_id ) ) . '): Administrator 7 already decided this application: approved, on ' . wp_date( 'F j, Y g:i a', WPCPM_Mentor_Application::last_at( $rival_id, WPCPM_Mentor_Application::EVENT_SELECTED ) ) . '. Nothing was sent.' ) );
 ck( 'and the lock is let go', WPCPM_Lock::until( WPCPM_Mentor_Application::lock_name( $rival_id ) ), 0 );
 
 reset_world();
@@ -1976,18 +1983,26 @@ function queue_days_named( array $recording ) {
 	// The history names the applicant for what the applicant did since 1.123.141; the recording said the site.
 	$days['by the applicant'] = 'by the site';
 	// The button says what it selects for since 1.123.141; the recording had its first word.
-	$days['Select for the course'] = 'Select';
+	$days['Approve'] = 'Select';
+	// Since 1.123.174 the two presses are Approve and Make active mentor, and the sentences say so.
+	$days['Make active mentor'] = 'The course is completed';
+	$days['Approved on '] = 'Selected on ';
+	$days[': approved, '] = ': selected, ';
+	$days['Approve sends the link to the mentors&#039; course;'] = 'Select sends the mentors&#039; course invitation link;';
+	$days['Ask for more information and Decline wait until the applicant has confirmed the address.'] = 'A decision that emails the applicant waits until they have confirmed the address.';
+	$days['makes an approved applicant a mentor once'] = 'makes a selected applicant a mentor once';
+	$days['The applicant is approved, and the email with the link to the mentors\' course is sent.'] = 'The applicant is selected, and the selection email with the mentors\' course invitation link is sent.';
+	$days['The email to an approved applicant gives the link to the mentors\' course, '] = 'The selection email gives the mentors\' course invitation link, ';
+	$days['They have not opened the link that confirms their email address, and Ask for more information and Decline wait until they do. If you know that the address is theirs, you can approve them. If they never open the link, press Mark as spam: nothing is sent to anyone.'] = 'The applicant has not confirmed the address with the link in the acknowledgement, and a decision that emails them waits until they have. If they never do, Mark as spam closes the application without writing to anyone.';
 	// A selected application closes on the day it names; the recording said that it lapses from it.
 	$days['. It closes on '] = '. It lapses from ';
 	// What the pages called Lapsed is Closed, one word for one thing.
 	$days['>Closed <span class="count">']       = '>Lapsed <span class="count">';
 	$days['listed under Closed, with your note.'] = 'listed under Lapsed, with your note.';
 	$days['moves to Closed and nothing is sent.']  = 'moves to Lapsed and nothing is sent.';
-	// A notice said that Mark as spam closes the application, now the name of another tab.
-	$days['If they never do, press Mark as spam: nothing is sent to anyone.'] = 'If they never do, Mark as spam closes the application without writing to anyone.';
 	// Two notices named a tab of Settings; since 1.123.144 they name the card.
 	$days['is off, in Settings under Mentor applications.'] = 'is off, under Mentor applications on the Students and mentors tab of Settings.';
-	$days['and none is set. Add it in Settings, under Mentor applications, then select the applicant again.'] = 'and none is set: fill in Mentors\' course invitation link on the Students and mentors tab of WPCredits Program > Settings.';
+	$days['and none is set. Add it in Settings, under Mentor applications, then approve the applicant again.'] = 'and none is set: fill in Mentors\' course invitation link on the Students and mentors tab of WPCredits Program > Settings.';
 
 	// The notice of an email that could not go names the Email log's place on the Administrator Dashboard; the recording named wp-admin's.
 	$days['The Email log, under Emails on the Administrator Dashboard, says what happened to it.'] = 'The Log tab of Tools > Emails says what happened to it.';
@@ -2372,13 +2387,13 @@ $GLOBALS['switched_at']                   = gmmktime( 0, 0, 0, 12, 28, 2026 );
 $GLOBALS['now']                           = gmmktime( 10, 0, 0, 1, 1, 2027 );
 $lines_html                               = tab( 'selected' );
 $line_of                                  = static function ( $html, $id ) {
-	preg_match( '#Selected on [^<]*#', (string) substr( $html, (int) strpos( $html, 'id="wpcpm-mentor-application-' . $id . '"' ) ), $found );
+	preg_match( '#Approved on [^<]*#', (string) substr( $html, (int) strpos( $html, 'id="wpcpm-mentor-application-' . $id . '"' ) ), $found );
 
 	return isset( $found[0] ) ? $found[0] : '';
 };
 $made_at                                  = WPCPM_Mentor_Application::last_at( 801, WPCPM_Mentor_Application::EVENT_SELECTED );
-ck( 'in site mode an imported application selected on 1 March 2025 says so, and closes on 28 March 2027, 90 days after the switch', $line_of( $lines_html, 802 ), 'Selected on March 1, 2025. It closes on March 28, 2027 if the course has not shown by then.' );
-ck( 'while one the site made counts from its own selection, as ever', $line_of( $lines_html, 801 ), 'Selected on ' . wp_date( 'F j, Y', $made_at ) . '. It closes on ' . wp_date( 'F j, Y', $made_at + 90 * DAY_IN_SECONDS ) . ' if the course has not shown by then.' );
+ck( 'in site mode an imported application selected on 1 March 2025 says so, and closes on 28 March 2027, 90 days after the switch', $line_of( $lines_html, 802 ), 'Approved on March 1, 2025. It closes on March 28, 2027 if the course has not shown by then.' );
+ck( 'while one the site made counts from its own selection, as ever', $line_of( $lines_html, 801 ), 'Approved on ' . wp_date( 'F j, Y', $made_at ) . '. It closes on ' . wp_date( 'F j, Y', $made_at + 90 * DAY_IN_SECONDS ) . ' if the course has not shown by then.' );
 
 // Site mode before the switch is stamped: its days have not started, so there is no day it closes, and the line names none.
 queue_imported_world();
@@ -2391,7 +2406,7 @@ WPCPM_Mentor_Application::forget_cached( 802 );
 $GLOBALS['settings']['people_on_site']    = true;
 $GLOBALS['settings']['mentor_lapse_days'] = 90;
 $GLOBALS['switched_at']                   = 0;
-ck( 'in site mode with no switch stamped an imported application selected on 1 March 2025 says that day and no closing day', $line_of( tab( 'selected' ), 802 ), 'Selected on March 1, 2025.' );
+ck( 'in site mode with no switch stamped an imported application selected on 1 March 2025 says that day and no closing day', $line_of( tab( 'selected' ), 802 ), 'Approved on March 1, 2025.' );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

@@ -190,7 +190,7 @@ final class WPCPM_Settings_Cards {
 			'students-on-program'   => __( 'Which statuses make a student current, which make a student past, and what happens to the account of a student who leaves.', 'wpcredits-program-manager' ),
 			'student-report-card'   => __( 'What a student sees first after logging in.', 'wpcredits-program-manager' ),
 			'quiet-students'        => __( 'Whether the site looks every day for students nobody has heard from, and after how many days a student counts as quiet.', 'wpcredits-program-manager' ),
-			'mentor-applications'   => __( 'What happens after an application to mentor is selected.', 'wpcredits-program-manager' ),
+			'mentor-applications'   => __( 'What happens after an application to mentor is approved.', 'wpcredits-program-manager' ),
 			'mentors-on-program'    => __( 'Where a mentor lands after logging in, whether mentors are asked for their hours, how many students one mentor takes, and what happens when a mentor stops.', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'Which Administrator a new institution goes to: its country\'s first, then its region\'s.', 'wpcredits-program-manager' ),
 			'school-accounts'       => __( 'What an institution\'s people can do here, and what happens when it leaves.', 'wpcredits-program-manager' ),
@@ -1101,21 +1101,21 @@ final class WPCPM_Settings_Cards {
 		self::box(
 			'mentor_activation_enabled',
 			__( 'Make mentors from applications', 'wpcredits-program-manager' ),
-			__( 'A selected applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', 'wpcredits-program-manager' ),
+			__( 'An approved applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', 'wpcredits-program-manager' ),
 			$settings
 		);
 		echo '<div class="wpcpm-settings__columns">';
 		self::text(
 			'mentor_course_link',
 			__( 'Mentors\' course invitation link', 'wpcredits-program-manager' ),
-			__( 'The email to a selected applicant gives this link. While it is empty, nobody can be selected. It must start with https://.', 'wpcredits-program-manager' ),
+			__( 'The email to an approved applicant gives this link. While it is empty, nobody can be approved. It must start with https://.', 'wpcredits-program-manager' ),
 			'url',
 			isset( $settings['mentor_course_link'] ) ? (string) $settings['mentor_course_link'] : ''
 		);
 		self::number(
 			'mentor_lapse_days',
-			__( 'Days before a selected application closes', 'wpcredits-program-manager' ),
-			__( 'From 14 to 365. An applicant who has not completed the course by then moves to Closed, and can be selected again. Never before the day an email gave them.', 'wpcredits-program-manager' ),
+			__( 'Days before an approved application closes', 'wpcredits-program-manager' ),
+			__( 'From 14 to 365. An applicant who has not completed the course by then moves to Closed, and can be approved again. Never before the day an email gave them.', 'wpcredits-program-manager' ),
 			14,
 			365,
 			isset( $settings['mentor_lapse_days'] ) ? (int) $settings['mentor_lapse_days'] : 90
@@ -1123,7 +1123,7 @@ final class WPCPM_Settings_Cards {
 		echo '</div><div class="wpcpm-settings__form">';
 		self::box(
 			'mentor_course_reminders',
-			__( 'Email a reminder to selected applicants who have not completed the course', 'wpcredits-program-manager' ),
+			__( 'Email a reminder to approved applicants who have not completed the course', 'wpcredits-program-manager' ),
 			__( 'Two emails at most: one after 14 of the days set above, and one when 14 are left. If fewer than 42 are set, only the second. At most 20 go out in a day.', 'wpcredits-program-manager' ),
 			$settings
 		);
@@ -1407,8 +1407,11 @@ final class WPCPM_Settings_Cards {
 
 		// Nothing to publish: what keeps visitors out is set on the page, in the editor.
 		if ( $limited ) {
-			/* translators: %s: a link with the words WordPress editor. */
-			$open = sprintf( esc_html__( 'Change that in the %s. Until then the sponsor application does not ask for a level.', 'wpcredits-program-manager' ), $editor );
+			$open = 'publish' === $status
+				/* translators: %s: a link with the words WordPress editor. */
+				? sprintf( esc_html__( 'Change that in the %s. Until then the sponsor application does not ask for a level.', 'wpcredits-program-manager' ), $editor )
+				/* translators: %s: a link with the words WordPress editor. */
+				: sprintf( esc_html__( 'Change that in the %s, then publish the page here.', 'wpcredits-program-manager' ), $editor );
 
 			echo WPCPM_UI::intro( '', 'muted', '', $open ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 
@@ -1468,7 +1471,7 @@ final class WPCPM_Settings_Cards {
 			case 'tiers-off':
 				return array( array( 'warning', __( 'The Partners page was not made public: it can be public only while "Use the sponsor tiers" is ticked.', 'wpcredits-program-manager' ), '' ) );
 			case 'limited':
-				return array( array( 'warning', __( 'The Partners page was not published: it has a password, or its Program access is limited, so visitors could not read it.', 'wpcredits-program-manager' ), '' ) );
+				return array( array( 'warning', __( 'The Partners page was not made public: it has a password, or its Program access is limited, so visitors could not read it.', 'wpcredits-program-manager' ), '' ) );
 			case 'failed':
 				return array( array( 'error', __( 'The Partners page could not be made public. Save again, or publish it in the WordPress editor, under Pages.', 'wpcredits-program-manager' ), $box ) );
 		}

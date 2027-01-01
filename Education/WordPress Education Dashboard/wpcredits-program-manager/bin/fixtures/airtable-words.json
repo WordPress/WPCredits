@@ -211,9 +211,9 @@
 			"A mentor from Airtable gets the status %s there, and no email."
 		],
 		"includes/modules/class-wpcpm-mentor-checker-view.php": [
-			"A check reads the WordPress.org profile of everyone selected for the mentor course, and of every mentor whose status in Airtable is %s, and finds who has completed it.",
+			"A check reads the WordPress.org profile of everyone approved for the mentor course, and of every mentor whose status in Airtable is %s, and finds who has completed it.",
 			"Airtable could not be read, so its mentors were left out of this check: %s",
-			"Airtable is not connected: the applications selected on this site are checked and Airtable's mentors are not. A mentor made from an application gets no Airtable row until it is.",
+			"Airtable is not connected: the applications approved on this site are checked and Airtable's mentors are not. A mentor made from an application gets no Airtable row until it is.",
 			"Status in Airtable"
 		],
 		"includes/modules/class-wpcpm-mentor-provision.php": [
@@ -372,7 +372,7 @@
 			"Already %s in Airtable; left unchanged."
 		],
 		"includes/tools/class-wpcpm-mentor-checker.php": [
-			"Checks every mentor application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is \"%1$s\", against their WordPress.org profile. An applicant who has completed \"%2$s\" is made a mentor on this site, and an Airtable mentor is moved to \"%3$s\"."
+			"Checks every mentor application approved on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is \"%1$s\", against their WordPress.org profile. An applicant who has completed \"%2$s\" is made a mentor on this site, and an Airtable mentor is moved to \"%3$s\"."
 		],
 		"includes/tools/class-wpcpm-tool.php": [
 			"Airtable is not connected yet, so this tool cannot run."
@@ -555,7 +555,7 @@
 			"The students' and mentors' record went back to Airtable."
 		],
 		"includes/tools/class-wpcpm-mentor-checker.php": [
-			"Airtable is not connected: the applications selected on this site are checked, and Airtable's mentors are not."
+			"Airtable is not connected: the applications approved on this site are checked, and Airtable's mentors are not."
 		]
 	}
 }

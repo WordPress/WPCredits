@@ -181,7 +181,7 @@ class WPCPM_Settings {
 			// holds; and how many days a selected applicant has before the application lapses.
 			'mentor_applications_enabled'   => false,
 			// Make mentors from applications (1.122.33): whether a selected applicant whose course shows,
-			// or for whom The course is completed is pressed, is made a mentor on the site. Off until the
+			// or for whom Make active mentor is pressed, is made a mentor on the site. Off until the
 			// launch (owner item 1), since on means accounts made, invitations sent and rows written to
 			// the shared base, which somebody decides on the day rather than an update deciding it.
 			'mentor_activation_enabled'     => false,

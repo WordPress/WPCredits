@@ -4881,7 +4881,7 @@ final class WPCPM_People_Privacy {
 			case WPCPM_Mentor_Application::STATE_SECOND:
 				return __( 'Second opinion', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::STATE_SELECTED:
-				return __( 'Selected (course pending)', 'wpcredits-program-manager' );
+				return __( 'Approved (course pending)', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::STATE_ACTIVE:
 				return __( 'Activated', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::STATE_LAPSED:

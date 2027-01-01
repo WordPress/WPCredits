@@ -240,7 +240,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Question about a sponsor application** | You press **Ask a question** |
 | **Sponsor application declined** | You press **Reject** |
 | **Mentor application received** | They apply to mentor |
-| **Selected to mentor** | You press **Select for the course** |
+| **Mentor application approved** | You press **Approve** on a mentor application |
 | **More information asked of a mentor applicant** | You press **Ask for more information** |
 | **Mentor application declined** | You press **Decline** |
 | **Reminder of the mentors' course** | 14 days after the days for the course started, if it does not show on their profile and the reminders are on |

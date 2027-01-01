@@ -1,7 +1,7 @@
 ## Mentors
 
 1. A person applies and confirms their email address.
-2. You press **Select for the course**. They get the link to the mentors' course.
+2. You press **Approve**. They get the link to the mentors' course.
 3. They finish the course and become a mentor. The site sees to it once a day for everyone whose course it can find, and you do it for the others. It makes the account and sends the invitation.
 4. You choose them on a student's card.
 
@@ -13,20 +13,20 @@ The pages for mentors are under **Mentors** in the menu of the Administrator Das
 
 You get the email "New mentor application". An application the spam checks hold sends no email, so look at the list too.
 
-1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
+1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row. If you only want to approve them, press **Approve** there: the same page opens, with the question of **Approve** open.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
 
 Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
 
 | Button | What happens |
 |---|---|
-| **Select for the course** | You approve the applicant, who gets the course link |
+| **Approve** | The applicant gets an email with the link to the mentors' course |
 | **Ask for more information** | The applicant gets an email and replies to you |
 | **Second opinion** | The application waits, with your note for a colleague. Nobody is emailed, so tell them |
 | **Decline** | The applicant gets a short email |
 | **Mark as spam** | Nobody is emailed |
 
-**If it goes wrong:** **Address not confirmed** means the applicant has not opened the link in their email. Press **Send the confirmation link again** and decide once they have.
+**If it goes wrong:** **Address not confirmed** means the applicant has not opened the link in their email. You can approve them all the same if you know that the address is theirs. If you do not, press **Send the confirmation link again** and wait. **Ask for more information** and **Decline** come back once they have opened it.
 
 ### Make the applicant a mentor
 
@@ -34,11 +34,11 @@ Once a day the site makes a mentor of every applicant whose finished course it f
 
 1. In **Mentor applications**, press **Course pending**, then the applicant's name.
 2. Read what the site found on their profile. If the course does not show, check it with the applicant.
-3. Press **The course is completed**. You can add a note on how you know. Then press the button under the note.
+3. Press **Make active mentor**. You can add a note on how you know. Then press the button under the note.
 
 The mentor gets an email with a link to set a password.
 
-For several applicants, select them in the list one by one or with **Select all**, and press **The course is completed**. The next page shows who becomes a mentor. Press the button at its end.
+For several applicants, select them in the list one by one or with **Select all**, and press **Make active mentor**. The next page shows who becomes a mentor. Press the button at its end.
 
 If an applicant writes that they are not going on, open the application and press **Withdraw**.
 
@@ -62,23 +62,23 @@ Each of them gets an account, if they have none, and an email with their invitat
 
 ### Remind applicants of the mentors' course
 
-The site can write to selected applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.
+The site can write to approved applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.
 
 1. On the Administrator Dashboard, choose **Settings**, then **Mentors**.
 2. Under **Mentor applications**, read how many people would get an email in the next daily run, and on which day.
-3. Tick **Email a reminder to selected applicants who have not completed the course**, and press **Save**.
+3. Tick **Email a reminder to approved applicants who have not completed the course**, and press **Save**.
 
 The site sends 20 a day at most, and the applications that close soonest go first. To change the words, see [[Edit an email]].
 
 Somebody listed under **Could not be read** in the **Mentor Status Checker** gets no reminder, and their application closes two days after its closing day. Check the username on their application, or write to them yourself.
 
-If you lower **Days before a selected application closes**, no application closes before the day an email gave the applicant.
+If you lower **Days before an approved application closes**, no application closes before the day an email gave the applicant.
 
 ### Bring back an application
 
 In **Mentor applications**, press **Closed**, **Declined** or **Spam**, then the applicant's name.
 
-- Declined or closed: press **Select for the course**. The course link goes out again.
+- Declined or closed: press **Approve**. The course link goes out again.
 - Spam: press **Put back in the queue**, then decide.
 
 The site deletes spam after 30 days, and declined or closed applications after a year.

@@ -503,6 +503,12 @@ $others_139 = array(
 	// And when a canceled call's email is sent to the mentor, which has a second version for a day the mentor is away: it is left
 	// out above, and read beside the first in bin/test-calls-reports-text.php.
 	', and the mentor is not away on the day of the call.' => '.',
+	// And the press that was Select, with the email's name on the Emails page, and the acknowledgement's shorter sentence for
+	// somebody who did not apply (1.123.174).
+	'was given on the mentor application form at {site_name}. If it was not you, you can ignore it.' => 'was given on the mentor application form at {site_name}. If it was not you, you can ignore it: nothing happens until the address is confirmed.',
+	"Mentor application approved: the mentors\\' course"            => "Selected to mentor: the mentors\\' course",
+	'When an Administrator presses Approve on a mentor application:' => 'When an Administrator presses Select on a mentor application:',
+	'which an approved applicant writes to when the course is done.' => 'which a selected applicant writes to when the course is done.',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 

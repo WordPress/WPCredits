@@ -521,7 +521,7 @@ ck( 'a second activation of the same application leaves it alone and says so: no
 	array( 'already', 1, array( $uid ), 1 ) );
 ck( 'in a sentence', $r['message'], 'This application was made a mentor already, so nothing was changed.' );
 $r = WPCPM_Mentor_Activation::activate( WPCPM_Mentor_Application::store( answers(), 'new', array(), array() ), 0 );
-ck( 'an application that is not selected is not made a mentor', array( $r['outcome'], $r['message'] ), array( 'not-selected', 'This application is not selected, so it was not made a mentor.' ) );
+ck( 'an application that is not selected is not made a mentor', array( $r['outcome'], $r['message'] ), array( 'not-selected', 'This application is not approved, so it was not made a mentor.' ) );
 $r = WPCPM_Mentor_Activation::activate( 999999, 0 );
 ck( 'and a number that is no application is nobody', array( $r['outcome'], $r['message'] ), array( 'unknown', 'There is no such mentor application.' ) );
 
@@ -968,7 +968,7 @@ $r                       = WPCPM_Mentor_Activation::activate( $gu, 0 );
 ck( 'an account WordPress will not make leaves the application selected, with why, and nothing goes to Airtable, the queue or Slack',
 	array( $r['outcome'], WPCPM_Mentor_Application::state_of( get_post( $gu ) ), WPCPM_Mentor_Application::problem_of( get_post( $gu ) )['message'], $GLOBALS['created'], $GLOBALS['queue'], $GLOBALS['slack'] ),
 	array( 'no-account', 'selected', 'Could not create the account "ada-example": Sorry, that username already exists!', array(), array(), array() ) );
-ck( 'with when, and the answer says why in a sentence', array( WPCPM_Mentor_Application::problem_of( get_post( $gu ) )['at'] > 0, $r['message'] ), array( true, 'The account could not be made, so the application stays selected: Could not create the account "ada-example": Sorry, that username already exists!' ) );
+ck( 'with when, and the answer says why in a sentence', array( WPCPM_Mentor_Application::problem_of( get_post( $gu ) )['at'] > 0, $r['message'] ), array( true, 'The account could not be made, so the application stays approved: Could not create the account "ada-example": Sorry, that username already exists!' ) );
 $GLOBALS['insert_error'] = null;
 ck( 'and once it can be made, the reason goes', array( WPCPM_Mentor_Activation::activate( $gu, 0 )['outcome'], WPCPM_Mentor_Application::problem_of( get_post( $gu ) ) ), array( 'activated', array() ) );
 
@@ -1310,8 +1310,12 @@ ck( 'the recording holds each of the four, with the answer today\'s code gives, 
 		'already-mentor'             => array( 'already-mentor', '', 0, 5, array() ),
 		'no-account'                 => array( 'no-account', '', 0, 1, array() ),
 	) );
+$as_recorded = static function ( $what ) use ( &$as_recorded ) {
+	return is_array( $what ) ? array_map( $as_recorded, $what ) : ( is_string( $what ) ? str_replace( array( 'the application stays approved', 'This application is not approved, so' ), array( 'the application stays selected', 'This application is not selected, so' ), $what ) : $what );
+};
 ck( 'and, request for request and write for write, it is the recording taken on the code before the record was kept on the site',
-	md5( serialize( $recording ) ),
+	// The word a mentor application is approved by was selected until 1.123.174.
+	md5( serialize( $as_recorded( $recording ) ) ),
 	'6bd9ab037356a30ac3cdb09b812e66f8' );
 
 /** A site whose record is kept on the site, or not, with no mentor record and no key minted yet. */
@@ -1567,7 +1571,7 @@ ck( 'an address whose account is a student\'s, an Administrator\'s or a school m
 		'school member' => array( 'activated', 90, 1, array( 'wpcpm_institution', 'wpcpm_mentor' ), 'mntMINT0000000001', '', 90, true ),
 	) );
 
-$erased_words = 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected. If the erasure is not finished, run it again in Tools > Erase Personal Data. If it is, this account cannot be a mentor again: withdraw the application.';
+$erased_words = 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays approved. If the erasure is not finished, run it again in Tools > Erase Personal Data. If it is, this account cannot be a mentor again: withdraw the application.';
 foreach ( array( 'set_state', 'patch' ) as $where ) {
 	site_world();
 	an_account( 67, 'Erased Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000004', 'wpcpm_mentor_active' => 0 ) );
@@ -1583,7 +1587,7 @@ WPCPM_Mentor_Records::$refuse = array();
 
 // Every other refusal of the record's own store, met while the mentor is made again, keeps the old sentence: a record
 // whose lock another request holds, a write the database refused.
-$try_words = 'The mentor record could not be made, so the application stays selected. Try again in a minute.';
+$try_words = 'The mentor record could not be made, so the application stays approved. Try again in a minute.';
 foreach ( array( 'set_state' => 'wpcpm_mrec_locked', 'patch' => 'wpcpm_mrec_write' ) as $where => $code ) {
 	site_world();
 	an_account( 67, 'Erased Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000004', 'wpcpm_mentor_active' => 0 ) );
@@ -1606,7 +1610,7 @@ $account                                = WPCPM_Mentor_Application::user_of( get
 $made_by                                = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
 ck( 'a record the store refuses leaves the application selected, with the record\'s sentence, never the store\'s words',
 	array( $r['outcome'], $r['message'], WPCPM_Mentor_Application::state_of( get_post( $ri ) ), WPCPM_Mentor_Application::problem_of( get_post( $ri ) )['message'] ?? null, kept_anywhere( $refused_words ), $GLOBALS['queue'], $GLOBALS['slack'], $account ),
-	array( 'no-account', 'The mentor record could not be made, so the application stays selected. Try again in a minute.', 'selected', 'The mentor record could not be made, so the application stays selected. Try again in a minute.', false, array(), array(), 0 ) );
+	array( 'no-account', 'The mentor record could not be made, so the application stays approved. Try again in a minute.', 'selected', 'The mentor record could not be made, so the application stays approved. Try again in a minute.', false, array(), array(), 0 ) );
 ck( 'the account made is kept, a Mentor whose key names no record, so the Mentor Dashboard would open on no students; no invitation went',
 	array( count( $GLOBALS['users'] ), get_userdata( $made_by )->roles, get_user_meta( $made_by, 'wpcpm_mentor_record_id', true ), WPCPM_Mentor_Records::find_by_key( 'mntMINT0000000001', true ), get_user_meta( $made_by, 'wpcpm_mentees', true ) ),
 	array( 1, array( 'wpcpm_mentor' ), 'mntMINT0000000001', 0, '' ) );
@@ -1622,7 +1626,7 @@ $mt                     = zdzblo_app();
 $r                      = WPCPM_Mentor_Activation::activate( $mt, 0 );
 ck( 'a key the site cannot make: nothing is written, no account, no record, the application selected, in its sentence',
 	array( $r['outcome'], $r['message'], $GLOBALS['users'], WPCPM_Mentor_Records::$log, WPCPM_Mentor_Application::state_of( get_post( $mt ) ), WPCPM_Mentor_Application::problem_of( get_post( $mt ) ), $GLOBALS['umeta'] ),
-	array( 'no-account', 'The site could not make a key for the mentor, so the application stays selected. Try again in a minute.', array(), array(), 'selected', array(), array() ) );
+	array( 'no-account', 'The site could not make a key for the mentor, so the application stays approved. Try again in a minute.', array(), array(), 'selected', array(), array() ) );
 
 echo "\n=== The record kept on the site: a request that dies, and two at once ===\n";
 

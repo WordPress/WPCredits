@@ -416,6 +416,31 @@ final class WPCPM_UI {
 	}
 
 	/**
+	 * The stages something goes through, side by side where there is room, with the one it is at marked: for a record whose
+	 * next step is the reader's or somebody else's (1.123.174, a mentor application). `steps()` is for a task the reader
+	 * works through alone, each step with its own fold.
+	 *
+	 * @param array[] $stages Each: title; says (plain text: what happens there, or the day it was done); state (`done`,
+	 *                        `now`, or anything else for a later one).
+	 * @return string Escaped markup; '' for no stages.
+	 */
+	public static function stages( array $stages ): string {
+		$out    = '';
+		$number = 0;
+		foreach ( $stages as $stage ) {
+			++$number;
+			$state = in_array( $stage['state'] ?? '', array( 'done', 'now' ), true ) ? $stage['state'] : '';
+			$says  = (string) ( $stage['says'] ?? '' );
+			$out  .= '<li class="wpcpm-ui-stages__item' . ( '' !== $state ? ' wpcpm-ui-stages__item--' . $state : '' ) . '"' . ( 'now' === $state ? ' aria-current="step"' : '' ) . '>'
+				. '<span class="wpcpm-ui-stages__mark" aria-hidden="true">' . $number . '</span>'
+				. '<div class="wpcpm-ui-stages__text"><strong class="wpcpm-ui-stages__title">' . esc_html( (string) ( $stage['title'] ?? '' ) ) . '</strong>'
+				. ( 'done' === $state ? ' ' . self::state_tag( 'done', __( 'Done', 'wpcredits-program-manager' ) ) : '' )
+				. ( '' !== $says ? '<span class="wpcpm-ui-stages__says">' . esc_html( $says ) . '</span>' : '' ) . '</div></li>';
+		}
+		return '' === $out ? '' : '<ol class="wpcpm-ui-stages">' . $out . '</ol>';
+	}
+
+	/**
 	 * An action row (design 2.5): the buttons in the order given, then the buttons' own consequence.
 	 *
 	 * @param string[] $buttons     Markup from button(), already escaped.
@@ -942,7 +967,9 @@ final class WPCPM_UI {
 	 *                    cancel_label (the words of its panel's dismissing button, '' keeps "Cancel"; on a shared panel
 	 *                    the owner's alone are used). The area may give context (plain text naming the item, such as an
 	 *                    event's title, '' for none): printed as screen-reader text on every opener and on every submit
-	 *                    that acts at once, never on a panel's confirming button or its dismissing button.
+	 *                    that acts at once, never on a panel's confirming button or its dismissing button. waits (bool):
+	 *                    the record's own page waits for the reader's decision, so the area is an orange notice with a
+	 *                    tag beside its heading (1.123.174); not for the rows of a queue, which all wait.
 	 * @return string Escaped markup, or '' when the area's id is refused.
 	 */
 	public static function decide( array $args ): string {
@@ -1100,7 +1127,11 @@ final class WPCPM_UI {
 			$says .= '' !== (string) $words ? self::intro( (string) $words ) : '';
 		}
 
-		return '<div class="wpcpm-ui-decide" id="' . esc_attr( $base ) . '">' . ( '' !== $title ? self::heading( $title, (string) ( $args['level'] ?? 'h4' ) ) : '' )
+		$waits = ! empty( $args['waits'] );
+		$head  = '' !== $title ? self::heading( $title, (string) ( $args['level'] ?? 'h4' ) ) : '';
+		$head  = $waits && '' !== $head ? '<div class="wpcpm-ui-decide__head">' . $head . self::state_tag( 'todo', __( 'Needs you', 'wpcredits-program-manager' ) ) . '</div>' : $head;
+
+		return '<div class="wpcpm-ui-decide' . ( $waits ? ' wpcpm-ui-decide--waits' : '' ) . '" id="' . esc_attr( $base ) . '">' . $head
 			. $says
 			. '<div class="wpcpm-ui-actions">' . $row . '</div>' . $panels . '</div>';
 	}

@@ -728,11 +728,15 @@ ck( 'it stands first in an area with no heading', 0 === strpos( $says( array( 't
 ck( 'two things to say are two paragraphs, an empty one is none', false !== strpos( $says( array( 'says' => array( 'What each is for.', '', 'Who is emailed.' ) ) ), '</h4><p class="wpcpm-ui-intro">What each is for.</p><p class="wpcpm-ui-intro">Who is emailed.</p><div class="wpcpm-ui-actions">' ), true );
 ck( 'an area with no sentence prints none', array( $says( array( 'says' => '' ) ), false !== strpos( $says( array() ), 'wpcpm-ui-intro' ) ), array( $says( array() ), false ) );
 
+$waiting = static function ( array $more ) { return WPCPM_UI::decide( $more + array( 'id' => 'wpcpm-decide-wait', 'says' => 'Read it first.', 'decisions' => array( array( 'key' => 'yes', 'label' => 'Yes', 'kind' => 'primary' ) ) ) ); };
+ck( 'decide: one that waits for the reader is marked so, in its class and with an amber tag beside its heading; one with no heading has the class alone (1.123.174)', array( strpos( $waiting( array( 'waits' => true ) ), '<div class="wpcpm-ui-decide wpcpm-ui-decide--waits" id="wpcpm-decide-wait"><div class="wpcpm-ui-decide__head"><h4 class="wpcpm-ui-h">Decide</h4>' . WPCPM_UI::state_tag( 'todo', 'Needs you' ) . '</div><p class="wpcpm-ui-intro">Read it first.</p>' ), substr_count( $waiting( array( 'waits' => true, 'title' => '' ) ), 'Needs you' ), substr_count( $waiting( array( 'waits' => false ) ), 'waits"' ), $waiting( array( 'waits' => false ) ) === $waiting( array() ) ), array( 0, 0, 0, true ) );
+
 // The layout harness's drawings (bin/ui/layout/dump.php): the Decide area in a card's body, as an Administrator
 // Dashboard card holds its decision row, once as printed and once with the note refused, on the Administrator
 // Dashboard's Overview.
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Decide: an application card, Approve and Reject with the note panel', '<div class="wpcpm-ui-fold__body"><p>An application waits for a decision. <a href="https://example.org/application">Read the application</a></p>' . app_area( 7 ) . '</div>', 'administrator' );
+	wpcpm_layout_keep( 'Decide: a page that waits for the reader, an orange notice', $waiting( array( 'waits' => true, 'level' => 'h2', 'side' => 'front' ) ), 'administrator' );
 	wpcpm_layout_keep( 'Decide: an application card, the note refused', '<div class="wpcpm-ui-fold__body">' . app_area( 8, array( 'open' => true, 'problem' => 'Say why, in a sentence.' ) ) . '</div>', 'administrator' );
 }
 

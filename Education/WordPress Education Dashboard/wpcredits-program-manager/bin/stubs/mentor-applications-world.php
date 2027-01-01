@@ -299,7 +299,7 @@ function choices_in( $html ) {
 }
 /** The buttons of a Decide area's row, in order, each its words and whether it is red. */
 function decisions_in( $html ) {
-	$area = (string) strstr( $html, '<div class="wpcpm-ui-decide"' );
+	$area = (string) strstr( str_replace( 'wpcpm-ui-decide wpcpm-ui-decide--waits', 'wpcpm-ui-decide', $html ), '<div class="wpcpm-ui-decide"' );
 	$area = has( $area, '<div class="wpcpm-ui-panel"' ) ? (string) strstr( $area, '<div class="wpcpm-ui-panel"', true ) : (string) strstr( $area . '</article>', '</article>', true );
 	preg_match_all( '#<button [^>]*class="([^"]*)"[^>]*>(.*?)</button>#s', $area, $m, PREG_SET_ORDER );
 	return array_map( static function ( $one ) { return trim( (string) preg_replace( '#\s*: ?Example.*$| Example .*$#', '', plain( $one[2] ) ) ) . ( has( $one[1], 'danger' ) ? ' (red)' : ( 'wpcpm-btn' === trim( $one[1] ) || has( $one[1], 'primary' ) ? ' (blue)' : '' ) ); }, $m );

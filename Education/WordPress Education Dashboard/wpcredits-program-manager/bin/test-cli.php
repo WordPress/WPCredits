@@ -815,12 +815,12 @@ ck( 'check_mentors names the sources it reads: the site\'s applications and Airt
 	array( array_slice( $both, 0, 2 ), array_slice( $site, 0, 3 ) ),
 	array(
 		array(
-			'log: Checking the applications selected on this site and the Airtable mentors with status "Vetted - positive" for "The course" - report only.',
+			'log: Checking the applications approved on this site and the Airtable mentors with status "Vetted - positive" for "The course" - report only.',
 			'log: [  1] Mentor One                   completed        Moved from "Vetted - positive" to "Active".',
 		),
 		array(
-			'log: Checking the applications selected on this site for "The course" - report only.',
-			'log: Airtable is not connected: only the applications selected on this site are checked.',
+			'log: Checking the applications approved on this site for "The course" - report only.',
+			'log: Airtable is not connected: only the applications approved on this site are checked.',
 			'log: [  1] Mentor One                   completed        Moved from "Vetted - positive" to "Active".',
 		),
 	) );
@@ -832,7 +832,7 @@ $stopped = run_check_mentors( true, true, true );
 ck( 'with Stop checking mentors in Airtable ticked the site\'s are named alone, and nothing says Airtable is not connected, since it is; --promote is said as it was',
 	array_slice( $stopped, 0, 2 ),
 	array(
-		'log: Checking the applications selected on this site for "The course" - will promote to "Active".',
+		'log: Checking the applications approved on this site for "The course" - will promote to "Active".',
 		'log: [  1] Mentor One                   completed        Moved from "Vetted - positive" to "Active".',
 	) );
 
@@ -840,8 +840,8 @@ $both_down = run_check_mentors( false, true );
 
 ck( 'ticked and not connected both, the site\'s alone are named and the connection is said too', array_slice( $both_down, 0, 2 ),
 	array(
-		'log: Checking the applications selected on this site for "The course" - report only.',
-		'log: Airtable is not connected: only the applications selected on this site are checked.',
+		'log: Checking the applications approved on this site for "The course" - report only.',
+		'log: Airtable is not connected: only the applications approved on this site are checked.',
 	) );
 
 // Once the site keeps the students' and mentors' record the run reads the applications alone, connected or not.
@@ -853,7 +853,7 @@ ck( 'in site mode the site\'s applications alone are named, connected or not, an
 	array( array_slice( $kept[0], 0, 2 ), $kept[1] === $kept[0], preg_grep( '/Airtable/', $kept[1] ) ),
 	array(
 		array(
-			'log: Checking the applications selected on this site for "The course" - report only.',
+			'log: Checking the applications approved on this site for "The course" - report only.',
 			'log: [  1] Mentor One                   completed        Moved from "Vetted - positive" to "Active".',
 		),
 		true,

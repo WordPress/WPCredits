@@ -306,9 +306,9 @@ ck(
 	),
 	array(
 		'mentor-application-received' => 'Mentor application received, to the applicant / applicant',
-		'mentor-selected'             => 'Selected to mentor: the mentors\' course / applicant',
-		'mentor-course-reminder'      => 'Reminder of the mentors\' course, to a selected applicant / applicant',
-		'mentor-closing-reminder'     => 'Mentor application closes soon, to a selected applicant / applicant',
+		'mentor-selected'             => 'Mentor application approved: the mentors\' course / applicant',
+		'mentor-course-reminder'      => 'Reminder of the mentors\' course, to an approved applicant / applicant',
+		'mentor-closing-reminder'     => 'Mentor application closes soon, to an approved applicant / applicant',
 		'mentor-more-information'     => 'More information asked of a mentor applicant / applicant',
 		'mentor-declined'             => 'Mentor application declined / applicant',
 		'mentor-application-notice'   => 'New mentor application, to Administrators / administrator',
@@ -429,6 +429,8 @@ ck(
 // it is left out of it too, and so are the two reminders of the mentors' course and the Monday email of
 // applications, an area of its own, and the second version of a canceled call's email to the mentor.
 $others = array_filter( $emails, function ( $e, $id ) { return ! in_array( $e['module'], array( 'enrollments', 'all-applications' ), true ) && ! in_array( $id, array( 'student-registration-confirm', 'call-cancelled-mentor-away', 'mentor-course-reminder', 'mentor-closing-reminder' ), true ); }, ARRAY_FILTER_USE_BOTH );
+// The email to an approved applicant has its name of 1.123.174; the recording had the one before.
+$others['mentor-selected']['label'] = 'Selected to mentor: the mentors\' course';
 ck( 'every email of every other area keeps its id, its place, its name, its area and its audience', array( count( $others ), md5( var_export( $others, true ) ) ), array( 144, '64c3e2b94437b5dcd4f0d1bbbd9c0ebc' ) );
 
 // The catalog is loaded alone by many suites, with neither the tracks nor the program map: read so, in

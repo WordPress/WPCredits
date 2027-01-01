@@ -211,7 +211,7 @@ class WPCPM_CLI {
 	/**
 	 * Run the Mentor Status Checker.
 	 *
-	 * Checks every mentor application selected on this site, and every mentor holding the source
+	 * Checks every mentor application approved on this site, and every mentor holding the source
 	 * status in Airtable (while Airtable is connected and Stop checking mentors in Airtable is not
 	 * ticked), against their WordPress.org profile for the mentor's course completion. Reports only
 	 * unless --promote is given, because promoting writes to the shared Airtable base and, where Make
@@ -221,7 +221,7 @@ class WPCPM_CLI {
 	 *
 	 * [--promote]
 	 * : Also move mentors who qualify to the target status in Airtable, and make a mentor of each
-	 *   selected application whose course shows (when Make mentors from applications is on).
+	 *   approved application whose course shows (when Make mentors from applications is on).
 	 *
 	 * ## EXAMPLES
 	 *
@@ -247,13 +247,13 @@ class WPCPM_CLI {
 		// The sources the run reads, said first: the site's applications always, Airtable's mentors while
 		// it holds the record, is connected and nobody has stopped checking them.
 		if ( $reads ) {
-			WP_CLI::log( sprintf( 'Checking the applications selected on this site and the Airtable mentors with status "%1$s" for "%2$s"%3$s', $settings['source_status'], $settings['course_title'], $how ) );
+			WP_CLI::log( sprintf( 'Checking the applications approved on this site and the Airtable mentors with status "%1$s" for "%2$s"%3$s', $settings['source_status'], $settings['course_title'], $how ) );
 		} else {
-			WP_CLI::log( sprintf( 'Checking the applications selected on this site for "%1$s"%2$s', $settings['course_title'], $how ) );
+			WP_CLI::log( sprintf( 'Checking the applications approved on this site for "%1$s"%2$s', $settings['course_title'], $how ) );
 		}
 
 		if ( ! $site && ! $connected ) {
-			WP_CLI::log( 'Airtable is not connected: only the applications selected on this site are checked.' );
+			WP_CLI::log( 'Airtable is not connected: only the applications approved on this site are checked.' );
 		}
 
 		// One line per mentor, so a run over ~60 profiles visibly progresses

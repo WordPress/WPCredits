@@ -1108,6 +1108,15 @@ $bk_21  = $bk_20 . 'k';
 $bk_mb  = str_repeat( "\u{0141}o\u{0301}dz\u{0301}", 5 ) . "\u{017B}";
 $bk_mbu = array();
 preg_match_all( '/\X/u', $bk_mb, $bk_mbu );
+ck( 'stages: a numbered list, what is done with its tag, the one now as the current step, a later one plain, all escaped; none for no stages (1.123.174)', array(
+	WPCPM_UI::stages( array( array( 'title' => 'A & B', 'says' => 'June 1, 2026', 'state' => 'done' ), array( 'title' => 'Now', 'says' => '<b>', 'state' => 'now' ), array( 'title' => 'Later', 'state' => 'odd' ) ) ),
+	WPCPM_UI::stages( array() ),
+), array(
+	'<ol class="wpcpm-ui-stages"><li class="wpcpm-ui-stages__item wpcpm-ui-stages__item--done"><span class="wpcpm-ui-stages__mark" aria-hidden="true">1</span><div class="wpcpm-ui-stages__text"><strong class="wpcpm-ui-stages__title">A &amp; B</strong> ' . WPCPM_UI::state_tag( 'done', 'Done' ) . '<span class="wpcpm-ui-stages__says">June 1, 2026</span></div></li>'
+	. '<li class="wpcpm-ui-stages__item wpcpm-ui-stages__item--now" aria-current="step"><span class="wpcpm-ui-stages__mark" aria-hidden="true">2</span><div class="wpcpm-ui-stages__text"><strong class="wpcpm-ui-stages__title">Now</strong><span class="wpcpm-ui-stages__says">&lt;b&gt;</span></div></li>'
+	. '<li class="wpcpm-ui-stages__item"><span class="wpcpm-ui-stages__mark" aria-hidden="true">3</span><div class="wpcpm-ui-stages__text"><strong class="wpcpm-ui-stages__title">Later</strong></div></li></ol>',
+	'',
+) );
 ck( 'breakable: twenty characters, a hyphenated or spaced long run, and plain words are byte-identical to esc_html()', array(
 	WPCPM_UI::breakable( $bk_20 ) === esc_html( $bk_20 ),
 	WPCPM_UI::breakable( 'Uniwersytet <Alpha> & Co' ) === esc_html( 'Uniwersytet <Alpha> & Co' ),

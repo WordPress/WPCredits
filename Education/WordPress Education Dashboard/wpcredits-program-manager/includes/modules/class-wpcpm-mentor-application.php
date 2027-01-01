@@ -1410,12 +1410,12 @@ final class WPCPM_Mentor_Application {
 
 		if ( $missing > 0 && self::site_day( $missing ) >= self::site_day( $closes ) ) {
 			/* translators: 1: the day the applicant was selected, 2: the day the profile was last read. */
-			return sprintf( __( 'Selected on %1$s, and the mentors\' course had not shown by %2$s.', 'wpcredits-program-manager' ), $selected, wp_date( 'Y-m-d', $missing ) );
+			return sprintf( __( 'Approved on %1$s, and the mentors\' course had not shown by %2$s.', 'wpcredits-program-manager' ), $selected, wp_date( 'Y-m-d', $missing ) );
 		}
 
 		return $past < self::UNREAD_DAYS ? '' : sprintf(
 			/* translators: 1: the day the applicant was selected, 2: the day the application was to close. */
-			__( 'Selected on %1$s. It was to close on %2$s, and the profile was not read on that day or since.', 'wpcredits-program-manager' ),
+			__( 'Approved on %1$s. It was to close on %2$s, and the profile was not read on that day or since.', 'wpcredits-program-manager' ),
 			$selected,
 			wp_date( 'Y-m-d', $closes )
 		);

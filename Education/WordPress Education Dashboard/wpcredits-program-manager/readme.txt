@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.173
+Stable tag: 1.123.174
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.174 =
+
+Approving a mentor is one clear press, on the list and on the application's page.
+
+* **Select for the course** is now **Approve**, and **The course is completed** is now **Make active mentor**.
+* **Approve** is on every row of **Mentor applications** that needs you. It opens the application with its question open, over the answers.
+* An applicant who has not confirmed their email address can be approved too. The page says so, and asks you to do it only if you know that the address is theirs. **Ask for more information** and **Decline** still wait.
+* **Decide** is an orange notice while the decision is yours, on the page of a mentor application and of a student registration.
+* Each application shows its three steps: you approve, they complete the course, active mentor. The one it is at is marked.
+* The screens, the settings and the guide say approved where they said selected. The emails to applicants keep their words, but for one sentence: the acknowledgement no longer says that nothing happens until the address is confirmed.
+* The card **Partners page** under **Settings**, **Sponsors** says that the page was not made public when it has a password or limited **Program access**.
 
 = 1.123.173 =
 

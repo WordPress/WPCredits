@@ -6280,7 +6280,7 @@ ck( 'and the one is saved without the other', array( $own_number['agreement_revi
 store_settings( $defaults );
 ck( 'while the box that makes mentors is off, as it is by default, its hint says that nobody can make one, the daily check included',
     array( $card_said['mentor-applications']['mentor_activation_enabled']['hint'], $card_said['mentor-applications']['mentor_activation_enabled']['answers'][0][2] ),
-    array( 'A selected applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', false ) );
+    array( 'An approved applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', false ) );
 
 // The Check against the Doc button the agreement's address was once said to feed is drawn on no screen.
 $settings_guide = (string) preg_replace( '/\s+/', ' ', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/31-admin-settings.md' ) );

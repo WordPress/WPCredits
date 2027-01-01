@@ -387,7 +387,7 @@ function card_lines( $html ) {
 
 // A tool that cannot run says why on its card, as a warning, in its own words: the Student Duplicate
 // Finder needs Airtable, and Need help? needs its switch and a provider and no Airtable at all. The
-// Mentor Status Checker needs no Airtable since 1.122.33 (the applications selected on this site are
+// Mentor Status Checker needs no Airtable since 1.122.33 (the applications approved on this site are
 // checked without it), so it is ready, and its line says what it does not check, as words and not as a
 // warning. Emails needs nothing, and counts what its log holds, which on a new site is nothing. On a
 // new site nothing is connected and no provider is set. The line is the card's status line either way,
@@ -397,7 +397,7 @@ $new_site_lines   = array(
 	'Header notices'           => array( array( 'wpcpm-tool-status', false, 'No notices are showing.' ) ),
 	'Emails'                   => array( array( 'wpcpm-tool-status', false, '0 emails in the last 30 days.' ) ),
 	'Need help?'               => array( array( 'wpcpm-tool-status', true, 'No index yet: the guides have not been read.' ) ),
-	'Mentor Status Checker'    => array( array( 'wpcpm-tool-status', false, 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.' ) ),
+	'Mentor Status Checker'    => array( array( 'wpcpm-tool-status', false, 'Airtable is not connected: the applications approved on this site are checked, and Airtable\'s mentors are not.' ) ),
 	'Student Duplicate Finder' => array( array( 'wpcpm-tool-status', true, $airtable_missing ) ),
 	'Track Builder'            => array( array( 'wpcpm-tool-status', false, '0 tracks, 0 published.' ) ),
 );

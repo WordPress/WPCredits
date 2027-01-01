@@ -1347,7 +1347,7 @@ WPCPM_Mentor_Activation::$calls = array();
 WPCPM_Mentor_Checker_Runner::run_cron();
 $GLOBALS['doing_cron'] = false;
 ck( 'the daily check runs without the Airtable connection for the site\'s applications, and makes its mentors as the daily check', WPCPM_Mentor_Activation::$calls, array( array( 502, 0 ) ) );
-ck( 'and the tool is ready without it, its line saying what is not checked', array( ( new WPCPM_Mentor_Checker() )->is_ready(), ( new WPCPM_Mentor_Checker() )->status_line() ), array( true, 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.' ) );
+ck( 'and the tool is ready without it, its line saying what is not checked', array( ( new WPCPM_Mentor_Checker() )->is_ready(), ( new WPCPM_Mentor_Checker() )->status_line() ), array( true, 'Airtable is not connected: the applications approved on this site are checked, and Airtable\'s mentors are not.' ) );
 
 echo "\n=== What an application closes on is a look of that day ===\n";
 /** Two applications selected on the site. */
@@ -1403,7 +1403,7 @@ $answers                                 = array(
 	'already a mentor'              => array( 'outcome' => 'already-mentor', 'user_id' => 9, 'airtable' => '', 'message' => 'The applicant is a mentor on this site already.' ),
 	'already made'                  => array( 'outcome' => 'already', 'user_id' => 9, 'airtable' => '', 'message' => 'This application was made a mentor already.' ),
 	'busy'                          => array( 'outcome' => 'busy', 'user_id' => 0, 'airtable' => '', 'message' => 'Another request is making this applicant a mentor at this moment, so nothing was done.' ),
-	'no account'                    => array( 'outcome' => 'no-account', 'user_id' => 0, 'airtable' => '', 'message' => 'The account could not be made, so the application stays selected: no.' ),
+	'no account'                    => array( 'outcome' => 'no-account', 'user_id' => 0, 'airtable' => '', 'message' => 'The account could not be made, so the application stays approved: no.' ),
 	'switched off meanwhile'        => array( 'outcome' => 'off', 'user_id' => 0, 'airtable' => '', 'message' => 'Nothing was done: Make mentors from applications is off.' ),
 );
 $rows                                    = array();
@@ -1420,9 +1420,9 @@ ck( 'a mentor made says so and what was held or not written after it; one who wa
 		'activated, with what was held' => array( 'activated', 'Made a mentor on this site. Made a mentor, but the invitation is held: confirm the account first.', 'Made a mentor' ),
 		'already a mentor'              => array( 'skipped', 'Already a mentor on this site; left unchanged.', 'Made a mentor' ),
 		'already made'                  => array( 'skipped', 'Already a mentor on this site; left unchanged.', 'Made a mentor' ),
-		'busy'                          => array( 'busy', 'Another request is making this applicant a mentor at this moment, so nothing was done.', 'Selected on this site' ),
-		'no account'                    => array( 'failed', 'The account could not be made, so the application stays selected: no.', 'Selected on this site' ),
-		'switched off meanwhile'        => array( 'failed', 'Nothing was done: Make mentors from applications is off.', 'Selected on this site' ),
+		'busy'                          => array( 'busy', 'Another request is making this applicant a mentor at this moment, so nothing was done.', 'Approved on this site' ),
+		'no account'                    => array( 'failed', 'The account could not be made, so the application stays approved: no.', 'Approved on this site' ),
+		'switched off meanwhile'        => array( 'failed', 'Nothing was done: Make mentors from applications is off.', 'Approved on this site' ),
 	) );
 
 WPCPM_Mentor_Activation::$answer = array( 'outcome' => 'unheard-of', 'user_id' => 0, 'airtable' => '', 'message' => '' );
@@ -1990,7 +1990,7 @@ ck( 'ticked, it reads true', WPCPM_Mentor_Checker::config()['skip_airtable'], tr
 reset_world();
 ck( 'the tool\'s description says Airtable\'s mentors are checked until Stop checking mentors in Airtable is ticked',
 	( new WPCPM_Mentor_Checker() )->description(),
-	'Checks every mentor application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is "' . WPCPM_Mentor_Checker::config()['source_status'] . '", against their WordPress.org profile. An applicant who has completed "' . WPCPM_Mentor_Checker::config()['course_title'] . '" is made a mentor on this site, and an Airtable mentor is moved to "' . WPCPM_Mentor_Checker::config()['target_status'] . '".' );
+	'Checks every mentor application approved on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is "' . WPCPM_Mentor_Checker::config()['source_status'] . '", against their WordPress.org profile. An applicant who has completed "' . WPCPM_Mentor_Checker::config()['course_title'] . '" is made a mentor on this site, and an Airtable mentor is moved to "' . WPCPM_Mentor_Checker::config()['target_status'] . '".' );
 
 reset_world();
 WPCPM_Mentor_Application::$selected      = array( 502 => array( 'name' => 'Bo Example', 'handle' => 'bo-example', 'selected_at' => 300 ) );
@@ -2318,11 +2318,11 @@ $ids   = array( 'recVETTED00000001', 'recVETTED00000002', 'app-502', 'app-503' )
 
 ck( 'with the setting off the card is as it was: both sources in the description, Airtable\'s mentors not checked while it is not connected, and every row of the last run counted and promoted',
 	array( $card_site['off'][0] === ( new WPCPM_Mentor_Checker() )->description(), array_slice( $card_site['off'], 1 ) ),
-	array( false, array( 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.', 'Last run 5 mins ago: 4 checked, 2 awaiting promotion.', array( 'recVETTED00000001', 'app-502' ), $ids ) ) );
+	array( false, array( 'Airtable is not connected: the applications approved on this site are checked, and Airtable\'s mentors are not.', 'Last run 5 mins ago: 4 checked, 2 awaiting promotion.', array( 'recVETTED00000001', 'app-502' ), $ids ) ) );
 ck( 'in site mode the card names the applications alone, says nothing of a connection, and counts and promotes the applications of a run made before, which stays stored as it was',
 	$card_site['site'],
 	array(
-		'Looks up everyone whose mentor application is selected on their WordPress.org profile. Anyone who has completed "' . WPCPM_Mentor_Checker::config()['course_title'] . '" can be made a mentor on this site.',
+		'Looks up everyone whose mentor application is approved on their WordPress.org profile. Anyone who has completed "' . WPCPM_Mentor_Checker::config()['course_title'] . '" can be made a mentor on this site.',
 		'Never run.',
 		'Last run 5 mins ago: 2 checked, 1 awaiting promotion.',
 		array( 'app-502' ),
@@ -2447,7 +2447,7 @@ ck( 'a daily run already going when the freeze begins reports each row it could 
 	array( array_map( 'row_read', $caught['rows'] ), WPCPM_Mentor_Checker_Runner::summarize( $caught['rows'] )['failed'], WPCPM_Airtable::$requests, WPCPM_Airtable::$records['recVETTED00000001']['fields']['Status'], $GLOBALS['posted'], $GLOBALS['fired'] ),
 	array(
 		array(
-			array( 'app-502', 'failed', $card_line, 'Selected on this site' ),
+			array( 'app-502', 'failed', $card_line, 'Approved on this site' ),
 			array( 'recVETTED00000001', 'failed', $card_line, 'Vetted - positive' ),
 			array( 'recVETTED00000002', 'none', '', 'Vetted - positive' ),
 		),
@@ -2786,7 +2786,7 @@ ck(
 	$seen_run['rows'][0],
 	array(
 		array( 'app-502', 'activated', 'Made a mentor on this site.', 'Made a mentor' ),
-		array( 'app-501', 'failed', $card_line, 'Selected on this site' ),
+		array( 'app-501', 'failed', $card_line, 'Approved on this site' ),
 		array( 'recVETTED00000001', 'failed', $card_line, 'Vetted - positive' ),
 		array( 'recVETTED00000002', 'failed', $card_line, 'Vetted - positive' ),
 		array( 'recVETTED00000003', 'failed', $card_line, 'Vetted - positive' ),

@@ -134,7 +134,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 */
 	public function description() {
 		if ( $this->people_site() ) {
-			return __( 'Mentor accounts are created from the applications an Administrator selects, using each mentor\'s WordPress.org username. Every mentor gets a Mentor-level page listing the students assigned to them.', 'wpcredits-program-manager' );
+			return __( 'Mentor accounts are created from the applications an Administrator approves, using each mentor\'s WordPress.org username. Every mentor gets a Mentor-level page listing the students assigned to them.', 'wpcredits-program-manager' );
 		}
 
 		return __( 'Mentor accounts are created from the Airtable Mentors table, using each mentor\'s WordPress.org username. Every mentor gets a Mentor-level page listing the students assigned to them.', 'wpcredits-program-manager' );

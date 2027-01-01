@@ -8,11 +8,11 @@
     "caption": "How a student joins the program"
   },
   "workflow-mentor-joins": {
-    "id": 11815,
-    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-mentor-joins.png",
+    "id": 11879,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/workflow-mentor-joins-2.png",
     "width": 2400,
     "height": 1248,
-    "alt": "A person sends the mentor application. The site then sends two emails: the applicant gets a link to confirm their address, and an Administrator gets \"New mentor application\". The applicant opens the link. Now the Administrator can decide: they press Select for the course, or, if something is unclear, first Ask for more information or Second opinion. The applicant gets the link to the mentors' course and finishes it. Once a day the site reads the WordPress.org profile of every selected applicant. When the course shows there, the site makes the account and sends the email \"Your mentor account is ready\", which has a link to set a password. If the site finds an account by its WordPress.org username alone, it holds the email until an Administrator presses Send invite or Resend invite. If the site cannot see the course, the Administrator presses The course is completed and can add a note on how they know. The mentor sets a password and opens the Mentor Report Card.",
+    "alt": "A person sends the mentor application. The site then sends two emails: the applicant gets a link to confirm their address, and an Administrator gets \"New mentor application\". The applicant opens the link. Then the Administrator decides: they press Approve, or, if something is unclear, first Ask for more information or Second opinion. The applicant gets the link to the mentors' course and finishes it. Once a day the site reads the WordPress.org profile of every approved applicant. When the course shows there, the site makes the account and sends the email \"Your mentor account is ready\", which has a link to set a password. If the site finds an account by its WordPress.org username alone, it holds the email until an Administrator presses Send invite or Resend invite. If the site cannot see the course, the Administrator presses Make active mentor and can add a note on how they know. The mentor sets a password and opens the Mentor Report Card.",
     "caption": "How a mentor joins the program"
   },
   "workflow-school-joins": {
@@ -72,11 +72,11 @@
     "caption": "The emails a student gets"
   },
   "emails-mentor": {
-    "id": 11860,
-    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-mentor.png",
+    "id": 11880,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-mentor-2.png",
     "width": 2400,
     "height": 1360,
-    "alt": "Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Select for the course, and the mentor gets Selected to mentor, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors' course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email.",
+    "alt": "Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Approve, and the applicant gets Mentor application approved, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors' course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email.",
     "caption": "The emails a mentor gets"
   },
   "emails-school": {

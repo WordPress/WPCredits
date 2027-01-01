@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The mentor applications' `WPCPM_Bulk` (1.123.141): The course is completed.
+ * The mentor applications' `WPCPM_Bulk` (1.123.141): Make active mentor.
  *
  * Each application is done by the code of its own page (`WPCPM_Mentor_Application_Queue::complete()`), so the account, the
  * record, the invitation and the history are the same. The other decisions are taken one at a time, since each is about
@@ -34,7 +34,7 @@ final class WPCPM_Mentor_Applications_Bulk extends WPCPM_Bulk {
 	public static function actions(): array {
 		return array(
 			self::COMPLETE => array(
-				'label' => __( 'The course is completed', 'wpcredits-program-manager' ),
+				'label' => __( 'Make active mentor', 'wpcredits-program-manager' ),
 				'kind'  => 'secondary',
 				'group' => self::COURSE,
 			),

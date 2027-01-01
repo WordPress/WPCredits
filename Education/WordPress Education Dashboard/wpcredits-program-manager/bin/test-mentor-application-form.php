@@ -804,7 +804,7 @@ $thanked = submit( answers() );
 $good    = only_row();
 $_GET         = array( WPCPM_Mentor_Application_Form::QUERY_STASH => substr( $thanked['url'], strpos( $thanked['url'], '=' ) + 1 ) );
 $thanked_page = WPCPM_Mentor_Application_Form::render();
-ck( 'the thank-you page speaks plainly: no sentence starts with Please (1.123.59)', array( false !== strpos( $thanked_page, 'If you have a question about your application, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a> and give this reference.</p>' ), false !== strpos( $thanked_page, 'with a link that confirms the address. Follow it: the program writes to you about your application only once the address is confirmed.' ), substr_count( $thanked_page, 'Please' ) ), array( true, true, 0 ) );
+ck( 'the thank-you page speaks plainly: no sentence starts with Please (1.123.59)', array( false !== strpos( $thanked_page, 'If you have a question about your application, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a> and give this reference.</p>' ), false !== strpos( $thanked_page, 'with a link that confirms the address. Follow it, so that the program knows the address is yours and can write to you about your application.' ), substr_count( $thanked_page, 'Please' ) ), array( true, true, 0 ) );
 ck( 'and its wrapper says that the form is sent, so the stylesheet puts the page\'s instructions away', strpos( $thanked_page, '<div class="wpcpm-application is-sent">' ), 0 );
 $told = array();
 foreach ( array( 'verified', 'verified-already', 'verify-failed' ) as $outcome ) {

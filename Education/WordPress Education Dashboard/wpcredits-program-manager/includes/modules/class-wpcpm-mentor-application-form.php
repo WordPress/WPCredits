@@ -39,8 +39,8 @@ require_once dirname( __DIR__ ) . '/class-wpcpm-spoken-languages.php';
  * Nothing is ever merged, and nothing on a public request asks Airtable anything.
  *
  * **The address is confirmed by the applicant.** The acknowledgement carries a link bound to the
- * address (`WPCPM_Mentor_Application::verify_url()`); a decision that emails the applicant refuses
- * a row whose address nobody has confirmed (`WPCPM_Mentor_Application_Queue`).
+ * address (`WPCPM_Mentor_Application::verify_url()`); Ask for more information and Decline
+ * refuse a row whose address nobody has confirmed, and Approve warns (`WPCPM_Mentor_Application_Queue`).
  *
  * The page is deliberately **not gated**, as the other two forms' are not: see `ensure_page()`. Its
  * introduction and its thank-you are the owner's to word on the page (section 13, item 2): the page
@@ -1140,7 +1140,7 @@ final class WPCPM_Mentor_Application_Form {
 					$acknowledged
 						? sprintf(
 							/* translators: %s: the address the applicant gave. */
-							__( 'We have sent an acknowledgement to %s with a link that confirms the address. Follow it: the program writes to you about your application only once the address is confirmed. Every application is read by hand, and a reply can take several weeks.', 'wpcredits-program-manager' ),
+							__( 'We have sent an acknowledgement to %s with a link that confirms the address. Follow it, so that the program knows the address is yours and can write to you about your application. Every application is read by hand, and a reply can take several weeks.', 'wpcredits-program-manager' ),
 							$email
 						)
 						: sprintf(

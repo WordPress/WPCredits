@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The one step that makes a selected applicant a mentor (design of 16 October 2026, section 3,
  * decisions 6 and 7, and section 7), used by the Mentor Status Checker's daily check when the
- * mentors' course shows on the profile, and by The course is completed on the Waiting for review tab.
+ * mentors' course shows on the profile, and by Make active mentor on the Waiting for review tab.
  *
  * **In order, so a mentor is never kept waiting on Airtable** (section 7): under the application's
  * lock, the account is made or linked through the mentors sync's own step
@@ -107,7 +107,7 @@ final class WPCPM_Mentor_Activation {
 	 * kept here, and the application stays selected for the press or the daily check after the move.
 	 *
 	 * @param int    $post_id The application.
-	 * @param int    $actor   Who pressed The course is completed; 0 for the daily check or WP-CLI.
+	 * @param int    $actor   Who pressed Make active mentor; 0 for the daily check or WP-CLI.
 	 * @param string $note    What they wrote, or ''.
 	 * @return array `outcome` (`activated`, `already-mentor`, `already`, `off`, `busy`, `not-selected`,
 	 *               `no-account`, `frozen` or `unknown`), `user_id`, `airtable` (`created`,
@@ -310,7 +310,7 @@ final class WPCPM_Mentor_Activation {
 			array(
 				'message' => sprintf(
 					/* translators: %s: why WordPress could not make the account, in the words the account step gave. */
-					__( 'The account could not be made, so the application stays selected: %s', 'wpcredits-program-manager' ),
+					__( 'The account could not be made, so the application stays approved: %s', 'wpcredits-program-manager' ),
 					$why
 				),
 			)
@@ -496,7 +496,7 @@ final class WPCPM_Mentor_Activation {
 			try {
 				$key = WPCPM_People_Keys::mint_mentor();
 			} catch ( Exception $e ) {
-				return self::answer( 'no-account', array( 'message' => __( 'The site could not make a key for the mentor, so the application stays selected. Try again in a minute.', 'wpcredits-program-manager' ) ) );
+				return self::answer( 'no-account', array( 'message' => __( 'The site could not make a key for the mentor, so the application stays approved. Try again in a minute.', 'wpcredits-program-manager' ) ) );
 			}
 		}
 
@@ -586,8 +586,8 @@ final class WPCPM_Mentor_Activation {
 
 		if ( is_wp_error( $made ) ) {
 			$sentence = 'wpcpm_mrec_erased' === $made->get_error_code()
-				? __( 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected. If the erasure is not finished, run it again in Tools > Erase Personal Data. If it is, this account cannot be a mentor again: withdraw the application.', 'wpcredits-program-manager' )
-				: __( 'The mentor record could not be made, so the application stays selected. Try again in a minute.', 'wpcredits-program-manager' );
+				? __( 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays approved. If the erasure is not finished, run it again in Tools > Erase Personal Data. If it is, this account cannot be a mentor again: withdraw the application.', 'wpcredits-program-manager' )
+				: __( 'The mentor record could not be made, so the application stays approved. Try again in a minute.', 'wpcredits-program-manager' );
 
 			update_post_meta(
 				$post_id,
@@ -1513,7 +1513,7 @@ final class WPCPM_Mentor_Activation {
 				return __( 'Another request is making this applicant a mentor at this moment, so nothing was done.', 'wpcredits-program-manager' );
 
 			case 'not-selected':
-				return __( 'This application is not selected, so it was not made a mentor.', 'wpcredits-program-manager' );
+				return __( 'This application is not approved, so it was not made a mentor.', 'wpcredits-program-manager' );
 
 			case 'already':
 				return __( 'This application was made a mentor already, so nothing was changed.', 'wpcredits-program-manager' );
@@ -1526,7 +1526,7 @@ final class WPCPM_Mentor_Activation {
 				return __( 'The applicant is a mentor on this site already: the application is filed as already a mentor, and nothing was sent or written to Airtable.', 'wpcredits-program-manager' );
 
 			case 'no-account':
-				return __( 'The account could not be made, so the application stays selected.', 'wpcredits-program-manager' );
+				return __( 'The account could not be made, so the application stays approved.', 'wpcredits-program-manager' );
 		}
 
 		return '';

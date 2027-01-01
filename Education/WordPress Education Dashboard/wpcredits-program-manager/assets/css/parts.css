@@ -269,6 +269,17 @@
 	padding-right: 8px;
 }
 
+/* Two actions in a row (1.123.174, Approve and Review): the gap of a row of buttons between them, and on a phone, where
+   the cell is a line of its own, room over them. A margin does nothing to a cell of a table that is still a table. */
+
+.wpcpm-ui-on td.wpcpm-ui-cell--action > .wpcpm-btn + .wpcpm-btn--quiet {
+	margin-inline-start: var( --wpcpm-f-gap );
+}
+
+.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action:has( > .wpcpm-btn + .wpcpm-btn ) {
+	margin-top: 8px;
+}
+
 /* wp-admin: WordPress's .button keeps its height, padding and corners; only these looks are added. */
 
 .wpcpm-ui-on .button:not( .button-primary ) {
@@ -1835,6 +1846,101 @@ blockquote.wpcpm-ui-note {
 	background: var( --wpcpm-f-band );
 	border-radius: 2px;
 	padding: 12px 16px;
+}
+
+/* The stages something goes through (1.123.174): a row of them in one frame with hairlines between, the one it is at on the
+   brand's tint with its number filled, as the step to take now is under The steps of a task. One under another where the
+   page is narrow. */
+
+.wpcpm-ui-stages {
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	display: flex;
+	list-style: none;
+	margin: var( --wpcpm-f-module ) 0 0;
+	padding: 0;
+}
+
+.wpcpm-ui-stages__item {
+	box-sizing: border-box;
+	color: var( --wpcpm-f-ink-2 );
+	display: flex;
+	flex: 1 1 0;
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	gap: 14px;
+	margin: 0;
+	min-width: 0;
+	padding: 14px 16px;
+}
+
+.wpcpm-ui-stages__item + .wpcpm-ui-stages__item {
+	border-inline-start: 1px solid var( --wpcpm-f-line );
+}
+
+.wpcpm-ui-stages__item--now {
+	background: var( --wpcpm-f-brand-tint );
+}
+
+.wpcpm-ui-stages__mark {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-control );
+	border-radius: 2px;
+	box-sizing: border-box;
+	flex: 0 0 28px;
+	font-weight: 600;
+	height: 28px;
+	line-height: 26px;
+	text-align: center;
+}
+
+.wpcpm-ui-stages__item--now > .wpcpm-ui-stages__mark {
+	background: var( --wpcpm-f-brand );
+	border-color: var( --wpcpm-f-brand );
+	color: #fff;
+}
+
+.wpcpm-ui-stages__item--done > .wpcpm-ui-stages__mark {
+	background: var( --wpcpm-f-green-tint );
+	border-color: var( --wpcpm-f-green-border );
+	color: var( --wpcpm-f-green );
+}
+
+.wpcpm-ui-stages__text {
+	min-width: 0;
+	overflow-wrap: break-word;
+	padding-top: 4px;
+}
+
+.wpcpm-ui-stages__title {
+	color: var( --wpcpm-f-ink );
+	font-weight: 600;
+}
+
+.wpcpm-ui-stages__says {
+	display: block;
+	margin-top: 2px;
+}
+
+@media (max-width: 600px) {
+	.wpcpm-ui-stages {
+		flex-direction: column;
+	}
+
+	.wpcpm-ui-stages__item + .wpcpm-ui-stages__item {
+		border-inline-start: 0;
+		border-top: 1px solid var( --wpcpm-f-line );
+	}
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-ui-stages {
+		flex-direction: column;
+	}
+
+	.wpcpm-ui-stages__item + .wpcpm-ui-stages__item {
+		border-inline-start: 0;
+		border-top: 1px solid var( --wpcpm-f-line );
+	}
 }
 
 /* The steps of a task (1.123.145): a number in a square before each step and a hairline from one number to the next. The
@@ -3790,6 +3896,31 @@ blockquote.wpcpm-ui-note {
 
 .wpcpm-ui-decide > .wpcpm-ui-h {
 	margin: 0 0 var( --wpcpm-f-gap );
+}
+
+/* A page whose decision is the reader's (1.123.174): an orange notice, in the colors of the amber tag beside its heading. */
+
+.wpcpm-ui-decide--waits {
+	background: var( --wpcpm-f-amber-tint );
+	border: 1px solid var( --wpcpm-f-amber-border );
+	border-radius: 2px;
+	padding: 16px;
+}
+
+.wpcpm-ui-decide__head {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px var( --wpcpm-f-gap );
+	margin-bottom: 8px;
+}
+
+.wpcpm-ui-decide__head > .wpcpm-ui-h {
+	margin: 0;
+}
+
+.wpcpm-ui-decide--waits > .wpcpm-ui-panel {
+	border-top-color: var( --wpcpm-f-amber-border );
 }
 
 /* The row holds forms and openers side by side; neither is stretched to the other's height. */

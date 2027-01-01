@@ -1413,6 +1413,7 @@ final class WPCPM_Student_Registrations_View {
 				'side'      => 'front',
 				'context'   => self::name( $row ),
 				'says'      => $says,
+				'waits'     => self::NEEDS === $row['set'],
 				'decisions' => $decisions,
 			)
 		);

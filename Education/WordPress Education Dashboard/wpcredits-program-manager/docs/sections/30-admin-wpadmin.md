@@ -11,7 +11,7 @@ You decide things on the Administrator Dashboard. In wp-admin, `WPCredits Progra
 | Due | The follow-up date is today or earlier. A closed lead is never due, nor is a school at **Confirmed**, **Student**, **Not Moving Forward** or **SPAM** |
 | Pipeline | The schools at the stages ticked in [[The Advanced tab]] |
 | Held | Kept for an Administrator to look at. Nothing was refused |
-| Closed | A selected mentor applicant whose course did not show in time, or who withdrew |
+| Closed | An approved mentor applicant whose course did not show in time, or who withdrew |
 | Test | Made for trying things out, and left out of every count |
 | Landing page | The page an account sees after signing in |
 
@@ -79,7 +79,7 @@ This page of the Administrator Dashboard shows who has completed the mentors' co
 | **Ready** | The course shows on their profile, so you can make them mentors. With *Not made a mentor*, read the reason, then select them again |
 | **Not ready** | The course does not show yet |
 | **Could not be read** | The reason is beside the name. If WordPress.org has no profile with that username, check the one on the application. If the history is too long, change **Most pages read for one person** in [[Settings: mentors]] |
-| **Already dealt with** | They became mentors, were mentors already, or are no longer selected for the course |
+| **Already dealt with** | They became mentors, were mentors already, or no longer wait for the course |
 
 **Check the profiles now** reads again every profile that did not show the course the last time. If you close the page before the check is finished, it stops there. You can start a new one about five minutes later.
 
@@ -87,7 +87,7 @@ While a check runs, the daily one too, the page says how many people it has read
 
 The line over the button says when the last check ran and what started it. **Clear the results** empties the lists and changes no application.
 
-Is somebody in none of the lists? They were not selected yet when the check ran. You select people in **Mentor applications**.
+Is somebody in none of the lists? They were not approved yet when the check ran. You approve people in **Mentor applications**.
 
 The check can also run by itself once a day. You choose that in [[Settings: mentors]], and the line under the page's title says when it runs next. If another check is running at that time, it tries again ten minutes later.
 

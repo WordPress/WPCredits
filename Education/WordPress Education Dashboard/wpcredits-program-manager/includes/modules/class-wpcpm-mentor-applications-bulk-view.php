@@ -97,7 +97,7 @@ final class WPCPM_Mentor_Applications_Bulk_View extends WPCPM_Bulk_Screen {
 	}
 
 	/**
-	 * What The course is completed does, on this page and in the panel of an application's own.
+	 * What Make active mentor does, on this page and in the panel of an application's own.
 	 *
 	 * @return string
 	 */
@@ -146,7 +146,7 @@ final class WPCPM_Mentor_Applications_Bulk_View extends WPCPM_Bulk_Screen {
 		);
 		$selected  = array(
 			'key'   => 'selected',
-			'label' => __( 'Selected', 'wpcredits-program-manager' ),
+			'label' => __( 'Approved', 'wpcredits-program-manager' ),
 			'kind'  => 'date',
 		);
 		$course    = array(

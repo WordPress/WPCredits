@@ -514,11 +514,11 @@ The student gets an email that removes it from their calendar.
 ## Mentors
 
 1. A person applies and confirms their email address.
-2. You press **Select for the course**. They get the link to the mentors' course.
+2. You press **Approve**. They get the link to the mentors' course.
 3. They finish the course and become a mentor. The site sees to it once a day for everyone whose course it can find, and you do it for the others. It makes the account and sends the invitation.
 4. You choose them on a student's card.
 
-![A person sends the mentor application. The site then sends two emails: the applicant gets a link to confirm their address, and an Administrator gets "New mentor application". The applicant opens the link. Now the Administrator can decide: they press Select for the course, or, if something is unclear, first Ask for more information or Second opinion. The applicant gets the link to the mentors' course and finishes it. Once a day the site reads the WordPress.org profile of every selected applicant. When the course shows there, the site makes the account and sends the email "Your mentor account is ready", which has a link to set a password. If the site finds an account by its WordPress.org username alone, it holds the email until an Administrator presses Send invite or Resend invite. If the site cannot see the course, the Administrator presses The course is completed and can add a note on how they know. The mentor sets a password and opens the Mentor Report Card.](images/workflow-mentor-joins.png)
+![A person sends the mentor application. The site then sends two emails: the applicant gets a link to confirm their address, and an Administrator gets "New mentor application". The applicant opens the link. Then the Administrator decides: they press Approve, or, if something is unclear, first Ask for more information or Second opinion. The applicant gets the link to the mentors' course and finishes it. Once a day the site reads the WordPress.org profile of every approved applicant. When the course shows there, the site makes the account and sends the email "Your mentor account is ready", which has a link to set a password. If the site finds an account by its WordPress.org username alone, it holds the email until an Administrator presses Send invite or Resend invite. If the site cannot see the course, the Administrator presses Make active mentor and can add a note on how they know. The mentor sets a password and opens the Mentor Report Card.](images/workflow-mentor-joins.png)
 
 *How a mentor joins the program*
 
@@ -528,20 +528,20 @@ The pages for mentors are under **Mentors** in the menu of the Administrator Das
 
 You get the email "New mentor application". An application the spam checks hold sends no email, so look at the list too.
 
-1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
+1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row. If you only want to approve them, press **Approve** there: the same page opens, with the question of **Approve** open.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
 
 Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
 
 | Button | What happens |
 |---|---|
-| **Select for the course** | You approve the applicant, who gets the course link |
+| **Approve** | The applicant gets an email with the link to the mentors' course |
 | **Ask for more information** | The applicant gets an email and replies to you |
 | **Second opinion** | The application waits, with your note for a colleague. Nobody is emailed, so tell them |
 | **Decline** | The applicant gets a short email |
 | **Mark as spam** | Nobody is emailed |
 
-**If it goes wrong:** **Address not confirmed** means the applicant has not opened the link in their email. Press **Send the confirmation link again** and decide once they have.
+**If it goes wrong:** **Address not confirmed** means the applicant has not opened the link in their email. You can approve them all the same if you know that the address is theirs. If you do not, press **Send the confirmation link again** and wait. **Ask for more information** and **Decline** come back once they have opened it.
 
 ### Make the applicant a mentor
 
@@ -549,11 +549,11 @@ Once a day the site makes a mentor of every applicant whose finished course it f
 
 1. In **Mentor applications**, press **Course pending**, then the applicant's name.
 2. Read what the site found on their profile. If the course does not show, check it with the applicant.
-3. Press **The course is completed**. You can add a note on how you know. Then press the button under the note.
+3. Press **Make active mentor**. You can add a note on how you know. Then press the button under the note.
 
 The mentor gets an email with a link to set a password.
 
-For several applicants, select them in the list one by one or with **Select all**, and press **The course is completed**. The next page shows who becomes a mentor. Press the button at its end.
+For several applicants, select them in the list one by one or with **Select all**, and press **Make active mentor**. The next page shows who becomes a mentor. Press the button at its end.
 
 If an applicant writes that they are not going on, open the application and press **Withdraw**.
 
@@ -577,23 +577,23 @@ Each of them gets an account, if they have none, and an email with their invitat
 
 ### Remind applicants of the mentors' course
 
-The site can write to selected applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.
+The site can write to approved applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.
 
 1. On the Administrator Dashboard, choose **Settings**, then **Mentors**.
 2. Under **Mentor applications**, read how many people would get an email in the next daily run, and on which day.
-3. Tick **Email a reminder to selected applicants who have not completed the course**, and press **Save**.
+3. Tick **Email a reminder to approved applicants who have not completed the course**, and press **Save**.
 
 The site sends 20 a day at most, and the applications that close soonest go first. To change the words, see [Edit an email](#edit-an-email).
 
 Somebody listed under **Could not be read** in the **Mentor Status Checker** gets no reminder, and their application closes two days after its closing day. Check the username on their application, or write to them yourself.
 
-If you lower **Days before a selected application closes**, no application closes before the day an email gave the applicant.
+If you lower **Days before an approved application closes**, no application closes before the day an email gave the applicant.
 
 ### Bring back an application
 
 In **Mentor applications**, press **Closed**, **Declined** or **Spam**, then the applicant's name.
 
-- Declined or closed: press **Select for the course**. The course link goes out again.
+- Declined or closed: press **Approve**. The course link goes out again.
 - Spam: press **Put back in the queue**, then decide.
 
 The site deletes spam after 30 days, and declined or closed applications after a year.
@@ -1137,7 +1137,7 @@ You decide things on the Administrator Dashboard. In wp-admin, `WPCredits Progra
 | Due | The follow-up date is today or earlier. A closed lead is never due, nor is a school at **Confirmed**, **Student**, **Not Moving Forward** or **SPAM** |
 | Pipeline | The schools at the stages ticked in [The Advanced tab](#the-advanced-tab) |
 | Held | Kept for an Administrator to look at. Nothing was refused |
-| Closed | A selected mentor applicant whose course did not show in time, or who withdrew |
+| Closed | An approved mentor applicant whose course did not show in time, or who withdrew |
 | Test | Made for trying things out, and left out of every count |
 | Landing page | The page an account sees after signing in |
 
@@ -1205,7 +1205,7 @@ This page of the Administrator Dashboard shows who has completed the mentors' co
 | **Ready** | The course shows on their profile, so you can make them mentors. With *Not made a mentor*, read the reason, then select them again |
 | **Not ready** | The course does not show yet |
 | **Could not be read** | The reason is beside the name. If WordPress.org has no profile with that username, check the one on the application. If the history is too long, change **Most pages read for one person** in [Settings: mentors](#settings-mentors) |
-| **Already dealt with** | They became mentors, were mentors already, or are no longer selected for the course |
+| **Already dealt with** | They became mentors, were mentors already, or no longer wait for the course |
 
 **Check the profiles now** reads again every profile that did not show the course the last time. If you close the page before the check is finished, it stops there. You can start a new one about five minutes later.
 
@@ -1213,7 +1213,7 @@ While a check runs, the daily one too, the page says how many people it has read
 
 The line over the button says when the last check ran and what started it. **Clear the results** empties the lists and changes no application.
 
-Is somebody in none of the lists? They were not selected yet when the check ran. You select people in **Mentor applications**.
+Is somebody in none of the lists? They were not approved yet when the check ran. You approve people in **Mentor applications**.
 
 The check can also run by itself once a day. You choose that in [Settings: mentors](#settings-mentors), and the line under the page's title says when it runs next. If another check is running at that time, it tries again ten minutes later.
 
@@ -1356,8 +1356,8 @@ Step by step: [Switch quiet-student reminders on or off](#switch-quiet-student-r
 | --- | --- |
 | **Make mentors from applications** | Not ticked |
 | **Mentors' course invitation link** | Empty |
-| **Days before a selected application closes** | 90 |
-| **Email a reminder to selected applicants who have not completed the course** | Not ticked |
+| **Days before an approved application closes** | 90 |
+| **Email a reminder to approved applicants who have not completed the course** | Not ticked |
 
 **Mentors on the program**
 
@@ -1874,7 +1874,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Consent for the semester report** | You press **Ask the students** |
 | **Quiet student reminder** | Once each time they go quiet |
 
-![Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Select for the course, and the mentor gets Selected to mentor, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors' course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email.](images/emails-mentor.png)
+![Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Approve, and the applicant gets Mentor application approved, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors' course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email.](images/emails-mentor.png)
 
 *The emails a mentor gets*
 
@@ -1971,7 +1971,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Question about a sponsor application** | You press **Ask a question** |
 | **Sponsor application declined** | You press **Reject** |
 | **Mentor application received** | They apply to mentor |
-| **Selected to mentor** | You press **Select for the course** |
+| **Mentor application approved** | You press **Approve** on a mentor application |
 | **More information asked of a mentor applicant** | You press **Ask for more information** |
 | **Mentor application declined** | You press **Decline** |
 | **Reminder of the mentors' course** | 14 days after the days for the course started, if it does not show on their profile and the reminders are on |

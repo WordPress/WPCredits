@@ -288,7 +288,7 @@ final class WPCPM_Mentor_Checker_Press {
 		$ready = count( WPCPM_Mentor_Checker_View::groups( $rows )[ WPCPM_Mentor_Checker_View::READY ] );
 
 		if ( array() === $rows ) {
-			$text = __( 'The check is finished: nobody is selected and waiting for the course.', 'wpcredits-program-manager' );
+			$text = __( 'The check is finished: nobody is approved and waiting for the course.', 'wpcredits-program-manager' );
 		} elseif ( 0 === $ready ) {
 			$text = __( 'The check is finished: nobody is ready.', 'wpcredits-program-manager' );
 		} else {

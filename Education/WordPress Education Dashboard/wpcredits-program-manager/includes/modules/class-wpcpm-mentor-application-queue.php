@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   form's checks filed as spam, or one past the day's limit on acknowledgements) is sent the
  *   acknowledgement then, once, with the link that confirms the address, and one acknowledged
  *   before, marked as spam by mistake, is sent nothing.
- * - The course is completed, on a selected row while Make mentors from applications is on
+ * - Make active mentor, on a selected row while Make mentors from applications is on
  *   (1.122.33): the applicant is made a mentor through the step the daily check takes
  *   (`WPCPM_Mentor_Activation::activate()`), by who pressed and with the note, and the Mentor Status
  *   Checker's Slack message names them; the row moves to `active`, listed under Made a mentor.
@@ -48,14 +48,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * press puts it on the list of every form, whatever state the application is in, which stays as it is
  * (`WPCPM_Spoken_Languages`).
  *
- * While the students' and mentors' record is frozen for the move, The course is completed and Write
+ * While the students' and mentors' record is frozen for the move, Make active mentor and Write
  * the Airtable row again make nothing (`mapp-frozen`): the note typed with the first is kept for its
  * box until the freeze has ended (`keep_frozen()`, `kept_note()`). Once the site keeps the record,
  * the activation's notices say the mentor's record is made, and nothing of an Airtable row.
  *
- * A decision that emails the applicant refuses an address nobody has confirmed through the
- * acknowledgement's link, as the institution approval does, and Select refuses while no course
- * invitation link is set. The email goes before the state moves: a send that fails leaves the row as
+ * Ask for more information and Decline refuse an address nobody has confirmed through the
+ * acknowledgement's link, as the institution approval does; Approve takes it, with a warning
+ * (1.123.174). Approve refuses while no course invitation link is set. The email goes before the state moves: a send that fails leaves the row as
  * it was. Every decision is a press by an Administrator, the capability asked first and then the
  * nonce keyed to the decision and the row, and is written to the row's history with who and when.
  *
@@ -375,18 +375,30 @@ final class WPCPM_Mentor_Application_Queue {
 	}
 
 	/**
-	 * The applicant's address for a decision that emails them: refused while nobody has confirmed it
+	 * The applicant's address: refused when the row holds none.
+	 *
+	 * @param WP_Post $post The row.
+	 * @return string
+	 */
+	private static function address( WP_Post $post ) {
+		$email = WPCPM_Mentor_Application::email_of( $post );
+
+		if ( '' === $email ) {
+			self::leave( 'mapp-no-email' );
+		}
+
+		return $email;
+	}
+
+	/**
+	 * The applicant's address for Ask for more information and Decline: refused while nobody has confirmed it
 	 * through the acknowledgement's link, or when the row holds none.
 	 *
 	 * @param WP_Post $post The row.
 	 * @return string
 	 */
 	private static function confirmed_address( WP_Post $post ) {
-		$email = WPCPM_Mentor_Application::email_of( $post );
-
-		if ( '' === $email ) {
-			self::leave( 'mapp-no-email' );
-		}
+		$email = self::address( $post );
 
 		if ( ! WPCPM_Mentor_Application::is_confirmed( (int) $post->ID ) ) {
 			self::leave( 'mapp-unconfirmed' );
@@ -440,8 +452,10 @@ final class WPCPM_Mentor_Application_Queue {
 			self::leave( 'mapp-no-course-link' );
 		}
 
-		$note  = self::note( $post, 'select', false );
-		$email = self::confirmed_address( $post );
+		$note = self::note( $post, 'select', false );
+		// Confirmed or not (1.123.174): who approves somebody whose address nobody has confirmed was told so, over the button
+		// and at the question, and knows the address is theirs.
+		$email = self::address( $post );
 
 		self::locked(
 			$post,
@@ -702,7 +716,7 @@ final class WPCPM_Mentor_Application_Queue {
 	}
 
 	/**
-	 * The course is completed: an Administrator who knows the applicant finished the mentors' course
+	 * Make active mentor: an Administrator who knows the applicant finished the mentors' course
 	 * makes them a mentor now, through the step the daily check takes when the course shows on the
 	 * profile (design, section 6), by who pressed and with the note. The step refuses while Make
 	 * mentors from applications is off; the press is not offered then. The Mentor Status Checker's
@@ -729,7 +743,7 @@ final class WPCPM_Mentor_Application_Queue {
 	}
 
 	/**
-	 * Make one selected applicant a mentor, for a press of The course is completed on one application or on several
+	 * Make one selected applicant a mentor, for a press of Make active mentor on one application or on several
 	 * (`WPCPM_Mentor_Applications_Bulk`). The caller has checked who presses and that the record takes changes, and sends
 	 * the Slack message once it is done.
 	 *
@@ -1125,11 +1139,28 @@ final class WPCPM_Mentor_Application_Queue {
 			$because = __( 'The acknowledgement was not sent, because the form\'s checks filed the application as spam.', 'wpcredits-program-manager' );
 		}
 
-		return $because . ' ' . __( 'The applicant has no link to confirm the address with, so Select for the course, Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.', 'wpcredits-program-manager' );
+		return $because . ' ' . __( 'The applicant has no link to confirm the address with, so Ask for more information and Decline wait. Send the acknowledgement sends it now, once; for an application filed as spam, Put back in the queue does.', 'wpcredits-program-manager' );
 	}
 
 	/**
-	 * The states Select takes a row from: the four open ones, lapsed and declined.
+	 * What an Administrator is told before approving somebody whose address nobody has confirmed: the email goes there.
+	 *
+	 * @param WP_Post $post The row.
+	 * @return string
+	 */
+	public static function unconfirmed_warning( WP_Post $post ): string {
+		// One brought over from Airtable was never written to by this site either, and holds no sign of it.
+		$imported = class_exists( 'WPCPM_People_Move' ) && '' !== (string) get_post_meta( (int) $post->ID, WPCPM_People_Move::META_IMPORTED, true );
+
+		$why = self::acknowledged( $post ) && ! $imported
+			? __( 'They have not opened the link that confirms their email address.', 'wpcredits-program-manager' )
+			: __( 'They were never sent the link that confirms their email address.', 'wpcredits-program-manager' );
+
+		return $why . ' ' . __( 'Approve them only if you know that the address is theirs.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * The states Approve takes a row from: the four open ones, lapsed and declined.
 	 *
 	 * @return string[]
 	 */
@@ -1319,7 +1350,7 @@ final class WPCPM_Mentor_Application_Queue {
 	}
 
 	/**
-	 * What The course is completed, Write the Airtable row again and Send the acknowledgement can
+	 * What Make active mentor, Write the Airtable row again and Send the acknowledgement can
 	 * leave (1.122.33). An activation that made a mentor says whether the account was made or linked
 	 * and what became of the invitation, sent, held for a person to confirm the account (rulings R5
 	 * and P9b), not queued because the queue was busy, or not sent to an Administrator, then of the
@@ -1372,12 +1403,12 @@ final class WPCPM_Mentor_Application_Queue {
 	 */
 	private static function decision_messages() {
 		return array(
-			'mapp-selected'       => array( 'success', __( 'The applicant is selected, and the selection email with the mentors\' course invitation link is sent. The application waits for the course under Course pending.', 'wpcredits-program-manager' ) ),
+			'mapp-selected'       => array( 'success', __( 'The applicant is approved, and the email with the link to the mentors\' course is sent. The application waits for the course under Course pending.', 'wpcredits-program-manager' ) ),
 			'mapp-info'           => array( 'success', __( 'The request for more information is sent. The application stays under Needs you; record what comes back in the note of the decision you take next.', 'wpcredits-program-manager' ) ),
 			'mapp-second'         => array( 'success', __( 'The application is marked for a second opinion, with your note for a colleague. Nothing was sent to the applicant.', 'wpcredits-program-manager' ) ),
 			'mapp-declined'       => array( 'success', __( 'The application is declined, and the decline email is sent. Your note stays on this site.', 'wpcredits-program-manager' ) ),
 			'mapp-spam'           => array( 'success', __( 'The application is marked as spam. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
-			'mapp-withdrawn'      => array( 'success', __( 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Select is offered there if they come back.', 'wpcredits-program-manager' ) ),
+			'mapp-withdrawn'      => array( 'success', __( 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Approve is offered there if they come back.', 'wpcredits-program-manager' ) ),
 			'mapp-reopened'       => array( 'success', __( 'The application is back under Needs you. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
 			'mapp-link-sent'      => array( 'success', __( 'Sent: the acknowledgement went again, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
 			'mapp-confirmed'      => array( 'warning', __( 'The address is already confirmed, so nothing was sent.', 'wpcredits-program-manager' ) ),
@@ -1394,9 +1425,9 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-decided'        => array( 'warning', __( '%1$s already decided this application: %2$s, on %3$s. Nothing was sent.', 'wpcredits-program-manager' ) ),
 			'mapp-unknown'        => array( 'error', __( 'There is no mentor application with that ID.', 'wpcredits-program-manager' ) ),
 			'mapp-state'          => array( 'error', __( 'That application is not in a state this decision applies to. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
-			'mapp-unconfirmed'    => array( 'error', __( 'Nothing was sent. The applicant has not confirmed the address with the link in the acknowledgement, and a decision that emails them waits until they have. If they never do, press Mark as spam: nothing is sent to anyone.', 'wpcredits-program-manager' ) ),
+			'mapp-unconfirmed'    => array( 'error', __( 'Nothing was sent. They have not opened the link that confirms their email address, and Ask for more information and Decline wait until they do. If you know that the address is theirs, you can approve them. If they never open the link, press Mark as spam: nothing is sent to anyone.', 'wpcredits-program-manager' ) ),
 			'mapp-no-email'       => array( 'error', __( 'Nothing was sent. That application holds no address an email can go to.', 'wpcredits-program-manager' ) ),
-			'mapp-no-course-link' => array( 'error', __( 'Nothing was sent. The selection email gives the mentors\' course invitation link, and none is set. Add it in Settings, under Mentor applications, then select the applicant again.', 'wpcredits-program-manager' ) ),
+			'mapp-no-course-link' => array( 'error', __( 'Nothing was sent. The email to an approved applicant gives the link to the mentors\' course, and none is set. Add it in Settings, under Mentor applications, then approve the applicant again.', 'wpcredits-program-manager' ) ),
 			'mapp-not-sent'       => array( 'error', __( 'The email could not be handed off, so the application was left as it was. The Email log, under Emails on the Administrator Dashboard, says what happened to it.', 'wpcredits-program-manager' ) ),
 			/* translators: %s: the least length of a note, in characters. */
 			'mapp-note-short'     => array( 'error', sprintf( __( 'Nothing was done. This decision needs a note of at least %s characters, for whoever reads the application next.', 'wpcredits-program-manager' ), number_format_i18n( self::MIN_NOTE ) ) ),
@@ -1449,7 +1480,7 @@ final class WPCPM_Mentor_Application_Queue {
 		printf( '<h2>%1$s <span class="wpcpm-count">%2$s</span></h2>', esc_html__( 'Mentor applications', 'wpcredits-program-manager' ), esc_html( number_format_i18n( WPCPM_Mentor_Application::waiting_count() ) ) );
 		// The sentence, then the help link to the job in the guide, which a site with no guide leaves out.
 		$help = WPCPM_Guide_Jobs::link( 'mentor-application', __( 'Mentor applications', 'wpcredits-program-manager' ) );
-		echo '<p class="description">' . esc_html__( 'People who applied to mentor through the form on the site, oldest first. Select for the course sends the mentors\' course invitation link; Ask for more information and Decline send their emails; Second opinion, Mark as spam and Withdraw send nothing. A decision that emails the applicant waits until they have confirmed the address. The course is completed, or the daily check finding the course on the profile, makes a selected applicant a mentor once Make mentors from applications is on.', 'wpcredits-program-manager' ) . ( '' === $help ? '' : ' ' . $help ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in esc_html__() and WPCPM_Guide_Jobs::link().
+		echo '<p class="description">' . esc_html__( 'People who applied to mentor through the form on the site, oldest first. Approve sends the link to the mentors\' course; Ask for more information and Decline send their emails; Second opinion, Mark as spam and Withdraw send nothing. Ask for more information and Decline wait until the applicant has confirmed the address. Make active mentor, or the daily check finding the course on the profile, makes an approved applicant a mentor once Make mentors from applications is on.', 'wpcredits-program-manager' ) . ( '' === $help ? '' : ' ' . $help ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in esc_html__() and WPCPM_Guide_Jobs::link().
 
 		$found = self::render_find( $view );
 
@@ -1614,10 +1645,10 @@ final class WPCPM_Mentor_Application_Queue {
 				$more
 					? sprintf(
 						/* translators: %s: how many rows are listed. */
-						__( 'The %s most recent applications filed as spam or declined, newest first. Older ones are listed again as these are put back in the queue or deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Select is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' ),
+						__( 'The %s most recent applications filed as spam or declined, newest first. Older ones are listed again as these are put back in the queue or deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Approve is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' ),
 						number_format_i18n( count( $rows ) )
 					)
-					: __( 'The applications filed as spam and the declined ones, newest first, until they are deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Select is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' )
+					: __( 'The applications filed as spam and the declined ones, newest first, until they are deleted. Put back in the queue returns one filed as spam to Needs you, and sends the acknowledgement to one that never had it; Approve is offered on a declined one, for an applicant who appeals.', 'wpcredits-program-manager' )
 			)
 		);
 		$listed = self::without( $rows, $found );
@@ -1688,7 +1719,7 @@ final class WPCPM_Mentor_Application_Queue {
 
 			if ( 0 === $closes ) {
 				/* translators: %s: the day the applicant was selected. */
-				return sprintf( __( 'Selected on %s.', 'wpcredits-program-manager' ), $selected );
+				return sprintf( __( 'Approved on %s.', 'wpcredits-program-manager' ), $selected );
 			}
 
 			$by = WPCPM_Mentor_Application::closes_by( $post );
@@ -1696,7 +1727,7 @@ final class WPCPM_Mentor_Application_Queue {
 			if ( $by > 0 ) {
 				return sprintf(
 					/* translators: 1: the day the applicant was selected, 2: the day the application was to close, 3: the last day it closes on. */
-					__( 'Selected on %1$s. Its time ended on %2$s. It closes by %3$s if the course has not shown by then.', 'wpcredits-program-manager' ),
+					__( 'Approved on %1$s. Its time ended on %2$s. It closes by %3$s if the course has not shown by then.', 'wpcredits-program-manager' ),
 					$selected,
 					wp_date( $format, $closes ),
 					wp_date( $format, $by )
@@ -1705,7 +1736,7 @@ final class WPCPM_Mentor_Application_Queue {
 
 			return sprintf(
 				/* translators: 1: the day the applicant was selected, 2: the day the application closes. */
-				__( 'Selected on %1$s. It closes on %2$s if the course has not shown by then.', 'wpcredits-program-manager' ),
+				__( 'Approved on %1$s. It closes on %2$s if the course has not shown by then.', 'wpcredits-program-manager' ),
 				$selected,
 				wp_date( $format, $closes )
 			);
@@ -1798,7 +1829,7 @@ final class WPCPM_Mentor_Application_Queue {
 		}
 
 		if ( $sent && ! WPCPM_Mentor_Application::is_confirmed( (int) $post->ID ) ) {
-			$marks[] = array( 'unconfirmed', __( 'address not confirmed', 'wpcredits-program-manager' ), __( 'The applicant has not followed the link in the acknowledgement yet, so Select for the course, Ask for more information and Decline wait.', 'wpcredits-program-manager' ) );
+			$marks[] = array( 'unconfirmed', __( 'address not confirmed', 'wpcredits-program-manager' ), __( 'They have not opened the link that confirms their email address. Ask for more information and Decline wait until they do.', 'wpcredits-program-manager' ) );
 		}
 
 		// The form sends no acknowledgement for a row its checks filed as spam, nor past the day's
@@ -2399,7 +2430,7 @@ final class WPCPM_Mentor_Application_Queue {
 		return array(
 			WPCPM_Mentor_Application::EVENT_SUBMITTED      => __( 'applied', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_CONFIRMED      => __( 'confirmed the address', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Application::EVENT_SELECTED       => __( 'selected', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_SELECTED       => __( 'approved', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_INFO           => __( 'asked for more information', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_SECOND         => __( 'asked for a second opinion', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_DECLINED       => __( 'declined', 'wpcredits-program-manager' ),
@@ -2439,7 +2470,7 @@ final class WPCPM_Mentor_Application_Queue {
 		$kept = WPCPM_Typed_Text::box_form( self::TYPED, (int) $post->ID );
 		$out  = array();
 
-		// First, since Select for the course, Ask for more information and Decline wait on the link it carries: the
+		// First, since Ask for more information and Decline wait on the link it carries: the
 		// acknowledgement again for a row that had it and whose address is not confirmed.
 		if ( self::can_resend( $post ) ) {
 			$out['resend'] = self::resend_args( $post );
@@ -2458,19 +2489,21 @@ final class WPCPM_Mentor_Application_Queue {
 		}
 
 		if ( in_array( $state, self::select_states(), true ) ) {
+			$known = WPCPM_Mentor_Application::is_confirmed( (int) $post->ID ) ? '' : ' ' . self::unconfirmed_warning( $post );
+
 			$out['select'] = array(
 				'action'  => self::ACTION_SELECT,
 				'drawn'   => $state,
-				'label'   => __( 'Select for the course', 'wpcredits-program-manager' ),
+				'label'   => __( 'Approve', 'wpcredits-program-manager' ),
 				'class'   => 'button button-primary',
 				'note'    => __( 'A note for the next Administrator, optional. It is never sent.', 'wpcredits-program-manager' ),
 				'kept'    => self::kept_note( $kept, 'select' ),
 				'refused' => self::refusal( $post, 'select' ),
 				'confirm' => sprintf(
 					/* translators: %s: the applicant's name. */
-					__( 'Select %s and send the selection email with the mentors\' course invitation link?', 'wpcredits-program-manager' ),
+					__( 'Approve %s and send the email with the link to the mentors\' course?', 'wpcredits-program-manager' ),
 					$name
-				),
+				) . $known,
 			);
 		}
 
@@ -2527,7 +2560,7 @@ final class WPCPM_Mentor_Application_Queue {
 		if ( WPCPM_Mentor_Application::STATE_SELECTED === $state && WPCPM_Mentor_Activation::enabled() ) {
 			$out['complete'] = array(
 				'action'  => self::ACTION_COMPLETE,
-				'label'   => __( 'The course is completed', 'wpcredits-program-manager' ),
+				'label'   => __( 'Make active mentor', 'wpcredits-program-manager' ),
 				'class'   => 'button button-primary',
 				'note'    => __( 'How you know, for the next Administrator, optional. It is never sent.', 'wpcredits-program-manager' ),
 				'kept'    => self::kept_note( $kept, 'complete' ),

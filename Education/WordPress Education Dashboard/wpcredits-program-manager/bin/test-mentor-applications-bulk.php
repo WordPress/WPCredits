@@ -63,7 +63,7 @@ echo "\n=== The bar ===\n";
 
 $ids  = waiting();
 $list = course();
-ck( 'it stands over the applicants who wait for the course, with its button and what to do first', array( acts_in( $list ), has( plain( $list ), 'What you can do with several applicants at once' ), has( plain( $list ), 'Select them in the list below, then press the button.' ) ), array( array( 'Course' => array( 'The course is completed' ) ), true, true ) );
+ck( 'it stands over the applicants who wait for the course, with its button and what to do first', array( acts_in( $list ), has( plain( $list ), 'What you can do with several applicants at once' ), has( plain( $list ), 'Select them in the list below, then press the button.' ) ), array( array( 'Course' => array( 'Make active mentor' ) ), true, true ) );
 ck( 'every row has a box, by its name', array( cans_in( $list ), selected_in( $list ), has( $list, 'Select Example Ana' ) ), array( array_fill_keys( array( $ids['Ana'], $ids['Ben'], $ids['Cas'], $ids['Dee'] ), 'complete' ), array(), true ) );
 ck( 'a press with nobody selected says so, and goes back to the list', array( press( $list, BAR, array( DOING => 'complete' ) ), told_in( course() ) ), array( 'redirect: ' . HERE . '&' . SHOW . '=course#wpcpm-mentor-applications-bulk', array( 'error: Select at least one applicant first.' ) ) );
 $GLOBALS['settings']['mentor_activation_enabled'] = false;

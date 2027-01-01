@@ -274,9 +274,9 @@ final class WPCPM_Mail_Catalog {
 			// Mentor applications (1.122.31): the six emails to the person who applied to mentor, who
 			// has no account, two of them the reminders of the course, and the Administrators' notice of a new application.
 			'mentor-application-received'        => array( __( 'Mentor application received, to the applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
-			'mentor-selected'                    => array( __( 'Selected to mentor: the mentors\' course', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
-			'mentor-course-reminder'             => array( __( 'Reminder of the mentors\' course, to a selected applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
-			'mentor-closing-reminder'            => array( __( 'Mentor application closes soon, to a selected applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
+			'mentor-selected'                    => array( __( 'Mentor application approved: the mentors\' course', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
+			'mentor-course-reminder'             => array( __( 'Reminder of the mentors\' course, to an approved applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
+			'mentor-closing-reminder'            => array( __( 'Mentor application closes soon, to an approved applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-more-information'            => array( __( 'More information asked of a mentor applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-declined'                    => array( __( 'Mentor application declined', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-application-notice'          => array( __( 'New mentor application, to Administrators', 'wpcredits-program-manager' ), $m, self::TYPE_ADMIN ),

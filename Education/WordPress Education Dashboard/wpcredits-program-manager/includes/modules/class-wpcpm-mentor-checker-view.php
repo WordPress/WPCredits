@@ -211,7 +211,7 @@ final class WPCPM_Mentor_Checker_View {
 			return '';
 		}
 
-		return WPCPM_Mentor_Application::STATE_ACTIVE === $state ? __( 'Made a mentor since the check.', 'wpcredits-program-manager' ) : __( 'No longer selected for the course.', 'wpcredits-program-manager' );
+		return WPCPM_Mentor_Application::STATE_ACTIVE === $state ? __( 'Made a mentor since the check.', 'wpcredits-program-manager' ) : __( 'No longer waiting for the course.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -252,9 +252,9 @@ final class WPCPM_Mentor_Checker_View {
 	private static function render_head( string $page_name ): void {
 		$config = WPCPM_Mentor_Checker::config();
 		$lede   = WPCPM_Mentor_Checker::site_mode()
-			? __( 'A check reads the WordPress.org profile of everyone selected for the mentor course, and finds who has completed it.', 'wpcredits-program-manager' )
+			? __( 'A check reads the WordPress.org profile of everyone approved for the mentor course, and finds who has completed it.', 'wpcredits-program-manager' )
 			/* translators: %s: a status of a mentor in Airtable, such as "Vetted". */
-			: sprintf( __( 'A check reads the WordPress.org profile of everyone selected for the mentor course, and of every mentor whose status in Airtable is %s, and finds who has completed it.', 'wpcredits-program-manager' ), $config['source_status'] );
+			: sprintf( __( 'A check reads the WordPress.org profile of everyone approved for the mentor course, and of every mentor whose status in Airtable is %s, and finds who has completed it.', 'wpcredits-program-manager' ), $config['source_status'] );
 
 		if ( ! $config['cron_enabled'] ) {
 			$daily = __( 'It runs only when you start it: the daily check is off.', 'wpcredits-program-manager' );
@@ -300,7 +300,7 @@ final class WPCPM_Mentor_Checker_View {
 
 		if ( ! WPCPM_Mentor_Checker::site_mode() && ! WPCPM_Mentor_Checker::is_configured() ) {
 			$out .= self::warning(
-				__( 'Airtable is not connected: the applications selected on this site are checked and Airtable\'s mentors are not. A mentor made from an application gets no Airtable row until it is.', 'wpcredits-program-manager' ),
+				__( 'Airtable is not connected: the applications approved on this site are checked and Airtable\'s mentors are not. A mentor made from an application gets no Airtable row until it is.', 'wpcredits-program-manager' ),
 				'<a href="' . esc_url( WPCPM_Settings_Screen::settings_url( 'connection' ) ) . '">' . esc_html__( 'Open settings', 'wpcredits-program-manager' ) . '</a>'
 			);
 		}
@@ -451,7 +451,7 @@ final class WPCPM_Mentor_Checker_View {
 		if ( ! $part && WPCPM_Mentor_Checker::site_mode() ) {
 			$way = '<a href="' . esc_url( WPCPM_Admin_Redirects::mentors( 'queue' ) ) . '">' . esc_html__( 'Mentor applications', 'wpcredits-program-manager' ) . '</a>';
 
-			echo WPCPM_UI::intro( '', '', '', esc_html__( 'Somebody who is in none of these lists was not Selected yet when the check ran.', 'wpcredits-program-manager' ) . ' ' . $way, 'wpcpm-checker-none' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
+			echo WPCPM_UI::intro( '', '', '', esc_html__( 'Somebody who is in none of these lists was not approved yet when the check ran.', 'wpcredits-program-manager' ) . ' ' . $way, 'wpcpm-checker-none' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 		}
 	}
 

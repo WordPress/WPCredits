@@ -51,7 +51,7 @@ final class WPCPM_Mentor_Checker_Cards {
 	 */
 	public static function leads() {
 		return array(
-			self::DAILY    => __( 'Whether the site looks every day for selected applicants who have completed the mentor course, and what it does when it finds one.', 'wpcredits-program-manager' ),
+			self::DAILY    => __( 'Whether the site looks every day for approved applicants who have completed the mentor course, and what it does when it finds one.', 'wpcredits-program-manager' ),
 			self::SLACK    => __( 'Where the site tells the team about new mentors, and about institutions that reach Confirmed.', 'wpcredits-program-manager' ),
 			self::PROFILES => __( 'Which course the check looks for on a WordPress.org profile. Change it only when the course moves, or when completed courses stop being found.', 'wpcredits-program-manager' ),
 			self::AIRTABLE => __( 'Which mentors in Airtable the check reads, and what it writes there.', 'wpcredits-program-manager' ),
@@ -116,7 +116,7 @@ final class WPCPM_Mentor_Checker_Cards {
 		WPCPM_Settings_Cards::box(
 			'checker_cron_enabled',
 			__( 'Check every day', 'wpcredits-program-manager' ),
-			__( 'Once a day the site reads the WordPress.org profile of every applicant who is selected.', 'wpcredits-program-manager' ),
+			__( 'Once a day the site reads the WordPress.org profile of every approved applicant.', 'wpcredits-program-manager' ),
 			$settings
 		);
 		WPCPM_Settings_Cards::box(

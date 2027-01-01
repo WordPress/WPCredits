@@ -36,6 +36,7 @@ class_alias( 'WPCPM_Mentor_Applications_View', 'View' );
 const SHOW = 'wpcpm_mentor_applications_show';
 const FIND = 'wpcpm_mentor_applications_find';
 const ONE  = 'wpcpm_mentor_applications_one';
+const APPROVE = 'wpcpm_mentor_applications_approve';
 
 /** A mentor's row in the list of mentors, by their account. */
 function a_mentor( $key, $user ) { return array( 'key' => $key, 'user_id' => $user, 'post_id' => 1, 'name' => $key, 'state' => 'active' ); }
@@ -80,44 +81,52 @@ ck( 'a row says where the application is, and what stands in the way of a decisi
 	'Second opinion December 16, 2026',
 	'New',
 ) );
-ck( 'each has the way to its page', array( column( $list, 3 )[0], has( $list, 'href="' . esc_url( HERE . '&' . ONE . '=' . $ids['Ben'] ) . '"' ) ), array( 'Review Example Ben', true ) );
+ck( 'each can be approved from the list, and has the way to its page', array( column( $list, 3 )[0], has( $list, 'href="' . esc_url( HERE . '&' . ONE . '=' . $ids['Ben'] ) . '"' ) ), array( 'Approve Example Ben Review Example Ben', true ) );
+$to   = HERE . '&' . ONE . '=' . $ids['Ana'] . '&' . APPROVE . '=1';
+$asks = page( array( ONE => (string) $ids['Ana'], APPROVE => '1' ) );
+$open = static function ( $html ) { return preg_match_all( '#<div[^>]* id="wpcpm-mentor-application-\d+-([a-z]+)-panel"[^>]* data-wpcpm-open#', $html, $m ) ? $m[1] : array(); };
+ck( 'Approve on the list opens the application at its question, with the answers under it, and sends nothing yet', array( has( $list, 'href="' . esc_url( $to ) . '#wpcpm-mentor-application-' . $ids['Ana'] . '"' ), $open( $asks ), has( plain( $asks ), 'I lead a meetup.' ), $GLOBALS['mail'] ), array( true, array( 'select' ), true, array() ) );
+ck( '  its page opened by Review has no question open', $open( page( array( ONE => (string) $ids['Ana'] ) ) ), array() );
+ck( '  and the press comes back to the page without the question', way( press( $asks, 'Approve and send the email' ) ), array( ONE => (string) $ids['Ana'] ) );
+$ids = several();
+ck( '  asked of one that cannot be approved it opens nothing', array( $open( page( array( ONE => (string) $ids['Eli'], APPROVE => '1' ) ) ), $open( page( array( ONE => (string) $ids['Gil'], APPROVE => '1' ) ) ) ), array( array(), array() ) );
 ck( 'an address or a telephone is not drawn in a list', has( $list, '@example.test' ), false );
-ck( 'the line under the count says what to press', has( plain( $list ), '4 applications Press Review to read the answers and decide.' ), true );
+ck( 'the line under the count says what to press', has( plain( $list ), '4 applications Approve asks you once more before it sends the link to the mentors\' course. Review shows the answers and every other decision.' ), true );
 ck( 'nobody of these can be selected, so there is no box and no bar', array( cans_in( $list ), has( $list, 'wpcpm-ui-pick-bar' ) ), array( array(), false ) );
 
 $course = page( array( SHOW => 'course' ) );
 ck( 'Course pending: the longest wait first, the day each was selected and what the check found', array( names( array( SHOW => 'course' ) ), column( $course, 2 ) ), array( array( 'Example Fen', 'Example Eli' ), array(
-	'Course pending Selected November 28, 2026, closes February 26, 2027',
-	'Course pending Selected November 25, 2026, closes February 23, 2027',
+	'Course pending Approved November 28, 2026, closes February 26, 2027',
+	'Course pending Approved November 25, 2026, closes February 23, 2027',
 ) ) );
 // The reminders of the course: the day of the last one on the row, and a row of the history for each.
 App::add_event( $ids['Fen'], App::EVENT_REMINDED, 0, 'The email said that the application closes on 2027-02-26.', strtotime( '2026-12-12 10:00:00 UTC' ) );
 $told = column( page( array( SHOW => 'course' ) ), 2 );
-ck( 'a row says when somebody was last reminded, and nothing of it while nobody was', $told, array( 'Course pending Selected November 28, 2026, closes February 26, 2027 Reminded December 12, 2026', 'Course pending Selected November 25, 2026, closes February 23, 2027' ) );
+ck( 'a row says when somebody was last reminded, and nothing of it while nobody was', $told, array( 'Course pending Approved November 28, 2026, closes February 26, 2027 Reminded December 12, 2026', 'Course pending Approved November 25, 2026, closes February 23, 2027' ) );
 App::add_event( $ids['Fen'], App::EVENT_REMINDED_CLOSING, 0, 'The email said that the application closes on 2027-02-26.', strtotime( '2027-02-12 10:00:00 UTC' ) );
 $told = plain( page( array( ONE => (string) $ids['Fen'] ) ) );
 ck( 'the last of two is the one on the row, and the history has both, each by the site with the day it named', array( has( column( page( array( SHOW => 'course' ) ), 2 )[0], 'Reminded February 12, 2027' ), has( $told, 'Sent the email that the application closes soon February 12, 2027 12:00 pm By the site The email said that the application closes on 2027-02-26.' ), has( $told, 'Sent the reminder of the course December 12, 2026 12:00 pm By the site The email said that the application closes on 2027-02-26.' ) ), array( true, true, true ) );
-ck( 'its page says the same closing day, in a sentence', has( $told, 'Selected on November 28, 2026. It closes on February 26, 2027 if the course has not shown by then.' ), true );
+ck( 'its page says the same closing day, in a sentence', has( $told, 'Approved on November 28, 2026. It closes on February 26, 2027 if the course has not shown by then.' ), true );
 
 // On the days after its closing day it waits for a look at the profile, two days at most: what the row and the page say then.
 $days_told = array();
 $the_clock = $GLOBALS['now'];
 foreach ( array( '2027-02-26 23:50', '2027-02-27 00:10', '2027-02-28 12:00', '2027-03-02 12:00' ) as $moment ) {
 	$GLOBALS['now']       = strtotime( $moment . ':00 UTC' ) - (int) $GLOBALS['site_offset'];
-	$days_told[ $moment ] = array( strstr( column( page( array( SHOW => 'course' ) ), 2 )[0], ' Reminded', true ), 1 === preg_match( '#Selected on November 28, 2026\. .*? by then\.#', plain( page( array( ONE => (string) $ids['Fen'] ) ) ), $m ) ? $m[0] : '' );
+	$days_told[ $moment ] = array( strstr( column( page( array( SHOW => 'course' ) ), 2 )[0], ' Reminded', true ), 1 === preg_match( '#Approved on November 28, 2026\. .*? by then\.#', plain( page( array( ONE => (string) $ids['Fen'] ) ) ), $m ) ? $m[0] : '' );
 }
 $GLOBALS['now'] = $the_clock;
 ck( 'while its closing day lasts both name that day; once it is over, the last day it closes on, and never a day that is past', $days_told, array(
-	'2027-02-26 23:50' => array( 'Course pending Selected November 28, 2026, closes February 26, 2027', 'Selected on November 28, 2026. It closes on February 26, 2027 if the course has not shown by then.' ),
-	'2027-02-27 00:10' => array( 'Course pending Selected November 28, 2026, closes by February 28, 2027', 'Selected on November 28, 2026. Its time ended on February 26, 2027. It closes by February 28, 2027 if the course has not shown by then.' ),
-	'2027-02-28 12:00' => array( 'Course pending Selected November 28, 2026, closes by February 28, 2027', 'Selected on November 28, 2026. Its time ended on February 26, 2027. It closes by February 28, 2027 if the course has not shown by then.' ),
-	'2027-03-02 12:00' => array( 'Course pending Selected November 28, 2026, closes by March 2, 2027', 'Selected on November 28, 2026. Its time ended on February 26, 2027. It closes by March 2, 2027 if the course has not shown by then.' ),
+	'2027-02-26 23:50' => array( 'Course pending Approved November 28, 2026, closes February 26, 2027', 'Approved on November 28, 2026. It closes on February 26, 2027 if the course has not shown by then.' ),
+	'2027-02-27 00:10' => array( 'Course pending Approved November 28, 2026, closes by February 28, 2027', 'Approved on November 28, 2026. Its time ended on February 26, 2027. It closes by February 28, 2027 if the course has not shown by then.' ),
+	'2027-02-28 12:00' => array( 'Course pending Approved November 28, 2026, closes by February 28, 2027', 'Approved on November 28, 2026. Its time ended on February 26, 2027. It closes by February 28, 2027 if the course has not shown by then.' ),
+	'2027-03-02 12:00' => array( 'Course pending Approved November 28, 2026, closes by March 2, 2027', 'Approved on November 28, 2026. Its time ended on February 26, 2027. It closes by March 2, 2027 if the course has not shown by then.' ),
 ) );
 App::decide( $ids['Fen'], 'selected', App::EVENT_SELECTED, 9, '', strtotime( '2027-03-01 10:00:00 UTC' ) );
-ck( 'selected again, the days start again, and no reminder of the time before is on the row', column( page( array( SHOW => 'course' ) ), 2 )[0], 'Course pending Selected March 1, 2027, closes May 30, 2027' );
+ck( 'selected again, the days start again, and no reminder of the time before is on the row', column( page( array( SHOW => 'course' ) ), 2 )[0], 'Course pending Approved March 1, 2027, closes May 30, 2027' );
 $ids = several();
 update_post_meta( $ids['Fen'], WPCPM_People_Move::META_IMPORTED, 'recMNT00000000001' );
-ck( 'an application whose days have not started says no closing day, on the list and on its page', array( column( page( array( SHOW => 'course' ) ), 2 )[0], has( plain( page( array( ONE => (string) $ids['Fen'] ) ) ), 'Selected on November 28, 2026.' ), has( plain( page( array( ONE => (string) $ids['Fen'] ) ) ), 'closes on' ) ), array( 'Course pending Selected November 28, 2026', true, false ) );
+ck( 'an application whose days have not started says no closing day, on the list and on its page', array( column( page( array( SHOW => 'course' ) ), 2 )[0], has( plain( page( array( ONE => (string) $ids['Fen'] ) ) ), 'Approved on November 28, 2026.' ), has( plain( page( array( ONE => (string) $ids['Fen'] ) ) ), 'closes on' ) ), array( 'Course pending Approved November 28, 2026', true, false ) );
 $ids  = several();
 $next = array();
 foreach ( array( array( true, true ), array( true, false ), array( false, true ) ) as $daily ) {
@@ -126,10 +135,12 @@ foreach ( array( array( true, true ), array( true, false ), array( false, true )
 }
 unset( $GLOBALS['settings']['checker_cron_enabled'], $GLOBALS['settings']['checker_cron_promotes'] );
 ck( 'and what happens next, with what the reader can do meanwhile: with the daily check making mentors, with it looking alone, and with it off', array(
-	has( $next[0], 'Every day the site looks for the course on their WordPress.org profiles, and makes a mentor of each one who has completed it. If you know that somebody has, select them and press The course is completed.' ),
-	has( $next[1], 'Every day the site looks for the course on their WordPress.org profiles. When a row says that it shows, or you know it yourself, select the applicant and press The course is completed. They become a mentor and get an invitation.' ),
-	has( $next[2], 'When you know that somebody has completed the course, select them and press The course is completed. They become a mentor and get an invitation.' ) && ! has( $next[2], 'Every day' ),
+	has( $next[0], 'Every day the site looks for the course on their WordPress.org profiles, and makes a mentor of each one who has completed it. If you know that somebody has, select them and press Make active mentor.' ),
+	has( $next[1], 'Every day the site looks for the course on their WordPress.org profiles. When a row says that it shows, or you know it yourself, select the applicant and press Make active mentor. They get an invitation.' ),
+	has( $next[2], 'When you know that somebody has completed the course, select them and press Make active mentor. They get an invitation.' ) && ! has( $next[2], 'Every day' ),
 ), array( true, true, true ) );
+/** The line over the decisions of a page, whether they are the orange notice or not. */
+function says_in( $html ) { return 1 === preg_match( '#<h2 class="wpcpm-ui-h">Decide</h2>(?:<span class="wpcpm-status [^"]*--amber[^"]*">.*?Needs you</span></div>)?<p class="wpcpm-ui-intro">([^<]*)</p>#', $html, $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; }
 $GLOBALS['settings']['mentor_activation_enabled'] = false;
 $off = page( array( SHOW => 'course' ) );
 ck( 'while Make mentors from applications is off, it says that they wait, and there is no box', array( has( plain( $off ), 'Nobody is made a mentor now: Make mentors from applications is off, in Settings under Mentor applications.' ), cans_in( $off ) ), array( true, array() ) );
@@ -137,15 +148,15 @@ $ids = several();
 App::note_check( $ids['Eli'], 'completed', '' );
 $today   = wp_date( 'F j, Y', App::last_check( App::application( $ids['Eli'] ) )['at'] );
 $shows   = array();
-$its_own = static function () use ( $ids ) { $html = page( array( ONE => (string) $ids['Eli'] ) ); return array( facts_in( $html, 'Where it is' ), in_array( 'The course is completed (blue)', decisions_in( $html ), true ), 1 === preg_match( '#<h2 class="wpcpm-ui-h">Decide</h2><p class="wpcpm-ui-intro">([^<]*)</p>#', $html, $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : '' ); };
+$its_own = static function () use ( $ids ) { $html = page( array( ONE => (string) $ids['Eli'] ) ); return array( facts_in( $html, 'Where it is' ), in_array( 'Make active mentor (blue)', decisions_in( $html ), true ), says_in( $html ) ); };
 foreach ( array( 'on' => true, 'off' => false ) as $is => $makes ) {
 	$GLOBALS['settings']['mentor_activation_enabled'] = $makes;
 	$shows[ $is ] = array( column( page( array( SHOW => 'course' ) ), 2 )[1], $its_own() );
 }
 unset( $GLOBALS['settings']['mentor_activation_enabled'] );
-ck( 'a course that shows on the profile is said on the row, which names no day it closes, since it does not', $shows['on'][0], 'Course pending Selected November 25, 2026 Checked on ' . $today . ': the course shows on the profile.' );
-ck( 'and on its page, over the button that makes the applicant a mentor', array( $shows['on'][1][0]['Where it is'], $shows['on'][1][0]['Course'], $shows['on'][1][1], $shows['on'][1][2] ), array( 'Course pending Selected on November 25, 2026.', 'Checked on ' . $today . ': the course shows on the profile.', true, 'The course shows on the applicant\'s WordPress.org profile. Press The course is completed to make them a mentor.' ) );
-ck( 'while Make mentors from applications is off the row is the same, and the page says what it waits for', array( $shows['off'][0], $shows['off'][1][0]['Where it is'], $shows['off'][1][0]['Course'], $shows['off'][1][1], $shows['off'][1][2] ), array( $shows['on'][0], 'Course pending Selected on November 25, 2026.', 'Make mentors from applications is off in Settings: this applicant waits. Checked on ' . $today . ': the course shows on the profile.', false, '' ) );
+ck( 'a course that shows on the profile is said on the row, which names no day it closes, since it does not', $shows['on'][0], 'Course pending Approved November 25, 2026 Checked on ' . $today . ': the course shows on the profile.' );
+ck( 'and on its page, over the button that makes the applicant a mentor', array( $shows['on'][1][0]['Where it is'], $shows['on'][1][0]['Course'], $shows['on'][1][1], $shows['on'][1][2] ), array( 'Course pending Approved on November 25, 2026.', 'Checked on ' . $today . ': the course shows on the profile.', true, 'The course shows on the applicant\'s WordPress.org profile. Press Make active mentor.' ) );
+ck( 'while Make mentors from applications is off the row is the same, and the page says what it waits for', array( $shows['off'][0], $shows['off'][1][0]['Where it is'], $shows['off'][1][0]['Course'], $shows['off'][1][1], $shows['off'][1][2] ), array( $shows['on'][0], 'Course pending Approved on November 25, 2026.', 'Make mentors from applications is off in Settings: this applicant waits. Checked on ' . $today . ': the course shows on the profile.', false, '' ) );
 $ids  = several();
 $made = page( array( SHOW => 'made' ) );
 ck( 'Made a mentor: the day, and the way to the mentor', array( rows_in( $made )[0], has( $made, 'href="' . esc_url( 'https://example.test/administrator-dashboard/?wpcpm_view=mentors&wpcpm_mentor=mentor-gil' ) . '"' ) ), array( array( 'Example Gil ' . App::reference( $ids['Gil'] ), 'October 1, 2026', 'Made a mentor December 1, 2026', 'Open the mentor Example Gil' ), true ) );
@@ -154,9 +165,9 @@ $info = page( array( SHOW => 'info' ) );
 ck( 'the two lists inside Needs you that an old bookmark opens: those asked for more information, and those that wait for a second opinion', array( names( array( SHOW => 'info' ) ), names( array( SHOW => 'second' ) ) ), array( array( 'Example Cora' ), array( 'Example Dag' ) ) );
 ck( 'the filter names the one shown, with its count, after Needs you, and only while it is shown', array( choices_in( $info ), choices_in( page( array( SHOW => 'second' ) ) )[1], count( choices_in( $list ) ) ), array( array( 'Needs you 4', 'Asked for more information 1', 'Course pending 2', 'All 9', 'Made a mentor 1', 'Closed 1', 'Declined 1', 'Spam 1' ), 'Second opinion 1', 7 ) );
 ck( 'it is the one marked as shown', 1 === preg_match( '#<a [^>]*aria-current="[^"]*"[^>]*>\s*(?:<[^>]*>)*Asked for more information#', $info ), true );
-ck( 'each is reviewed from there, and its page leads back there', array( column( $info, 3 ), has( page( array( SHOW => 'info', ONE => (string) $ids['Cora'] ) ), 'href="' . esc_url( HERE . '&' . SHOW . '=info' ) . '"' ) ), array( array( 'Review Example Cora' ), true ) );
+ck( 'each is reviewed from there, and its page leads back there', array( column( $info, 3 ), has( page( array( SHOW => 'info', ONE => (string) $ids['Cora'] ) ), 'href="' . esc_url( HERE . '&' . SHOW . '=info' ) . '"' ) ), array( array( 'Approve Example Cora Review Example Cora' ), true ) );
 ck( 'All: the last one to apply first', names( array( SHOW => 'all' ) ), array( 'Example Ana', 'Example Dag', 'Example Cora', 'Example Ben', 'Example Eli', 'Example Fen', 'Example Gil', 'Example Ivo', 'Example Hana' ) );
-ck( 'the counts that do not add up say why: All leaves the spam out, Spam is in no other set, and the two parts are counted in Needs you too', array_map( static function ( $show ) { return 1 === preg_match( '#<p class="wpcpm-ui-list-head__note">(.*?\.)[ <]#', page( array( SHOW => $show ) ), $m ) ? $m[1] : ''; }, array( 'all', 'spam', 'info', 'second', 'needs' ) ), array( 'Applications taken for spam are only under Spam.', 'These are not counted under All.', 'These are counted under Needs you too.', 'These are counted under Needs you too.', 'Press Review to read the answers and decide.' ) );
+ck( 'the counts that do not add up say why: All leaves the spam out, Spam is in no other set, and the two parts are counted in Needs you too', array_map( static function ( $show ) { return 1 === preg_match( '#<p class="wpcpm-ui-list-head__note">(.*?\.)[ <]#', page( array( SHOW => $show ) ), $m ) ? $m[1] : ''; }, array( 'all', 'spam', 'info', 'second', 'needs' ) ), array( 'Applications taken for spam are only under Spam.', 'These are not counted under All.', 'These are counted under Needs you too.', 'These are counted under Needs you too.', 'Approve asks you once more before it sends the link to the mentors&#039; course.' ) );
 ck( 'sorted by name', names( array( SHOW => 'all', 'wpcpm_mentor_applications_sort' => 'applicant' ) )[0], 'Example Ana' );
 ck( 'an unknown set opens the first one', count( names( array( SHOW => 'everything' ) ) ), 4 );
 here();
@@ -180,9 +191,10 @@ $ids = several();
 $one = page( array( ONE => (string) $ids['Ana'] ) );
 ck( 'its page: who, when, and the way back', array( title_in( $one ), ledes_in( $one ) ), array( 'Example Ana', array( 'Applied December 20, 2026. Back to the applications' ) ) );
 ck( 'what is known of it', array_keys( facts_in( $one, 'Where it is' ) ), array( 'Where it is', 'Reference' ) );
-ck( 'its decisions: the one that takes it on first, the red ones last', decisions_in( $one ), array( 'Select for the course (blue)', 'Ask for more information', 'Second opinion', 'Decline (red)', 'Mark as spam (red)' ) );
-ck( 'and what each does, said before one is pressed', has( plain( $one ), 'Select for the course, Ask for more information and Decline email the applicant. Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.' ), true );
-ck( 'over the buttons, not under them, and once', array( 1 === preg_match( '#<h2 class="wpcpm-ui-h">Decide</h2><p class="wpcpm-ui-intro">Select for the course, Ask for more information and Decline email the applicant\.#', $one ), substr_count( $one, 'send nothing. The site asks you' ) ), array( true, 1 ) );
+ck( 'its decisions: the one that takes it on first, the red ones last', decisions_in( $one ), array( 'Approve (blue)', 'Ask for more information', 'Second opinion', 'Decline (red)', 'Mark as spam (red)' ) );
+ck( 'and what each does, said before one is pressed', has( plain( $one ), 'Approve, Ask for more information and Decline email the applicant. Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.' ), true );
+ck( 'over the buttons, not under them, and once', array( 1 === preg_match( '#<h2 class="wpcpm-ui-h">Decide</h2><span class="wpcpm-status [^"]*--amber[^"]*">.*?Needs you</span></div><p class="wpcpm-ui-intro">Approve, Ask for more information and Decline email the applicant\.#', $one ), substr_count( $one, 'send nothing. The site asks you' ) ), array( true, 1 ) );
+ck( 'the decision stands out as an orange notice while it is the reader\'s, and no longer once it is made', array_map( static function ( $who ) use ( $ids ) { $html = page( array( ONE => (string) $ids[ $who ] ) ); return array( has( $html, 'wpcpm-ui-decide wpcpm-ui-decide--waits' ), has( $html, 'class="wpcpm-ui-decide"' ) ); }, array( 'Ana', 'Ben', 'Cora', 'Dag', 'Eli', 'Hana', 'Ivo', 'Jon' ) ), array( array( true, false ), array( true, false ), array( true, false ), array( true, false ), array( false, true ), array( false, true ), array( false, true ), array( false, true ) ) );
 ck( 'under the answers, the way back up to the decisions', array( has( $one, 'href="#wpcpm-mentor-application-' . $ids['Ana'] . '"' ), has( $one, 'id="wpcpm-mentor-application-' . $ids['Ana'] . '"' ), strpos( plain( $one ), 'I lead a meetup.' ) < strpos( plain( $one ), 'Back to Decide' ), strpos( plain( $one ), 'Back to Decide' ) < strpos( plain( $one ), 'History' ) ), array( true, true, true, true ) );
 $asked = facts_in( $one, 'Answers' );
 ck( 'every answer, in the order asked, with whether the address is confirmed', array( $asked['Email address'] ?? ( $asked['Email'] ?? '' ), in_array( 'I lead a meetup.', $asked, true ), in_array( 'English, Polish', $asked, true ) ), array( 'ana@example.test (confirmed)', true, true ) );
@@ -190,18 +202,27 @@ ck( 'what the applicant did, the history says the applicant did', has( plain( $o
 ck( 'its history, the newest line first', array( has( plain( $one ), 'Confirmed the address' ), strpos( plain( $one ), 'Confirmed the address' ) < strpos( plain( $one ), 'Applied', strpos( plain( $one ), 'History' ) ) ), array( true, true ) );
 
 $held = page( array( ONE => (string) $ids['Ben'] ) );
-ck( 'an address not confirmed: no decision that emails them, but the link to send again, and why', array( decisions_in( $held ), facts_in( $held, 'Where it is' )['Address not confirmed'] ?? '' ), array( array( 'Send the confirmation link again', 'Second opinion', 'Mark as spam (red)' ), 'The applicant has not followed the link in the acknowledgement yet, so Select for the course, Ask for more information and Decline wait.' ) );
+ck( 'an address not confirmed: it can be approved all the same, the link can be sent again, and the page says what is missing', array( decisions_in( $held ), facts_in( $held, 'Where it is' )['Address not confirmed'] ?? '' ), array( array( 'Approve (blue)', 'Send the confirmation link again', 'Second opinion', 'Mark as spam (red)' ), 'They have not opened the link that confirms their email address. Ask for more information and Decline wait until they do.' ) );
+$warns = 'Approve them only if you know that the address is theirs.';
+ck( '  it says when to approve and when to wait, over the buttons and at the question itself, and of no other applicant', array( has( plain( $held ), 'Decide Needs you They have not opened the link that confirms their email address. ' . $warns . ' If you do not, send them the link and wait. Second opinion and Mark as spam send nothing.' ), substr_count( plain( $held ), $warns ), substr_count( plain( $one ), $warns ) ), array( true, 2, 0 ) );
+press( $held, 'Approve and send the email' );
+ck( '  approved, they get the email with the link to the course, and their address is not said to be confirmed', array( App::state_of( App::application( $ids['Ben'] ) ), $GLOBALS['mail'], App::is_confirmed( $ids['Ben'] ) ), array( 'selected', array( array( 'mentor-selected', 'ben@example.test' ) ), false ) );
+$GLOBALS['mail'] = array();
+update_post_meta( $ids['Hana'], App::META_VERIFIED, '' );
+ck( '  and so it is for one that closed before they confirmed it', decisions_in( page( array( ONE => (string) $ids['Hana'] ) ) ), array( 'Approve (blue)' ) );
+$ids  = several();
+$held = page( array( ONE => (string) $ids['Ben'] ) );
 ck( 'what the form\'s checks found', array_keys( facts_in( $held, 'Where it is' ) ), array( 'Where it is', 'Possible duplicate', 'Address not confirmed', 'Reference' ) );
 $dag = page( array( ONE => (string) $ids['Dag'] ) );
 ck( 'a colleague\'s note is in the history', has( plain( $dag ), 'Asked for a second opinion December 16, 2026 at 10:00 am' ) || has( plain( $dag ), 'Please read the last answer.' ), true );
 $eli = page( array( ONE => (string) $ids['Eli'] ) );
-ck( 'one that waits for the course: what the check found, and its two decisions', array( facts_in( $eli, 'Where it is' )['Course'] ?? '', decisions_in( $eli ) ), array( 'Not checked yet: the Mentor Status Checker reads the profile on its next run.', array( 'The course is completed (blue)', 'Withdraw (red)' ) ) );
+ck( 'one that waits for the course: what the check found, and its two decisions', array( facts_in( $eli, 'Where it is' )['Course'] ?? '', decisions_in( $eli ) ), array( 'Not checked yet: the Mentor Status Checker reads the profile on its next run.', array( 'Make active mentor (blue)', 'Withdraw (red)' ) ) );
 ck( 'an application brought here with its address never confirmed is not said to wait for that', array_keys( facts_in( page( array( ONE => (string) $ids['Fen'] ) ), 'Where it is' ) ), array( 'Where it is', 'Course', 'Reference' ) );
 $gil = page( array( ONE => (string) $ids['Gil'] ) );
 ck( 'one made a mentor: the account, the invitation and the way to the mentor', array( facts_in( $gil, 'Where it is' )['Account'] ?? '', isset( facts_in( $gil, 'Where it is' )['Invitation'] ), has( plain( $gil ), 'Open the mentor' ), has( $gil, 'wpcpm-ui-decide' ) ), array( 'gil-example', true, true, false ) );
 unset( $GLOBALS['users'][70] );
 ck( 'whose account is gone since: it says so, and leads nowhere', array( facts_in( $gil = page( array( ONE => (string) $ids['Gil'] ) ), 'Where it is' )['Account'] ?? '', has( plain( $gil ), 'Open the mentor' ) ), array( 'The account made for this mentor no longer exists.', false ) );
-ck( 'the closed ones: Select after all, or back in the queue', array( decisions_in( page( array( ONE => (string) $ids['Hana'] ) ) ), decisions_in( page( array( ONE => (string) $ids['Ivo'] ) ) ), decisions_in( page( array( ONE => (string) $ids['Jon'] ) ) ) ), array( array( 'Select for the course (blue)' ), array( 'Select for the course (blue)' ), array( 'Put back in the queue' ) ) );
+ck( 'the closed ones: Select after all, or back in the queue', array( decisions_in( page( array( ONE => (string) $ids['Hana'] ) ) ), decisions_in( page( array( ONE => (string) $ids['Ivo'] ) ) ), decisions_in( page( array( ONE => (string) $ids['Jon'] ) ) ) ), array( array( 'Approve (blue)' ), array( 'Approve (blue)' ), array( 'Put back in the queue' ) ) );
 ck( 'an ID the site does not hold: the list, and that it is no longer kept', array_map( static function ( $id ) { $html = page( array( ONE => $id ) ); return array( title_in( $html ), told_in( $html ) ); }, array( '99999', 'x', '9' ) ), array_fill( 0, 3, array( 'Mentor applications', array( 'warning: That application is no longer kept.' ) ) ) );
 
 echo "\n=== The decisions ===\n";
@@ -209,9 +230,9 @@ echo "\n=== The decisions ===\n";
 $ids  = several();
 $at   = array( SHOW => 'all', FIND => 'Ana', 'wpcpm_mentor_applications_sort' => 'applicant' );
 $one  = page( $at + array( ONE => (string) $ids['Ana'] ) );
-$went = press( $one, 'Select and send the email', array( Queue::FIELD_NOTE => 'Runs a meetup.' ) );
+$went = press( $one, 'Approve and send the email', array( Queue::FIELD_NOTE => 'Runs a meetup.' ) );
 ck( 'Select, with a note: the state, the email and the history are the tab\'s', array( App::state_of( App::application( $ids['Ana'] ) ), $GLOBALS['mail'], array_slice( App::events( $ids['Ana'] ), -1 )[0]['note'] ), array( 'selected', array( array( 'mentor-selected', 'ana@example.test' ) ), 'Runs a meetup.' ) );
-ck( 'and it comes back to the page it was pressed on, which leads to the list as it stood', array( way( $went ), told_in( $back = page( way( $went ) ) ), has( $back, esc_url( HERE . '&' . SHOW . '=all&' . FIND . '=Ana&wpcpm_mentor_applications_sort=applicant' ) ) ), array( $at + array( ONE => (string) $ids['Ana'] ), array( 'success: Example Ana (' . App::reference( $ids['Ana'] ) . '): The applicant is selected, and the selection email with the mentors\' course invitation link is sent. The application waits for the course under Course pending.' ), true ) );
+ck( 'and it comes back to the page it was pressed on, which leads to the list as it stood', array( way( $went ), told_in( $back = page( way( $went ) ) ), has( $back, esc_url( HERE . '&' . SHOW . '=all&' . FIND . '=Ana&wpcpm_mentor_applications_sort=applicant' ) ) ), array( $at + array( ONE => (string) $ids['Ana'] ), array( 'success: Example Ana (' . App::reference( $ids['Ana'] ) . '): The applicant is approved, and the email with the link to the mentors\' course is sent. The application waits for the course under Course pending.' ), true ) );
 $ids = several();
 $one = page( array( ONE => (string) $ids['Ana'] ) );
 press( $one, 'Ask for a second opinion', array( Queue::FIELD_NOTE => 'Short' ) );
@@ -226,13 +247,92 @@ press( page( array( ONE => (string) $ids['Jon'] ) ), 'Put back in the queue' );
 ck( 'the link again, spam, and back in the queue', array( $GLOBALS['mail'], App::state_of( App::application( $ids['Ben'] ) ), App::state_of( App::application( $ids['Jon'] ) ) ), array( array( array( 'mentor-application-received', 'ben@example.test' ), array( 'mentor-application-received', 'jon@example.test' ) ), 'spam', 'new' ) );
 press( page( array( ONE => (string) $ids['Eli'] ) ), 'Make Example Eli a mentor', array( Queue::FIELD_NOTE => 'Saw the certificate.' ) );
 press( page( array( ONE => (string) $ids['Fen'] ) ), 'Withdraw the application', array( Queue::FIELD_NOTE => 'Wrote that they have no time.' ) );
-ck( 'The course is completed and Withdraw', array( WPCPM_Mentor_Activation::$calls, App::state_of( App::application( $ids['Fen'] ) ), WPCPM_Mentor_Checker_Slack::$flushed ), array( array( array( $ids['Eli'], 9, 'Saw the certificate.' ) ), 'lapsed', 1 ) );
+ck( 'Make active mentor and Withdraw', array( WPCPM_Mentor_Activation::$calls, App::state_of( App::application( $ids['Fen'] ) ), WPCPM_Mentor_Checker_Slack::$flushed ), array( array( array( $ids['Eli'], 9, 'Saw the certificate.' ) ), 'lapsed', 1 ) );
 $ids = several();
 $one = page( array( ONE => (string) $ids['Ana'] ) );
 press( page( array( ONE => (string) $ids['Ana'] ), 11 ), 'Decline and send the email', array(), 11 );
 $GLOBALS['mail'] = array();
-press( $one, 'Select and send the email' );
+press( $one, 'Approve and send the email' );
 ck( 'one a colleague decided meanwhile is not decided twice, and the message says who did', array( $GLOBALS['mail'], App::state_of( App::application( $ids['Ana'] ) ), has( told_in( page( array( ONE => (string) $ids['Ana'] ) ) )[0] ?? '', 'Example Olaf already decided this application: declined' ) ), array( array(), 'declined', true ) );
+
+echo "\n=== The three steps ===\n";
+
+/** Whether the page's decision is the orange notice. */
+function waits_in( $html ) { return has( $html, 'wpcpm-ui-decide wpcpm-ui-decide--waits' ); }
+
+/** The steps of a page: each its words, and whether it is done or the one now. */
+function stages_in( $html ) {
+	$list = (string) strstr( (string) strstr( $html, '<ol class="wpcpm-ui-stages"' ), '</ol>', true );
+	preg_match_all( '#<li class="([^"]*)"([^>]*)>(.*?)</li>#s', $list, $m, PREG_SET_ORDER );
+
+	return array_map( static function ( $li ) { return array( has( $li[1], '--done' ) ? 'done' : ( has( $li[2], 'aria-current="step"' ) ? 'now' : '' ), plain( $li[3] ) ); }, $m );
+}
+
+$ids = several();
+$GLOBALS['settings']['checker_cron_enabled']  = true;
+$GLOBALS['settings']['checker_cron_promotes'] = true;
+$of  = static function ( $who ) use ( &$ids ) { return stages_in( page( array( ONE => (string) $ids[ $who ] ) ) ); };
+ck( 'a new application: approve, then the course, then an active mentor, and the first is the one now', $of( 'Ana' ), array(
+	array( 'now', '1 You approve They get an email with the link to the mentors\' course.' ),
+	array( '', '2 They complete the course The site looks for it on their WordPress.org profile every day.' ),
+	array( '', '3 Active mentor The site makes their account and emails the invitation.' ),
+) );
+ck( 'the same while it is held, waits for an answer or for a colleague', array( $of( 'Ben' ) === $of( 'Ana' ), $of( 'Cora' ) === $of( 'Ana' ), $of( 'Dag' ) === $of( 'Ana' ) ), array( true, true, true ) );
+ck( 'approved: the day, and the course is the step now', array_slice( $of( 'Eli' ), 0, 2 ), array( array( 'done', '1 You approve Done November 25, 2026' ), array( 'now', '2 They complete the course The site looks for it on their WordPress.org profile every day.' ) ) );
+ck( 'a mentor: all three are done', array( array_column( $of( 'Gil' ), 0 ), $of( 'Gil' )[2][1] ), array( array( 'done', 'done', 'done' ), '3 Active mentor Done December 1, 2026' ) );
+ck( 'a closed, a declined and a spam application have no steps to take', array( $of( 'Hana' ), $of( 'Ivo' ), $of( 'Jon' ) ), array( array(), array(), array() ) );
+$told = array();
+foreach ( array( 'looks alone' => array( true, false, true ), 'daily check off' => array( false, true, true ), 'nobody is made a mentor' => array( true, true, false ) ) as $is => $set ) {
+	list( $GLOBALS['settings']['checker_cron_enabled'], $GLOBALS['settings']['checker_cron_promotes'], $GLOBALS['settings']['mentor_activation_enabled'] ) = $set;
+	$told[ $is ] = array_column( array_slice( $of( 'Eli' ), 1 ), 1 );
+}
+ck( 'the steps say what the settings make of them: who looks for the course, and who makes the mentor', $told, array(
+	'looks alone'             => array( '2 They complete the course The site looks for it on their WordPress.org profile every day.', '3 Active mentor You press Make active mentor. The site makes their account and emails the invitation.' ),
+	'daily check off'         => array( '2 They complete the course The site does not look for it by itself now.', '3 Active mentor You press Make active mentor. The site makes their account and emails the invitation.' ),
+	'nobody is made a mentor' => array( '2 They complete the course The site looks for it on their WordPress.org profile every day.', '3 Active mentor Waits: Make mentors from applications is off in Settings.' ),
+) );
+
+$lines = array();
+foreach ( array( 'by itself' => array( true, true, true ), 'looks alone' => array( true, false, true ), 'daily check off' => array( false, false, true ), 'off, the other box still ticked' => array( false, true, true ), 'nobody is made a mentor' => array( true, true, false ) ) as $is => $set ) {
+	list( $GLOBALS['settings']['checker_cron_enabled'], $GLOBALS['settings']['checker_cron_promotes'], $GLOBALS['settings']['mentor_activation_enabled'] ) = $set;
+	$lines[ $is ] = says_in( page( array( ONE => (string) $ids['Eli'] ) ) );
+}
+$by_hand = 'The site does not look for the course by itself now. Press Make active mentor once you know that the applicant completed it.';
+ck( 'and the line over the decisions says the same as the steps, whatever the settings', $lines, array(
+	'by itself'                       => 'The site looks for the course on the applicant\'s WordPress.org profile every day, and makes them a mentor when it shows. Press Make active mentor if you know already that they completed it.',
+	'looks alone'                     => 'The site looks for the course on the applicant\'s WordPress.org profile every day. Press Make active mentor once it shows, or sooner if you know already that they completed it.',
+	'daily check off'                 => $by_hand,
+	'off, the other box still ticked' => $by_hand,
+	'nobody is made a mentor'         => '',
+) );
+$GLOBALS['settings']['mentor_activation_enabled'] = true;
+$before = waits_in( page( array( ONE => (string) $ids['Eli'] ) ) );
+App::note_check( $ids['Eli'], 'completed', '' );
+$ready = page( array( ONE => (string) $ids['Eli'] ) );
+ck( 'once the course shows, the press is what is left: the third step is the one now, and the decision is the reader\'s', array( $before, waits_in( $ready ), array_column( stages_in( $ready ), 0 ), stages_in( $ready )[2][1] ), array( false, true, array( 'done', 'done', 'now' ), '3 Active mentor You press Make active mentor. The site makes their account and emails the invitation.' ) );
+$GLOBALS['settings']['mentor_activation_enabled'] = false;
+$off = page( array( ONE => (string) $ids['Eli'] ) );
+ck( 'while nobody is made a mentor the third step is the one now too, says what it waits for, and nothing is asked of the reader', array( waits_in( $off ), array_column( stages_in( $off ), 0 ), stages_in( $off )[2][1] ), array( false, array( 'done', 'done', 'now' ), '3 Active mentor Waits: Make mentors from applications is off in Settings.' ) );
+unset( $GLOBALS['settings']['checker_cron_enabled'], $GLOBALS['settings']['checker_cron_promotes'], $GLOBALS['settings']['mentor_activation_enabled'] );
+
+echo "\n=== No address, and one never written to ===\n";
+
+here();
+$none = applied( 'Nell', 'new', '2026-12-20', '2026-12-22', array( 'fields' => array( 'email' => '' ), 'confirmed' => false ) );
+$gone = applied( 'Nora', 'declined', '2026-12-20', '2026-12-22', array( 'fields' => array( 'email' => '' ), 'confirmed' => false ) );
+$list = page();
+$html = page( array( ONE => (string) $none ) );
+ck( 'an application with no address has Review alone on the list, and on its page no Approve and the reason', array( has( plain( $list ), 'Review Example Nell' ), has( plain( $list ), 'Approve Example Nell' ), preg_grep( '/^Approve/', decisions_in( $html ) ), says_in( $html ) ), array( true, false, array(), 'This application holds no email address, so it cannot be approved. Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.' ) );
+ck( 'and so has a declined one', array( preg_grep( '/^Approve/', decisions_in( page( array( ONE => (string) $gone ) ) ) ), has( plain( page( array( ONE => (string) $gone ) ) ), 'This application holds no email address, so it cannot be approved.' ) ), array( array(), true ) );
+$never = applied( 'Olga', 'new', '2026-12-20', '2026-12-22', array( 'signals' => array( WPCPM_Mentor_Application_Form::SIGNAL_MAIL_FAILED ), 'confirmed' => false ) );
+$wait  = applied( 'Pia', 'new', '2026-12-20', '2026-12-22', array( 'confirmed' => false ) );
+$again = applied( 'Rosa', 'declined', '2026-12-20', '2026-12-22', array( 'confirmed' => false ) );
+$told  = array_map( static function ( $id ) { return says_in( page( array( ONE => (string) $id ) ) ); }, array( $never, $wait, $again ) );
+ck( 'the warning blames nobody: one the site never wrote to was never sent the link', array( 0 === strpos( $told[0], 'They were never sent the link that confirms their email address. Approve them only if you know that the address is theirs.' ), 0 === strpos( $told[1], 'They have not opened the link that confirms their email address. Approve them only if you know that the address is theirs.' ) ), array( true, true ) );
+$moved = applied( 'Sven', 'declined', '2026-12-20', '2026-12-22', array( 'confirmed' => false ) );
+update_post_meta( $moved, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000009' );
+ck( 'nor is one brought over from Airtable said to have left a link unopened: this site never sent it', has( says_in( page( array( ONE => (string) $moved ) ) ), 'They were never sent the link that confirms their email address.' ), true );
+ck( 'a declined one with such an address says what Approve does, and warns', $told[2], 'Approve takes the application up again: the applicant gets an email with the link to the mentors\' course. They have not opened the link that confirms their email address. Approve them only if you know that the address is theirs.' );
 
 echo "\n=== A language the list lacks ===\n";
 
@@ -285,7 +385,7 @@ ck( 'nor does the last thing that happened to an active one, which its deletion 
 $id  = $named( 'declined' );
 $one = page( array( ONE => (string) $id ) );
 press( $one, 'Add to the list' );
-press( str_replace( 'value="declined"', 'value="new"', $one ), 'Select and send the email' );
+press( str_replace( 'value="declined"', 'value="new"', $one ), 'Approve and send the email' );
 ck( 'and it is never taken for the decision', has( told_in( page( array( ONE => (string) $id ) ) )[0] ?? '', 'already decided this application: declined' ), true );
 // Typed all in capitals or all in small letters, it is written on the forms as the other names are.
 $shouted = array();

@@ -298,7 +298,7 @@ class WPCPM_Mentor_Checker_Runner {
 			'application' => (int) $post->ID,
 			'name'        => WPCPM_Mentor_Application::name_of( $post ),
 			'profile'     => WPCPM_Mentor_Application::profile_url( WPCPM_Mentor_Application::handle_of( $post ) ),
-			'status'      => __( 'Selected on this site', 'wpcredits-program-manager' ),
+			'status'      => __( 'Approved on this site', 'wpcredits-program-manager' ),
 			'source'      => 'site',
 		);
 	}

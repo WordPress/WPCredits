@@ -39,6 +39,9 @@ final class WPCPM_Mentor_Applications_View {
 	/** The one application shown, by its ID. */
 	const ARG_ONE = 'wpcpm_mentor_applications_one';
 
+	/** The argument of Approve on the list: the application's page opens with the question of Approve open. */
+	const ARG_APPROVE = 'wpcpm_mentor_applications_approve';
+
 	/** The ones an Administrator has to decide. */
 	const NEEDS = 'needs';
 
@@ -559,12 +562,12 @@ final class WPCPM_Mentor_Applications_View {
 		}
 
 		if ( ! WPCPM_Settings::get_value( 'checker_cron_enabled', false ) ) {
-			return __( 'When you know that somebody has completed the course, select them and press The course is completed. They become a mentor and get an invitation.', 'wpcredits-program-manager' );
+			return __( 'When you know that somebody has completed the course, select them and press Make active mentor. They get an invitation.', 'wpcredits-program-manager' );
 		}
 
 		return WPCPM_Settings::get_value( 'checker_cron_promotes', false )
-			? __( 'Every day the site looks for the course on their WordPress.org profiles, and makes a mentor of each one who has completed it. If you know that somebody has, select them and press The course is completed. They become a mentor and get an invitation.', 'wpcredits-program-manager' )
-			: __( 'Every day the site looks for the course on their WordPress.org profiles. When a row says that it shows, or you know it yourself, select the applicant and press The course is completed. They become a mentor and get an invitation.', 'wpcredits-program-manager' );
+			? __( 'Every day the site looks for the course on their WordPress.org profiles, and makes a mentor of each one who has completed it. If you know that somebody has, select them and press Make active mentor. They get an invitation.', 'wpcredits-program-manager' )
+			: __( 'Every day the site looks for the course on their WordPress.org profiles. When a row says that it shows, or you know it yourself, select the applicant and press Make active mentor. They get an invitation.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -577,18 +580,18 @@ final class WPCPM_Mentor_Applications_View {
 	private static function purpose( string $show ): string {
 		switch ( $show ) {
 			case self::NEEDS:
-				return __( 'Press Review to read the answers and decide.', 'wpcredits-program-manager' );
+				return __( 'Approve asks you once more before it sends the link to the mentors\' course. Review shows the answers and every other decision.', 'wpcredits-program-manager' );
 			case self::INFO:
 			case self::SECOND:
-				return __( 'These are counted under Needs you too. Press Review to read the answers and decide.', 'wpcredits-program-manager' );
+				return __( 'These are counted under Needs you too. Approve asks you once more before it sends the link to the mentors\' course. Review shows the answers and every other decision.', 'wpcredits-program-manager' );
 			case self::COURSE:
 				return self::course_purpose();
 			case self::MADE:
 				return __( 'Press a name to read the application. Open the mentor shows their account and their students.', 'wpcredits-program-manager' );
 			case self::LAPSED:
-				return __( 'The course did not show in time, or the applicant withdrew. Press a name to read the application, or to select it after all.', 'wpcredits-program-manager' );
+				return __( 'The course did not show in time, or the applicant withdrew. Press a name to read the application, or to approve it after all.', 'wpcredits-program-manager' );
 			case self::DECLINED:
-				return __( 'Press a name to read the application, or to select it after all.', 'wpcredits-program-manager' );
+				return __( 'Press a name to read the application, or to approve it after all.', 'wpcredits-program-manager' );
 			case self::SPAM:
 				return __( 'These are not counted under All. Press a name to read the application, or to put it back in the queue.', 'wpcredits-program-manager' );
 		}
@@ -685,19 +688,19 @@ final class WPCPM_Mentor_Applications_View {
 		$closes   = WPCPM_Mentor_Application::closes_at( $row['post'] );
 
 		if ( 0 === $closes ) {
-			/* translators: %s: the day the applicant was selected. */
-			return sprintf( __( 'Selected %s', 'wpcredits-program-manager' ), $selected );
+			/* translators: %s: the day the applicant was approved. */
+			return sprintf( __( 'Approved %s', 'wpcredits-program-manager' ), $selected );
 		}
 
 		$by = WPCPM_Mentor_Application::closes_by( $row['post'] );
 
 		if ( $by > 0 ) {
-			/* translators: 1: the day the applicant was selected, 2: the last day the application closes on, its closing day being over. */
-			return sprintf( __( 'Selected %1$s, closes by %2$s', 'wpcredits-program-manager' ), $selected, WPCPM_Dates::day( $by ) );
+			/* translators: 1: the day the applicant was approved, 2: the last day the application closes on, its closing day being over. */
+			return sprintf( __( 'Approved %1$s, closes by %2$s', 'wpcredits-program-manager' ), $selected, WPCPM_Dates::day( $by ) );
 		}
 
-		/* translators: 1: the day the applicant was selected, 2: the day the application closes. */
-		return sprintf( __( 'Selected %1$s, closes %2$s', 'wpcredits-program-manager' ), $selected, WPCPM_Dates::day( $closes ) );
+		/* translators: 1: the day the applicant was approved, 2: the day the application closes. */
+		return sprintf( __( 'Approved %1$s, closes %2$s', 'wpcredits-program-manager' ), $selected, WPCPM_Dates::day( $closes ) );
 	}
 
 	/**
@@ -972,10 +975,41 @@ final class WPCPM_Mentor_Applications_View {
 	 */
 	private static function action( array $row, array $mentors, array $chosen ): string {
 		if ( self::NEEDS === $row['set'] ) {
-			return self::review( $row, WPCPM_List_State::address( self::one_url( $row['id'] ), $chosen ), 'quiet' );
+			$page = WPCPM_List_State::address( self::one_url( $row['id'] ), $chosen );
+
+			return self::approve( $row, $page ) . ' ' . self::review( $row, $page, 'quiet' );
 		}
 
 		return self::MADE === $row['set'] ? self::mentor_button( $row, $mentors, 'quiet' ) : '';
+	}
+
+	/**
+	 * Approve on the list: the application's page with the question open, over the answers it is decided on (1.123.174).
+	 *
+	 * @param array  $row  A row of `read()`.
+	 * @param string $page The application's page, not escaped.
+	 * @return string Escaped markup; '' for an application with no address to send the link to.
+	 */
+	private static function approve( array $row, string $page ): string {
+		return '' === (string) WPCPM_Mentor_Application::email_of( $row['post'] ) ? '' : WPCPM_UI::button(
+			array(
+				'label'   => __( 'Approve', 'wpcredits-program-manager' ),
+				'kind'    => 'secondary',
+				'href'    => WPCPM_List_State::address( $page, array( self::ARG_APPROVE => '1' ) ) . '#' . self::decide_id( $row['id'] ),
+				'context' => $row['name'],
+				'side'    => 'front',
+			)
+		);
+	}
+
+	/**
+	 * The id of an application's decisions, which the page's links lead to.
+	 *
+	 * @param int $id The application.
+	 * @return string
+	 */
+	private static function decide_id( int $id ): string {
+		return 'wpcpm-mentor-application-' . $id;
 	}
 
 	/**
@@ -1143,6 +1177,8 @@ final class WPCPM_Mentor_Applications_View {
 			echo WPCPM_UI::actions( array( $mentor ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		}
 
+		echo WPCPM_UI::stages( self::stages( $row ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::stages().
+
 		$decide = self::render_decide( $row, $chosen );
 
 		$language = static function () use ( $row, $chosen ): void {
@@ -1163,6 +1199,78 @@ final class WPCPM_Mentor_Applications_View {
 
 		self::render_history( $row );
 		echo '</article>';
+	}
+
+	/**
+	 * The three steps from an application to an active mentor, and which is the one now: who reads an application sees what
+	 * Approve begins, and that the rest comes by itself where the settings have it so.
+	 *
+	 * @param array $row A row of `read()`.
+	 * @return array[] As `WPCPM_UI::stages()` takes them; none for an application that is closed, declined or spam.
+	 */
+	private static function stages( array $row ): array {
+		$at = array(
+			self::NEEDS  => 0,
+			self::COURSE => 1,
+			self::MADE   => 3,
+		)[ $row['set'] ] ?? -1;
+
+		if ( $at < 0 ) {
+			return array();
+		}
+
+		// The course shows: what is left is the third step, by the reader's press or once the setting is on again.
+		$at     = self::COURSE === $row['set'] && WPCPM_Mentor_Application::course_shows( $row['post'] ) ? 2 : $at;
+		$makes  = __( 'You press Make active mentor. The site makes their account and emails the invitation.', 'wpcredits-program-manager' );
+		$looks  = (bool) WPCPM_Settings::get_value( 'checker_cron_enabled', false );
+		$stages = array(
+			array(
+				'title' => __( 'You approve', 'wpcredits-program-manager' ),
+				'says'  => __( 'They get an email with the link to the mentors\' course.', 'wpcredits-program-manager' ),
+				'done'  => WPCPM_Mentor_Application::last_at( $row['id'], WPCPM_Mentor_Application::EVENT_SELECTED ),
+			),
+			array(
+				'title' => __( 'They complete the course', 'wpcredits-program-manager' ),
+				'says'  => $looks ? __( 'The site looks for it on their WordPress.org profile every day.', 'wpcredits-program-manager' ) : __( 'The site does not look for it by itself now.', 'wpcredits-program-manager' ),
+				'done'  => 0,
+			),
+			array(
+				'title' => __( 'Active mentor', 'wpcredits-program-manager' ),
+				'says'  => $at < 2 && self::makes_by_itself() ? __( 'The site makes their account and emails the invitation.', 'wpcredits-program-manager' ) : $makes,
+				'done'  => self::MADE === $row['set'] ? WPCPM_Mentor_Application_Queue::activated_time( $row['post'] ) : 0,
+			),
+		);
+
+		if ( ! WPCPM_Mentor_Activation::enabled() ) {
+			$stages[2]['says'] = __( 'Waits: Make mentors from applications is off in Settings.', 'wpcredits-program-manager' );
+		}
+
+		foreach ( $stages as $i => $stage ) {
+			$stages[ $i ]['state'] = $i < $at ? 'done' : ( $i === $at ? 'now' : '' );
+			// What is done says its day where the record has one, and no more what would happen.
+			$stages[ $i ]['says'] = $i < $at ? ( $stage['done'] > 0 ? (string) WPCPM_Dates::day( $stage['done'] ) : '' ) : $stage['says'];
+		}
+
+		return $stages;
+	}
+
+	/**
+	 * Whether the daily check makes a mentor of an applicant whose course shows, with no press.
+	 *
+	 * @return bool
+	 */
+	private static function makes_by_itself(): bool {
+		return WPCPM_Mentor_Activation::enabled() && WPCPM_Settings::get_value( 'checker_cron_enabled', false ) && WPCPM_Settings::get_value( 'checker_cron_promotes', false );
+	}
+
+	/**
+	 * Whether all that is left of an application is the press that makes a mentor: approved, and the course shows.
+	 *
+	 * @param array $row A row of `read()`.
+	 * @return bool
+	 */
+	private static function is_ready( array $row ): bool {
+		return self::COURSE === $row['set'] && WPCPM_Mentor_Activation::enabled() && WPCPM_Mentor_Application::course_shows( $row['post'] );
 	}
 
 	/**
@@ -1297,8 +1405,8 @@ final class WPCPM_Mentor_Applications_View {
 	/**
 	 * Print the decisions an application's state allows, each its own form, and what they do.
 	 *
-	 * One that would email somebody whose address is not confirmed is not offered: the press would be refused, and the page
-	 * says what to do instead.
+	 * Ask for more information and Decline are not offered while the address is not confirmed: the press would be refused,
+	 * and the page says what to do instead. Approve is, with the warning that the email goes to that address (1.123.174).
 	 *
 	 * @param array $row    A row of `read()`.
 	 * @param array $chosen `carried()`.
@@ -1307,7 +1415,8 @@ final class WPCPM_Mentor_Applications_View {
 	private static function render_decide( array $row, array $chosen ): string {
 		$id        = '';
 		$offered   = array_diff_key( WPCPM_Mentor_Application_Queue::offered( $row['post'], $row['state'] ), array( 'airtable' => 1 ) );
-		$offered   = self::reachable( $row ) ? $offered : array_diff_key( $offered, array_flip( array( 'select', 'info', 'decline' ) ) );
+		$offered   = self::reachable( $row ) ? $offered : array_diff_key( $offered, array_flip( '' === (string) WPCPM_Mentor_Application::email_of( $row['post'] ) ? array( 'select', 'info', 'decline' ) : array( 'info', 'decline' ) ) );
+		$asks      = '' !== self::asked( self::ARG_APPROVE );
 		$decisions = array();
 
 		foreach ( $offered as $key => $one ) {
@@ -1329,7 +1438,7 @@ final class WPCPM_Mentor_Applications_View {
 				'confirm'       => $takes_note ? '' : (string) ( $one['confirm'] ?? '' ),
 				'confirm_label' => $panel['button'] ?? '',
 				'fields'        => $takes_note ? WPCPM_UI::intro( $panel['says'] ) . self::note_field( (string) $key, $row['id'], ! empty( $one['needed'] ), is_string( $kept ) ? $kept : '', $problem ) : '',
-				'open'          => is_string( $kept ) || '' !== $problem,
+				'open'          => is_string( $kept ) || '' !== $problem || ( $asks && 'select' === $key ),
 				'form_attrs'    => array(
 					'method'          => 'post',
 					'action'          => admin_url( 'admin-post.php' ),
@@ -1345,7 +1454,7 @@ final class WPCPM_Mentor_Applications_View {
 		$says = self::hint( $row );
 
 		if ( array() !== $decisions ) {
-			$id    = 'wpcpm-mentor-application-' . $row['id'];
+			$id    = self::decide_id( $row['id'] );
 			$drawn = WPCPM_UI::decide(
 				array(
 					'id'        => $id,
@@ -1353,6 +1462,7 @@ final class WPCPM_Mentor_Applications_View {
 					'side'      => 'front',
 					'context'   => $row['name'],
 					'says'      => $says,
+					'waits'     => self::NEEDS === $row['set'] || self::is_ready( $row ),
 					'decisions' => $decisions,
 				)
 			);
@@ -1375,8 +1485,8 @@ final class WPCPM_Mentor_Applications_View {
 	private static function panel( string $key, array $row ): array {
 		$panels = array(
 			'select'   => array(
-				'says'   => __( 'The applicant gets the selection email, with the link to the mentors\' course. The application then waits under Course pending.', 'wpcredits-program-manager' ),
-				'button' => __( 'Select and send the email', 'wpcredits-program-manager' ),
+				'says'   => ( self::reachable( $row ) ? '' : WPCPM_Mentor_Application_Queue::unconfirmed_warning( $row['post'] ) . ' ' ) . __( 'The applicant gets an email with the link to the mentors\' course. The application then waits under Course pending.', 'wpcredits-program-manager' ),
+				'button' => __( 'Approve and send the email', 'wpcredits-program-manager' ),
 			),
 			'info'     => array(
 				'says'   => __( 'The applicant gets the email that asks for more information. Your note is not in it.', 'wpcredits-program-manager' ),
@@ -1475,23 +1585,57 @@ final class WPCPM_Mentor_Applications_View {
 		switch ( $row['set'] ) {
 			case self::NEEDS:
 				return self::reachable( $row )
-					? __( 'Select for the course, Ask for more information and Decline email the applicant. Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.', 'wpcredits-program-manager' )
-					: __( 'Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.', 'wpcredits-program-manager' );
+					? __( 'Approve, Ask for more information and Decline email the applicant. Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.', 'wpcredits-program-manager' )
+					: self::unconfirmed_hint( $row );
 			case self::COURSE:
-				if ( WPCPM_Mentor_Activation::enabled() && WPCPM_Mentor_Application::course_shows( $row['post'] ) ) {
-					return __( 'The course shows on the applicant\'s WordPress.org profile. Press The course is completed to make them a mentor.', 'wpcredits-program-manager' );
+				if ( self::is_ready( $row ) ) {
+					return __( 'The course shows on the applicant\'s WordPress.org profile. Press Make active mentor.', 'wpcredits-program-manager' );
 				}
 
-				return WPCPM_Mentor_Activation::enabled() ? __( 'The site looks for the course on the applicant\'s WordPress.org profile every day, and makes them a mentor when it shows. Press The course is completed if you know already.', 'wpcredits-program-manager' ) : '';
+				if ( ! WPCPM_Mentor_Activation::enabled() ) {
+					return '';
+				}
+
+				if ( self::makes_by_itself() ) {
+					return __( 'The site looks for the course on the applicant\'s WordPress.org profile every day, and makes them a mentor when it shows. Press Make active mentor if you know already that they completed it.', 'wpcredits-program-manager' );
+				}
+
+				return WPCPM_Settings::get_value( 'checker_cron_enabled', false )
+					? __( 'The site looks for the course on the applicant\'s WordPress.org profile every day. Press Make active mentor once it shows, or sooner if you know already that they completed it.', 'wpcredits-program-manager' )
+					: __( 'The site does not look for the course by itself now. Press Make active mentor once you know that the applicant completed it.', 'wpcredits-program-manager' );
 			case self::LAPSED:
 			case self::DECLINED:
-				return self::reachable( $row )
-					? __( 'Select for the course takes the application up again: the applicant gets the selection email, with the link to the mentors\' course.', 'wpcredits-program-manager' )
-					: __( 'This applicant never confirmed their address, so no email can go to them, and the application cannot be selected.', 'wpcredits-program-manager' );
+				$again = __( 'Approve takes the application up again: the applicant gets an email with the link to the mentors\' course.', 'wpcredits-program-manager' );
+
+				if ( self::reachable( $row ) ) {
+					return $again;
+				}
+
+				return '' === (string) WPCPM_Mentor_Application::email_of( $row['post'] ) ? self::unconfirmed_hint( $row ) : $again . ' ' . self::unconfirmed_hint( $row );
 			case self::SPAM:
 				return __( 'Put back in the queue returns the application to Needs you. An applicant who never had the acknowledgement gets it then.', 'wpcredits-program-manager' );
 		}
 
 		return '';
+	}
+
+	/**
+	 * What the decisions do for somebody whose address is not confirmed: when to approve them, and when to wait.
+	 *
+	 * @param array $row A row of `read()`.
+	 * @return string
+	 */
+	private static function unconfirmed_hint( array $row ): string {
+		$open = self::NEEDS === $row['set'];
+
+		if ( '' === (string) WPCPM_Mentor_Application::email_of( $row['post'] ) ) {
+			$none = __( 'This application holds no email address, so it cannot be approved.', 'wpcredits-program-manager' );
+
+			return $open ? $none . ' ' . __( 'Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.', 'wpcredits-program-manager' ) : $none;
+		}
+
+		$warning = WPCPM_Mentor_Application_Queue::unconfirmed_warning( $row['post'] );
+
+		return $open ? $warning . ' ' . __( 'If you do not, send them the link and wait. Second opinion and Mark as spam send nothing.', 'wpcredits-program-manager' ) : $warning;
 	}
 }

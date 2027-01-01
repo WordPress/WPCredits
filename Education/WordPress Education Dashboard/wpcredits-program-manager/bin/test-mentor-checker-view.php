@@ -193,7 +193,7 @@ function keep_page( $name, $html ) {
 start_over();
 $html = seen();
 keep_page( 'before any check', $html );
-ck( 'the page is the Mentor Status Checker, and says in a sentence what it does', array( title_in( $html ), count( ledes_in( $html ) ), has( ledes_in( $html )[0] ?? '', 'WordPress.org profile of everyone selected for the mentor course' ) ), array( 'Mentor Status Checker', 1, true ) );
+ck( 'the page is the Mentor Status Checker, and says in a sentence what it does', array( title_in( $html ), count( ledes_in( $html ) ), has( ledes_in( $html )[0] ?? '', 'WordPress.org profile of everyone approved for the mentor course' ) ), array( 'Mentor Status Checker', 1, true ) );
 ck( '  no check has run: it says so and what to press, and draws no list, no fold and nothing to clear', array( says( $html, 'No check has run yet. Press Check the profiles now to see who has completed the course.' ), has( $html, '<table' ), has( $html, '<details' ), has( $html, 'wpcpm_checker_clear_results' ) ), array( true, false, false, false ) );
 ck( '  one filled button starts a check, and says what it does', array( preg_match_all( '#<button [^>]*class="wpcpm-btn"[^>]*>([^<]*)<#', $html, $m ), $m[1][0] ?? '', says( $html, 'It reads again every profile that does not show the course yet, and changes nothing.' ) ), array( 1, 'Check the profiles now', true ) );
 ck( '  the button waits for the script that works it; without JavaScript a sentence stands in its place', array( 1 === preg_match( '#<div class="wpcpm-checker-start" id="wpcpm-checker-start-line" hidden>#', $html ), preg_match( '#<noscript>(.*?)</noscript>#s', $html, $m ) ? plain( $m[1] ) : '' ), array( true, 'Starting a check needs JavaScript, which is off in this browser. The daily check does not need it.' ) );
@@ -307,7 +307,7 @@ $html = seen();
 ck( 'nobody ready: the page says so, with no box and no bar', array( says( $html, 'The check is finished: nobody is ready.' ), says( $html, 'Nobody is ready.' ), part( $html, 'Ready' )[0], cans_in( $html ), has( $html, 'wpcpm-ui-pick-bar' ), part( $html, 'Not ready' )[0], part( $html, 'Could not be read' )[0] ), array( true, true, 'Ready (0)', array(), false, 'Not ready (1)', '' ) );
 start_over();
 a_check();
-ck( 'nobody selected: a check still ends, and says there was nobody to check', array( says( seen(), 'The check is finished: nobody is selected and waiting for the course.' ), Runner::get_last_run()['is_partial'] ), array( true, false ) );
+ck( 'nobody selected: a check still ends, and says there was nobody to check', array( says( seen(), 'The check is finished: nobody is approved and waiting for the course.' ), Runner::get_last_run()['is_partial'] ), array( true, false ) );
 
 start_over();
 selected_ones( array( 'Ann' => 'completed', 'Bo' => 'not_completed' ) );
@@ -391,7 +391,7 @@ a_check();
 App::decide( $who['Ann'], 'declined', App::EVENT_DECLINED, 11 );
 seen();
 $html = seen();
-ck( 'an application decided somewhere else since the check is not offered again', array( people( $html, 'Ready' ), rows_in( part( $html, 'Already dealt with' )[1] ) ), array( array( 'Example Cy', 'Example Bo' ), array( array( 'Example Ann', '@ann-example', 'No longer selected for the course.' ) ) ) );
+ck( 'an application decided somewhere else since the check is not offered again', array( people( $html, 'Ready' ), rows_in( part( $html, 'Already dealt with' )[1] ) ), array( array( 'Example Cy', 'Example Bo' ), array( array( 'Example Ann', '@ann-example', 'No longer waiting for the course.' ) ) ) );
 App::decide( $who['Bo'], 'declined', App::EVENT_DECLINED, 11 );
 $GLOBALS['answers'][ $who['Cy'] ] = array( 'outcome' => 'busy', 'message' => 'Another request is making this applicant a mentor at this moment, so nothing was done.' );
 $went = pressed( $html, 'Make mentors', chosen_ones( array( $who['Bo'], $who['Cy'] ) ) );
@@ -452,7 +452,7 @@ seen();
 $html = seen();
 ck( 'one small control stands at the end, with what it does', array( strpos( $html, 'wpcpm-checker-end' ) > strrpos( $html, '</table>' ), preg_match_all( '#wpcpm-btn wpcpm-btn--quiet#', (string) strstr( $html, 'wpcpm-checker-end' ) ), says( $html, 'Clear the results Empties the lists on this page. No application changes.' ) ), array( true, 1, true ) );
 ck( '  it is out of sight with the lists while a check started on this page runs', has( (string) strstr( $html, 'id="wpcpm-checker-results"' ), 'wpcpm-checker-end' ) && 1 === preg_match( '#</form></div>\s*$#', $html ), true );
-ck( '  under the lists a line says why somebody is in none of them, and leads to where they are selected', array( says( $html, 'Somebody who is in none of these lists was not Selected yet when the check ran. Mentor applications Clear the results' ), has( $html, '<a href="' . esc_url( WPCPM_Administrators_Dashboard::view_url( 'mentor-applications' ) ) . '">Mentor applications</a>' ) ), array( true, true ) );
+ck( '  under the lists a line says why somebody is in none of them, and leads to where they are selected', array( says( $html, 'Somebody who is in none of these lists was not approved yet when the check ran. Mentor applications Clear the results' ), has( $html, '<a href="' . esc_url( WPCPM_Administrators_Dashboard::view_url( 'mentor-applications' ) ) . '">Mentor applications</a>' ) ), array( true, true ) );
 ck( '  Read the profiles again is gone, as a check does that by itself, and so is its action', array( says( $html, 'Read the profiles again' ), has( $html, 'wpcpm_checker_flush_cache' ), isset( $GLOBALS['hooks']['admin_post_wpcpm_checker_flush_cache'] ) ), array( false, false, false ) );
 ck( '  Clear the results empties the page, and says so', array( pressed( $html, 'Clear the results' ), Runner::get_last_run()['rows'], says( seen(), 'The results are cleared.' ), says( seen(), 'No check has run yet.' ) ), array( 'redirect: ' . PAGE, array(), true, true ) );
 

@@ -5822,6 +5822,8 @@ function w1_canon( array $plan ) {
 
 /** Whether these rows plan the same in the read's order and in reverse, every table reversed. */
 function w1_same_reversed( array $rows, array $extra = array() ) {
+	// One time for both plans: each carries the second it was read in, and a second can pass between the two.
+	$extra += array( 'read' => time() );
 	$back = array();
 	foreach ( $rows as $table => $list ) {
 		$back[ $table ] = array_reverse( (array) $list, true );

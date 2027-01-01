@@ -56,14 +56,14 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 		if ( self::site_mode() ) {
 			return sprintf(
 				/* translators: %s: course title. */
-				__( 'Looks up everyone whose mentor application is selected on their WordPress.org profile. Anyone who has completed "%s" can be made a mentor on this site.', 'wpcredits-program-manager' ),
+				__( 'Looks up everyone whose mentor application is approved on their WordPress.org profile. Anyone who has completed "%s" can be made a mentor on this site.', 'wpcredits-program-manager' ),
 				$settings['course_title']
 			);
 		}
 
 		return sprintf(
 			/* translators: 1: source status, 2: course title, 3: target status. */
-			__( 'Checks every mentor application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is "%1$s", against their WordPress.org profile. An applicant who has completed "%2$s" is made a mentor on this site, and an Airtable mentor is moved to "%3$s".', 'wpcredits-program-manager' ),
+			__( 'Checks every mentor application approved on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is "%1$s", against their WordPress.org profile. An applicant who has completed "%2$s" is made a mentor on this site, and an Airtable mentor is moved to "%3$s".', 'wpcredits-program-manager' ),
 			$settings['source_status'],
 			$settings['course_title'],
 			$settings['target_status']
@@ -72,7 +72,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 
 	/**
 	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`): the checker then looks up
-	 * the applications selected on this site and nobody else, and its words and settings are about them alone. False
+	 * the applications approved on this site and nobody else, and its words and settings are about them alone. False
 	 * when the reader is not loaded.
 	 *
 	 * @return bool
@@ -165,7 +165,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 
 	/**
 	 * Whether the tool can reach Airtable: whether Airtable's mentors can be read and promoted. The
-	 * applications selected on this site are checked without it.
+	 * applications approved on this site are checked without it.
 	 *
 	 * @return bool
 	 */
@@ -174,7 +174,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	}
 
 	/**
-	 * Always ready: the applications selected on this site are checked, and made mentors, without the
+	 * Always ready: the applications approved on this site are checked, and made mentors, without the
 	 * Airtable connection (1.122.33). What is not checked without it, Airtable's mentors, is said by
 	 * the status line and the screen's notice.
 	 *
@@ -231,7 +231,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 		// What is not checked comes before when it last ran: Airtable's mentors are not read without it. Nothing is
 		// left unchecked once the site keeps the record, connection or none.
 		if ( ! self::site_mode() && ! self::is_configured() ) {
-			return __( 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.', 'wpcredits-program-manager' );
+			return __( 'Airtable is not connected: the applications approved on this site are checked, and Airtable\'s mentors are not.', 'wpcredits-program-manager' );
 		}
 
 		$run = self::shown_run();
@@ -278,7 +278,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	}
 
 	/**
-	 * AJAX: build the queue of mentors to check, the applications selected on this site first.
+	 * AJAX: build the queue of mentors to check, the applications approved on this site first.
 	 *
 	 * A run started here only reads, whatever is posted with it: mentors are made by a press for the people selected
 	 * (`make()`), and by the daily check. So it starts while the record is frozen for the move too. The answer says how

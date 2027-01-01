@@ -268,7 +268,7 @@ final class WPCPM_Sponsors_Page {
 
 		$page_id = self::ensure_page();
 
-		// Published, a page with a password or limited Program access would still be read by nobody it is meant for.
+		// Published, a page with a password or limited Program access would still not be read by visitors.
 		if ( ! $page_id || self::is_limited() ) {
 			return false;
 		}
