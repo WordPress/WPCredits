@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T13:05:42+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.172\n"
+"POT-Creation-Date: 2027-01-01T13:32:03+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.173\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -28,7 +28,7 @@ msgid "Tools"
 msgstr ""
 
 #: includes/class-wpcpm-admin.php:108 includes/class-wpcpm-admin.php:109
-#: includes/class-wpcpm-settings-screen.php:1366
+#: includes/class-wpcpm-settings-screen.php:1367
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1252
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1255
 #: includes/modules/class-wpcpm-settings-cards.php:339
@@ -40,7 +40,7 @@ msgid "Settings"
 msgstr ""
 
 #: includes/class-wpcpm-bulk-screen.php:459
-#: includes/class-wpcpm-settings-screen.php:1542
+#: includes/class-wpcpm-settings-screen.php:1543
 #: includes/modules/class-wpcpm-email-page-view.php:568
 #: includes/modules/class-wpcpm-enrollment-card.php:938
 #: includes/modules/class-wpcpm-enrollment-card.php:1205
@@ -95,7 +95,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-request.php:579
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:636
 #: includes/modules/class-wpcpm-people-move-card.php:570
-#: includes/modules/class-wpcpm-settings-cards.php:2067
+#: includes/modules/class-wpcpm-settings-cards.php:2086
 #: includes/modules/class-wpcpm-sponsor-offers.php:3015
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1196
 #: includes/modules/class-wpcpm-sponsors.php:1477
@@ -411,24 +411,24 @@ msgid "No file arrived."
 msgstr ""
 
 #: includes/class-wpcpm-image-upload.php:73
-#: includes/modules/class-wpcpm-sponsor-application.php:1866
+#: includes/modules/class-wpcpm-sponsor-application.php:1871
 msgid "The image is larger than the site allows."
 msgstr ""
 
 #: includes/class-wpcpm-image-upload.php:79
 #: includes/class-wpcpm-image-upload.php:87
-#: includes/modules/class-wpcpm-sponsor-application.php:1867
+#: includes/modules/class-wpcpm-sponsor-application.php:1872
 msgid "The file is not a PNG, JPEG or WebP image."
 msgstr ""
 
 #: includes/class-wpcpm-image-upload.php:93
-#: includes/modules/class-wpcpm-sponsor-application.php:1868
+#: includes/modules/class-wpcpm-sponsor-application.php:1873
 msgid "The file's name says one kind of image and its bytes another."
 msgstr ""
 
 #. translators: 1: the least width, 2: the longest side.
 #: includes/class-wpcpm-image-upload.php:106
-#: includes/modules/class-wpcpm-sponsor-application.php:1871
+#: includes/modules/class-wpcpm-sponsor-application.php:1876
 #, php-format
 msgid "The image must be at least %1$d pixels wide and no side may pass %2$d pixels."
 msgstr ""
@@ -615,13 +615,13 @@ msgstr ""
 
 #: includes/class-wpcpm-notices.php:108
 #: includes/class-wpcpm-settings-choices.php:682
-#: includes/class-wpcpm-settings-screen.php:2003
+#: includes/class-wpcpm-settings-screen.php:2004
 #: includes/mail/class-wpcpm-mail-templates.php:1431
 #: includes/modules/class-wpcpm-administrators.php:42
 #: includes/modules/class-wpcpm-mentor-activity-view.php:635
 #: includes/modules/class-wpcpm-mentor-engagement.php:377
 #: includes/modules/class-wpcpm-resources-view.php:166
-#: includes/modules/class-wpcpm-settings-cards.php:1874
+#: includes/modules/class-wpcpm-settings-cards.php:1893
 msgid "Administrators"
 msgstr ""
 
@@ -747,10 +747,10 @@ msgid "Nothing to show here yet."
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:116
-#: includes/class-wpcpm-settings-screen.php:1704
+#: includes/class-wpcpm-settings-screen.php:1705
 #: includes/help-center/class-wpcpm-help-center.php:404
 #: includes/modules/class-wpcpm-call-calendar.php:1540
-#: includes/modules/class-wpcpm-sponsor-application.php:1684
+#: includes/modules/class-wpcpm-sponsor-application.php:1689
 #: includes/modules/class-wpcpm-students-dashboard.php:2950
 msgid "(opens in a new tab)"
 msgstr ""
@@ -783,7 +783,7 @@ msgid "How to do each of your tasks on this site."
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:401
-#: includes/class-wpcpm-settings-screen.php:1751
+#: includes/class-wpcpm-settings-screen.php:1752
 #: includes/help-center/class-wpcpm-help-center-content.php:145
 #: includes/modules/class-wpcpm-administrator-guide-view.php:96
 msgid "Administrator guide"
@@ -857,7 +857,7 @@ msgstr ""
 msgid "Student"
 msgstr ""
 
-#: includes/class-wpcpm-settings-screen.php:2442
+#: includes/class-wpcpm-settings-screen.php:2443
 #: includes/class-wpcpm-ui.php:589
 #: includes/modules/class-wpcpm-email-page-view.php:692
 #: includes/modules/class-wpcpm-institution-application.php:1733
@@ -865,8 +865,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-form.php:1313
 #: includes/modules/class-wpcpm-sponsor-agreement-card.php:346
 #: includes/modules/class-wpcpm-sponsor-agreement-card.php:358
-#: includes/modules/class-wpcpm-sponsor-application.php:1380
-#: includes/modules/class-wpcpm-sponsor-application.php:4512
+#: includes/modules/class-wpcpm-sponsor-application.php:1385
+#: includes/modules/class-wpcpm-sponsor-application.php:4517
 #: includes/modules/class-wpcpm-sponsor-offers.php:3094
 #: includes/modules/class-wpcpm-sponsors.php:4425
 #: includes/modules/class-wpcpm-sponsors.php:5355
@@ -917,8 +917,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1337
 #: includes/modules/class-wpcpm-mentor-checker-view.php:556
 #: includes/modules/class-wpcpm-settings-cards.php:749
-#: includes/modules/class-wpcpm-sponsor-application.php:4501
-#: includes/modules/class-wpcpm-sponsor-application.php:5796
+#: includes/modules/class-wpcpm-sponsor-application.php:4506
+#: includes/modules/class-wpcpm-sponsor-application.php:5801
 #: includes/modules/class-wpcpm-student-interests-card.php:410
 #: includes/modules/class-wpcpm-student-interests-tab.php:690
 #: includes/modules/class-wpcpm-student-registrations-tab.php:1160
@@ -4130,14 +4130,14 @@ msgstr ""
 #. translators: 1: the application reference, e.g. SAPP-2026-0007, 2: the program's email address, as a link.
 #: includes/modules/class-wpcpm-institution-application.php:1502
 #: includes/modules/class-wpcpm-mentor-application-form.php:1129
-#: includes/modules/class-wpcpm-sponsor-application.php:1144
+#: includes/modules/class-wpcpm-sponsor-application.php:1145
 #, php-format
 msgid "Your reference is %1$s. If you have a question about your application, write to %2$s and give this reference."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1548
 #: includes/modules/class-wpcpm-mentor-application-form.php:1171
-#: includes/modules/class-wpcpm-sponsor-application.php:1188
+#: includes/modules/class-wpcpm-sponsor-application.php:1189
 #: includes/modules/class-wpcpm-student-interest-form.php:1039
 #: includes/modules/class-wpcpm-student-registration-form.php:1534
 msgid "This form had been open for a long time, so it was not sent. Your answers are still here: please send it again."
@@ -4145,7 +4145,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1549
 #: includes/modules/class-wpcpm-mentor-application-form.php:1172
-#: includes/modules/class-wpcpm-sponsor-application.php:1189
+#: includes/modules/class-wpcpm-sponsor-application.php:1190
 #: includes/modules/class-wpcpm-student-interest-form.php:1040
 #: includes/modules/class-wpcpm-student-registration-form.php:1535
 msgid "This form had been open for a while and could not be sent. Your answers are still here: please send it again."
@@ -4153,7 +4153,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1550
 #: includes/modules/class-wpcpm-mentor-application-form.php:1173
-#: includes/modules/class-wpcpm-sponsor-application.php:1190
+#: includes/modules/class-wpcpm-sponsor-application.php:1191
 msgid "Something went wrong at our end and the application was not saved. Nothing has been sent. Try once more."
 msgstr ""
 
@@ -4172,7 +4172,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-application.php:1603
 #: includes/modules/class-wpcpm-institution-resend.php:230
 #: includes/modules/class-wpcpm-mentor-application-form.php:1225
-#: includes/modules/class-wpcpm-sponsor-application.php:1227
+#: includes/modules/class-wpcpm-sponsor-application.php:1228
 #: includes/modules/class-wpcpm-student-interest-form.php:1076
 #: includes/modules/class-wpcpm-student-registration-form.php:1581
 msgid "Sending..."
@@ -4180,7 +4180,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1604
 #: includes/modules/class-wpcpm-mentor-application-form.php:1226
-#: includes/modules/class-wpcpm-sponsor-application.php:1228
+#: includes/modules/class-wpcpm-sponsor-application.php:1229
 msgid "Sending your application."
 msgstr ""
 
@@ -4232,14 +4232,14 @@ msgstr ""
 #. translators: %1$s: opening link tag to the WordPress.org privacy policy, %2$s: closing link tag.
 #: includes/modules/class-wpcpm-institution-application.php:1922
 #: includes/modules/class-wpcpm-mentor-application-form.php:1496
-#: includes/modules/class-wpcpm-sponsor-application.php:1814
+#: includes/modules/class-wpcpm-sponsor-application.php:1819
 #, php-format
 msgid "You can read the WordPress.org privacy policy %1$shere%2$s."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1954
 #: includes/modules/class-wpcpm-mentor-application-form.php:1533
-#: includes/modules/class-wpcpm-sponsor-application.php:1840
+#: includes/modules/class-wpcpm-sponsor-application.php:1845
 #: includes/modules/class-wpcpm-student-interest-form.php:1323
 #: includes/modules/class-wpcpm-student-registration-form.php:1973
 msgid "Fill this in."
@@ -4254,7 +4254,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1966
 #: includes/modules/class-wpcpm-mentor-application-form.php:1535
-#: includes/modules/class-wpcpm-sponsor-application.php:1844
+#: includes/modules/class-wpcpm-sponsor-application.php:1849
 #: includes/modules/class-wpcpm-student-interest-form.php:1327
 #: includes/modules/class-wpcpm-student-registration-form.php:1978
 #: includes/modules/class-wpcpm-student-report-form.php:4678
@@ -4263,7 +4263,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1983
 #: includes/modules/class-wpcpm-mentor-application-form.php:1536
-#: includes/modules/class-wpcpm-sponsor-application.php:1848
+#: includes/modules/class-wpcpm-sponsor-application.php:1853
 #: includes/modules/class-wpcpm-student-interest-form.php:1328
 #: includes/modules/class-wpcpm-student-registration-form.php:1979
 msgid "Choose one of the options offered."
@@ -4271,7 +4271,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1993
 #: includes/modules/class-wpcpm-mentor-application-form.php:1543
-#: includes/modules/class-wpcpm-sponsor-application.php:1857
+#: includes/modules/class-wpcpm-sponsor-application.php:1862
 #: includes/modules/class-wpcpm-student-interest-form.php:1329
 #: includes/modules/class-wpcpm-student-interest-form.php:1330
 #: includes/modules/class-wpcpm-student-registration-form.php:1987
@@ -4280,7 +4280,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1996
 #: includes/modules/class-wpcpm-mentor-application-form.php:1546
-#: includes/modules/class-wpcpm-sponsor-application.php:1887
+#: includes/modules/class-wpcpm-sponsor-application.php:1892
 #: includes/modules/class-wpcpm-student-interest-form.php:1333
 #: includes/modules/class-wpcpm-student-registration-form.php:1994
 #: includes/modules/class-wpcpm-student-report-form.php:4690
@@ -4305,7 +4305,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-tracks.php:503
 #: includes/modules/class-wpcpm-mentor-application-form.php:1382
 #: includes/modules/class-wpcpm-mentor-card.php:1668
-#: includes/modules/class-wpcpm-settings-cards.php:1790
+#: includes/modules/class-wpcpm-settings-cards.php:1809
 msgid "None ticked"
 msgstr ""
 
