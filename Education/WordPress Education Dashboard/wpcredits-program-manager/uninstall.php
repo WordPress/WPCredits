@@ -291,6 +291,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-semeste
 // would have been a fatal in the middle of cleanup on the day somebody uninstalled.
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsors.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-members.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-person.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-policy.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-roster.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsors-index.php';
@@ -586,8 +587,9 @@ WPCPM_People_Files::delete_all();
 // progress, the import's last read), and the person's lock, one row per account or address. And a mentor record's lock
 // (People release 2), one row per mentor key, which the fill takes around each mentor record it writes. And the locks a
 // change for several students, mentors, applicants or sponsors is taken under, one row per Administrator. And the turn
-// a press of the Track Builder takes while it writes a track, one row per track.
-foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, 'wpcpm_institution_copy_lock', WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX, 'wpcpm_mrec_', 'wpcpm_account_delete_', WPCPM_Students_Bulk::LOCK, WPCPM_Mentors_Bulk::LOCK, WPCPM_Mentor_Applications_Bulk::LOCK, WPCPM_Sponsors_Bulk::LOCK, WPCPM_Track_Turn::PREFIX ) as $wpcpm_prefix ) {
+// a press of the Track Builder takes while it writes a track, one row per track. And the lock on an address while a person
+// is added to a sponsor with it, and what that press came to, kept a minute.
+foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, 'wpcpm_institution_copy_lock', WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX, 'wpcpm_mrec_', 'wpcpm_account_delete_', WPCPM_Students_Bulk::LOCK, WPCPM_Mentors_Bulk::LOCK, WPCPM_Mentor_Applications_Bulk::LOCK, WPCPM_Sponsors_Bulk::LOCK, WPCPM_Track_Turn::PREFIX, WPCPM_Sponsor_Person::LOCK, '_transient_' . WPCPM_Sponsor_Person::ANSWER, '_transient_timeout_' . WPCPM_Sponsor_Person::ANSWER ) as $wpcpm_prefix ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Sweep stored lock rows and options past the cache during uninstall.
 	foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $wpcpm_prefix ) . '%' ) ) as $wpcpm_swept_option ) {
 		delete_option( $wpcpm_swept_option );

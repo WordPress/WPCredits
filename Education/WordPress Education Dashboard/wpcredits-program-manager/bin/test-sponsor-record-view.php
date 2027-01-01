@@ -170,6 +170,22 @@ function box( $html, $id ) {
 
 	return 'textarea' === $found->item( 0 )->nodeName ? preg_replace( '/^\n/', '', $found->item( 0 )->textContent ) : $found->item( 0 )->getAttribute( 'value' );
 }
+/** The form that adds a person to a company. */
+function add_form( $html ) {
+	return form( $html, WPCPM_Sponsors::ACTION_MEMBERS, array( 'wpcpm_op' => 'add' ) );
+}
+/** The words that stand under one box. */
+function hint_in( $html, $id ) {
+	$found = dom( $html )->query( '//*[@id="' . $id . '-hint"]' );
+
+	return $found->length ? trim( $found->item( 0 )->textContent ) : '';
+}
+/** What is said to be wrong at one box. */
+function problem_in( $html, $id ) {
+	$found = dom( $html )->query( '//*[@id="' . WPCPM_Form_Errors::problem_id( $id ) . '"]' );
+
+	return $found->length ? trim( $found->item( 0 )->textContent ) : '';
+}
 /** A term's last day, so many days from now. */
 function day_in( $days ) {
 	return gmdate( 'Y-m-d', time() + 86400 * $days );
@@ -231,10 +247,21 @@ echo "\n== Its people ==\n";
 empty_site();
 $alone = company( 'Alone Example', array( 'contact_email' => 'alone@example.org' ) );
 $html  = company_page( $alone, 'accounts' );
-$make  = form( $html, WPCPM_Sponsors::ACTION_PROVISION );
-ck( 'no account yet: Create account is on its page too, with who gets an email', array( null !== $make ? $make['buttons'] : null, has( words( part( $html, 'wpcpm-sponsor-people' ) ), WPCPM_Mail::mask_address( 'alone@example.org' ) ) ), array( array( 'Create account' ), true ) );
-$out = follow( $make );
-ck( 'and comes back to that page, with its outcome and the account', array( $out['to'], $out['said'], has( words( part( $out['html'], 'wpcpm-sponsor-people' ) ), 'alone@example.org' ), form( $out['html'], WPCPM_Sponsors::ACTION_PROVISION ) ), array( at( $alone, 'sponsor-people' ), 'The account was created and its invitation queued.', true, null ) );
+$add   = add_form( $html );
+ck( 'no account yet: its page has the one form for everybody, and no second Create account', array( null !== $add ? $add['buttons'] : null, form( $html, WPCPM_Sponsors::ACTION_PROVISION ), has( words( part( $html, 'wpcpm-sponsor-people' ) ), 'No account yet.' ) ), array( array( 'Add this person' ), null, true ) );
+ck( 'filled in with the contact address of the record, which the page says, and with the first offer the account brings', array( box( $html, 'wpcpm-person-name' ), box( $html, 'wpcpm-person-email' ), has( words( $html ), 'The contact address from the record is filled in below.' ), has( words( $html ), 'The first account brings a first offer, as a draft.' ) ), array( '', 'alone@example.org', true, true ) );
+$out = follow( $add, array( 'wpcpm_person_name' => 'Ola Example' ) );
+ck( 'it makes the account, says so there, and the first offer stands as a draft, as after Create account', array( $out['to'], $out['said'], count( WPCPM_Sponsor_Members::members_of( $alone ) ), count( WPCPM_Sponsor_Offers::offers_of( $alone ) ) ), array( at( $alone, 'sponsor-people' ), 'An account was made for Ola Example, and the invitation was emailed.', 1, 1 ) );
+ck( 'and the next form is empty, with no word about a first account', array( box( $out['html'], 'wpcpm-person-name' ), box( $out['html'], 'wpcpm-person-email' ), has( words( $out['html'] ), 'filled in below' ), has( words( $out['html'] ), 'first offer' ) ), array( '', '', false, false ) );
+$both = company( 'Both Example', array( 'contact_email' => 'both@example.org', 'contact_person' => 'Bo "B" Example' ) );
+$html = company_page( $both, 'accounts' );
+ck( 'a record with a contact person fills in the name too', array( box( $html, 'wpcpm-person-name' ), box( $html, 'wpcpm-person-email' ), has( words( $html ), 'The contact person and the contact address from the record are filled in below.' ) ), array( 'Bo "B" Example', 'both@example.org', true ) );
+$office = company( 'Office Two Example', array( 'contact_email' => 'olga@example.org', 'contact_person' => 'Olga Example' ) );
+$html   = company_page( $office, 'accounts' );
+ck( 'an Administrator\'s address is not filled in, since it cannot be added', array( box( $html, 'wpcpm-person-name' ), box( $html, 'wpcpm-person-email' ), has( words( $html ), 'filled in below' ) ), array( '', '', false ) );
+$bare_one = company( 'No Address Example', array( 'contact_person' => 'Nobody Example' ) );
+$html     = company_page( $bare_one, 'accounts' );
+ck( 'nor anything from a record with no address', array( box( $html, 'wpcpm-person-name' ), box( $html, 'wpcpm-person-email' ), null !== add_form( $html ), has( words( $html ), 'filled in below' ) ), array( '', '', true, false ) );
 $waits = company( 'Waiting Example', array( 'status' => 'Added' ) );
 $lead  = page_url( $waits, 'record' ) . '#wpcpm-record-status';
 ck( 'a company that is not Approved: its Accounts, its Reports and its Offers say why and lead to its status', array( goes( company_page( $waits, 'accounts' ), 'Change the status' ), goes( company_page( $waits, 'reports' ), 'Change the status' ), goes( company_page( $waits, 'offers' ), 'Change the status' ) ), array( $lead, $lead, $lead ) );
@@ -243,17 +270,102 @@ $harbor = company( 'Harbor Example', array( 'contact_email' => 'harbor@example.o
 $people = part( company_page( $harbor, 'accounts' ), 'wpcpm-sponsor-people' );
 ck( 'nobody yet, in words', has( words( $people ), 'No account yet.' ) );
 ck( 'and posting does not count nobody', array( has( words( $people ), 'so nobody can write a post' ), has( words( $people ), '0 accounts' ) ), array( true, false ) );
-$attach = form( $people, WPCPM_Sponsors::ACTION_MEMBERS, array( 'wpcpm_op' => 'attach' ) );
-ck( 'Attach account, and that the account must exist and who is emailed', array( null !== $attach ? $attach['buttons'] : null, has( words( $people ), 'invitation' ) ), array( array( 'Attach account' ), true ) );
-$out = follow( $attach, array( 'wpcpm_email' => 'no body@example.test' ) );
-ck( 'an address nobody has is refused there', array( $out['to'], has( $out['said'], 'No account has that address.' ) ), array( at( $harbor, 'sponsor-people' ), true ) );
-ck( 'with what was typed kept', box( $out['html'], 'wpcpm-attach-email' ), 'no body@example.test' );
-ck( 'and gone on the next visit', box( company_page( $harbor, 'accounts' ), 'wpcpm-attach-email' ), '' );
+$add = add_form( $people );
+ck( 'one form for everybody: a name, an address and Add this person, and no Attach account', array( null !== $add ? $add['buttons'] : null, rows_of( company_page( $harbor, 'accounts' ), 'wpcpm-sponsor-people' ), has( words( $people ), 'Attach' ) ), array( array( 'Add this person' ), array( array( 'person_name', 'person_email' ) ), false ) );
+ck( 'what will happen is said before the press, for an address with an account and for one without', has( words( $people ), 'If the address has an account, the person joins this company and the account keeps its name. They are emailed an invitation only if they never had one. If the address has none, the site makes the account and emails an invitation with a link to set a password.' ) );
+ck( 'the name is not asked for before the press, since an account that exists keeps its own', array( dom( $people )->query( '//*[@id="wpcpm-person-name"][@required]' )->length, dom( $people )->query( '//*[@id="wpcpm-person-email"][@required]' )->length, hint_in( $people, 'wpcpm-person-name' ) ), array( 0, 1, 'For a new account only.' ) );
+
+/** What a press of the form came to: the sentence at the part, what is marked at each box, and what each box holds. */
+function added( $form, $name, $email ) {
+	$before = array( count( $GLOBALS['users'] ), count( $GLOBALS['mails'] ) );
+	$out    = follow( $form, array( 'wpcpm_person_name' => $name, 'wpcpm_person_email' => $email ) );
+
+	return array(
+		'said'     => $out['said'],
+		'marked'   => array_filter( array( 'name' => problem_in( $out['html'], 'wpcpm-person-name' ), 'email' => problem_in( $out['html'], 'wpcpm-person-email' ) ) ),
+		'kept'     => array( box( $out['html'], 'wpcpm-person-name' ), box( $out['html'], 'wpcpm-person-email' ) ),
+		'accounts' => count( $GLOBALS['users'] ) - $before[0],
+		'mails'    => count( $GLOBALS['mails'] ) - $before[1],
+		'html'     => $out['html'],
+		'to'       => $out['to'],
+	);
+}
+/** The same, without the page and its address. */
+function outcome_of( array $one ) {
+	return array_diff_key( $one, array( 'html' => 1, 'to' => 1 ) );
+}
+/** A press refused at one box. */
+function marked_at( $box, $problem, $name, $email ) {
+	return array( 'said' => 'Nobody was added. The box marked below needs a change.', 'marked' => array( $box => $problem ), 'kept' => array( $name, $email ), 'accounts' => 0, 'mails' => 0 );
+}
+$not_one = 'This does not read as an email address. Check it for a space or a missing part.';
+foreach ( array( 'no body@example.test', 'nobody', 'robin;x@example.org' ) as $typed ) {
+	ck( "\"$typed\" is no address: nobody is added, nothing else is made of it, and the typing stays", outcome_of( added( $add, 'Robin Example', $typed ) ), marked_at( 'email', $not_one, 'Robin Example', $typed ) );
+}
+ck( 'an address with an "&" is one an account cannot hold: nobody is added, the page says why, and the typing stays', outcome_of( added( $add, 'Robin Example', 'a&b@example.org' ) ), marked_at( 'email', 'An account cannot hold an address with "&". Type another address.', 'Robin Example', 'a&b@example.org' ) );
+ck( 'an empty address is asked for', outcome_of( added( $add, 'Robin Example', '  ' ) )['marked'], array( 'email' => 'Type the person\'s email address.' ) );
+ck( 'an address with no account and no name: the name is asked for, and why', outcome_of( added( $add, ' ', 'robin@example.org' ) ), marked_at( 'name', 'This address has no account yet. Type the name for the new one.', ' ', 'robin@example.org' ) );
+ck( 'a name the site would take words from is refused', outcome_of( added( $add, 'Robin <b>Example', 'robin@example.org' ) )['marked'], array( 'name' => 'WordPress would remove part of this name. Put a space after each "<" and after each "%", or leave them out.' ) );
+ck( 'and one that is too long', outcome_of( added( $add, str_repeat( 'r', 201 ), 'robin@example.org' ) )['marked'], array( 'name' => 'This name is longer than 200 characters. Shorten it.' ) );
+ck( 'what was typed is gone on the next visit', array( box( company_page( $harbor, 'accounts' ), 'wpcpm-person-name' ), box( company_page( $harbor, 'accounts' ), 'wpcpm-person-email' ) ), array( '', 'harbor@example.org' ) );
+
+$GLOBALS['during_send'] = static function () { $GLOBALS['turn_while_sending'] = WPCPM_Lock::take( WPCPM_Sponsor_Person::LOCK . md5( 'robin@example.org' ), 60 ); };
+$robin = added( $add, 'Robin Example', 'robin@example.org' );
+$made  = get_user_by( 'email', 'robin@example.org' );
+ck( 'an address with no account: the account is made and the invitation sent, and the answer says so', outcome_of( $robin ), array( 'said' => 'An account was made for Robin Example, and the invitation was emailed.', 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 1, 'mails' => 1 ) );
+ck( 'the address is held until the invitation is out, so a second press at that moment cannot make or send another, and is let go after', array( $GLOBALS['turn_while_sending'] ?? 'never sent', WPCPM_Lock::until( WPCPM_Sponsor_Person::LOCK . md5( 'robin@example.org' ) ) ), array( '', 0 ) );
+ck( 'it comes back to the part, where the person is in the list', array( $robin['to'], has( words( part( $robin['html'], 'wpcpm-sponsor-people' ) ), 'robin@example.org' ) ), array( at( $harbor, 'sponsor-people' ), true ) );
+ck( 'the account holds the name and the Sponsor role and acts for the company, whose record says it has one', array( $made->display_name, $made->roles, WPCPM_Sponsor_Members::sponsor_of( $made ), (bool) WPCPM_Sponsors_Index::row( $harbor )['dashboard_account'] ), array( 'Robin Example', array( WPCPM_Roles::ROLE_SPONSOR ), $harbor, true ) );
+ck( 'the history has a row for the account and one for the person who joined', array_count_values( array_column( WPCPM_Institution_Audit::entries_for_sponsor( $harbor ), 'kind' ) ), array( WPCPM_Sponsors::LOG_PROVISIONED => 1, WPCPM_Sponsor_Members::KIND_MEMBER_ADDED => 1 ) );
+ck( 'the press sent twice makes one account, sends one email and gives the same answer', outcome_of( added( $add, 'Robin Example', 'robin@example.org' ) ), array( 'said' => $robin['said'], 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 0, 'mails' => 0 ) );
+$GLOBALS['transient'] = array();
+ck( 'the same address some minutes later: nothing changes, and that is said', outcome_of( added( $add, 'Another Name', 'robin@example.org' ) ), array( 'said' => 'Robin Example acts for this company already, so nothing was changed.', 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 0, 'mails' => 0 ) );
+$turn = WPCPM_Lock::take( WPCPM_Sponsor_Person::LOCK . md5( 'sam@example.org' ), 60 );
+ck( 'two presses at one moment: the one that has to wait too long adds nobody, and says so', outcome_of( added( $add, 'Sam Example', 'Sam@example.org' ) ), array( 'said' => 'This press changed nothing, because the same address was being added at that moment. Look for the person in the list. If they are not in it, press again.', 'marked' => array(), 'kept' => array( 'Sam Example', 'Sam@example.org' ), 'accounts' => 0, 'mails' => 0 ) );
+WPCPM_Lock::release( WPCPM_Sponsor_Person::LOCK . md5( 'sam@example.org' ), $turn );
+$GLOBALS['mail_fails'] = true;
+$sam                   = added( $add, 'Sam Example', 'sam@example.org' );
+ck( 'an invitation that could not be sent is said, with the way to send it again', array( $sam['said'], $sam['accounts'] ), array( 'An account was made for Sam Example, but the invitation could not be sent. Press Send invite beside the name to try again.', 1 ) );
+$again = array_values( array_filter( forms( part( $sam['html'], 'wpcpm-sponsor-people' ), WPCPM_Sponsors::ACTION_INVITE ), static function ( $one ) { return array( 'Send invite Sam Example' ) === $one['buttons']; } ) );
+ck( 'and that button is there and sends it', array( count( $again ), has( follow( isset( $again[0] ) ? $again[0] : null )['said'], 'Sam Example' ), count( $GLOBALS['mails'] ) ), array( 1, true, 3 ) );
+
 person( 10, 'Ada Example', array(), 'ada@example.org' );
-$out = follow( $attach, array( 'wpcpm_email' => 'ada@example.org' ) );
-ck( 'an account that exists is attached', array( $out['said'], has( words( part( $out['html'], 'wpcpm-sponsor-people' ) ), 'Ada Example' ) ), array( 'The account now acts for the sponsor.', true ) );
-ck( 'its invitation waits in the queue, and says so', has( words( part( $out['html'], 'wpcpm-sponsor-people' ) ), 'Waiting to be sent' ) );
+$ada = added( $add, 'Somebody Else', 'ada@example.org' );
+ck( 'an account that exists joins and keeps its name, and is sent the invitation it never had', array( outcome_of( $ada ), get_user_by( 'email', 'ada@example.org' )->display_name ), array( array( 'said' => 'Ada Example had an account already, and it now acts for this company. The invitation was emailed.', 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 0, 'mails' => 1 ), 'Ada Example' ) );
+person( 20, 'Mia Example', array( WPCPM_Roles::ROLE_MENTOR ), 'mia@example.org' );
+update_user_meta( 20, WPCPM_Mail::STAMPS[ WPCPM_Roles::ROLE_MENTOR ], time() - 86400 );
+ck( 'a mentor may act for a company too, as today, and one who had an invitation is not emailed again', outcome_of( added( $add, '', 'mia@example.org' ) ), array( 'said' => 'Mia Example had an account already, and it now acts for this company. An invitation was sent before, so no email went out now.', 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 0, 'mails' => 0 ) );
+person( 21, 'Wim Example', array(), 'wim@example.org' );
+WPCPM_Mail::queue_invites( array( 21 ) );
+ck( 'nor is one whose invitation waits in the queue', outcome_of( added( $add, '', 'wim@example.org' ) ), array( 'said' => 'Wim Example had an account already, and it now acts for this company. The invitation is waiting to be sent.', 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 0, 'mails' => 0 ) );
 WPCPM_Mail::clear_queue( true );
+person( 22, 'Hal Example', array(), 'hal@example.org' );
+update_user_meta( 22, WPCPM_Mentor_Provision::USER_INVITE_HELD, 1 );
+ck( 'nor one whose invitation is on hold, which says what to check', array( WPCPM_Mail::is_held( 22 ), outcome_of( added( $add, '', 'hal@example.org' ) ) ), array( true, array( 'said' => 'Hal Example had an account already, and it now acts for this company. The invitation is on hold: check that the account is this person\'s, then press Send invite beside the name.', 'marked' => array(), 'kept' => array( '', '' ), 'accounts' => 0, 'mails' => 0 ) ) );
+
+$elsewhere = company( 'Elsewhere Example' );
+person( 23, 'Eli Example', array(), 'eli@example.org' );
+WPCPM_Sponsor_Members::attach( 23, $elsewhere, WPCPM_Sponsor_Members::HOW_MANAGER, 1 );
+person( 24, 'Stu Example', array( WPCPM_Roles::ROLE_STUDENT ), 'stu@example.org' );
+update_user_meta( 24, WPCPM_Students_Sync::META_RECORD_ID, 'recSTUDENTEXAMPLE' );
+person( 25, 'Ina Example', array( WPCPM_Roles::ROLE_INSTITUTION ), 'ina@example.org' );
+update_user_meta( 25, WPCPM_Institution_Members::META_RECORD_ID, 'recSCHOOLEXAMPLE1' );
+update_user_meta( 25, WPCPM_Institution_Members::META_ACTIVE, 1 );
+foreach ( array( 'ina@example.org' => 'That account acts for an institution. One person cannot act for a school and for a company that sells to its students.', 'olga@example.org' => 'An administrator already manages every sponsor and is not attached to one.', 'eli@example.org' => 'That account already acts for another sponsor. Remove it there first.', 'stu@example.org' => 'That account belongs to a student. A student cannot represent a sponsor while in the program.' ) as $typed => $why ) {
+	ck( "$typed is refused as today, with the reason, and the typing stays", outcome_of( added( $add, 'Typed Example', $typed ) ), array( 'said' => 'That account cannot act for this sponsor: ' . $why, 'marked' => array(), 'kept' => array( 'Typed Example', $typed ), 'accounts' => 0, 'mails' => 0 ) );
+}
+WPCPM_Sponsors_Index::patch( $harbor, array( 'status' => 'Paused' ) );
+ck( 'a page left open while the company stopped being Approved adds nobody', array_slice( outcome_of( added( $add, 'Late Example', 'late@example.org' ) ), 3 ) + array( 'there' => get_user_by( 'email', 'late@example.org' ) ), array( 'accounts' => 0, 'mails' => 0, 'there' => false ) );
+WPCPM_Sponsors_Index::patch( $harbor, array( 'status' => 'Approved' ) );
+$GLOBALS['uid'] = 23;
+ck( 'nobody but an Administrator adds a person', array( 0 === strpos( (string) press( $add, array( 'wpcpm_person_name' => 'Late Example', 'wpcpm_person_email' => 'late@example.org' ) ), 'died ' ), get_user_by( 'email', 'late@example.org' ) ), array( true, false ) );
+$GLOBALS['uid'] = 1;
+ck( 'an address it was typed for is in no address bar: every press comes back without it', has( $robin['to'] . $ada['to'], '%40' ) || has( $robin['to'] . $ada['to'], '@' ), false );
+
+empty_site();
+$harbor = company( 'Harbor Example', array( 'contact_email' => 'harbor@example.org' ) );
+person( 10, 'Ada Example', array(), 'ada@example.org' );
+WPCPM_Sponsor_Members::attach( 10, $harbor, 'manager', 1 );
 person( 11, 'Bea Example', array(), 'bea@example.org' );
 WPCPM_Sponsor_Members::attach( 11, $harbor, 'manager', 1 );
 $html   = company_page( $harbor, 'accounts' );
@@ -279,10 +391,10 @@ ck( 'it is, there', array( $out['to'], $out['said'], WPCPM_Sponsor_Posts::postin
 ck( 'and on again', array( follow( form( $out['html'], WPCPM_Sponsor_Posts::ACTION_FLAGS ) )['said'], WPCPM_Sponsor_Posts::posting_enabled( $harbor ) ), array( 'Posting is on for this sponsor: its accounts can write posts and submit them for review.', true ) );
 $words  = now_words( $harbor );
 WPCPM_Sponsors_Index::patch( $harbor, array( 'status' => 'Paused' ) );
-ck( 'attaching another account is named only while it is Approved', array( has( $words, 'Attach another one' ), has( now_words( $harbor ), 'Attach another one' ), has( now_words( $harbor ), 'last seen, under Accounts' ) ), array( true, false, true ) );
+ck( 'adding another person is named only while it is Approved', array( has( $words, 'Add another person' ), has( now_words( $harbor ), 'Add another person' ), has( now_words( $harbor ), 'last seen, under Accounts' ) ), array( true, false, true ) );
 WPCPM_Sponsors_Index::patch( $harbor, array( 'status' => 'Approved' ) );
 $paused = company( 'Paused Example', array( 'status' => 'Added' ) );
-ck( 'a company that is not Approved: no Attach account and no posting, and why', array( form( company_page( $paused, 'accounts' ), WPCPM_Sponsors::ACTION_MEMBERS ), form( company_page( $paused, 'accounts' ), WPCPM_Sponsor_Posts::ACTION_FLAGS ), has( words( part( company_page( $paused, 'accounts' ), 'wpcpm-sponsor-people' ) ), 'not Approved' ) ), array( null, null, true ) );
+ck( 'a company that is not Approved: no form and no posting, and why', array( form( company_page( $paused, 'accounts' ), WPCPM_Sponsors::ACTION_MEMBERS ), form( company_page( $paused, 'accounts' ), WPCPM_Sponsor_Posts::ACTION_FLAGS ), has( words( part( company_page( $paused, 'accounts' ), 'wpcpm-sponsor-people' ) ), 'This sponsor is not Approved, so nobody can be added to it and its posting cannot be switched.' ) ), array( null, null, true ) );
 
 echo "\n== Its record ==\n";
 $full = array(
@@ -389,7 +501,7 @@ foreach ( dom( part( $html, 'wpcpm-sponsor-record' ) )->query( '//form//*[self::
 ck( 'the box Test sponsor says what ticking it does, not what is so now', has( words( $GLOBALS['record_page'] ?? company_page( $known, 'record' ) ), 'When ticked, it is on no public list' ) );
 ck( 'the order in the page is the order they are read in', array_values( array_unique( array_diff( $order, array( 'mentors' ) ) ) ), array( 'name', 'website', 'status', 'product_type', 'manager', 'contact_person', 'contact_email', 'test', 'option', 'support', 'tier', 'tier_until', 'event_allowance', 'funded_line', 'notes' ) );
 ck( 'the boxes of Would like to support stand in columns', dom( part( $html, 'wpcpm-sponsor-record' ) )->query( '//fieldset[contains(@class,"wpcpm-ui-choices--columns")]//input[@name="wpcpm_support[]"]' )->length, count( WPCPM_Sponsor_Interests::CHOICES ) );
-ck( 'Attach account: the box and its button are one row', rows_of( company_page( $known, 'accounts' ), 'wpcpm-sponsor-people' ), array( array( 'email', 'Attach account' ) ) );
+ck( 'Add a person: the name and the address are one row', rows_of( company_page( $known, 'accounts' ), 'wpcpm-sponsor-people' ), array( array( 'person_name', 'person_email' ) ) );
 ck( 'a signed copy: the link and the day are one row', rows_of( company_page( $known, 'agreement' ), 'wpcpm-sponsor-agreement' ), array( array( preg_replace( '/^wpcpm_/', '', WPCPM_Sponsor_Agreement::FIELD_DRIVE ), preg_replace( '/^wpcpm_/', '', WPCPM_Sponsor_Agreement::FIELD_SIGNED_ON ) ) ) );
 $long = array();
 foreach ( array( 'wpcpm-sponsor-record' => $html, 'wpcpm-sponsor-add' => drawn( array( 'wpcpm_sponsors_add' => '1' ) ) ) as $id => $page ) {

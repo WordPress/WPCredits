@@ -99,6 +99,9 @@ function wp_strip_all_tags( $t ) { return strip_tags( (string) $t ); }
 function wp_editor( $content, $id, $settings = array() ) { echo '<textarea id="' . esc_attr( $id ) . '" name="' . esc_attr( $settings['textarea_name'] ) . '">' . esc_textarea( $content ) . '</textarea>'; }
 function submit_button( $text = null, $type = 'primary', $name = 'submit', $wrap = true, $other = null ) { echo '<button type="submit" id="' . esc_attr( is_array( $other ) && isset( $other['id'] ) ? $other['id'] : $name ) . '" class="button button-primary">' . esc_html( $text ) . '</button>'; }
 function wp_nonce_field( $a = -1, $n = '_wpnonce' ) { echo '<input type="hidden" name="' . esc_attr( $n ) . '" value="nonce-' . esc_attr( $a ) . '" />'; }
+function wp_create_nonce( $a = -1 ) { return 'nonce-' . $a; }
+function wp_timezone() { return new DateTimeZone( 'UTC' ); }
+function wp_date( $format, $time = null ) { return gmdate( $format, (int) $time ); }
 function check_admin_referer( $a = -1, $q = '_wpnonce' ) { $GLOBALS['nonce_checked'][] = $a; return true; }
 class WPCPM_Test_Stop extends Exception {}
 function wp_die( $m = '', $c = 0 ) { throw new WPCPM_Test_Stop( 'die ' . $c ); }

@@ -3498,7 +3498,7 @@ class WPCPM_Sponsor_Application {
 			'sapp-incomplete'   => array( 'error', __( 'That application holds no company name or no address, so there is nothing to create a record from.', 'wpcredits-program-manager' ) ),
 			'sapp-record'       => array( 'error', __( 'The sponsor record could not be saved just now. Press Approve again in a moment.', 'wpcredits-program-manager' ) ),
 			'sapp-account'      => array( 'error', __( 'The sponsor record was created, but the account could not be made. Press Approve again once the problem is fixed.', 'wpcredits-program-manager' ) ),
-			'account-conflict'  => array( 'error', WPCPM_Admin_Redirects::sponsors_moved() ? __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address. If the company is already a sponsor here, open it under All sponsors and use Attach account to add this person.', 'wpcredits-program-manager' ) : __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\'s Accounts tab.', 'wpcredits-program-manager' ) ),
+			'account-conflict'  => array( 'error', WPCPM_Admin_Redirects::sponsors_moved() ? __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address. If the company is already a sponsor here, open it under All sponsors and use Add this person under Accounts.', 'wpcredits-program-manager' ) : __( 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\'s Accounts tab.', 'wpcredits-program-manager' ) ),
 			'category-failed'   => array( 'error', __( 'The record and the account are made, but the Sponsors category could not be. Press Approve again to finish: neither the record nor the account will be made a second time.', 'wpcredits-program-manager' ) ),
 			'sapp-failed'       => array( 'error', __( 'The approval did not land. What did land is stamped on the application, and pressing Approve again completes the rest.', 'wpcredits-program-manager' ) ),
 			'sapp-purge-failed' => array( 'error', __( 'The application could not be deleted.', 'wpcredits-program-manager' ) ),
@@ -4238,7 +4238,7 @@ class WPCPM_Sponsor_Application {
 			// already holds creates a second record.
 			if ( in_array( self::SIGNAL_IN_BASE, self::signals_of( $post ), true ) ) {
 				$confirm = ( WPCPM_Admin_Redirects::sponsors_moved()
-					? __( 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application, then open the company under All sponsors: Create account makes its first account, and Attach account adds a person who has an account on this site.', 'wpcredits-program-manager' )
+					? __( 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application, then open the company under All sponsors and use Add this person under Accounts.', 'wpcredits-program-manager' )
 					: __( 'The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' ) ) . ' ' . $confirm;
 			}
 
@@ -5404,7 +5404,7 @@ class WPCPM_Sponsor_Application {
 	 */
 	private static function matches_sentence(): string {
 		return WPCPM_Admin_Redirects::sponsors_moved()
-			? __( 'These sponsors match on the name or on the website. Approving creates a second record. If one of them is this company, reject the application, then open the company under All sponsors: Create account makes its first account, and Attach account adds a person who has an account on this site.', 'wpcredits-program-manager' )
+			? __( 'These sponsors match on the name or on the website. Approving creates a second record. If one of them is this company, reject the application, then open the company under All sponsors and use Add this person under Accounts.', 'wpcredits-program-manager' )
 			: __( 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.', 'wpcredits-program-manager' );
 	}
 

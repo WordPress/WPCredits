@@ -3022,10 +3022,7 @@ $moved_details            = (string) ob_get_clean();
 $moved_texts              = array( WPCPM_Sponsor_Application::manager_messages()['account-conflict'][1], $moved_details, $moved_actions );
 $GLOBALS['sponsors_here'] = false;
 update_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, $signals_were );
-ck( 'with the Sponsors screen moved, the account that already exists, the matches and Approve\'s question send a manager to All sponsors, to Create account or to Attach account, and none names the screen', array(
-	array_map( static function ( $text ) { return array( substr_count( $text, 'under All sponsors' ), substr_count( $text, 'Attach account' ), substr_count( $text, 'Sponsors screen' ) ); }, $moved_texts ),
-	array_map( static function ( $text ) { return substr_count( $text, 'Create account' ); }, $moved_texts ),
-), array( array_fill( 0, 3, array( 1, 1, 0 ) ), array( 0, 1, 1 ) ) );
+ck( 'with the Sponsors screen moved, the account that already exists, the matches and Approve\'s question send a manager to All sponsors and to Add this person under Accounts, and none names the screen or the two buttons that were there', array_map( static function ( $text ) { return array( substr_count( $text, 'under All sponsors' ), substr_count( $text, 'Add this person under Accounts' ), substr_count( $text, 'Sponsors screen' ) + substr_count( $text, 'Attach account' ) + substr_count( $text, 'Create account' ) ); }, $moved_texts ), array_fill( 0, 3, array( 1, 1, 0 ) ) );
 ck( 'what the site already has sends a manager to Manage accounts or Create account on the Sponsors screen\'s Accounts tab when the company is already there', array(
 	false !== strpos( $matches, esc_html( "Approving creates a second record: if this is the same company, reject the application and attach the person's account from Manage accounts on the Sponsors screen's Accounts tab, or use Create account on its No account view for an Approved sponsor with no account." ) ),
 	strpos( $matches, 'Sponsors card' ),

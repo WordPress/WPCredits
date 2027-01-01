@@ -855,6 +855,11 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			'migrate-busy'       => array( 'info', __( 'The move onto the site is already running. Give it a minute, then look at this box again.', 'wpcredits-program-manager' ) ),
 		);
 
+		// A person added to a company by name and address (`WPCPM_Sponsor_Person`).
+		if ( class_exists( 'WPCPM_Sponsor_Person' ) ) {
+			$messages = array_merge( $messages, WPCPM_Sponsor_Person::messages() );
+		}
+
 		// The agreement's own outcomes, so a review pressed on this screen has words to print.
 		if ( class_exists( 'WPCPM_Sponsor_Agreement' ) ) {
 			$messages = array_merge( $messages, WPCPM_Sponsor_Agreement::manager_messages() );
@@ -1092,18 +1097,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 
 			$user_id = (int) $existing->ID;
 		} else {
-			$name  = '' !== trim( $row['contact_person'] ) ? trim( $row['contact_person'] ) : trim( $row['name'] );
-			$login = self::unique_login( $email );
-			$made  = WPCPM_Roles::insert_user(
-				array(
-					'user_login'   => $login,
-					'user_email'   => $email,
-					'user_pass'    => wp_generate_password( 24, true, true ),
-					'display_name' => '' !== $name ? $name : $login,
-					'nickname'     => '' !== $name ? $name : $login,
-					'role'         => WPCPM_Roles::ROLE_SPONSOR,
-				)
-			);
+			$name = '' !== trim( $row['contact_person'] ) ? trim( $row['contact_person'] ) : trim( $row['name'] );
+			$made = self::make_account( $email, $name );
 
 			if ( is_wp_error( $made ) ) {
 				$answer['status'] = 'provision-failed';
@@ -1146,6 +1141,28 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			'created' => $created,
 			'already' => false,
 			'detail'  => '',
+		);
+	}
+
+	/**
+	 * Make a sponsor account at an address no account uses: the one way, for Create account and for Add this person.
+	 *
+	 * @param string $email The address.
+	 * @param string $name  The person's name; the login where there is none.
+	 * @return int|WP_Error The account, or why WordPress would not make it.
+	 */
+	public static function make_account( string $email, string $name ) {
+		$login = self::unique_login( $email );
+
+		return WPCPM_Roles::insert_user(
+			array(
+				'user_login'   => $login,
+				'user_email'   => $email,
+				'user_pass'    => wp_generate_password( 24, true, true ),
+				'display_name' => '' !== $name ? $name : $login,
+				'nickname'     => '' !== $name ? $name : $login,
+				'role'         => WPCPM_Roles::ROLE_SPONSOR,
+			)
 		);
 	}
 
@@ -1464,7 +1481,11 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * Attach an existing account by address, or detach one.
+	 * Add a person by name and address, attach an existing account by address, or detach one.
+	 *
+	 * `add` is the company's page on the Administrator Dashboard, whose one form takes everybody
+	 * (`WPCPM_Sponsor_Person`); `attach` is the old Sponsors screen's Attach account, which a site
+	 * shows until its sponsors' record has moved.
 	 *
 	 * A last Remove clears the record's account flag (`mark_dashboard_account()`) and answers
 	 * `detached` whatever the clear answers, since the account no longer acts for the sponsor. When
@@ -1480,8 +1501,25 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 
 		$decision = WPCPM_Sponsor_Policy::decide( WPCPM_Sponsor_Policy::ACT_MANAGE_MEMBERS, WPCPM_Sponsor_Policy::subject_sponsor( $record ) );
 
-		if ( empty( $decision['allowed'] ) || ! in_array( $op, array( 'attach', 'detach' ), true ) ) {
+		if ( empty( $decision['allowed'] ) || ! in_array( $op, array( 'add', 'attach', 'detach' ), true ) ) {
 			$this->redirect_back( 'refused' );
+		}
+
+		if ( 'add' === $op ) {
+			$form  = self::attach_form( $record );
+			$typed = array(
+				'name'  => WPCPM_Request::posted_raw( 'wpcpm_person_name' ),
+				'email' => WPCPM_Request::posted_raw( 'wpcpm_person_email' ),
+			);
+			$done  = WPCPM_Sponsor_Person::add( $record, $typed['name'], $typed['email'], get_current_user_id() );
+
+			WPCPM_Flash::forget( $form );
+
+			if ( ! in_array( $done['status'], WPCPM_Sponsor_Person::DONE, true ) ) {
+				WPCPM_Flash::keep( $form, $typed, $done['problems'] );
+			}
+
+			$this->redirect_back( $done['status'], $done['detail'] );
 		}
 
 		if ( 'attach' === $op ) {
@@ -2896,8 +2934,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * The form Attach account keeps a refused address under, by the sponsor it attaches to, as
-	 * `WPCPM_Flash::keep()` names a form (1.123.58).
+	 * The form Add this person and the old screen's Attach account keep a refused typing under, by the
+	 * sponsor it is for, as `WPCPM_Flash::keep()` names a form (1.123.58).
 	 *
 	 * @param string $record The sponsor's key.
 	 * @return string

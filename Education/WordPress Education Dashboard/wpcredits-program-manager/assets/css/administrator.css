@@ -640,6 +640,27 @@
 	margin-top: 16px;
 }
 
+/* The editor, and the notice's last day beside it where there is room, else under it. */
+.wpcpm-frame .wpcpm-notice-fields {
+	display: grid;
+	gap: 16px 24px;
+	grid-template-columns: minmax( 0, 1fr );
+	margin-top: 16px;
+}
+
+@container wpcpm-main ( min-width: 800px ) {
+	.wpcpm-frame .wpcpm-notice-fields {
+		grid-template-columns: minmax( 0, 1fr ) 240px;
+	}
+}
+
+/* Where it stands under the editor, as on a phone, the last day is 44px high: what is pressed there is (parts.css). */
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-frame .wpcpm-notice-fields .wpcpm-ui-field__control--date {
+		height: 44px;
+	}
+}
+
 /* ==========================================================================
    Students gone quiet, while its table stacks (under 936px).
    ========================================================================== */

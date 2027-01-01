@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T11:37:23+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.170\n"
+"POT-Creation-Date: 2027-01-01T12:06:44+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.171\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1454,9 +1454,10 @@ msgstr ""
 
 #: includes/class-wpcpm-accounts-table.php:1254
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:268
-#: includes/modules/class-wpcpm-notices-view.php:194
+#: includes/modules/class-wpcpm-notices-view.php:214
+#: includes/modules/class-wpcpm-notices-view.php:434
 #: includes/modules/class-wpcpm-sponsor-profile.php:720
-#: includes/modules/class-wpcpm-sponsors.php:4954
+#: includes/modules/class-wpcpm-sponsors.php:4992
 #: includes/modules/class-wpcpm-track-questions-view.php:248
 #: includes/tools/class-wpcpm-track-builder-screen.php:117
 #: includes/tools/class-wpcpm-track-editor-screen.php:697
@@ -1546,7 +1547,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1875
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1899
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1936
-#: includes/modules/class-wpcpm-sponsors.php:994
+#: includes/modules/class-wpcpm-sponsors.php:999
 #: includes/modules/class-wpcpm-student-interests-tab.php:160
 #: includes/modules/class-wpcpm-student-registrations-tab.php:250
 #: includes/modules/class-wpcpm-students-view.php:468
@@ -1558,8 +1559,8 @@ msgstr ""
 #: includes/tools/class-wpcpm-emails.php:189
 #: includes/tools/class-wpcpm-handbook.php:262
 #: includes/tools/class-wpcpm-handbook.php:282
-#: includes/tools/class-wpcpm-header-notices.php:147
-#: includes/tools/class-wpcpm-header-notices.php:393
+#: includes/tools/class-wpcpm-header-notices.php:167
+#: includes/tools/class-wpcpm-header-notices.php:671
 #: includes/tools/class-wpcpm-mentor-checker.php:421
 #: includes/tools/class-wpcpm-mentor-checker.php:436
 #: includes/tools/class-wpcpm-mentor-checker.php:517
@@ -1787,7 +1788,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks.php:2737
 #: includes/modules/class-wpcpm-institution-tracks.php:912
 #: includes/modules/class-wpcpm-mentor-card.php:1533
-#: includes/modules/class-wpcpm-notices-view.php:258
+#: includes/modules/class-wpcpm-notices-view.php:352
 #: includes/modules/class-wpcpm-resources-view.php:510
 #: includes/modules/class-wpcpm-resources-view.php:590
 #: includes/modules/class-wpcpm-semester-report-screen.php:1405
@@ -1799,7 +1800,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1036
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1102
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1666
-#: includes/modules/class-wpcpm-sponsors.php:4062
+#: includes/modules/class-wpcpm-sponsors.php:4100
 #: includes/modules/class-wpcpm-student-checklist.php:368
 #: includes/modules/class-wpcpm-student-checklist.php:430
 #: includes/modules/class-wpcpm-student-flags.php:1383
@@ -1867,7 +1868,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-settings-cards.php:2067
 #: includes/modules/class-wpcpm-sponsor-offers.php:3015
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1196
-#: includes/modules/class-wpcpm-sponsors.php:1460
+#: includes/modules/class-wpcpm-sponsors.php:1477
 #: includes/modules/class-wpcpm-students-dashboard.php:1471
 #: includes/modules/class-wpcpm-track-certificate-view.php:363
 #: includes/tools/class-wpcpm-track-certificate-press.php:288
@@ -2501,7 +2502,7 @@ msgstr ""
 #: includes/class-wpcpm-invites.php:106
 #: includes/modules/class-wpcpm-administrators-cards.php:5206
 #: includes/modules/class-wpcpm-emails-view.php:614
-#: includes/modules/class-wpcpm-sponsor-record-view.php:746
+#: includes/modules/class-wpcpm-sponsor-record-view.php:744
 #: includes/tools/class-wpcpm-track-builder-screen.php:1514
 msgid "Never"
 msgstr ""
@@ -2863,7 +2864,7 @@ msgstr ""
 msgid "This password opens only the WPCredits MCP address."
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:83
+#: includes/class-wpcpm-notices.php:104
 #: includes/mail/class-wpcpm-mail-templates.php:1427
 #: includes/modules/class-wpcpm-administrators-cards.php:2982
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1156
@@ -2898,7 +2899,7 @@ msgstr ""
 msgid "Students"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:84
+#: includes/class-wpcpm-notices.php:105
 #: includes/mail/class-wpcpm-mail-templates.php:1428
 #: includes/modules/class-wpcpm-administrators-cards.php:2991
 #: includes/modules/class-wpcpm-administrators-cards.php:4346
@@ -2926,7 +2927,7 @@ msgstr ""
 msgid "Mentors"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:85
+#: includes/class-wpcpm-notices.php:106
 #: includes/mail/class-wpcpm-mail-catalog.php:77
 #: includes/modules/class-wpcpm-administrators-cards.php:3000
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1172
@@ -2939,7 +2940,7 @@ msgstr ""
 msgid "Institutions"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:86
+#: includes/class-wpcpm-notices.php:107
 #: includes/mail/class-wpcpm-mail-catalog.php:79
 #: includes/modules/class-wpcpm-administrators-cards.php:1487
 #: includes/modules/class-wpcpm-administrators-cards.php:1493
@@ -2950,13 +2951,13 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-posts.php:848
 #: includes/modules/class-wpcpm-sponsors-view.php:922
 #: includes/modules/class-wpcpm-sponsors.php:231
-#: includes/modules/class-wpcpm-sponsors.php:2933
-#: includes/modules/class-wpcpm-sponsors.php:4798
+#: includes/modules/class-wpcpm-sponsors.php:2971
+#: includes/modules/class-wpcpm-sponsors.php:4836
 #: blocks/sponsors/editor.js:80
 msgid "Sponsors"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:87
+#: includes/class-wpcpm-notices.php:108
 #: includes/class-wpcpm-settings-choices.php:682
 #: includes/class-wpcpm-settings-screen.php:2003
 #: includes/mail/class-wpcpm-mail-templates.php:1431
@@ -2968,7 +2969,7 @@ msgstr ""
 msgid "Administrators"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:559
+#: includes/class-wpcpm-notices.php:1009
 msgid "Program notices"
 msgstr ""
 
@@ -3125,8 +3126,8 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-sponsors-bulk.php:455
 #: includes/modules/class-wpcpm-sponsors-table.php:426
 #: includes/modules/class-wpcpm-sponsors-view.php:1219
-#: includes/modules/class-wpcpm-sponsors.php:4741
-#: includes/modules/class-wpcpm-sponsors.php:4888
+#: includes/modules/class-wpcpm-sponsors.php:4779
+#: includes/modules/class-wpcpm-sponsors.php:4926
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:416
 #: includes/tools/class-wpcpm-track-builder-screen.php:1435
 #, php-format
@@ -3447,9 +3448,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1235
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1978
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1407
-#: includes/modules/class-wpcpm-notices-view.php:112
-#: includes/modules/class-wpcpm-notices-view.php:135
-#: includes/modules/class-wpcpm-notices-view.php:170
+#: includes/modules/class-wpcpm-notices-view.php:137
+#: includes/modules/class-wpcpm-notices-view.php:160
+#: includes/modules/class-wpcpm-notices-view.php:195
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:752
 #: includes/modules/class-wpcpm-students-dashboard.php:945
 msgid "Program updates"
@@ -3566,9 +3567,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1737
 #: includes/modules/class-wpcpm-sponsors-table.php:157
 #: includes/modules/class-wpcpm-sponsors-table.php:894
-#: includes/modules/class-wpcpm-sponsors.php:2703
-#: includes/modules/class-wpcpm-sponsors.php:4920
-#: includes/modules/class-wpcpm-sponsors.php:5038
+#: includes/modules/class-wpcpm-sponsors.php:2741
+#: includes/modules/class-wpcpm-sponsors.php:4958
+#: includes/modules/class-wpcpm-sponsors.php:5076
 msgid "Sponsor"
 msgstr ""
 
@@ -4177,7 +4178,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:1154
 #: includes/modules/class-wpcpm-people-privacy.php:5001
 #: includes/modules/class-wpcpm-people-privacy.php:6124
-#: includes/modules/class-wpcpm-sponsors.php:5038
+#: includes/modules/class-wpcpm-sponsors.php:5076
 #: includes/modules/class-wpcpm-tutor-store.php:446
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:858
 msgid "When"
@@ -4187,7 +4188,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:1158
 #: includes/modules/class-wpcpm-people-move-card.php:359
 #: includes/modules/class-wpcpm-resources-view.php:359
-#: includes/modules/class-wpcpm-sponsors.php:5038
+#: includes/modules/class-wpcpm-sponsors.php:5076
 #: includes/modules/class-wpcpm-tutor-store.php:450
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:858
 msgid "Who"
@@ -4307,8 +4308,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1380
 #: includes/modules/class-wpcpm-sponsor-application.php:4512
 #: includes/modules/class-wpcpm-sponsor-offers.php:3094
-#: includes/modules/class-wpcpm-sponsors.php:4387
-#: includes/modules/class-wpcpm-sponsors.php:5317
+#: includes/modules/class-wpcpm-sponsors.php:4425
+#: includes/modules/class-wpcpm-sponsors.php:5355
 #: includes/modules/class-wpcpm-student-interest-form.php:1164
 #: includes/modules/class-wpcpm-student-registration-form.php:1706
 #: includes/modules/class-wpcpm-student-registration-form.php:1778
@@ -4567,8 +4568,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-agreements-view.php:1129
 #: includes/modules/class-wpcpm-institution-agreements-view.php:1132
 #: includes/modules/class-wpcpm-institutions.php:3130
-#: includes/modules/class-wpcpm-sponsors.php:2938
-#: includes/modules/class-wpcpm-sponsors.php:5082
+#: includes/modules/class-wpcpm-sponsors.php:2976
+#: includes/modules/class-wpcpm-sponsors.php:5120
 msgid "Agreements"
 msgstr ""
 
@@ -4929,7 +4930,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-call-calendar.php:1723
 #: includes/modules/class-wpcpm-email-page-view.php:558
 #: includes/modules/class-wpcpm-mentor-hours-card.php:443
-#: includes/modules/class-wpcpm-sponsors.php:4078
+#: includes/modules/class-wpcpm-sponsors.php:4116
 #: includes/modules/class-wpcpm-tutor-card.php:663
 #: includes/tools/class-wpcpm-handbook-assistant.php:163
 msgid "Cancel"
@@ -6123,8 +6124,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsors-view.php:582
 #: includes/modules/class-wpcpm-sponsors-view.php:738
 #: includes/modules/class-wpcpm-sponsors-view.php:970
-#: includes/modules/class-wpcpm-sponsors.php:4405
-#: includes/modules/class-wpcpm-sponsors.php:4920
+#: includes/modules/class-wpcpm-sponsors.php:4443
+#: includes/modules/class-wpcpm-sponsors.php:4958
 #: includes/modules/class-wpcpm-students-table.php:116
 #: includes/tools/class-wpcpm-track-builder-screen.php:55
 msgid "Status"
@@ -9998,7 +9999,7 @@ msgid "Press / to search"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrator-updates-view.php:259
-#: includes/modules/class-wpcpm-notices-view.php:153
+#: includes/modules/class-wpcpm-notices-view.php:178
 msgid "Program update"
 msgstr ""
 
@@ -10084,7 +10085,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:885
 #: includes/modules/class-wpcpm-administrators-cards.php:886
 #: includes/modules/class-wpcpm-administrators-dashboard.php:912
-#: includes/modules/class-wpcpm-sponsors.php:3516
+#: includes/modules/class-wpcpm-sponsors.php:3554
 msgid "Sponsor posts to review"
 msgstr ""
 
@@ -10093,7 +10094,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:984
 #: includes/modules/class-wpcpm-administrators-cards.php:985
 #: includes/modules/class-wpcpm-administrators-dashboard.php:921
-#: includes/modules/class-wpcpm-sponsors.php:3585
+#: includes/modules/class-wpcpm-sponsors.php:3623
 msgid "Sponsor offers to review"
 msgstr ""
 
@@ -10185,7 +10186,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers.php:1912
 #: includes/modules/class-wpcpm-sponsor-posts.php:1209
 #: includes/modules/class-wpcpm-sponsors-view.php:826
-#: includes/modules/class-wpcpm-sponsors.php:2932
+#: includes/modules/class-wpcpm-sponsors.php:2970
 msgid "Waiting for review"
 msgstr ""
 
@@ -10275,7 +10276,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1971
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:593
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:971
-#: includes/modules/class-wpcpm-sponsors.php:3654
+#: includes/modules/class-wpcpm-sponsors.php:3692
 #: includes/modules/class-wpcpm-students-dashboard.php:841
 msgid "Events"
 msgstr ""
@@ -10417,10 +10418,10 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:1599
 #: includes/modules/class-wpcpm-sponsor-record-form.php:558
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1316
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1359
 #: includes/modules/class-wpcpm-sponsor-report-files.php:658
-#: includes/modules/class-wpcpm-sponsors.php:4452
-#: includes/modules/class-wpcpm-sponsors.php:4920
+#: includes/modules/class-wpcpm-sponsors.php:4490
+#: includes/modules/class-wpcpm-sponsors.php:4958
 msgid "Tier"
 msgstr ""
 
@@ -10430,8 +10431,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:1626
 #: includes/modules/class-wpcpm-institution-assignment.php:410
-#: includes/modules/class-wpcpm-sponsors.php:2730
-#: includes/modules/class-wpcpm-sponsors.php:4186
+#: includes/modules/class-wpcpm-sponsors.php:2768
+#: includes/modules/class-wpcpm-sponsors.php:4224
 msgid "Nobody yet"
 msgstr ""
 
@@ -10476,7 +10477,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:4350
 #: includes/modules/class-wpcpm-administrators-cards.php:4464
 #: includes/modules/class-wpcpm-institution-reports-view.php:571
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1195
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1238
 #: includes/modules/class-wpcpm-students-dashboard.php:2745
 msgid "Report"
 msgstr ""
@@ -10678,16 +10679,16 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:3620
 #: includes/modules/class-wpcpm-institution-agreements-view.php:1306
 #: includes/modules/class-wpcpm-institutions.php:6411
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1154
-#: includes/modules/class-wpcpm-sponsors.php:3888
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1197
+#: includes/modules/class-wpcpm-sponsors.php:3926
 msgid "Reinstating"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:3628
 #: includes/modules/class-wpcpm-institutions.php:6419
 #: includes/modules/class-wpcpm-sponsor-agreement.php:736
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1162
-#: includes/modules/class-wpcpm-sponsors.php:3890
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1205
+#: includes/modules/class-wpcpm-sponsors.php:3928
 msgid "Reinstate"
 msgstr ""
 
@@ -10810,9 +10811,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:3979
 #: includes/modules/class-wpcpm-institution-request.php:2549
 #: includes/modules/class-wpcpm-institutions.php:3957
-#: includes/modules/class-wpcpm-sponsors.php:3544
-#: includes/modules/class-wpcpm-sponsors.php:3604
-#: includes/modules/class-wpcpm-sponsors.php:3688
+#: includes/modules/class-wpcpm-sponsors.php:3582
+#: includes/modules/class-wpcpm-sponsors.php:3642
+#: includes/modules/class-wpcpm-sponsors.php:3726
 msgid "somebody whose account is gone"
 msgstr ""
 
@@ -10951,8 +10952,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1946
 #: includes/modules/class-wpcpm-institutions.php:5718
 #: includes/modules/class-wpcpm-sponsor-record-view.php:202
-#: includes/modules/class-wpcpm-sponsor-record-view.php:572
-#: includes/modules/class-wpcpm-sponsor-record-view.php:961
+#: includes/modules/class-wpcpm-sponsor-record-view.php:571
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1004
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:721
 #: includes/modules/class-wpcpm-sponsors-view.php:788
 #: includes/modules/class-wpcpm-sponsors-view.php:983
@@ -11166,7 +11167,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-form.php:386
 #: includes/modules/class-wpcpm-sponsors-bulk-view.php:244
 #: includes/modules/class-wpcpm-sponsors-view.php:825
-#: includes/modules/class-wpcpm-sponsors.php:4949
+#: includes/modules/class-wpcpm-sponsors.php:4987
 #: includes/modules/class-wpcpm-track-question-form.php:570
 #: includes/modules/class-wpcpm-track-questions-view.php:513
 #: includes/modules/class-wpcpm-track-view.php:73
@@ -11322,10 +11323,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1323
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1555
 #: includes/modules/class-wpcpm-sponsor-offers.php:3371
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1200
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1420
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1243
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1463
 #: includes/modules/class-wpcpm-sponsor-usage.php:86
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 #: includes/modules/class-wpcpm-student-questions.php:218
 #: includes/modules/class-wpcpm-students-view.php:512
 #: includes/modules/class-wpcpm-students-view.php:811
@@ -11802,7 +11803,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1180
 #: includes/modules/class-wpcpm-cohort-timeline-view.php:830
 #: includes/modules/class-wpcpm-sponsor-record-form.php:634
-#: includes/modules/class-wpcpm-sponsors.php:4604
+#: includes/modules/class-wpcpm-sponsors.php:4642
 #: includes/modules/class-wpcpm-tracks-view.php:613
 #: includes/tracks/class-wpcpm-track-store.php:163
 msgid "Tracks"
@@ -11911,10 +11912,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:3128
 #: includes/modules/class-wpcpm-mentors.php:433
 #: includes/modules/class-wpcpm-sponsor-record-view.php:199
-#: includes/modules/class-wpcpm-sponsor-record-view.php:682
-#: includes/modules/class-wpcpm-sponsor-record-view.php:738
-#: includes/modules/class-wpcpm-sponsors.php:2934
-#: includes/modules/class-wpcpm-sponsors.php:4920
+#: includes/modules/class-wpcpm-sponsor-record-view.php:681
+#: includes/modules/class-wpcpm-sponsor-record-view.php:736
+#: includes/modules/class-wpcpm-sponsors.php:2972
+#: includes/modules/class-wpcpm-sponsors.php:4958
 #: includes/modules/class-wpcpm-students.php:270
 #: includes/modules/trait-wpcpm-accounts-screen.php:599
 msgid "Accounts"
@@ -11929,8 +11930,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:154
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1029
 #: includes/modules/class-wpcpm-sponsor-offers.php:2670
-#: includes/modules/class-wpcpm-sponsors.php:2671
-#: includes/modules/class-wpcpm-sponsors.php:2935
+#: includes/modules/class-wpcpm-sponsors.php:2709
+#: includes/modules/class-wpcpm-sponsors.php:2973
 msgid "Offers and codes"
 msgstr ""
 
@@ -13127,7 +13128,7 @@ msgid "None is set, so the footer leaves out the sentence that names it."
 msgstr ""
 
 #: includes/modules/class-wpcpm-email-page-view.php:278
-#: includes/modules/class-wpcpm-sponsor-record-view.php:533
+#: includes/modules/class-wpcpm-sponsor-record-view.php:532
 msgid "Change the contact address"
 msgstr ""
 
@@ -13204,7 +13205,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-hours-card.php:433
 #: includes/modules/class-wpcpm-resources-view.php:578
 #: includes/modules/class-wpcpm-settings-cards.php:508
-#: includes/modules/class-wpcpm-sponsors.php:4076
+#: includes/modules/class-wpcpm-sponsors.php:4114
 #: includes/modules/class-wpcpm-track-view.php:275
 msgid "Save"
 msgstr ""
@@ -13529,7 +13530,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-bulk-view.php:183
 #: includes/modules/class-wpcpm-mentors-view.php:989
 #: includes/modules/class-wpcpm-mentors-view.php:1390
-#: includes/modules/class-wpcpm-sponsor-record-view.php:723
+#: includes/modules/class-wpcpm-sponsor-record-view.php:721
 #: includes/modules/class-wpcpm-sponsors-bulk-view.php:207
 #: includes/modules/class-wpcpm-sponsors-view.php:586
 #: includes/modules/class-wpcpm-students-bulk-view.php:111
@@ -13560,7 +13561,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-people-privacy.php:6031
 #: includes/modules/class-wpcpm-people-privacy.php:6072
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1540
-#: includes/modules/class-wpcpm-sponsors.php:3288
+#: includes/modules/class-wpcpm-sponsor-record-view.php:900
+#: includes/modules/class-wpcpm-sponsors.php:3326
 #: includes/modules/class-wpcpm-student-registrations-view.php:1322
 #: includes/tools/class-wpcpm-track-editor-screen.php:140
 msgid "Email address"
@@ -13853,7 +13855,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-form.php:511
 #: includes/modules/class-wpcpm-sponsors.php:844
 #: includes/modules/class-wpcpm-sponsors.php:850
-#: includes/modules/class-wpcpm-sponsors.php:4507
+#: includes/modules/class-wpcpm-sponsors.php:4545
 msgid "Notes"
 msgstr ""
 
@@ -14755,11 +14757,12 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1534
 #: includes/modules/class-wpcpm-sponsor-record-form.php:149
 #: includes/modules/class-wpcpm-sponsor-record-form.php:454
+#: includes/modules/class-wpcpm-sponsor-record-view.php:889
 #: includes/modules/class-wpcpm-sponsors-table.php:155
 #: includes/modules/class-wpcpm-sponsors.php:841
 #: includes/modules/class-wpcpm-sponsors.php:847
-#: includes/modules/class-wpcpm-sponsors.php:4353
-#: includes/modules/class-wpcpm-sponsors.php:4386
+#: includes/modules/class-wpcpm-sponsors.php:4391
+#: includes/modules/class-wpcpm-sponsors.php:4424
 #: includes/tools/class-wpcpm-track-builder-screen.php:1219
 #: includes/tools/class-wpcpm-track-builder-screen.php:1326
 msgid "Name"
@@ -15102,7 +15105,7 @@ msgstr ""
 #. translators: 1: "1 session", 2: its date.
 #: includes/modules/class-wpcpm-group-sessions.php:2092
 #: includes/modules/class-wpcpm-group-sessions.php:2200
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1370
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1413
 #, php-format
 msgid "%1$s, on %2$s"
 msgstr ""
@@ -16171,7 +16174,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1196
 #: includes/modules/class-wpcpm-mentors.php:834
 #: includes/modules/class-wpcpm-sponsor-record-view.php:463
-#: includes/modules/class-wpcpm-sponsor-record-view.php:718
+#: includes/modules/class-wpcpm-sponsor-record-view.php:716
 #: includes/modules/class-wpcpm-sponsors-bulk-view.php:69
 #: includes/modules/class-wpcpm-sponsors-bulk-view.php:192
 #: includes/modules/class-wpcpm-sponsors-table.php:896
@@ -16199,7 +16202,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1737
 #: includes/modules/class-wpcpm-institutions-table.php:724
 #: includes/modules/class-wpcpm-institutions-table.php:921
-#: includes/modules/class-wpcpm-sponsor-record-view.php:556
+#: includes/modules/class-wpcpm-sponsor-record-view.php:555
 #: includes/modules/class-wpcpm-sponsors-bulk.php:68
 #: includes/modules/class-wpcpm-sponsors-table.php:916
 msgid "Create account"
@@ -16257,7 +16260,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1016
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1076
 #: includes/modules/class-wpcpm-institutions.php:3229
-#: includes/modules/class-wpcpm-sponsors.php:3059
+#: includes/modules/class-wpcpm-sponsors.php:3097
 msgid "There was nothing to create."
 msgstr ""
 
@@ -16336,7 +16339,7 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-institutions-table.php:1048
 #: includes/modules/class-wpcpm-institutions.php:7043
 #: includes/modules/class-wpcpm-mentors-view.php:686
-#: includes/modules/class-wpcpm-sponsors-table.php:1113
+#: includes/modules/class-wpcpm-sponsors-table.php:1118
 #: includes/modules/class-wpcpm-sponsors-view.php:1066
 #, php-format
 msgid "and %s more"
@@ -17029,8 +17032,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-agreements-view.php:1289
 #: includes/modules/class-wpcpm-institutions.php:6456
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1094
-#: includes/modules/class-wpcpm-sponsors.php:5228
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1137
+#: includes/modules/class-wpcpm-sponsors.php:5266
 msgid "Revoking"
 msgstr ""
 
@@ -17178,8 +17181,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-profile.php:102
 #: includes/modules/class-wpcpm-sponsor-record-form.php:153
 #: includes/modules/class-wpcpm-sponsor-record-form.php:456
-#: includes/modules/class-wpcpm-sponsors.php:4357
-#: includes/modules/class-wpcpm-sponsors.php:4399
+#: includes/modules/class-wpcpm-sponsors.php:4395
+#: includes/modules/class-wpcpm-sponsors.php:4437
 #: includes/modules/class-wpcpm-students-dashboard.php:3000
 msgid "Website"
 msgstr ""
@@ -17818,8 +17821,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-leads.php:1877
 #: includes/modules/class-wpcpm-institution-talks.php:632
 #: includes/modules/class-wpcpm-sponsor-record-form.php:473
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1313
-#: includes/modules/class-wpcpm-sponsors.php:4447
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1356
+#: includes/modules/class-wpcpm-sponsors.php:4485
 msgid "Assigned Administrator"
 msgstr ""
 
@@ -17992,7 +17995,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-semester-report-screen.php:2135
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:596
 #: includes/modules/class-wpcpm-sponsor-mentors.php:522
-#: includes/modules/class-wpcpm-sponsor-record-view.php:773
+#: includes/modules/class-wpcpm-sponsor-record-view.php:771
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:696
 #: includes/modules/class-wpcpm-sponsor-tools.php:903
 #: includes/modules/class-wpcpm-tutor-card.php:664
@@ -18076,10 +18079,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks.php:2978
 #: includes/modules/class-wpcpm-sponsor-profile.php:103
 #: includes/modules/class-wpcpm-sponsor-record-form.php:478
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1312
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1355
 #: includes/modules/class-wpcpm-sponsors.php:842
 #: includes/modules/class-wpcpm-sponsors.php:848
-#: includes/modules/class-wpcpm-sponsors.php:4423
+#: includes/modules/class-wpcpm-sponsors.php:4461
 msgid "Contact person"
 msgstr ""
 
@@ -19466,9 +19469,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-profile.php:104
 #: includes/modules/class-wpcpm-sponsor-record-form.php:157
 #: includes/modules/class-wpcpm-sponsor-record-form.php:481
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1314
-#: includes/modules/class-wpcpm-sponsors.php:4361
-#: includes/modules/class-wpcpm-sponsors.php:4430
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1357
+#: includes/modules/class-wpcpm-sponsors.php:4399
+#: includes/modules/class-wpcpm-sponsors.php:4468
 #: includes/modules/class-wpcpm-student-interest.php:966
 msgid "Contact email"
 msgstr ""
@@ -19856,15 +19859,15 @@ msgstr ""
 #. translators: %s: company name.
 #: includes/modules/class-wpcpm-institution-panel.php:555
 #: includes/modules/class-wpcpm-institution-panel.php:583
-#: includes/modules/class-wpcpm-sponsors.php:5130
+#: includes/modules/class-wpcpm-sponsors.php:5168
 #, php-format
 msgid "Review the signed agreement from %s"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-panel.php:569
 #: includes/modules/class-wpcpm-institution-panel.php:592
-#: includes/modules/class-wpcpm-sponsor-record-view.php:975
-#: includes/modules/class-wpcpm-sponsors.php:5188
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1018
+#: includes/modules/class-wpcpm-sponsors.php:5226
 msgid "Download the signed agreement"
 msgstr ""
 
@@ -19874,7 +19877,7 @@ msgstr ""
 
 #. translators: 1: the uploader's name, 2: date, 3: file size.
 #: includes/modules/class-wpcpm-institution-panel.php:739
-#: includes/modules/class-wpcpm-sponsors.php:5141
+#: includes/modules/class-wpcpm-sponsors.php:5179
 #, php-format
 msgid "Uploaded by %1$s on %2$s, %3$s."
 msgstr ""
@@ -19929,18 +19932,18 @@ msgstr ""
 
 #. translators: %s: what the courtesy scan noticed, in words, each with the PDF's own name for it in brackets.
 #: includes/modules/class-wpcpm-institution-panel.php:828
-#: includes/modules/class-wpcpm-sponsors.php:5163
+#: includes/modules/class-wpcpm-sponsors.php:5201
 #, php-format
 msgid "The scan noticed these in the file: %s."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-panel.php:831
-#: includes/modules/class-wpcpm-sponsors.php:5166
+#: includes/modules/class-wpcpm-sponsors.php:5204
 msgid "The scan noticed none of the features it looks for in the file."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-panel.php:832
-#: includes/modules/class-wpcpm-sponsors.php:5171
+#: includes/modules/class-wpcpm-sponsors.php:5209
 msgid "The scan is a courtesy and not evidence: a PDF can carry things a bounded scan will not find. What protects you is that this site never opens the file in your browser, and that the download is handed to a viewer of your own choosing."
 msgstr ""
 
@@ -20405,8 +20408,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-people.php:771
 #: includes/modules/class-wpcpm-institution-tutors.php:642
 #: includes/modules/class-wpcpm-mentor-days-away.php:602
-#: includes/modules/class-wpcpm-sponsor-record-view.php:820
-#: includes/modules/class-wpcpm-sponsors.php:3264
+#: includes/modules/class-wpcpm-notices-view.php:425
+#: includes/modules/class-wpcpm-sponsor-record-view.php:818
+#: includes/modules/class-wpcpm-sponsors.php:3302
 #: includes/modules/class-wpcpm-student-report-form.php:3158
 #: includes/modules/class-wpcpm-student-report-form.php:3172
 #: includes/tools/class-wpcpm-track-editor-screen.php:880
@@ -21400,6 +21404,7 @@ msgstr ""
 #. translators: %s: end date.
 #: includes/modules/class-wpcpm-institution-roster-view.php:1381
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3500
+#: includes/modules/class-wpcpm-notices-view.php:542
 #: includes/modules/class-wpcpm-students-dashboard.php:2300
 #, php-format
 msgid "Until %s"
@@ -22907,7 +22912,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1927
 #: includes/modules/class-wpcpm-sponsor-offers.php:3539
 #: includes/modules/class-wpcpm-sponsor-record-form.php:93
-#: includes/modules/class-wpcpm-sponsors.php:4118
+#: includes/modules/class-wpcpm-sponsor-record-view.php:877
+#: includes/modules/class-wpcpm-sponsors.php:4156
 #: includes/modules/class-wpcpm-track-question-form.php:80
 #: includes/modules/class-wpcpm-track-questions-view.php:425
 #: includes/modules/class-wpcpm-track-questions-view.php:559
@@ -24819,7 +24825,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:432
 #: includes/modules/class-wpcpm-sponsor-application.php:4728
 #: includes/modules/class-wpcpm-sponsors.php:277
-#: includes/modules/class-wpcpm-sponsors.php:3803
+#: includes/modules/class-wpcpm-sponsors.php:3841
 #, php-format
 msgid "%s+"
 msgstr ""
@@ -25219,7 +25225,7 @@ msgid "If it should be here, run the institutions sync on the %1$sSync and stora
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:3442
-#: includes/modules/class-wpcpm-sponsors.php:3397
+#: includes/modules/class-wpcpm-sponsors.php:3435
 msgid "Back to the accounts"
 msgstr ""
 
@@ -26546,7 +26552,7 @@ msgid "The site and Airtable agree on every agreement."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:7640
-#: includes/modules/class-wpcpm-sponsors.php:4949
+#: includes/modules/class-wpcpm-sponsors.php:4987
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:776
 msgid "On the site"
 msgstr ""
@@ -26593,8 +26599,8 @@ msgid "Draft any semester"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:7906
-#: includes/modules/class-wpcpm-sponsors.php:2697
-#: includes/modules/class-wpcpm-sponsors.php:5032
+#: includes/modules/class-wpcpm-sponsors.php:2735
+#: includes/modules/class-wpcpm-sponsors.php:5070
 msgid "Nothing yet."
 msgstr ""
 
@@ -28801,7 +28807,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1200
 #: includes/modules/class-wpcpm-sponsor-record-form.php:39
 #: includes/modules/class-wpcpm-sponsor-record-view.php:197
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1335
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1378
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:276
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:776
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:858
@@ -29112,7 +29118,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-availability.php:1778
 #: includes/modules/class-wpcpm-sponsor-tools.php:1034
 #: includes/modules/class-wpcpm-sponsors-view.php:1273
-#: includes/modules/class-wpcpm-sponsors.php:4858
+#: includes/modules/class-wpcpm-sponsors.php:4896
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:858
 msgid "Copy"
 msgstr ""
@@ -29643,7 +29649,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-view.php:1385
 #: includes/modules/class-wpcpm-quiet-students-view.php:187
 #: includes/modules/class-wpcpm-quiet-students.php:102
-#: includes/modules/class-wpcpm-sponsor-record-view.php:728
+#: includes/modules/class-wpcpm-sponsor-record-view.php:726
 msgid "Last seen"
 msgstr ""
 
@@ -30525,7 +30531,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:482
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1331
 #: includes/modules/class-wpcpm-sponsor-offers.php:3245
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Last day"
 msgstr ""
 
@@ -32660,116 +32666,181 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:115
-msgid "Updates"
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:120
-msgid "Notices"
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:135
-msgid "What the program has announced, the newest first."
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:142
-msgid "No program update is published yet. Write one as a post in the Updates category."
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:170
-msgid "Each group sees its own notice at the top of its pages. A person in two groups sees both."
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:173
+#: includes/modules/class-wpcpm-notices-view.php:71
 msgid "That link names no group with a notice. Choose one of the five here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:194
+#: includes/modules/class-wpcpm-notices-view.php:81
+msgid "That notice is not there any more. Choose one of these."
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:140
+msgid "Updates"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:145
+#: includes/modules/class-wpcpm-notices-view.php:324
+msgid "Notices"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:160
+msgid "What the program has announced, the newest first."
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:167
+msgid "No program update is published yet. Write one as a post in the Updates category."
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:195
+msgid "Each group sees its notices at the top of its pages, the newer first. There is room for two. A person in two groups sees the notices of both."
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:214
 #: includes/modules/class-wpcpm-semester-report-screen.php:1131
 msgid "Write"
 msgstr ""
 
-#. translators: %s: the audience, such as Students. Read after "Edit" or "Write".
-#: includes/modules/class-wpcpm-notices-view.php:198
+#: includes/modules/class-wpcpm-notices-view.php:226
+msgid "Write another"
+msgstr ""
+
+#. translators: %s: the audience, such as Students. Read after "Write another".
+#: includes/modules/class-wpcpm-notices-view.php:230
+#, php-format
+msgid "notice for %s"
+msgstr ""
+
+#. translators: %s: the audience, such as Students. Read after "Edit", "Write" or "Remove".
+#: includes/modules/class-wpcpm-notices-view.php:278
 #, php-format
 msgid "the notice for %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:208
-#: includes/tools/class-wpcpm-header-notices.php:119
-msgid "No notices are showing."
+#. translators: 1: the audience, such as Students. 2: the notice's first words. Read after "Edit" or "Remove".
+#: includes/modules/class-wpcpm-notices-view.php:282
+#, php-format
+msgid "the notice for %1$s: %2$s"
 msgstr ""
 
-#. translators: %s: number of notices.
-#: includes/modules/class-wpcpm-notices-view.php:211
-#: includes/tools/class-wpcpm-header-notices.php:124
+#. translators: 1: the audience, such as Students. 2: a date.
+#: includes/modules/class-wpcpm-notices-view.php:305
 #, php-format
-msgid "%s notice is showing."
-msgid_plural "%s notices are showing."
-msgstr[0] ""
-msgstr[1] ""
-
-#. translators: %s: the audience, such as Students.
-#: includes/modules/class-wpcpm-notices-view.php:233
-#, php-format
-msgid "Notice for %s"
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:234
-msgid "Back to Notices"
+msgid "%1$s no longer see this notice: its last day was %2$s."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/modules/class-wpcpm-notices-view.php:236
+#: includes/modules/class-wpcpm-notices-view.php:308
+#, php-format
+msgid "%s see this notice at the top of their pages, above the one that shows now."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/modules/class-wpcpm-notices-view.php:311
+#, php-format
+msgid "%s see their notices at the top of their pages, the newer first."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/modules/class-wpcpm-notices-view.php:314
 #, php-format
 msgid "%s see this notice at the top of their pages."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/modules/class-wpcpm-notices-view.php:240
+#: includes/modules/class-wpcpm-notices-view.php:320
+#, php-format
+msgid "Notice for %s"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:343
+msgid "Edit the notice"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:345
+msgid "Write another notice"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:345
+msgid "Write the notice"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:362
+#: includes/tools/class-wpcpm-header-notices.php:737
+msgid "Save this notice"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:369
+#: includes/tools/class-wpcpm-header-notices.php:328
+msgid "Remove this notice"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:373
+msgid "Saving shows it at once. Nobody gets an email."
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:373
+#: includes/modules/class-wpcpm-notices-view.php:375
+msgid "Nobody gets an email."
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:375
+msgid "Choose today or a later day, or leave the day empty, and it shows again. Nobody gets an email."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/modules/class-wpcpm-notices-view.php:389
 #, php-format
 msgid "What %s see now"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:249
+#: includes/modules/class-wpcpm-notices-view.php:400
 msgid "Nothing shows now."
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:254
-msgid "Edit the notice"
+#: includes/modules/class-wpcpm-notices-view.php:415
+msgid "There is room for two notices"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:254
-msgid "Write the notice"
+#: includes/modules/class-wpcpm-notices-view.php:422
+#: includes/modules/class-wpcpm-resources-view.php:605
+#: includes/modules/class-wpcpm-sponsor-logo.php:416
+#: includes/modules/class-wpcpm-sponsor-record-view.php:808
+#: includes/modules/class-wpcpm-sponsor-report-screen.php:851
+#: includes/modules/class-wpcpm-sponsor-report-screen.php:1560
+#: includes/modules/class-wpcpm-sponsors.php:3292
+#: includes/modules/class-wpcpm-student-report-form.php:975
+msgid "Removing"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:266
-#: includes/tools/class-wpcpm-header-notices.php:443
-msgid "Save this notice"
+#: includes/modules/class-wpcpm-notices-view.php:448
+#, php-format
+msgid "Two notices show for %s now. Edit one of them, or remove one to write another."
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:275
-#: includes/tools/class-wpcpm-header-notices.php:201
-msgid "Remove this notice"
+#: includes/modules/class-wpcpm-notices-view.php:450
+#, php-format
+msgid "Two notices show for %s now. To show this one again, remove one of them first."
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:285
-msgid "Saving shows it at once. Nobody gets an email."
-msgstr ""
-
-#: includes/modules/class-wpcpm-notices-view.php:342
+#: includes/modules/class-wpcpm-notices-view.php:531
 msgid "Not showing"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:346
+#. translators: %s: a date, the last day a notice showed.
+#: includes/modules/class-wpcpm-notices-view.php:536
+#, php-format
+msgid "Ended %s"
+msgstr ""
+
+#: includes/modules/class-wpcpm-notices-view.php:540
 msgid "Showing"
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:368
+#: includes/modules/class-wpcpm-notices-view.php:568
 msgid "A picture, with no words."
 msgstr ""
 
-#: includes/modules/class-wpcpm-notices-view.php:369
+#: includes/modules/class-wpcpm-notices-view.php:569
 msgid "It has no words."
 msgstr ""
 
@@ -32908,7 +32979,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers.php:3156
 #: includes/modules/class-wpcpm-sponsor-offers.php:3165
 #: includes/modules/class-wpcpm-sponsor-offers.php:3221
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Kind"
 msgstr ""
 
@@ -34153,7 +34224,7 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-sponsor-application.php:5393
 #: includes/modules/class-wpcpm-sponsor-application.php:5432
 #: includes/modules/class-wpcpm-sponsors-table.php:428
-#: includes/modules/class-wpcpm-sponsors.php:4743
+#: includes/modules/class-wpcpm-sponsors.php:4781
 msgid "no status"
 msgstr ""
 
@@ -34938,7 +35009,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-people-privacy.php:5002
 #: includes/modules/class-wpcpm-people-privacy.php:6125
-#: includes/modules/class-wpcpm-sponsors.php:5038
+#: includes/modules/class-wpcpm-sponsors.php:5076
 msgid "What"
 msgstr ""
 
@@ -35923,16 +35994,6 @@ msgstr ""
 #: includes/tools/class-wpcpm-track-builder-screen.php:1165
 #: includes/tools/class-wpcpm-track-builder.php:1452
 msgid "Remove the link"
-msgstr ""
-
-#: includes/modules/class-wpcpm-resources-view.php:605
-#: includes/modules/class-wpcpm-sponsor-logo.php:416
-#: includes/modules/class-wpcpm-sponsor-record-view.php:810
-#: includes/modules/class-wpcpm-sponsor-report-screen.php:851
-#: includes/modules/class-wpcpm-sponsor-report-screen.php:1560
-#: includes/modules/class-wpcpm-sponsors.php:3254
-#: includes/modules/class-wpcpm-student-report-form.php:975
-msgid "Removing"
 msgstr ""
 
 #: includes/modules/class-wpcpm-resources-view.php:634
@@ -37151,7 +37212,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-settings-cards.php:1059
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:673
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1525
-#: includes/modules/class-wpcpm-sponsors.php:3554
+#: includes/modules/class-wpcpm-sponsors.php:3592
 #: includes/modules/class-wpcpm-track-publish-view.php:223
 #: includes/modules/class-wpcpm-tracks-view.php:822
 #: includes/tools/class-wpcpm-track-builder-screen.php:119
@@ -37879,9 +37940,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/modules/class-wpcpm-sponsor-agreement.php:1472
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1087
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1117
-#: includes/modules/class-wpcpm-sponsors.php:5230
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1130
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1160
+#: includes/modules/class-wpcpm-sponsors.php:5268
 msgid "Take it out of force"
 msgstr ""
 
@@ -37913,7 +37974,7 @@ msgid "Why it is out of force, in your own words"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-agreement.php:2605
-#: includes/modules/class-wpcpm-sponsors.php:5142
+#: includes/modules/class-wpcpm-sponsors.php:5180
 msgid "somebody at the company"
 msgstr ""
 
@@ -38125,7 +38186,7 @@ msgid "The sponsor record was created, but the account could not be made. Press 
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:3501
-msgid "Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor's dashboard. Ask the company for another address. If the company is already a sponsor here, open it under All sponsors and use Attach account to add this person."
+msgid "Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor's dashboard. Ask the company for another address. If the company is already a sponsor here, open it under All sponsors and use Add this person under Accounts."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:3501
@@ -38177,7 +38238,7 @@ msgid "If Test sponsor is ticked, the sponsor is approved as a test sponsor: it 
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:4241
-msgid "The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application, then open the company under All sponsors: Create account makes its first account, and Attach account adds a person who has an account on this site."
+msgid "The site already holds a sponsor with this name or website, and approving creates a second one. If it is the same company, reject this application, then open the company under All sponsors and use Add this person under Accounts."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:4242
@@ -38209,7 +38270,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:4534
 #: includes/modules/class-wpcpm-sponsor-application.php:5775
 #: includes/modules/class-wpcpm-sponsor-record-form.php:497
-#: includes/modules/class-wpcpm-sponsors.php:4416
+#: includes/modules/class-wpcpm-sponsors.php:4454
 msgid "Test sponsor: not listed publicly"
 msgstr ""
 
@@ -38302,7 +38363,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5294
-#: includes/modules/class-wpcpm-sponsors.php:4920
+#: includes/modules/class-wpcpm-sponsors.php:4958
 msgid "Logo"
 msgstr ""
 
@@ -38316,7 +38377,7 @@ msgid "No sponsor on the site carries this name or this website. Approving creat
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5407
-msgid "These sponsors match on the name or on the website. Approving creates a second record. If one of them is this company, reject the application, then open the company under All sponsors: Create account makes its first account, and Attach account adds a person who has an account on this site."
+msgid "These sponsors match on the name or on the website. Approving creates a second record. If one of them is this company, reject the application, then open the company under All sponsors and use Add this person under Accounts."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-application.php:5408
@@ -38452,14 +38513,14 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-badge.php:660
 #: includes/modules/class-wpcpm-sponsor-tools.php:1035
 #: includes/modules/class-wpcpm-sponsors-view.php:1278
-#: includes/modules/class-wpcpm-sponsors.php:4856
+#: includes/modules/class-wpcpm-sponsors.php:4894
 msgid "Copied."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-badge.php:661
 #: includes/modules/class-wpcpm-sponsor-tools.php:1036
 #: includes/modules/class-wpcpm-sponsors-view.php:1279
-#: includes/modules/class-wpcpm-sponsors.php:4857
+#: includes/modules/class-wpcpm-sponsors.php:4895
 msgid "Selected. Copy it with your keyboard."
 msgstr ""
 
@@ -38502,10 +38563,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:478
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1236
 #: includes/modules/class-wpcpm-sponsor-offers.php:1247
-#: includes/modules/class-wpcpm-sponsor-record-view.php:615
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1415
+#: includes/modules/class-wpcpm-sponsor-record-view.php:614
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1458
 #: includes/modules/class-wpcpm-sponsor-usage.php:86
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Offer"
 msgstr ""
 
@@ -39834,7 +39895,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1613
 #: includes/modules/class-wpcpm-sponsor-offers.php:2920
 #: includes/modules/class-wpcpm-sponsor-usage.php:86
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Claimed"
 msgstr ""
 
@@ -39842,7 +39903,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1409
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1593
 #: includes/modules/class-wpcpm-sponsor-usage.php:86
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Void"
 msgstr ""
 
@@ -40031,14 +40092,14 @@ msgid "Create the first offer makes a draft for the company. Nobody gets an emai
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1135
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1450
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1493
 msgid "Create the first offer"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1148
 #: includes/modules/class-wpcpm-sponsor-offers.php:3600
-#: includes/modules/class-wpcpm-sponsor-record-view.php:551
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1443
+#: includes/modules/class-wpcpm-sponsor-record-view.php:550
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1486
 #: includes/modules/class-wpcpm-track-view.php:514
 #: includes/tools/class-wpcpm-track-builder-screen.php:1268
 msgid "Creating"
@@ -40057,7 +40118,7 @@ msgstr ""
 #. translators: %s: how many codes are loaded.
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1219
 #: includes/modules/class-wpcpm-sponsor-offers.php:2917
-#: includes/modules/class-wpcpm-sponsors.php:2716
+#: includes/modules/class-wpcpm-sponsors.php:2754
 msgid "Codes"
 msgstr ""
 
@@ -40164,7 +40225,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1604
 #: includes/modules/class-wpcpm-sponsor-offers.php:3560
-#: includes/modules/class-wpcpm-sponsors.php:2745
+#: includes/modules/class-wpcpm-sponsors.php:2783
 msgid "Voiding"
 msgstr ""
 
@@ -40744,8 +40805,8 @@ msgid "End this offer for good? Codes already claimed stay with the people who h
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers.php:3480
-#: includes/modules/class-wpcpm-sponsor-record-view.php:913
-#: includes/modules/class-wpcpm-sponsors.php:3323
+#: includes/modules/class-wpcpm-sponsor-record-view.php:956
+#: includes/modules/class-wpcpm-sponsors.php:3361
 msgid "Switching"
 msgstr ""
 
@@ -40806,6 +40867,105 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers.php:3617
 msgid "Create offer"
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:196
+msgid "A sponsor account was created from an address an Administrator typed."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:215
+msgid "Type the person's email address."
+msgstr ""
+
+#. translators: %s: the most characters an address can have.
+#: includes/modules/class-wpcpm-sponsor-person.php:220
+#, php-format
+msgid "This address is longer than %s characters. An account cannot hold it."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:224
+msgid "This does not read as an email address. Check it for a space or a missing part."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:229
+msgid "An account cannot hold an address with \"&\". Type another address."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:243
+msgid "This address has no account yet. Type the name for the new one."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:247
+msgid "WordPress would remove part of this name. Put a space after each \"<\" and after each \"%\", or leave them out."
+msgstr ""
+
+#. translators: %s: the most characters a name can have.
+#: includes/modules/class-wpcpm-sponsor-person.php:252
+#, php-format
+msgid "This name is longer than %s characters. Shorten it."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:291
+#: includes/modules/class-wpcpm-sponsor-person.php:292
+msgid "The person now acts for this company."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:293
+msgid "That person acts for this company already, so nothing was changed."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:294
+msgid "Nobody was added. The box marked below needs a change."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:295
+msgid "This press changed nothing, because the same address was being added at that moment. Look for the person in the list. If they are not in it, press again."
+msgstr ""
+
+#. translators: %s: a person's name.
+#: includes/modules/class-wpcpm-sponsor-person.php:316
+#, php-format
+msgid "%s acts for this company already, so nothing was changed."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:326
+#, php-format
+msgid "An account was made for %s, and the invitation was emailed."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:328
+#, php-format
+msgid "An account was made for %s, but the invitation could not be sent. Press Send invite beside the name to try again."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:334
+msgid "The invitation was emailed."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:335
+msgid "An invitation was sent before, so no email went out now."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:336
+msgid "The invitation is waiting to be sent."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:337
+msgid "The invitation is on hold: check that the account is this person's, then press Send invite beside the name."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:338
+msgid "The invitation could not be sent. Press Send invite beside the name to try again."
+msgstr ""
+
+#. translators: %s: a person's name.
+#: includes/modules/class-wpcpm-sponsor-person.php:342
+#, php-format
+msgid "%s had an account already, and it now acts for this company."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-person.php:348
+msgid "The sponsor's record could not be found, so it is not marked as having an account. If the sponsor is still listed, saving its record marks it."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-posts.php:307
@@ -40881,7 +41041,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/modules/class-wpcpm-sponsor-posts.php:1503
-#: includes/modules/class-wpcpm-sponsor-record-view.php:905
+#: includes/modules/class-wpcpm-sponsor-record-view.php:948
 msgid "Posts"
 msgstr ""
 
@@ -41118,13 +41278,13 @@ msgstr ""
 
 #. translators: 1: the sponsor's key, 2: its listing handle.
 #: includes/modules/class-wpcpm-sponsor-record-form.php:62
-#: includes/modules/class-wpcpm-sponsors.php:4093
+#: includes/modules/class-wpcpm-sponsors.php:4131
 #, php-format
 msgid "Key: %1$s; listing handle: %2$s"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:82
-#: includes/modules/class-wpcpm-sponsors.php:4126
+#: includes/modules/class-wpcpm-sponsors.php:4164
 msgid "Add the sponsor"
 msgstr ""
 
@@ -41142,9 +41302,9 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:161
 #: includes/modules/class-wpcpm-sponsor-record-form.php:585
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1320
-#: includes/modules/class-wpcpm-sponsors.php:4365
-#: includes/modules/class-wpcpm-sponsors.php:4574
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1363
+#: includes/modules/class-wpcpm-sponsors.php:4403
+#: includes/modules/class-wpcpm-sponsors.php:4612
 msgid "Extra events this term"
 msgstr ""
 
@@ -41178,7 +41338,7 @@ msgstr ""
 #. translators: 1: a tier's name, 2: the last day of its term.
 #. translators: 1: a sponsor tier's name, 2: the last day of its term.
 #: includes/modules/class-wpcpm-sponsor-record-form.php:355
-#: includes/modules/class-wpcpm-sponsors.php:4993
+#: includes/modules/class-wpcpm-sponsors.php:5031
 #, php-format
 msgid "%1$s until %2$s"
 msgstr ""
@@ -41203,13 +41363,13 @@ msgstr ""
 
 #. translators: what separates two values in a list of values that may hold commas.
 #: includes/modules/class-wpcpm-sponsor-record-form.php:399
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1324
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1367
 #: includes/modules/class-wpcpm-sponsor-report-files.php:681
 msgid "; "
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:449
-#: includes/modules/class-wpcpm-sponsors.php:4437
+#: includes/modules/class-wpcpm-sponsors.php:4475
 msgid "Not chosen"
 msgstr ""
 
@@ -41218,8 +41378,8 @@ msgid "Only an Approved sponsor can be given an account, and only its offers are
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:472
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1315
-#: includes/modules/class-wpcpm-sponsors.php:4445
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1358
+#: includes/modules/class-wpcpm-sponsors.php:4483
 msgid "Type of product"
 msgstr ""
 
@@ -41232,15 +41392,15 @@ msgid "When ticked, it is on no public list, and students and mentors see no off
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:505
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1322
-#: includes/modules/class-wpcpm-sponsors.php:4439
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1365
+#: includes/modules/class-wpcpm-sponsors.php:4477
 msgid "Sponsorship option"
 msgstr ""
 
 #. translators: what separates two values in a list of values that may hold commas.
 #: includes/modules/class-wpcpm-sponsor-record-form.php:506
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1324
-#: includes/modules/class-wpcpm-sponsors.php:4440
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1367
+#: includes/modules/class-wpcpm-sponsors.php:4478
 msgid "Would like to support"
 msgstr ""
 
@@ -41253,7 +41413,7 @@ msgid "What it offered"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:519
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1326
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1369
 msgid "Notes for Administrators"
 msgstr ""
 
@@ -41262,8 +41422,8 @@ msgid "The sponsorship"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:568
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1317
-#: includes/modules/class-wpcpm-sponsors.php:4463
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1360
+#: includes/modules/class-wpcpm-sponsors.php:4501
 msgid "Term ends"
 msgstr ""
 
@@ -41276,7 +41436,7 @@ msgid "On top of the one event in its tier. Needs a term. A new Term ends day, s
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:609
-#: includes/modules/class-wpcpm-sponsors.php:4546
+#: includes/modules/class-wpcpm-sponsors.php:4584
 msgid "Not a renewal"
 msgstr ""
 
@@ -41285,10 +41445,10 @@ msgid "Moved the day only to correct it? Press Not a renewal, and none is owed. 
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:625
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1325
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1368
 #: includes/modules/class-wpcpm-sponsors.php:843
 #: includes/modules/class-wpcpm-sponsors.php:849
-#: includes/modules/class-wpcpm-sponsors.php:4480
+#: includes/modules/class-wpcpm-sponsors.php:4518
 msgid "What the sponsorship funds"
 msgstr ""
 
@@ -41297,19 +41457,19 @@ msgid "From Backer up, on the sponsor's dashboard and in its report; never on th
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:636
-#: includes/modules/class-wpcpm-sponsors.php:4606
+#: includes/modules/class-wpcpm-sponsors.php:4644
 msgid "None yet. A track names its partners on the Track Builder; they show here once the track is published."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:638
-#: includes/modules/class-wpcpm-sponsors.php:4608
+#: includes/modules/class-wpcpm-sponsors.php:4646
 msgid "Set on each track's page on the Track Builder; a partner whose term ends stays named there and stops showing on the site."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:658
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1321
-#: includes/modules/class-wpcpm-sponsors.php:4492
-#: includes/modules/class-wpcpm-sponsors.php:4496
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1364
+#: includes/modules/class-wpcpm-sponsors.php:4530
+#: includes/modules/class-wpcpm-sponsors.php:4534
 msgid "Sponsored mentors"
 msgstr ""
 
@@ -41318,7 +41478,7 @@ msgid "Nobody chosen"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-form.php:661
-#: includes/modules/class-wpcpm-sponsors.php:4493
+#: includes/modules/class-wpcpm-sponsors.php:4531
 msgid "There is no mentor to choose yet. The mentors of the program are listed here once there is one."
 msgstr ""
 
@@ -41331,24 +41491,24 @@ msgid "No such sponsor"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:129
-#: includes/modules/class-wpcpm-sponsors.php:3224
-#: includes/modules/class-wpcpm-sponsors.php:4037
+#: includes/modules/class-wpcpm-sponsors.php:3262
+#: includes/modules/class-wpcpm-sponsors.php:4075
 msgid "That link names no sponsor on this site."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:204
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1185
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1202
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1228
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1245
 #: includes/modules/class-wpcpm-sponsor-report-card.php:83
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:192
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:972
-#: includes/modules/class-wpcpm-sponsors.php:2937
+#: includes/modules/class-wpcpm-sponsors.php:2975
 msgid "Reports"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:208
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1410
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1422
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1453
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1465
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:717
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:924
 msgid "Offers"
@@ -41361,7 +41521,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:265
 #: includes/modules/class-wpcpm-sponsors-view.php:649
-#: includes/modules/class-wpcpm-sponsors.php:4113
+#: includes/modules/class-wpcpm-sponsors.php:4151
 msgid "Add a sponsor"
 msgstr ""
 
@@ -41375,7 +41535,7 @@ msgid "No status"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:335
-#: includes/modules/class-wpcpm-sponsors.php:4413
+#: includes/modules/class-wpcpm-sponsors.php:4451
 msgid "Test sponsor"
 msgstr ""
 
@@ -41431,7 +41591,7 @@ msgid "%1$s %2$s has not been sent an invitation yet. It is an email with a link
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:489
-msgid "Attach another one, or see when each was invited and last seen, under Accounts."
+msgid "Add another person, or see when each was invited and last seen, under Accounts."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:490
@@ -41449,319 +41609,322 @@ msgstr[1] ""
 msgid "See the accounts"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:518
+#: includes/modules/class-wpcpm-sponsor-record-view.php:517
 msgid "No account yet. Only an Approved sponsor can be given one. Set its status to Approved first."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:529
+#: includes/modules/class-wpcpm-sponsor-record-view.php:528
 msgid "No account yet. Its record has no contact address, so there is nowhere to send an invitation."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:529
+#: includes/modules/class-wpcpm-sponsor-record-view.php:528
 msgid "Add a contact address"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:533
+#: includes/modules/class-wpcpm-sponsor-record-view.php:532
 msgid "No account yet. Its contact address belongs to an Administrator, who already sees every sponsor. Give the record the company's own address."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:540
+#: includes/modules/class-wpcpm-sponsor-record-view.php:539
 #, php-format
 msgid "No account yet. An account already uses the contact address, %s. Create account attaches it to this company, and emails it an invitation if it never had one."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:542
+#: includes/modules/class-wpcpm-sponsor-record-view.php:541
 #, php-format
 msgid "No account yet. Create account makes one at the contact address, %s, and emails its invitation there. A first offer is made with it, as a draft."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:578
+#: includes/modules/class-wpcpm-sponsor-record-view.php:577
 msgid "The company sent a signed agreement. It waits for you to read it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:581
+#: includes/modules/class-wpcpm-sponsor-record-view.php:580
 msgid "Read the agreement"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:593
+#: includes/modules/class-wpcpm-sponsor-record-view.php:592
 msgid "See the agreement"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:599
+#: includes/modules/class-wpcpm-sponsor-record-view.php:598
 msgid "It can be brought back."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:599
+#: includes/modules/class-wpcpm-sponsor-record-view.php:598
 msgid "Reinstate it"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:604
+#: includes/modules/class-wpcpm-sponsor-record-view.php:603
 msgid "No agreement is in force. One is optional. When the program holds a signed copy in its Drive, record it here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:604
+#: includes/modules/class-wpcpm-sponsor-record-view.php:603
 msgid "Record an agreement"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:626
+#: includes/modules/class-wpcpm-sponsor-record-view.php:625
 #, php-format
 msgid "It has %s offer."
 msgid_plural "It has %s offers."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:627
+#: includes/modules/class-wpcpm-sponsor-record-view.php:626
 msgid "It has no offer yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:638
+#: includes/modules/class-wpcpm-sponsor-record-view.php:637
 msgid "Students see the offers of Approved sponsors only. Set its status to Approved first."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:647
+#: includes/modules/class-wpcpm-sponsor-record-view.php:646
 msgid "You write one on its Sponsor Dashboard, in the form the company uses. Nobody is emailed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:661
+#: includes/modules/class-wpcpm-sponsor-record-view.php:660
 msgid "Write an offer"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:693
-#: includes/modules/class-wpcpm-sponsors.php:3244
+#: includes/modules/class-wpcpm-sponsor-record-view.php:689
+msgid "No account yet. The first account brings a first offer, as a draft."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-record-view.php:690
+#: includes/modules/class-wpcpm-sponsors.php:3282
 msgid "No account yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:697
-#: includes/modules/class-wpcpm-sponsors.php:3272
-msgid "This sponsor is not Approved, so no account can be attached to it and its posting cannot be switched."
+#: includes/modules/class-wpcpm-sponsor-record-view.php:695
+msgid "This sponsor is not Approved, so nobody can be added to it and its posting cannot be switched."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:778
+#: includes/modules/class-wpcpm-sponsor-record-view.php:776
 #, php-format
 msgid "Send %s a new invitation? The link in the earlier one stops working."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:780
+#: includes/modules/class-wpcpm-sponsor-record-view.php:778
 #, php-format
 msgid "Send %s an email with a link to set a password?"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:839
-msgid "Attach an account"
-msgstr ""
-
-#: includes/modules/class-wpcpm-sponsor-record-view.php:846
-#: includes/modules/class-wpcpm-sponsor-report-screen.php:825
-#: includes/modules/class-wpcpm-sponsor-report-screen.php:1543
-#: includes/modules/class-wpcpm-sponsors.php:3280
-msgid "Attaching"
-msgstr ""
-
-#: includes/modules/class-wpcpm-sponsor-record-view.php:858
-msgid "Email address of the account"
+#: includes/modules/class-wpcpm-sponsor-record-view.php:859
+msgid "If the address has an account, the person joins this company and the account keeps its name. They are emailed an invitation only if they never had one. If the address has none, the site makes the account and emails an invitation with a link to set a password."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-record-view.php:862
-msgid "The person needs an account on this site already. If never invited, they are emailed an invitation."
+msgid "Add a person"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:869
-#: includes/modules/class-wpcpm-sponsors.php:3299
-msgid "Attach account"
+#: includes/modules/class-wpcpm-sponsor-record-view.php:866
+msgid "The contact person and the contact address from the record are filled in below."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:894
-#: includes/modules/class-wpcpm-sponsors.php:3317
+#: includes/modules/class-wpcpm-sponsor-record-view.php:867
+msgid "The contact address from the record is filled in below."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-record-view.php:891
+msgid "For a new account only."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-record-view.php:915
+msgid "Add this person"
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-record-view.php:937
+#: includes/modules/class-wpcpm-sponsors.php:3355
 msgid "Posting is off for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:896
+#: includes/modules/class-wpcpm-sponsor-record-view.php:939
 msgid "Posting is on. The company has no account yet, so nobody can write a post."
 msgstr ""
 
 #. translators: %s: how many accounts.
-#: includes/modules/class-wpcpm-sponsor-record-view.php:900
-#: includes/modules/class-wpcpm-sponsors.php:3314
+#: includes/modules/class-wpcpm-sponsor-record-view.php:943
+#: includes/modules/class-wpcpm-sponsors.php:3352
 #, php-format
 msgid "Posting is on: %s account can write posts in wp-admin; an Administrator publishes them."
 msgid_plural "Posting is on: %s accounts can write posts in wp-admin; an Administrator publishes them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:923
-#: includes/modules/class-wpcpm-sponsors.php:3330
+#: includes/modules/class-wpcpm-sponsor-record-view.php:966
+#: includes/modules/class-wpcpm-sponsors.php:3368
 msgid "Turn posting off"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:923
-#: includes/modules/class-wpcpm-sponsors.php:3330
+#: includes/modules/class-wpcpm-sponsor-record-view.php:966
+#: includes/modules/class-wpcpm-sponsors.php:3368
 msgid "Turn posting on"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:965
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1008
 msgid "Read the one that waits"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:973
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1016
 msgid "Open the signed copy"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:999
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1042
 msgid "The company sent a signed agreement, and it waits to be read."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1001
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1044
 msgid "The last document was returned to the company. The next one comes from its Sponsor Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1003
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1046
 msgid "The accepted agreement was taken out of force."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1006
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1049
 msgid "An agreement is in force."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1008
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1051
 #, php-format
 msgid "An agreement is in force since %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1010
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1053
 msgid "An agreement is in force. The program holds a signed copy, recorded by hand."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1013
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1056
 msgid "Nothing on file. An agreement is optional: the Sponsor Dashboard, offers and codes work without one."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1027
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1070
 msgid "Record a signed copy"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1034
-#: includes/modules/class-wpcpm-sponsors.php:5268
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1077
+#: includes/modules/class-wpcpm-sponsors.php:5306
 msgid "Recording"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1043
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1086
 msgid "Link to the signed copy in the program's Drive folder"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1054
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1097
 msgid "The day it was signed"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1062
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1105
 msgid "It is in force at once. Nobody is emailed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1066
-#: includes/modules/class-wpcpm-sponsors.php:5270
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1109
+#: includes/modules/class-wpcpm-sponsors.php:5308
 msgid "Record it as on file"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1102
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1145
 msgid "Why it is out of force"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1107
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1150
 msgid "Write it in your own words. This is emailed to everybody at the company exactly as you write it. Nothing about their dashboard changes."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1158
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1201
 msgid "It is in force again from the press. Everybody at the company is emailed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1186
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1229
 msgid "One report for each term: the twelve months that end on the term's last day. The daily run drafts it the day after. The company reads it once you mark it final."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1191
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1234
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:314
 msgid "No report yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1221
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1264
 msgid "Reports are drafted for Approved sponsors only."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1225
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1268
 msgid "No report for this tier. The tier and the term are set in its record."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1226
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1269
 msgid "Change the tier"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1245
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1288
 msgid "Draft a report now"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1252
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1295
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:385
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:453
 msgid "Drafting"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1261
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1304
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:397
 msgid "Last day of the term"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1271
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1314
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:421
 msgid "Draft a report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1278
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1321
 msgid "It opens as a draft that only Administrators see. Nobody is emailed."
 msgstr ""
 
 #. translators: %s: the day the term ended.
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1308
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1351
 #, php-format
 msgid "Ended on %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1317
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1360
 msgid "No term"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1337
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1380
 msgid "Change the record"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1349
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1392
 msgid "Messages to the program"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1355
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1398
 msgid "None yet. What the company sends from its Sponsor Dashboard is kept here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1368
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1411
 #, php-format
 msgid "%1$s, the last on %2$s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1383
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1426
 msgid "What the company sent from its Sponsor Dashboard, such as through Talk to your program contact, the newest first. Kept as it was sent."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1433
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1476
 msgid "No offer yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1457
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1500
 msgid "It is a draft under the company's name. The company completes it on its Sponsor Dashboard and sends it for review. Nobody is emailed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1568
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1611
 msgid "Change the status"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1648
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1691
 msgid "That report is not on this site anymore."
 msgstr ""
 
@@ -42105,7 +42268,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:207
 #: includes/modules/class-wpcpm-sponsors-view.php:1256
-#: includes/modules/class-wpcpm-sponsors.php:4850
+#: includes/modules/class-wpcpm-sponsors.php:4888
 msgid "No Approved sponsor yet."
 msgstr ""
 
@@ -42228,6 +42391,12 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:820
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1536
 msgid "Download it"
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-report-screen.php:825
+#: includes/modules/class-wpcpm-sponsor-report-screen.php:1543
+#: includes/modules/class-wpcpm-sponsors.php:3318
+msgid "Attaching"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:834
@@ -42674,7 +42843,7 @@ msgstr[1] ""
 #. translators: %d: how many of the sponsor's published posts go dormant.
 #: includes/modules/class-wpcpm-sponsor-tiers-run.php:257
 #: includes/modules/class-wpcpm-sponsor-tiers-run.php:261
-#: includes/modules/class-wpcpm-sponsors.php:4891
+#: includes/modules/class-wpcpm-sponsors.php:4929
 #, php-format
 msgid "%d post"
 msgid_plural "%d posts"
@@ -42933,7 +43102,7 @@ msgid "This month"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-usage.php:86
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Available"
 msgstr ""
 
@@ -43642,26 +43811,26 @@ msgid "Create account<span class=\"screen-reader-text\"> for %s</span>"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsors-table.php:807
-#: includes/modules/class-wpcpm-sponsors.php:4960
+#: includes/modules/class-wpcpm-sponsors.php:4998
 msgid "Manage accounts"
 msgstr ""
 
 #. translators: %s: why the account at the sponsor's address cannot act for it.
 #. translators: %s: why the account at the typed address cannot act for the sponsor.
-#: includes/modules/class-wpcpm-sponsors-table.php:1004
-#: includes/modules/class-wpcpm-sponsors-table.php:1013
+#: includes/modules/class-wpcpm-sponsors-table.php:1009
+#: includes/modules/class-wpcpm-sponsors-table.php:1018
 #, php-format
 msgid "That account cannot act for this sponsor: %s"
 msgstr ""
 
 #. translators: %s: why the account could not be created, as WordPress said it.
-#: includes/modules/class-wpcpm-sponsors-table.php:1021
+#: includes/modules/class-wpcpm-sponsors-table.php:1026
 #, php-format
 msgid "The account could not be created: %s"
 msgstr ""
 
 #. translators: %s: how many accounts were created.
-#: includes/modules/class-wpcpm-sponsors-table.php:1040
+#: includes/modules/class-wpcpm-sponsors-table.php:1045
 #, php-format
 msgid "%s account was created and its invitation queued."
 msgid_plural "%s accounts were created, each with its invitation queued."
@@ -43669,7 +43838,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: how many accounts that already used a sponsor's address were attached to it.
-#: includes/modules/class-wpcpm-sponsors-table.php:1048
+#: includes/modules/class-wpcpm-sponsors-table.php:1053
 #, php-format
 msgid "%s existing account was attached."
 msgid_plural "%s existing accounts were attached."
@@ -43677,13 +43846,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the sponsors given an account whose record could not be found, comma-separated.
-#: includes/modules/class-wpcpm-sponsors-table.php:1061
+#: includes/modules/class-wpcpm-sponsors-table.php:1066
 #, php-format
 msgid "Not marked as having an account, because the record could not be found: %s."
 msgstr ""
 
 #. translators: %s: how many sponsors given an account have a record that could not be found.
-#: includes/modules/class-wpcpm-sponsors-table.php:1066
+#: includes/modules/class-wpcpm-sponsors-table.php:1071
 #, php-format
 msgid "%s sponsor record could not be found, so it is not marked as having an account."
 msgid_plural "%s sponsor records could not be found, so they are not marked as having an account."
@@ -43691,12 +43860,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: How a sponsor's record is marked as having an account, after the sentence that says which records are not.
-#: includes/modules/class-wpcpm-sponsors-table.php:1070
+#: includes/modules/class-wpcpm-sponsors-table.php:1075
 msgid "Saving a sponsor's record marks it, if the sponsor is still listed."
 msgstr ""
 
 #. translators: %s: how many accounts one press creates at most.
-#: includes/modules/class-wpcpm-sponsors-table.php:1076
+#: includes/modules/class-wpcpm-sponsors-table.php:1081
 #, php-format
 msgid "One press creates at most %s; tick the rest and press again."
 msgid_plural "One press creates at most %s; tick the rest and press again."
@@ -43704,16 +43873,16 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the sponsors, each with why it was not given an account, comma-separated.
-#: includes/modules/class-wpcpm-sponsors-table.php:1087
+#: includes/modules/class-wpcpm-sponsors-table.php:1092
 #, php-format
 msgid "Not created: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-table.php:1137
+#: includes/modules/class-wpcpm-sponsors-table.php:1142
 msgid "Creating an account emails a password-set link to the sponsor's contact address. An invitation cannot be recalled once sent."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-table.php:1152
+#: includes/modules/class-wpcpm-sponsors-table.php:1157
 msgid "An approved application creates its sponsor's account. For any other Approved sponsor, this view is the way one is made."
 msgstr ""
 
@@ -43898,7 +44067,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/modules/class-wpcpm-sponsors-view.php:1244
-#: includes/modules/class-wpcpm-sponsors.php:4846
+#: includes/modules/class-wpcpm-sponsors.php:4884
 msgid "Listing for the handbook"
 msgstr ""
 
@@ -43996,7 +44165,7 @@ msgid "Posting is off for this sponsor: its accounts can no longer write posts."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsors.php:827
-#: includes/modules/class-wpcpm-sponsors.php:2569
+#: includes/modules/class-wpcpm-sponsors.php:2607
 msgid "The first offer was created in draft; the sponsor completes it and sends it for review from the Sponsor Dashboard."
 msgstr ""
 
@@ -44049,7 +44218,7 @@ msgid "The move onto the site is already running. Give it a minute, then look at
 msgstr ""
 
 #. translators: 1: a box's label on the form it was typed in, 2: the most characters it holds.
-#: includes/modules/class-wpcpm-sponsors.php:896
+#: includes/modules/class-wpcpm-sponsors.php:901
 #, php-format
 msgid "Nothing was saved: \"%1$s\" is longer than %2$s character. Shorten it and save again."
 msgid_plural "Nothing was saved: \"%1$s\" is longer than %2$s characters. Shorten it and save again."
@@ -44057,259 +44226,267 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: how many sponsors are posts on the site, 2: how many rows the old index held.
-#: includes/modules/class-wpcpm-sponsors.php:936
+#: includes/modules/class-wpcpm-sponsors.php:941
 #, php-format
 msgid "The move onto the site ran again: %1$s of %2$s row is a post."
 msgid_plural "The move onto the site ran again: %1$s of %2$s rows are posts."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors.php:946
+#: includes/modules/class-wpcpm-sponsors.php:951
 msgid "Every sponsor is on the site now."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:1204
+#: includes/modules/class-wpcpm-sponsors.php:1221
 msgid "A sponsor account was created from the contact address and its invitation queued."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:1205
+#: includes/modules/class-wpcpm-sponsors.php:1222
 msgid "The existing account at the contact address was attached to the sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:1521
+#: includes/modules/class-wpcpm-sponsors.php:1559
 msgid "Remove the account"
 msgstr ""
 
 #. translators: %s: the fields set, comma-separated.
-#: includes/modules/class-wpcpm-sponsors.php:1615
+#: includes/modules/class-wpcpm-sponsors.php:1653
 #, php-format
 msgid "An Administrator added the sponsor, with: %s."
 msgstr ""
 
 #. translators: %s: the fields changed, comma-separated.
-#: includes/modules/class-wpcpm-sponsors.php:1771
+#: includes/modules/class-wpcpm-sponsors.php:1809
 #, php-format
 msgid "An Administrator changed the sponsor's fields: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:1980
+#: includes/modules/class-wpcpm-sponsors.php:2018
 msgid "Give the sponsor a name."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:1984
+#: includes/modules/class-wpcpm-sponsors.php:2022
 msgid "Enter one email address, such as name@example.org."
 msgstr ""
 
 #. translators: %s: the most extra events the Tier box grants one term.
-#: includes/modules/class-wpcpm-sponsors.php:1989
+#: includes/modules/class-wpcpm-sponsors.php:2027
 #, php-format
 msgid "Give a whole number from 0 to %s."
 msgstr ""
 
 #. translators: 1: the display name of the Administrator who changed the sponsor, 2: the date and time of the change.
-#: includes/modules/class-wpcpm-sponsors.php:2299
+#: includes/modules/class-wpcpm-sponsors.php:2337
 #, php-format
 msgid "Nothing was saved: %1$s changed this sponsor at %2$s, after you opened the form. Your changes are still in the form: check them against the record and save again."
 msgstr ""
 
 #. translators: %s: the date and time the sponsor was changed.
-#: includes/modules/class-wpcpm-sponsors.php:2303
+#: includes/modules/class-wpcpm-sponsors.php:2341
 #, php-format
 msgid "Nothing was saved: this sponsor was changed at %s, after you opened the form. Your changes are still in the form: check them against the record and save again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2319
+#: includes/modules/class-wpcpm-sponsors.php:2357
 msgid "This sponsor was changed after this page was drawn. Your typing is kept below: check it against the record and save again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2602
+#: includes/modules/class-wpcpm-sponsors.php:2640
 msgid "Void the claim"
 msgstr ""
 
 #. translators: 1: the person's name, 2: the offer's title.
-#: includes/modules/class-wpcpm-sponsors.php:2633
+#: includes/modules/class-wpcpm-sponsors.php:2671
 #, php-format
 msgid "Void the claim of %1$s on %2$s? They may then claim again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2635
+#: includes/modules/class-wpcpm-sponsors.php:2673
 msgid "this offer"
 msgstr ""
 
 #. translators: 1: the account's display name, 2: its email address, 3: the sponsor's name.
-#: includes/modules/class-wpcpm-sponsors.php:2652
+#: includes/modules/class-wpcpm-sponsors.php:2690
 #, php-format
 msgid "Remove %1$s (%2$s) from %3$s? The account stays on this site and no longer acts for the sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2672
+#: includes/modules/class-wpcpm-sponsors.php:2710
 msgid "Every sponsor offer, its state and its codes, and who claimed one, for support. Sponsors see counts only. Voiding a claim lets the person claim again; the code stays void for the count."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2683
+#: includes/modules/class-wpcpm-sponsors.php:2721
 msgid "Sponsors with no offer yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2686
+#: includes/modules/class-wpcpm-sponsors.php:2724
 msgid "Seeding"
 msgstr ""
 
 #. translators: %s: sponsor name.
-#: includes/modules/class-wpcpm-sponsors.php:2692
+#: includes/modules/class-wpcpm-sponsors.php:2730
 #, php-format
 msgid "Create the first offer for %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Warns at"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Claimed by"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2715
+#: includes/modules/class-wpcpm-sponsors.php:2753
 msgid "(primary)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2716
+#: includes/modules/class-wpcpm-sponsors.php:2754
 #: includes/modules/class-wpcpm-track-questions-view.php:355
 msgid "Shared"
 msgstr ""
 
 #. translators: %s: the code's last four characters.
-#: includes/modules/class-wpcpm-sponsors.php:2742
+#: includes/modules/class-wpcpm-sponsors.php:2780
 #, php-format
 msgid "ending %s"
 msgstr ""
 
 #. translators: %s: the person whose claim it is.
-#: includes/modules/class-wpcpm-sponsors.php:2757
+#: includes/modules/class-wpcpm-sponsors.php:2795
 #, php-format
 msgid "Void<span class=\"screen-reader-text\"> the claim of %s</span>"
 msgstr ""
 
 #. translators: %d: how many offers are listed.
-#: includes/modules/class-wpcpm-sponsors.php:2777
+#: includes/modules/class-wpcpm-sponsors.php:2815
 #, php-format
 msgid "The oldest %d are listed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2936
-#: includes/modules/class-wpcpm-sponsors.php:4692
-#: includes/modules/class-wpcpm-sponsors.php:5028
+#: includes/modules/class-wpcpm-sponsors.php:2974
+#: includes/modules/class-wpcpm-sponsors.php:4730
+#: includes/modules/class-wpcpm-sponsors.php:5066
 #: includes/modules/class-wpcpm-students.php:272
 msgid "Interests"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:2939
+#: includes/modules/class-wpcpm-sponsors.php:2977
 msgid "Handbook listing"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3060
+#: includes/modules/class-wpcpm-sponsors.php:3098
 msgid "That sponsor already has an account."
 msgstr ""
 
 #. translators: %s: the name of the Sponsors tab, as a link to it.
-#: includes/modules/class-wpcpm-sponsors.php:3227
+#: includes/modules/class-wpcpm-sponsors.php:3265
 #, php-format
 msgid "A sponsor is added on the %s tab."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3296
+#: includes/modules/class-wpcpm-sponsors.php:3310
+msgid "This sponsor is not Approved, so no account can be attached to it and its posting cannot be switched."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsors.php:3334
 msgid "name@company.example"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3364
+#: includes/modules/class-wpcpm-sponsors.php:3337
+msgid "Attach account"
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsors.php:3402
 msgid "That report is not on this site anymore. Every Approved sponsor's reports are listed on the Reports card below."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3409
+#: includes/modules/class-wpcpm-sponsors.php:3447
 msgid "Back to the sponsors"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3438
+#: includes/modules/class-wpcpm-sponsors.php:3476
 msgid "No sponsor has an account on the site yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3439
+#: includes/modules/class-wpcpm-sponsors.php:3477
 msgid "sponsor accounts"
 msgstr ""
 
 #. translators: %s: how many accounts.
-#: includes/modules/class-wpcpm-sponsors.php:3441
+#: includes/modules/class-wpcpm-sponsors.php:3479
 #, php-format
 msgid "Invite %s sponsor account that has never been invited"
 msgid_plural "Invite %s sponsor accounts that have never been invited"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3519
+#: includes/modules/class-wpcpm-sponsors.php:3557
 msgid "Posts that sponsors wrote and submitted for review, oldest first. A post is published or returned on the Administrator Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3522
-#: includes/modules/class-wpcpm-sponsors.php:3591
-#: includes/modules/class-wpcpm-sponsors.php:3660
+#: includes/modules/class-wpcpm-sponsors.php:3560
+#: includes/modules/class-wpcpm-sponsors.php:3629
+#: includes/modules/class-wpcpm-sponsors.php:3698
 msgid "Nothing is waiting."
 msgstr ""
 
 #. translators: 1: the sponsor's name, 2: the name of the account that wrote the post, 3: how long ago, as a human-readable time difference.
-#: includes/modules/class-wpcpm-sponsors.php:3542
+#: includes/modules/class-wpcpm-sponsors.php:3580
 #, php-format
 msgid "From %1$s, by %2$s. Submitted %3$s ago."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3588
+#: includes/modules/class-wpcpm-sponsors.php:3626
 msgid "Offers that sponsors sent for review, and changes they made to what students see of live ones, oldest first. Each is approved or returned on the Administrator Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3614
+#: includes/modules/class-wpcpm-sponsors.php:3652
 #, php-format
 msgid "A new offer from %1$s, sent by %2$s %3$s ago."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3616
+#: includes/modules/class-wpcpm-sponsors.php:3654
 #, php-format
 msgid "Changes to a live offer of %1$s, sent by %2$s %3$s ago."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3657
+#: includes/modules/class-wpcpm-sponsors.php:3695
 msgid "Events that sponsors planned and that wait for the program's OK, oldest first. An event is approved or returned on the Administrator Dashboard."
 msgstr ""
 
 #. translators: 1: the sponsor's name, 2: the name of the account that planned the event, 3: how long ago, as a human-readable time difference, 4: when the event takes place, its length and the time zone, as "December 1, 2026 10:00 am to 11:30 am, 90 minutes, in your time zone (Europe / Warsaw)".
-#: includes/modules/class-wpcpm-sponsors.php:3686
+#: includes/modules/class-wpcpm-sponsors.php:3724
 #, php-format
 msgid "From %1$s, by %2$s. Planned %3$s ago, for %4$s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3724
+#: includes/modules/class-wpcpm-sponsors.php:3762
 msgid "Signed agreements"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3727
+#: includes/modules/class-wpcpm-sponsors.php:3765
 msgid "Signed agreements that companies uploaded and that wait to be read, oldest first. Each is accepted or returned on the Administrator Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3730
+#: includes/modules/class-wpcpm-sponsors.php:3768
 msgid "Nothing is waiting to be read."
 msgstr ""
 
 #. translators: 1: how many are drawn, 2: how many are waiting in total, or the most the count reaches with a plus sign.
-#: includes/modules/class-wpcpm-sponsors.php:3764
+#: includes/modules/class-wpcpm-sponsors.php:3802
 #, php-format
 msgid "Showing the oldest %1$s of %2$s. As this one is decided on the Administrator Dashboard, the next takes its place."
 msgid_plural "Showing the oldest %1$s of %2$s. As these are decided on the Administrator Dashboard, the next of them take their place."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3857
+#: includes/modules/class-wpcpm-sponsors.php:3895
 msgid "It is reinstated on the Administrator Dashboard, under Out of force in its Sponsor Collaboration Agreements card."
 msgstr ""
 
 #. translators: %s: how many agreements out of force the Administrator Dashboard lists.
-#: includes/modules/class-wpcpm-sponsors.php:3873
+#: includes/modules/class-wpcpm-sponsors.php:3911
 #, php-format
 msgid "The Administrator Dashboard lists the %s oldest agreement out of force, and this one is past it, so it is reinstated here."
 msgid_plural "The Administrator Dashboard lists the %s oldest agreements out of force, and this one is past them, so it is reinstated here."
@@ -44317,7 +44494,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many accounts.
-#: includes/modules/class-wpcpm-sponsors.php:3918
+#: includes/modules/class-wpcpm-sponsors.php:3956
 #, php-format
 msgid "%d sponsor account is locked out of changes for the rest of today."
 msgid_plural "%d sponsor accounts are locked out of changes for the rest of today."
@@ -44325,25 +44502,25 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the accounts, as display name (username), comma-separated.
-#: includes/modules/class-wpcpm-sponsors.php:3925
+#: includes/modules/class-wpcpm-sponsors.php:3963
 #, php-format
 msgid "Each was refused more requests than the daily ceiling allows: %s. The sponsor's log has the row, and the lock lifts by itself tomorrow."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3948
+#: includes/modules/class-wpcpm-sponsors.php:3986
 msgid "Moving sponsors onto the site"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3949
+#: includes/modules/class-wpcpm-sponsors.php:3987
 msgid "Each sponsor becomes a record of its own on this site. The move runs by itself and tries again at most once a minute until every sponsor has moved; this box goes away when it has."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:3952
+#: includes/modules/class-wpcpm-sponsors.php:3990
 msgid "The move has not run yet."
 msgstr ""
 
 #. translators: 1: how many sponsors are posts on the site, 2: how many rows the old index held.
-#: includes/modules/class-wpcpm-sponsors.php:3959
+#: includes/modules/class-wpcpm-sponsors.php:3997
 #, php-format
 msgid "%1$s of %2$s row is a post."
 msgid_plural "%1$s of %2$s rows are posts."
@@ -44351,240 +44528,240 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: sponsor names, comma-separated.
-#: includes/modules/class-wpcpm-sponsors.php:3978
+#: includes/modules/class-wpcpm-sponsors.php:4016
 #, php-format
 msgid "No Administrator on this site matched the sponsors' Administrator, so none is assigned: %s. Choose one on each sponsor's Edit form."
 msgstr ""
 
 #. translators: %s: sponsor names, comma-separated.
-#: includes/modules/class-wpcpm-sponsors.php:3993
+#: includes/modules/class-wpcpm-sponsors.php:4031
 #, php-format
 msgid "Still waiting for their first offer, in draft, which keeps the move open until each has one: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4003
+#: includes/modules/class-wpcpm-sponsors.php:4041
 msgid "Running"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4008
+#: includes/modules/class-wpcpm-sponsors.php:4046
 msgid "Run again"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4038
+#: includes/modules/class-wpcpm-sponsors.php:4076
 msgid "Every sponsor on this site is listed on the Sponsors card below."
 msgstr ""
 
 #. translators: %s: sponsor name.
-#: includes/modules/class-wpcpm-sponsors.php:4053
+#: includes/modules/class-wpcpm-sponsors.php:4091
 #, php-format
 msgid "Edit %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4114
+#: includes/modules/class-wpcpm-sponsors.php:4152
 msgid "For a company that never applied on the site. Nothing else happens when it is added: once its status is Approved, its account is made with Create account on the Accounts tab's No account view."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4174
+#: includes/modules/class-wpcpm-sponsors.php:4212
 msgid "Not set yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4212
+#: includes/modules/class-wpcpm-sponsors.php:4250
 msgid "The sponsor sees its tier and what the tier includes only while Sponsor tiers is switched on in Settings."
 msgstr ""
 
 #. translators: %s: the tier requested on the sponsor's application, or its "Not sure yet".
-#: includes/modules/class-wpcpm-sponsors.php:4222
+#: includes/modules/class-wpcpm-sponsors.php:4260
 #, php-format
 msgid "Requested on the application: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4245
+#: includes/modules/class-wpcpm-sponsors.php:4283
 #, php-format
 msgid "%1$s more event was granted for the term that ended on %2$s."
 msgid_plural "%1$s more events were granted for the term that ended on %2$s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4247
+#: includes/modules/class-wpcpm-sponsors.php:4285
 #, php-format
 msgid "%1$s more event was granted for the term to %2$s."
 msgid_plural "%1$s more events were granted for the term to %2$s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4417
+#: includes/modules/class-wpcpm-sponsors.php:4455
 msgid "A test sponsor is left out of the Partners page, the logo strip, the handbook listing and the public feed, and its offers, posts and events are shown to no student or mentor. Its own accounts still see its Sponsor Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4432
+#: includes/modules/class-wpcpm-sponsors.php:4470
 msgid "Create account makes the account at this address and sends its invitation here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4465
+#: includes/modules/class-wpcpm-sponsors.php:4503
 msgid "The last day of the term. Empty means no term. A Friend has no term, so the day is cleared for one. From the day after the term ends the sponsor reads as a Friend, and the daily run applies that from the day after the grace date in Settings."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4483
+#: includes/modules/class-wpcpm-sponsors.php:4521
 msgid "Shown from Backer up on the sponsor's dashboard and in its report, never on the Partners page: one line, for example the mentor stipends of the Developer Track."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4512
+#: includes/modules/class-wpcpm-sponsors.php:4550
 msgid "Private: shown on this screen only."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4543
+#: includes/modules/class-wpcpm-sponsors.php:4581
 msgid "Report due"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4547
+#: includes/modules/class-wpcpm-sponsors.php:4585
 msgid "The term's last day was moved before its report existed, so that term keeps its report: the daily run drafts it the day after the term ends. When the day was moved to correct it rather than to renew, Not a renewal says no report is owed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4587
+#: includes/modules/class-wpcpm-sponsors.php:4625
 msgid "Co-hosted events this sponsor may hold in the term that ends on the Term ends day, beyond the one its tier includes. A renewal that moves that day and leaves this box as it is starts the new term with none. Without a term nothing is saved here: a sponsor with no term waits only for its last event to take place."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4700
+#: includes/modules/class-wpcpm-sponsors.php:4738
 msgid "What the company told the program from its Sponsor Dashboard, such as through Talk to your program contact, newest first. Read only: it is kept on the company's record as it was sent."
 msgstr ""
 
 #. translators: %s: a mentor's record ID.
-#: includes/modules/class-wpcpm-sponsors.php:4751
+#: includes/modules/class-wpcpm-sponsors.php:4789
 #, php-format
 msgid "%s (not in the mentors index)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4801
+#: includes/modules/class-wpcpm-sponsors.php:4839
 msgid "No sponsors yet. Add one below or approve an application."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4847
+#: includes/modules/class-wpcpm-sponsors.php:4885
 msgid "The partners as the Partners page lists them, in alphabetical order, as plain HTML with the logos' public addresses: paste it into the handbook or the WordPress Foundation's page."
 msgstr ""
 
 #. translators: %s: the day after the grace date.
-#: includes/modules/class-wpcpm-sponsors.php:4881
+#: includes/modules/class-wpcpm-sponsors.php:4919
 #, php-format
 msgid "Under the tiers as set, nothing goes dormant on %s."
 msgstr ""
 
 #. translators: 1: the day after the grace date, 2: how many published posts go dormant, a phrase like 2 published posts, 3: each sponsor with how many of its posts go dormant.
-#: includes/modules/class-wpcpm-sponsors.php:4897
+#: includes/modules/class-wpcpm-sponsors.php:4935
 #, php-format
 msgid "Under the tiers as set, on %1$s, the daily run puts %2$s to dormant: %3$s."
 msgstr ""
 
 #. translators: %d: how many published posts go dormant, across the sponsors.
-#: includes/modules/class-wpcpm-sponsors.php:4900
+#: includes/modules/class-wpcpm-sponsors.php:4938
 #, php-format
 msgid "%d published post"
 msgid_plural "%d published posts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4906
+#: includes/modules/class-wpcpm-sponsors.php:4944
 msgid "Sponsor tiers is off in Settings: nothing goes dormant until it is on."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4920
+#: includes/modules/class-wpcpm-sponsors.php:4958
 msgid "Product"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4920
+#: includes/modules/class-wpcpm-sponsors.php:4958
 msgid "Program contact"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4924
+#: includes/modules/class-wpcpm-sponsors.php:4962
 msgid "Edit and Manage accounts"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:4938
+#: includes/modules/class-wpcpm-sponsors.php:4976
 msgid "(test sponsor, not listed publicly)"
 msgstr ""
 
 #. translators: %s: the sponsor's name, read out after "Manage accounts" so each row's link says whose accounts it opens.
-#: includes/modules/class-wpcpm-sponsors.php:4962
+#: includes/modules/class-wpcpm-sponsors.php:5000
 #, php-format
 msgid "of %s"
 msgstr ""
 
 #. translators: 1: the tier a sponsor's term used to be, 2: the day the term ended.
-#: includes/modules/class-wpcpm-sponsors.php:5001
+#: includes/modules/class-wpcpm-sponsors.php:5039
 #, php-format
 msgid "Friend (%1$s ended %2$s)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5029
+#: includes/modules/class-wpcpm-sponsors.php:5067
 msgid "What sponsors said they would like to support, from the Sponsor Dashboard. Each was mailed when it was sent to the sponsor's assigned Administrator, else to the people under Who is emailed, Sponsors, in Settings, else to every Administrator."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5085
+#: includes/modules/class-wpcpm-sponsors.php:5123
 msgid "A sponsor agreement is optional: a company's Sponsor Dashboard, offers and codes work without one. This is the state of every Approved sponsor's agreement."
 msgstr ""
 
 #. translators: %s: the name of the Waiting for review tab, as a link to it.
-#: includes/modules/class-wpcpm-sponsors.php:5088
+#: includes/modules/class-wpcpm-sponsors.php:5126
 #, php-format
 msgid "A document a company uploaded waits on the %s tab."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5150
+#: includes/modules/class-wpcpm-sponsors.php:5188
 msgid "Read the whole document. There is no program template to compare it against."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5151
+#: includes/modules/class-wpcpm-sponsors.php:5189
 msgid "It names the WordPress Foundation and the company."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5152
+#: includes/modules/class-wpcpm-sponsors.php:5190
 msgid "It commits the program to nothing an Administrator has not agreed to."
 msgstr ""
 
 #. translators: %s: what this site holds.
-#: includes/modules/class-wpcpm-sponsors.php:5217
+#: includes/modules/class-wpcpm-sponsors.php:5255
 #, php-format
 msgid "This site: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5233
+#: includes/modules/class-wpcpm-sponsors.php:5271
 msgid "Why it is out of force, in your own words. This is emailed to everybody at the company exactly as you write it. Nothing about their dashboard changes."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5323
+#: includes/modules/class-wpcpm-sponsors.php:5361
 msgid "The link to the signed copy in the program's Drive folder."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5333
+#: includes/modules/class-wpcpm-sponsors.php:5371
 msgid "The day it was signed, if the copy says so."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5379
+#: includes/modules/class-wpcpm-sponsors.php:5417
 msgid "a document is waiting to be read"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5381
+#: includes/modules/class-wpcpm-sponsors.php:5419
 msgid "the last document was returned"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5383
+#: includes/modules/class-wpcpm-sponsors.php:5421
 msgid "the accepted agreement was taken out of force"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5386
+#: includes/modules/class-wpcpm-sponsors.php:5424
 msgid "an agreement is accepted"
 msgstr ""
 
 #. translators: %s: the date it was accepted.
-#: includes/modules/class-wpcpm-sponsors.php:5389
+#: includes/modules/class-wpcpm-sponsors.php:5427
 #, php-format
 msgid "an agreement is accepted, since %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5393
+#: includes/modules/class-wpcpm-sponsors.php:5431
 msgid "the program holds a signed copy, recorded by hand"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors.php:5396
+#: includes/modules/class-wpcpm-sponsors.php:5434
 msgid "nothing on file"
 msgstr ""
 
@@ -50720,76 +50897,168 @@ msgstr ""
 msgid "The index was rebuilt: %d passages."
 msgstr ""
 
-#: includes/tools/class-wpcpm-header-notices.php:54
+#: includes/tools/class-wpcpm-header-notices.php:67
 msgid "Header notices"
 msgstr ""
 
-#: includes/tools/class-wpcpm-header-notices.php:63
+#: includes/tools/class-wpcpm-header-notices.php:76
 msgid "Write a notice for one audience: students, mentors, institutions, sponsors or administrators. Each one appears at the top of the page for the people it is addressed to, and for nobody else."
 msgstr ""
 
-#: includes/tools/class-wpcpm-header-notices.php:153
+#: includes/tools/class-wpcpm-header-notices.php:139
+msgid "No notices are showing."
+msgstr ""
+
+#. translators: %s: number of notices.
+#: includes/tools/class-wpcpm-header-notices.php:144
+#, php-format
+msgid "%s notice is showing."
+msgid_plural "%s notices are showing."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/tools/class-wpcpm-header-notices.php:173
 msgid "That is not an audience with a notice."
 msgstr ""
 
+#: includes/tools/class-wpcpm-header-notices.php:302
+msgid "This day has passed. Choose today or a later day, or leave it empty."
+msgstr ""
+
+#. translators: %s: today's date, such as 2027-01-31.
+#: includes/tools/class-wpcpm-header-notices.php:304
+#, php-format
+msgid "Write the day like %s, or leave it empty."
+msgstr ""
+
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:229
+#: includes/tools/class-wpcpm-header-notices.php:377
 #, php-format
 msgid "Remove the notice for %s? Its words are deleted."
 msgstr ""
 
+#. translators: 1: the audience, such as Students. 2: the notice's first words.
+#: includes/tools/class-wpcpm-header-notices.php:384
+#, php-format
+msgid "Remove the notice for %1$s that starts \"%2$s\"? Its words are deleted."
+msgstr ""
+
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:283
+#: includes/tools/class-wpcpm-header-notices.php:465
 #, php-format
 msgid "The notice for %s is saved."
 msgstr ""
 
-#. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:287
+#: includes/tools/class-wpcpm-header-notices.php:470
 #, php-format
-msgid "The notice for %s is saved empty, so nothing shows."
+msgid "It does not show: its last day was %s."
+msgstr ""
+
+#: includes/tools/class-wpcpm-header-notices.php:472
+#, php-format
+msgid "%s is the last day it shows."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:291
+#: includes/tools/class-wpcpm-header-notices.php:478
+#, php-format
+msgid "The notice for %s is saved empty, so it is removed."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/tools/class-wpcpm-header-notices.php:483
+#, php-format
+msgid "Nothing was saved for %s: there are no words in the box."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/tools/class-wpcpm-header-notices.php:488
+#, php-format
+msgid "The notice for %s was not saved: the last day has already passed. Your text is still in the box: choose today or a later day, or leave the day empty."
+msgstr ""
+
+#. translators: 1: the audience, such as Students. 2: today's date, such as 2027-01-31.
+#: includes/tools/class-wpcpm-header-notices.php:493
+#, php-format
+msgid "The notice for %1$s was not saved: the last day is not a date. Your text is still in the box: write the day like %2$s, or leave it empty."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/tools/class-wpcpm-header-notices.php:498
+#, php-format
+msgid "The notice for %s was not saved: two show already, and there is room for two. Your text is still in the box: remove one of the two, then save again."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/tools/class-wpcpm-header-notices.php:503
+#, php-format
+msgid "The notice for %s was not saved: the group's other notices were changed elsewhere after this page was opened. Your text is still in the box: look at what shows now, and save again."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/tools/class-wpcpm-header-notices.php:508
+#, php-format
+msgid "The notice for %s was not saved: it was removed elsewhere after this page was opened. Your text is still in the box: save it again if it is to show."
+msgstr ""
+
+#. translators: %s: the audience, such as Students.
+#: includes/tools/class-wpcpm-header-notices.php:512
 #, php-format
 msgid "The notice for %s is removed."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:296
+#: includes/tools/class-wpcpm-header-notices.php:517
 #, php-format
 msgid "The notice for %s was not saved: it was changed elsewhere after this page was opened. Your text is still in the box: check it against the notice as it is now, and save again."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:301
+#: includes/tools/class-wpcpm-header-notices.php:522
 #, php-format
 msgid "The notice for %s was not removed: it was changed elsewhere after this page was opened. Read it as it is now, and remove it again if you still want to."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:306
+#: includes/tools/class-wpcpm-header-notices.php:527
 #, php-format
 msgid "The notice for %s was not saved: the site could not write it just now. Your text is still in the box, so press Save this notice again."
 msgstr ""
 
 #. translators: %s: the audience, such as Students.
-#: includes/tools/class-wpcpm-header-notices.php:311
+#: includes/tools/class-wpcpm-header-notices.php:532
 #, php-format
 msgid "The notice for %s was not removed: the site could not write it just now. Press Remove this notice again."
 msgstr ""
 
-#: includes/tools/class-wpcpm-header-notices.php:412
-msgid "Empty a notice to stop it showing; there is no separate switch. Anyone in two audiences sees both notices, so an administrator who also mentors gets the mentor notice as well as the administrator one."
+#: includes/tools/class-wpcpm-header-notices.php:655
+msgid "Show until"
 msgstr ""
 
-#: includes/tools/class-wpcpm-header-notices.php:437
+#: includes/tools/class-wpcpm-header-notices.php:659
+msgid "The last day it shows, to the end of that day on the site's clock. Leave it empty to show it until you remove it."
+msgstr ""
+
+#: includes/tools/class-wpcpm-header-notices.php:690
+msgid "Empty a notice to remove it; there is no separate switch. Anyone in two audiences sees the notices of both, so an administrator who also mentors gets the mentor notice as well as the administrator one."
+msgstr ""
+
+#: includes/tools/class-wpcpm-header-notices.php:717
 msgid "Not showing."
 msgstr ""
 
-#: includes/tools/class-wpcpm-header-notices.php:438
+#. translators: %s: a date.
+#: includes/tools/class-wpcpm-header-notices.php:720
+#, php-format
+msgid "Not showing: its last day was %s."
+msgstr ""
+
+#: includes/tools/class-wpcpm-header-notices.php:722
 msgid "Showing now."
+msgstr ""
+
+#: includes/tools/class-wpcpm-header-notices.php:732
+msgid "Show until (optional)"
 msgstr ""
 
 #: includes/tools/class-wpcpm-mentor-checker-profile.php:124

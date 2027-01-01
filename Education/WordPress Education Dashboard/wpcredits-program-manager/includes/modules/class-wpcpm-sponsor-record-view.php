@@ -486,7 +486,7 @@ final class WPCPM_Sponsor_Record_View {
 			}
 
 			$more = WPCPM_Sponsors_Index::STATUS_APPROVED === $row['status']
-				? __( 'Attach another one, or see when each was invited and last seen, under Accounts.', 'wpcredits-program-manager' )
+				? __( 'Add another person, or see when each was invited and last seen, under Accounts.', 'wpcredits-program-manager' )
 				: __( 'See when each was invited and last seen, under Accounts.', 'wpcredits-program-manager' );
 
 			self::now_line(
@@ -501,19 +501,18 @@ final class WPCPM_Sponsor_Record_View {
 			return;
 		}
 
-		$first = self::first_account( $key, $row, 'sponsor-now' );
+		$first = self::first_account( $key, $row );
 		self::now_line( $name, $first[0], $first[1] );
 	}
 
 	/**
 	 * What a company with no account can be given now, or why it cannot be given one yet, with the press or the link for it.
 	 *
-	 * @param string $key  The company's key.
-	 * @param array  $row  Its record.
-	 * @param string $part The part the press stands in and comes back to.
+	 * @param string $key The company's key.
+	 * @param array  $row Its record.
 	 * @return string[] The sentence, not escaped, and the press or the link, escaped markup.
 	 */
-	private static function first_account( string $key, array $row, string $part ): array {
+	private static function first_account( string $key, array $row ): array {
 		if ( WPCPM_Sponsors_Index::STATUS_APPROVED !== $row['status'] ) {
 			return array( __( 'No account yet. Only an Approved sponsor can be given one. Set its status to Approved first.', 'wpcredits-program-manager' ), self::status_link( $key ) );
 		}
@@ -547,7 +546,7 @@ final class WPCPM_Sponsor_Record_View {
 					'action' => WPCPM_Sponsors::ACTION_PROVISION,
 					'nonce'  => WPCPM_Sponsors::ACTION_PROVISION . '_' . $key,
 					'key'    => $key,
-					'part'   => $part,
+					'part'   => 'sponsor-now',
 					'busy'   => __( 'Creating', 'wpcredits-program-manager' ),
 					'fields' => array( WPCPM_Sponsors::ARG_SPONSOR => $key ),
 				),
@@ -671,8 +670,8 @@ final class WPCPM_Sponsor_Record_View {
 	 */
 
 	/**
-	 * Its accounts: who acts for the company, when each was invited and last seen, and what can be done with each; attaching one
-	 * that exists; and whether they may write posts.
+	 * Its accounts: who acts for the company, when each was invited and last seen, and what can be done with each; the form that
+	 * adds a person, the first one too; and whether they may write posts.
 	 *
 	 * @param string $key     The company's key.
 	 * @param array  $row     Its record.
@@ -685,23 +684,22 @@ final class WPCPM_Sponsor_Record_View {
 
 		if ( array() !== $members ) {
 			self::people_table( $key, $members );
-		} elseif ( $approved ) {
-			$first  = self::first_account( $key, $row, 'sponsor-people' );
-			$markup = WPCPM_UI::intro( $first[0] ) . WPCPM_UI::actions( array( $first[1] ) );
-			echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in first_account().
 		} else {
-			echo WPCPM_UI::intro( __( 'No account yet.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			$says = $approved && array() === WPCPM_Sponsor_Offers::offers_of( $key )
+				? __( 'No account yet. The first account brings a first offer, as a draft.', 'wpcredits-program-manager' )
+				: __( 'No account yet.', 'wpcredits-program-manager' );
+			echo WPCPM_UI::intro( $says ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
 		if ( ! $approved ) {
-			$markup = WPCPM_UI::intro( __( 'This sponsor is not Approved, so no account can be attached to it and its posting cannot be switched.', 'wpcredits-program-manager' ), 'muted' )
+			$markup = WPCPM_UI::intro( __( 'This sponsor is not Approved, so nobody can be added to it and its posting cannot be switched.', 'wpcredits-program-manager' ), 'muted' )
 				. WPCPM_UI::actions( array( self::status_link( $key ) ) );
 			echo $markup . '</article>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 			return;
 		}
 
-		self::attach( $key );
+		self::add_person( $key, array() === $members ? self::from_record( $row ) : array() );
 		self::posting( $key, count( $members ) );
 		echo '</article>';
 	}
@@ -828,54 +826,99 @@ final class WPCPM_Sponsor_Record_View {
 	}
 
 	/**
-	 * Attach account: one that exists already.
+	 * The person a company's record names, as the boxes of its first account are filled in: nobody where the record has no
+	 * address an account can be made at, or an Administrator's, who cannot be added.
 	 *
-	 * @param string $key The company's key.
+	 * @param array $row The company's record.
+	 * @return string[] `name` and `email`, each as the value of a box, or nothing.
 	 */
-	private static function attach( string $key ): void {
-		$kept  = WPCPM_Flash::kept( WPCPM_Sponsors::attach_form( $key ) );
-		$typed = isset( $kept['values']['email'] ) && is_string( $kept['values']['email'] ) ? $kept['values']['email'] : '';
+	private static function from_record( array $row ): array {
+		$email = WPCPM_Sponsors::contact_address( $row );
+		$user  = is_email( $email ) ? get_user_by( 'email', $email ) : false;
 
-		echo WPCPM_UI::heading( __( 'Attach an account', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+		if ( ! is_email( $email ) || ( $user instanceof WP_User && WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_ADMIN ) ) ) {
+			return array();
+		}
+
+		return array(
+			'name'  => WPCPM_Sponsors::box_value( 'contact_person', $row, array() ),
+			'email' => WPCPM_Typed_Text::kept_attr( $email ),
+		);
+	}
+
+	/**
+	 * Add this person: the one form for everybody, whether or not the address has an account (`WPCPM_Sponsor_Person`). What a
+	 * press does in either case is said before it. What a refused press typed comes back once, before what the record names.
+	 *
+	 * @param string   $key    The company's key.
+	 * @param string[] $filled The boxes as the record fills them in, `name` and `email`, or nothing.
+	 */
+	private static function add_person( string $key, array $filled ): void {
+		$kept  = WPCPM_Flash::kept( WPCPM_Sponsors::attach_form( $key ) );
+		$typed = array_map( array( 'WPCPM_Typed_Text', 'kept_attr' ), array_filter( $kept['values'], 'is_string' ) );
+		$says  = __( 'If the address has an account, the person joins this company and the account keeps its name. They are emailed an invitation only if they never had one. If the address has none, the site makes the account and emails an invitation with a link to set a password.', 'wpcredits-program-manager' );
+		$boxes = array() !== $typed ? $typed : $filled;
+
+		echo WPCPM_UI::heading( __( 'Add a person', 'wpcredits-program-manager' ), 'h3' ) . WPCPM_UI::intro( $says, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+
+		if ( array() === $typed && array() !== $filled ) {
+			$from = '' !== $filled['name']
+				? __( 'The contact person and the contact address from the record are filled in below.', 'wpcredits-program-manager' )
+				: __( 'The contact address from the record is filled in below.', 'wpcredits-program-manager' );
+			echo WPCPM_UI::intro( $from, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+
 		$markup = self::form(
 			array(
 				'action' => WPCPM_Sponsors::ACTION_MEMBERS,
 				'nonce'  => WPCPM_Sponsors::ACTION_MEMBERS,
 				'key'    => $key,
 				'part'   => 'sponsor-people',
-				'busy'   => __( 'Attaching', 'wpcredits-program-manager' ),
+				'busy'   => __( 'Adding', 'wpcredits-program-manager' ),
 				'fields' => array(
 					WPCPM_Sponsors::ARG_SPONSOR => $key,
-					'wpcpm_op'                  => 'attach',
+					'wpcpm_op'                  => 'add',
 				),
 			),
 			self::row(
 				array(
 					WPCPM_UI::field(
 						array(
-							'id'    => 'wpcpm-attach-email',
-							'name'  => 'wpcpm_email',
-							'label' => __( 'Email address of the account', 'wpcredits-program-manager' ),
-							'type'  => 'email',
-							'need'  => 'required',
-							'value' => WPCPM_Typed_Text::kept_attr( $typed ),
-							'hint'  => __( 'The person needs an account on this site already. If never invited, they are emailed an invitation.', 'wpcredits-program-manager' ),
+							'id'      => 'wpcpm-person-name',
+							'name'    => 'wpcpm_person_name',
+							'label'   => __( 'Name', 'wpcredits-program-manager' ),
+							'value'   => $boxes['name'] ?? '',
+							'hint'    => __( 'For a new account only.', 'wpcredits-program-manager' ),
+							'problem' => (string) ( $kept['problems']['name'] ?? '' ),
+							'attrs'   => array( 'autocomplete' => 'off' ),
 						)
 					),
-					WPCPM_UI::actions(
+					WPCPM_UI::field(
 						array(
-							WPCPM_UI::button(
-								array(
-									'label' => __( 'Attach account', 'wpcredits-program-manager' ),
-									'kind'  => 'secondary',
-									'type'  => 'submit',
-									'side'  => 'front',
-								)
-							),
+							'id'      => 'wpcpm-person-email',
+							'name'    => 'wpcpm_person_email',
+							'label'   => __( 'Email address', 'wpcredits-program-manager' ),
+							'type'    => 'email',
+							'need'    => 'required',
+							'value'   => $boxes['email'] ?? '',
+							'problem' => (string) ( $kept['problems']['email'] ?? '' ),
+							'attrs'   => array( 'autocomplete' => 'off' ),
 						)
 					),
 				),
-				'wide-first'
+				'halves'
+			)
+			. WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => __( 'Add this person', 'wpcredits-program-manager' ),
+							'kind'  => 'secondary',
+							'type'  => 'submit',
+							'side'  => 'front',
+						)
+					),
+				)
 			)
 		);
 		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.

@@ -12,8 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Shows a program manager's notice to the people it is for, and nobody else.
  *
- * One notice per audience - students, mentors, institutions, administrators. An empty
- * notice is simply off, so there is no separate switch to forget to turn back on.
+ * Up to two notices per audience - students, mentors, institutions, sponsors, administrators -
+ * the newer first. A notice shows until somebody removes it, or through its last day when it has
+ * one, and then no longer, without anybody doing anything. An ended notice stays in the store, for
+ * the list of notices, until somebody removes it or writes it anew.
  *
  * **A person can be in more than one audience, and sees every notice that applies.** An
  * administrator who also mentors gets both, in that order. The alternative - picking the
@@ -21,11 +23,20 @@ if ( ! defined( 'ABSPATH' ) ) {
  * hold two roles, which is the group most likely to need it.
  *
  * **Each notice is a piece of markup in one option, edited in the classic editor.** A notice
- * is a paragraph or two with a link in it. Holding four of those in an option and editing
+ * is a paragraph or two with a link in it. Holding a few of those in an option and editing
  * them where the rest of the plugin's settings are edited keeps the whole feature on one
  * screen; the block editor briefly used instead had to be a post type to exist at all, which
  * bought revisions and autosave for content that does not need either, and moved editing off
  * to a screen with no way back to the tool.
+ *
+ * **What one option holds, and who else reads it.** Under each audience's slug stands the markup of
+ * one notice, as it always has: an older version of this plugin reads and writes that, and so does a
+ * scheduled task outside the plugin (`body()`, `replace()`). It is the oldest notice that shows.
+ * What an older version does not know stands beside it under `MORE`, which it leaves alone: that
+ * notice's number and last day, kept with the fingerprint of its words, so words an older version
+ * puts in its place never take over its last day; and the group's other notices. Only `read()` and
+ * `pack()` know this shape. Everything else sees a list of notices, each with its number (`id`), its
+ * markup (`body`) and its last day (`until`, `Y-m-d`, or '' for none).
  */
 class WPCPM_Notices {
 
@@ -61,12 +72,22 @@ class WPCPM_Notices {
 
 	const STYLE = 'wpcpm-notices';
 
-	/** What `replace()` answers: the notice is stored, somebody else changed it since, or the site could not write it. */
+	/** The script that takes a notice off an open page once its last day has passed. */
+	const SCRIPT = 'wpcpm-notices';
+
+	/** The key of the option, no audience's, under which an audience's last days and other notices stand. */
+	const MORE = 'more';
+
+	/** How many notices show for one audience. */
+	const MOST = 2;
+
+	/** What a write answers: the notice is stored, somebody else changed it since, the site could not write it, or two show already. */
 	const STORED  = 'stored';
 	const CHANGED = 'changed';
 	const BUSY    = 'busy';
+	const FULL    = 'full';
 
-	/** How often `replace()` reads again when the notices change under it. */
+	/** How often a write reads again when the notices change under it. */
 	const TRIES = 5;
 
 	/**
@@ -139,15 +160,18 @@ class WPCPM_Notices {
 		update_option( self::OPT_PLAIN, self::MIGRATION_VERSION, true );
 
 		$settings = WPCPM_Settings::get();
-		$stored   = self::bodies();
+		$stored   = get_option( self::OPT_NAME, array() );
+		$stored   = is_array( $stored ) ? $stored : array();
 
 		foreach ( array_keys( self::audiences() ) as $slug ) {
+			$stored[ $slug ] = isset( $stored[ $slug ] ) ? trim( (string) $stored[ $slug ] ) : '';
+
 			// Anything written since the upgrade wins over every older copy. This is what
 			// makes the recovery safe to re-run: a notice somebody has rewritten is never
 			// reverted, and one they deliberately emptied is only refilled if an older copy
 			// still exists - which, for a notice that has been through the new editor, it
 			// does not.
-			if ( isset( $stored[ $slug ] ) && '' !== $stored[ $slug ] ) {
+			if ( '' !== $stored[ $slug ] ) {
 				continue;
 			}
 
@@ -202,7 +226,7 @@ class WPCPM_Notices {
 	}
 
 	/**
-	 * Every stored notice, keyed by audience.
+	 * The one notice of each audience that `body()` answers with.
 	 *
 	 * @return array<string, string>
 	 */
@@ -218,22 +242,218 @@ class WPCPM_Notices {
 		// Keyed off the audience list rather than the option, so a slug that is no longer an
 		// audience cannot be resurrected by editing the database.
 		foreach ( array_keys( self::audiences() ) as $slug ) {
-			$out[ $slug ] = isset( $stored[ $slug ] ) ? trim( (string) $stored[ $slug ] ) : '';
+			$own          = self::own( self::read( $stored, $slug ) );
+			$out[ $slug ] = null === $own ? '' : $own['body'];
 		}
 
 		return $out;
 	}
 
 	/**
-	 * One stored notice, as written.
+	 * One audience's notice, as written: of two that show the older, which is the one it was before there could be two.
 	 *
 	 * @param string $slug Audience slug.
-	 * @return string
+	 * @return string '' when none shows.
 	 */
 	public static function body( $slug ) {
 		$bodies = self::bodies();
 
 		return isset( $bodies[ $slug ] ) ? $bodies[ $slug ] : '';
+	}
+
+	/**
+	 * Every notice of one audience, the newest first, the ended ones among them.
+	 *
+	 * @param string $slug Audience slug.
+	 * @return array<int, array{id: int, body: string, until: string}> By their numbers.
+	 */
+	public static function all( string $slug ): array {
+		$stored = get_option( self::OPT_NAME, array() );
+
+		return is_array( $stored ) && array_key_exists( $slug, self::audiences() ) ? self::read( $stored, $slug ) : array();
+	}
+
+	/**
+	 * The notices among these that show now, in their order.
+	 *
+	 * @param array $notices As `all()` answers them.
+	 * @return array<int, array{id: int, body: string, until: string}>
+	 */
+	public static function showing( array $notices ): array {
+		return array_filter(
+			$notices,
+			static function ( $one ) {
+				return ! self::ended( $one['until'] );
+			}
+		);
+	}
+
+	/**
+	 * One notice of an audience: by its number, or, for an address or a form from before there could be two, the one that
+	 * was there then: number 0, which a notice of that time keeps, or else the one `body()` answers with, or else the
+	 * newest that has ended.
+	 *
+	 * @param string   $slug Audience slug.
+	 * @param int|null $id   The notice's number; null for the address that names none.
+	 * @return array{id: int, body: string, until: string}|null
+	 */
+	public static function one( string $slug, ?int $id = null ): ?array {
+		$all = self::all( $slug );
+
+		if ( null !== $id ) {
+			return $all[ $id ] ?? null;
+		}
+
+		$first = reset( $all );
+
+		return $all[0] ?? self::own( $all ) ?? ( false === $first ? null : $first );
+	}
+
+	/**
+	 * The moment a last day is over: the start of the day after it on the site's clock, which is not always 24 hours after
+	 * the start of the day.
+	 *
+	 * @param string $until A day, `Y-m-d`.
+	 * @return int A Unix time, or 0 for what is no day.
+	 */
+	public static function ends( string $until ): int {
+		if ( '' === self::day( $until ) ) {
+			return 0;
+		}
+
+		list( $year, $month, $day ) = array_map( 'intval', explode( '-', $until ) );
+
+		return ( new DateTimeImmutable( 'now', wp_timezone() ) )->setDate( $year, $month, $day + 1 )->setTime( 0, 0 )->getTimestamp();
+	}
+
+	/**
+	 * Whether a notice with this last day has ended.
+	 *
+	 * @param string $until Its last day, or '' for none.
+	 * @return bool
+	 */
+	public static function ended( string $until ): bool {
+		$ends = self::ends( $until );
+
+		return $ends > 0 && $ends <= time();
+	}
+
+	/**
+	 * A last day as it is stored: a day there is, written `Y-m-d`.
+	 *
+	 * @param mixed $value What was posted or stored.
+	 * @return string '' for anything else.
+	 */
+	public static function day( $value ): string {
+		return is_string( $value ) && 1 === preg_match( '/^(\d{4})-(\d{2})-(\d{2})\z/', $value, $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ? $value : '';
+	}
+
+	/**
+	 * An audience's notices out of the option's value.
+	 *
+	 * @param array  $stored The option's value.
+	 * @param string $slug   Audience slug.
+	 * @return array<int, array{id: int, body: string, until: string}> By their numbers, the newest first.
+	 */
+	private static function read( array $stored, string $slug ): array {
+		$more = isset( $stored[ self::MORE ] ) && is_array( $stored[ self::MORE ] ) && isset( $stored[ self::MORE ][ $slug ] ) ? (array) $stored[ self::MORE ][ $slug ] : array();
+		$out  = array();
+
+		foreach ( isset( $more['rest'] ) ? (array) $more['rest'] : array() as $one ) {
+			if ( is_array( $one ) && isset( $one['id'], $one['body'] ) && '' !== trim( (string) $one['body'] ) ) {
+				$out[ (int) $one['id'] ] = self::notice( (int) $one['id'], trim( (string) $one['body'] ), $one['until'] ?? '' );
+			}
+		}
+
+		$body = isset( $stored[ $slug ] ) ? trim( (string) $stored[ $slug ] ) : '';
+
+		if ( '' !== $body ) {
+			$own = isset( $more['own'] ) ? (array) $more['own'] : array();
+			// What is known of other words, an older version having written these since, is not true of these.
+			$own = ( $own['of'] ?? '' ) === self::fingerprint( $body ) ? $own : array();
+			$id  = (int) ( $own['id'] ?? 0 );
+
+			while ( isset( $out[ $id ] ) ) {
+				++$id;
+			}
+
+			$out[ $id ] = self::notice( $id, $body, $own['until'] ?? '' );
+		}
+
+		krsort( $out );
+
+		return $out;
+	}
+
+	/**
+	 * The option's value with an audience's notices in it, the others as they were.
+	 *
+	 * @param array  $stored  The option's value.
+	 * @param string $slug    Audience slug.
+	 * @param array  $notices The audience's notices, by their numbers.
+	 * @return array
+	 */
+	private static function pack( array $stored, string $slug, array $notices ): array {
+		krsort( $notices );
+
+		$own  = self::own( $notices );
+		$more = array();
+
+		if ( null !== $own ) {
+			unset( $notices[ $own['id'] ] );
+
+			// A notice from before, with no last day, is stored as it was then.
+			if ( 0 !== $own['id'] || '' !== $own['until'] ) {
+				$more['own'] = array(
+					'of'    => self::fingerprint( $own['body'] ),
+					'id'    => $own['id'],
+					'until' => $own['until'],
+				);
+			}
+		}
+
+		if ( $notices ) {
+			$more['rest'] = array_values( $notices );
+		}
+
+		$stored[ $slug ] = null === $own ? '' : $own['body'];
+		$all             = isset( $stored[ self::MORE ] ) && is_array( $stored[ self::MORE ] ) ? $stored[ self::MORE ] : array();
+
+		unset( $all[ $slug ], $stored[ self::MORE ] );
+
+		if ( $more ) {
+			$all[ $slug ] = $more;
+		}
+
+		return $all ? array_merge( $stored, array( self::MORE => $all ) ) : $stored;
+	}
+
+	/**
+	 * A notice, as everything outside `read()` and `pack()` sees it.
+	 *
+	 * @param int    $id    Its number: 0 for one from before there could be two, else the time it was written.
+	 * @param string $body  Its markup.
+	 * @param mixed  $until Its last day.
+	 * @return array{id: int, body: string, until: string}
+	 */
+	private static function notice( int $id, string $body, $until ): array {
+		return array(
+			'id'    => $id,
+			'body'  => $body,
+			'until' => self::day( $until ),
+		);
+	}
+
+	/**
+	 * The oldest of these notices that shows: the one that stands under the audience's own slug.
+	 *
+	 * @param array $notices The newest first.
+	 * @return array{id: int, body: string, until: string}|null
+	 */
+	private static function own( array $notices ): ?array {
+		$showing = self::showing( $notices );
+
+		return $showing ? end( $showing ) : null;
 	}
 
 	/**
@@ -282,17 +502,37 @@ class WPCPM_Notices {
 	}
 
 	/**
-	 * Replace one audience's notice, only while it is still the one a page was drawn with, and leave the others as stored.
+	 * A mark of a notice as a page draws it, its words and its last day, for a form to say what it was drawn with. Of a
+	 * notice with no last day it is the fingerprint of its words, as it was before a notice could have one.
 	 *
-	 * The five notices are one option, and more than one hand writes it: two Administrators, and a scheduled task outside
-	 * the plugin that ends a notice. A lock of the plugin's own would not hold that task back. So the write is one statement
-	 * that names the value read, as `WPCPM_Lock` and the sponsor codes take a row over: it changes nothing when the row is no
-	 * longer that value. Then the row is read again, and the press goes on only while this audience's notice is still the one
-	 * drawn. The other notices are always the ones just read, never an older copy.
+	 * @param string $body  Its markup.
+	 * @param string $until Its last day, or ''.
+	 * @return string
+	 */
+	public static function mark( string $body, string $until ): string {
+		return '' === $until ? self::fingerprint( $body ) : WPCPM_Settings::fingerprint( self::clean( $body ) . "\n" . $until );
+	}
+
+	/**
+	 * A mark of all the notices of an audience, for the form a new one is written in: with none, the fingerprint of no words.
 	 *
-	 * The row is read from the table, since the options cache may answer with a value from before another request's write. It
-	 * is compared by a checksum the database makes, letter for letter: the column's own comparison takes "Reports" and
-	 * "reports" for the same.
+	 * @param array $notices As `all()` answers them.
+	 * @return string
+	 */
+	public static function marks( array $notices ): string {
+		$marks = '';
+
+		foreach ( $notices as $one ) {
+			$marks .= $one['id'] . ':' . self::mark( $one['body'], $one['until'] ) . ' ';
+		}
+
+		return '' === $marks ? self::fingerprint( '' ) : WPCPM_Settings::fingerprint( $marks );
+	}
+
+	/**
+	 * Replace one audience's notice, the one `body()` answers with, only while it is still the one a page was drawn with, and
+	 * leave the others as stored. For who knows no numbers: a page an older version drew, and a scheduled task outside the
+	 * plugin that ends a notice. Words put in the place of others keep the last day those had.
 	 *
 	 * @param string $audience Audience slug.
 	 * @param string $body     Markup, unslashed; '' ends the notice.
@@ -301,11 +541,204 @@ class WPCPM_Notices {
 	 *                was written, `BUSY` when the site could not read or write it.
 	 */
 	public static function replace( $audience, $body, $drawn ) {
+		$body = self::clean( $body );
+
+		return self::change(
+			(string) $audience,
+			static function ( array $notices ) use ( $body, $drawn ) {
+				$own = self::own( $notices );
+				$now = null === $own ? '' : $own['body'];
+
+				if ( self::reads_the_same( $now, $body ) ) {
+					return self::STORED;
+				}
+
+				if ( self::fingerprint( $now ) !== (string) $drawn ) {
+					return self::CHANGED;
+				}
+
+				$id = null === $own ? self::next_id( $notices ) : $own['id'];
+
+				return self::with( $notices, $id, $body, null === $own ? '' : $own['until'] );
+			}
+		);
+	}
+
+	/**
+	 * Write one notice of an audience: a new one, or one that is there, only while it is still the one a page was drawn with.
+	 *
+	 * A new one stands first, and so does one that has ended and is written anew with a later last day or none. Neither is
+	 * written while two show. One pressed twice is written once.
+	 *
+	 * @param string   $audience Audience slug.
+	 * @param int|null $id       The notice's number, or null for a new one.
+	 * @param string   $body     Markup, unslashed; '' takes the notice away.
+	 * @param string   $until    Its last day, `Y-m-d`, or '' for none.
+	 * @param string   $drawn    What the page was drawn with: `mark()` of the notice, or `marks()` of all for a new one.
+	 * @return array{0: string, 1: int|null} `STORED`, `CHANGED`, `BUSY` or `FULL`, and the notice's number from now on.
+	 */
+	public static function write( string $audience, ?int $id, string $body, string $until, string $drawn ): array {
+		$body  = self::clean( $body );
+		$until = self::day( $until );
+		$at    = $id;
+
+		$result = self::change(
+			$audience,
+			static function ( array $notices ) use ( $id, $body, $until, $drawn, &$at ) {
+				$was = null === $id ? null : ( $notices[ $id ] ?? null );
+				$at  = $id;
+
+				// The press before this one has made it, or moved it to the front.
+				foreach ( null === $was ? $notices : array( $was ) as $one ) {
+					if ( $until === $one['until'] && self::reads_the_same( $one['body'], $body ) ) {
+						$at = $one['id'];
+
+						return self::STORED;
+					}
+				}
+
+				if ( null === $was && '' === $body ) {
+					return self::STORED;
+				}
+
+				if ( null !== $id && null === $was ) {
+					return self::CHANGED;
+				}
+
+				$appears = '' !== $body && ! self::ended( $until ) && ( null === $was || self::ended( $was['until'] ) );
+
+				if ( $appears && count( self::showing( $notices ) ) >= self::MOST ) {
+					return self::FULL;
+				}
+
+				if ( ( null === $was ? self::marks( $notices ) : self::mark( $was['body'], $was['until'] ) ) !== $drawn ) {
+					return self::CHANGED;
+				}
+
+				$at = null === $was || $appears ? self::next_id( $notices ) : $id;
+
+				if ( null !== $was ) {
+					unset( $notices[ $id ] );
+
+					// The visual editor drops the paragraphs' tags, which `html()` puts back: words that read the same stay as stored.
+					$body = self::reads_the_same( $was['body'], $body ) ? $was['body'] : $body;
+				}
+
+				return self::with( $notices, $at, $body, $until );
+			}
+		);
+
+		return array( $result, $at );
+	}
+
+	/**
+	 * The number a notice has now: its own or, where it ended and was made to show again since, the later one that its words
+	 * stand under.
+	 *
+	 * @param array  $notices As `all()` answers them.
+	 * @param int    $id      The number a page was drawn with.
+	 * @param string $words   `fingerprint()` of the words that page was drawn with.
+	 * @return int|null Null when it is gone.
+	 */
+	public static function number_now( array $notices, int $id, string $words ): ?int {
+		if ( isset( $notices[ $id ] ) ) {
+			return $id;
+		}
+
+		foreach ( $notices as $one ) {
+			if ( $one['id'] > $id && self::fingerprint( $one['body'] ) === $words ) {
+				return $one['id'];
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Take one notice of an audience away, only while it is still the one a page was drawn with.
+	 *
+	 * @param string $audience Audience slug.
+	 * @param int    $id       The notice's number.
+	 * @param string $drawn    `mark()` of the notice the page was drawn with.
+	 * @param string $words    `fingerprint()` of its words then.
+	 * @return string `STORED` when it is gone, before this too, `CHANGED`, also when it has a new number, or `BUSY`.
+	 */
+	public static function remove( string $audience, int $id, string $drawn, string $words ): string {
+		return self::change(
+			$audience,
+			static function ( array $notices ) use ( $id, $drawn, $words ) {
+				$now = self::number_now( $notices, $id, $words );
+
+				if ( null === $now ) {
+					return self::STORED;
+				}
+
+				return $now === $id && self::mark( $notices[ $id ]['body'], $notices[ $id ]['until'] ) === $drawn ? self::with( $notices, $id, '', '' ) : self::CHANGED;
+			}
+		);
+	}
+
+	/**
+	 * Notices with one of them written, or taken away when it has no words.
+	 *
+	 * @param array  $notices By their numbers.
+	 * @param int    $id      Its number.
+	 * @param string $body    Its markup, as `clean()` answers it.
+	 * @param string $until   Its last day, or ''.
+	 * @return array
+	 */
+	private static function with( array $notices, int $id, string $body, string $until ): array {
+		unset( $notices[ $id ] );
+
+		return '' === $body ? $notices : $notices + array( $id => self::notice( $id, $body, $until ) );
+	}
+
+	/**
+	 * The number of a notice written now: the time, and later than every other of its audience.
+	 *
+	 * @param array $notices By their numbers.
+	 * @return int
+	 */
+	private static function next_id( array $notices ): int {
+		return max( time(), $notices ? max( array_keys( $notices ) ) + 1 : 0 );
+	}
+
+	/**
+	 * Whether two bodies are the same to who reads them. The visual editor drops the paragraphs' tags, which `html()` puts
+	 * back.
+	 *
+	 * @param string $stored A stored body.
+	 * @param string $body   A body as `clean()` answers it.
+	 * @return bool
+	 */
+	private static function reads_the_same( string $stored, string $body ): bool {
+		$stored = self::clean( $stored );
+
+		return $stored === $body || ( '' !== $body && '' !== $stored && self::html( $stored ) === self::html( $body ) );
+	}
+
+	/**
+	 * Change one audience's notices in one step, and leave the others as stored.
+	 *
+	 * All notices are one option, and more than one hand writes it: two Administrators, and a scheduled task outside
+	 * the plugin that ends a notice. A lock of the plugin's own would not hold that task back. So the write is one statement
+	 * that names the value read, as `WPCPM_Lock` and the sponsor codes take a row over: it changes nothing when the row is no
+	 * longer that value. Then the row is read again, and the press goes on only while the audience's notices still allow it,
+	 * which `$work` decides each time. The other notices are always the ones just read, never an older copy.
+	 *
+	 * The row is read from the table, since the options cache may answer with a value from before another request's write. It
+	 * is compared by a checksum the database makes, letter for letter: the column's own comparison takes "Reports" and
+	 * "reports" for the same.
+	 *
+	 * @param string   $audience Audience slug.
+	 * @param callable $work     Takes the audience's notices, by their numbers, and answers them as they are to be, or, to
+	 *                           write nothing, the result.
+	 * @return string `STORED`, `BUSY` when the site could not read or write, or what `$work` answered.
+	 */
+	private static function change( string $audience, callable $work ): string {
 		global $wpdb;
 
-		$audience = (string) $audience;
-		$body     = self::clean( $body );
-		$result   = self::BUSY;
+		$result = self::BUSY;
 
 		if ( ! array_key_exists( $audience, self::audiences() ) ) {
 			return $result;
@@ -319,23 +752,16 @@ class WPCPM_Notices {
 				break;
 			}
 
-			$stored = $row ? maybe_unserialize( $row->option_value ) : array();
-			$stored = is_array( $stored ) ? $stored : array();
-			$now    = self::clean( isset( $stored[ $audience ] ) ? $stored[ $audience ] : '' );
+			$stored  = $row ? maybe_unserialize( $row->option_value ) : array();
+			$stored  = is_array( $stored ) ? $stored : array();
+			$notices = $work( self::read( $stored, $audience ) );
 
-			// The visual editor drops the paragraphs' tags, which `html()` puts back: words that read the same are no change.
-			if ( $now === $body || ( '' !== $body && self::html( $now ) === self::html( $body ) ) ) {
-				$result = self::STORED;
+			if ( ! is_array( $notices ) ) {
+				$result = (string) $notices;
 				break;
 			}
 
-			if ( WPCPM_Settings::fingerprint( $now ) !== (string) $drawn ) {
-				$result = self::CHANGED;
-				break;
-			}
-
-			$stored[ $audience ] = $body;
-			$value               = maybe_serialize( $stored );
+			$value = maybe_serialize( self::pack( $stored, $audience, $notices ) );
 
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A compare-and-write in one statement; the cached copies are dropped below.
 			$written = $row
@@ -374,7 +800,8 @@ class WPCPM_Notices {
 	}
 
 	/**
-	 * Register the stylesheet, and load it only when there is a notice to dress.
+	 * Register the stylesheet and the script, and load the one only when there is a notice to dress, the other only when one
+	 * of them has a last day.
 	 */
 	public static function enqueue() {
 		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
@@ -386,8 +813,14 @@ class WPCPM_Notices {
 			);
 		}
 
-		if ( ! empty( self::current() ) ) {
+		$notices = self::current();
+
+		if ( ! empty( $notices ) ) {
 			wp_enqueue_style( self::STYLE );
+		}
+
+		if ( array_intersect_key( self::$ends, $notices ) ) {
+			wp_enqueue_script( self::SCRIPT, WPCPM_PLUGIN_URL . 'assets/js/notices.js', array(), WPCPM_VERSION, true );
 		}
 	}
 
@@ -434,9 +867,16 @@ class WPCPM_Notices {
 	}
 
 	/**
-	 * The notices to show the current user, in audience order.
+	 * When the notices of `current()` end: a notice's key there, for one with a last day, and the Unix time.
 	 *
-	 * @return array<string, string> Audience slug → rendered notice HTML.
+	 * @var array<string, int>
+	 */
+	private static $ends = array();
+
+	/**
+	 * The notices to show the current user, in audience order, the newer of an audience's two first.
+	 *
+	 * @return array<string, string> Audience slug → rendered notice HTML. An audience's second notice has `:2` after the slug.
 	 */
 	public static function current() {
 		// Asked twice per request - once to decide whether the stylesheet is needed, once to
@@ -456,18 +896,27 @@ class WPCPM_Notices {
 			return $cached;
 		}
 
-		foreach ( self::bodies() as $slug => $body ) {
-			if ( '' === $body || ! self::applies_to( $slug ) ) {
+		foreach ( array_keys( self::audiences() ) as $slug ) {
+			$showing = self::showing( self::all( $slug ) );
+
+			if ( ! $showing || ! self::applies_to( $slug ) ) {
 				continue;
 			}
 
-			$out[ $slug ] = self::html( $body );
+			foreach ( array_slice( $showing, 0, self::MOST ) as $at => $one ) {
+				$key         = 0 === $at ? $slug : $slug . ':' . ( $at + 1 );
+				$out[ $key ] = self::html( $one['body'] );
+
+				if ( '' !== $one['until'] ) {
+					self::$ends[ $key ] = self::ends( $one['until'] );
+				}
+			}
 		}
 
 		/**
 		 * Filter the notices about to be shown.
 		 *
-		 * @param array<string, string> $out Audience slug → rendered HTML.
+		 * @param array<string, string> $out Audience slug → rendered HTML; an audience's second notice has `:2` after its slug.
 		 */
 		$cached = (array) apply_filters( 'wpcpm_current_notices', $out );
 
@@ -519,12 +968,12 @@ class WPCPM_Notices {
 	 * @return string
 	 */
 	public static function markup() {
-		return self::wrap( self::current() );
+		return self::wrap( self::current(), self::$ends );
 	}
 
 	/**
-	 * One audience's saved notice as its people see it, for the page an Administrator edits it on: drawn by the code that
-	 * draws it on theirs, whoever is looking. A theme that leaves a notice off the page it links to
+	 * One audience's saved notices as its people see them, for the page an Administrator edits them on: drawn by the code that
+	 * draws them on theirs, whoever is looking. A theme that leaves a notice off the page it links to
 	 * (`wpcpm_current_notices`) is not asked: what it would answer is about this page, not about theirs.
 	 *
 	 * Two things are for this page alone. The tags are balanced, so a notice with a closing tag too many cannot close the
@@ -532,25 +981,26 @@ class WPCPM_Notices {
 	 * shortcode, while its people read it as text.
 	 *
 	 * @param string $slug Audience slug.
-	 * @return string '' for an empty notice.
+	 * @return string '' when none shows.
 	 */
 	public static function preview( $slug ) {
-		$body = self::body( $slug );
+		$notices = array();
 
-		if ( '' === $body ) {
-			return '';
+		foreach ( array_values( self::showing( self::all( (string) $slug ) ) ) as $at => $one ) {
+			$notices[ 0 === $at ? $slug : $slug . ':' . ( $at + 1 ) ] = str_replace( '[', '&#91;', force_balance_tags( self::html( $one['body'] ) ) );
 		}
 
-		return self::wrap( array( $slug => str_replace( '[', '&#91;', force_balance_tags( self::html( $body ) ) ) ) );
+		return self::wrap( $notices );
 	}
 
 	/**
 	 * Notices in their strip, or an empty string for none.
 	 *
-	 * @param array<string, string> $notices Audience slug → filtered markup.
+	 * @param array<string, string> $notices As `current()` answers them: filtered markup.
+	 * @param array<string, int>    $ends    When they end, for those with a last day, by the same keys.
 	 * @return string
 	 */
-	private static function wrap( array $notices ) {
+	private static function wrap( array $notices, array $ends = array() ) {
 		if ( empty( $notices ) ) {
 			return '';
 		}
@@ -558,10 +1008,12 @@ class WPCPM_Notices {
 		$out = '<div class="wpcpm-notices" role="region" aria-label="'
 			. esc_attr__( 'Program notices', 'wpcredits-program-manager' ) . '">';
 
-		foreach ( $notices as $slug => $body ) {
+		foreach ( $notices as $key => $body ) {
 			$out .= sprintf(
-				'<div class="wpcpm-notices__item wpcpm-notices__item--%1$s">%2$s</div>',
-				esc_attr( $slug ),
+				'<div class="wpcpm-notices__item wpcpm-notices__item--%1$s"%2$s>%3$s</div>',
+				esc_attr( explode( ':', (string) $key )[0] ),
+				// The moment it ends, for the script: a page kept in a cache, or open since yesterday, was drawn before it.
+				isset( $ends[ $key ] ) ? ' data-wpcpm-ends="' . (int) $ends[ $key ] . '"' : '',
 				$body
 			);
 		}

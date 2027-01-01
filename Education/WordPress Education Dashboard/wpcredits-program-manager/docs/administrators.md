@@ -718,9 +718,9 @@ To decide again on a rejected or spam application, open **decided applications**
 1. On the Administrator Dashboard, choose **All sponsors**. Choose **No account** under **Account** and press **Show**.
 2. For one company, press its name, then **Create account**.
 3. For several, select them in the list and press **Create account** over it. The next page shows who gets an account, and who is left out and why. Press the button at its end.
-4. For a person who already has an account on the site, open the company's page and choose **Accounts**. Type the person's email address and press **Attach account**.
+4. To add another person, open the company's page and choose **Accounts**. Type their name and email address, and press **Add this person**. If the address has an account on the site, that account joins the company and keeps its name. If not, the site makes one.
 
-The company's contact gets an email with a link to set a password. To send it again, choose **Accounts** on the company's page and press **Resend invite** beside their name. To end somebody's access, press **Remove** there.
+A person who was not invited before gets an email with a link to set a password. To send it again, choose **Accounts** on the company's page and press **Send invite** or **Resend invite** beside the name. To end somebody's access, press **Remove** there.
 
 ### Review a sponsor's signed agreement
 
@@ -883,10 +883,13 @@ The log goes back 30 days.
 ### Write or end a notice
 
 1. On the Administrator Dashboard, choose **Program updates**, then **Notices**.
-2. Press **Edit** beside the group, or **Write** if it has no notice.
-3. Write the notice and press **Save this notice**. To end it, press **Remove this notice**: its words are deleted.
+2. Press **Write** beside the group. If it has a notice, press **Edit** to change it, or **Write another** for a second one.
+3. Write the notice. If it should end by itself, choose its last day under **Show until**.
+4. Press **Save this notice**.
 
-People in that group see it at the top of every page. Nobody is emailed. A person in two groups sees both notices.
+People in that group see it at the top of every page, the newer notice first. Nobody is emailed. There is room for two notices. A person in two groups sees the notices of both.
+
+After its last day a notice no longer shows, and the list says that it ended. To end one now, open it and press **Remove this notice**: its words are deleted.
 
 ### Publish a program update
 

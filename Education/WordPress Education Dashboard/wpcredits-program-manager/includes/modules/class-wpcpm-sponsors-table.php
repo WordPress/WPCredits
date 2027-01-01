@@ -998,6 +998,11 @@ class WPCPM_Sponsors_Table extends WPCPM_Accounts_Table {
 	public static function action_sentence( $status, array $detail ) {
 		$reason = ( isset( $detail['reason'] ) && is_scalar( $detail['reason'] ) ) ? trim( (string) $detail['reason'] ) : '';
 
+		// Add this person, with the person's name and what became of the invitation.
+		if ( 0 === strpos( (string) $status, 'person-' ) && class_exists( 'WPCPM_Sponsor_Person' ) ) {
+			return WPCPM_Sponsor_Person::sentence( (string) $status, $detail );
+		}
+
 		if ( 'provision-refused' === $status ) {
 			return '' === $reason ? '' : sprintf(
 				/* translators: %s: why the account at the sponsor's address cannot act for it. */
@@ -1006,7 +1011,7 @@ class WPCPM_Sponsors_Table extends WPCPM_Accounts_Table {
 			);
 		}
 
-		// Attach account refused by the policy, with the policy's sentence (1.123.58).
+		// Add this person or Attach account refused by the policy, with the policy's sentence (1.123.58).
 		if ( 'attach-refused' === $status ) {
 			return '' === $reason ? '' : sprintf(
 				/* translators: %s: why the account at the typed address cannot act for the sponsor. */

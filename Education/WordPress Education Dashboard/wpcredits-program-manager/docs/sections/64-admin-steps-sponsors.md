@@ -44,9 +44,9 @@ To decide again on a rejected or spam application, open **decided applications**
 1. On the Administrator Dashboard, choose **All sponsors**. Choose **No account** under **Account** and press **Show**.
 2. For one company, press its name, then **Create account**.
 3. For several, select them in the list and press **Create account** over it. The next page shows who gets an account, and who is left out and why. Press the button at its end.
-4. For a person who already has an account on the site, open the company's page and choose **Accounts**. Type the person's email address and press **Attach account**.
+4. To add another person, open the company's page and choose **Accounts**. Type their name and email address, and press **Add this person**. If the address has an account on the site, that account joins the company and keeps its name. If not, the site makes one.
 
-The company's contact gets an email with a link to set a password. To send it again, choose **Accounts** on the company's page and press **Resend invite** beside their name. To end somebody's access, press **Remove** there.
+A person who was not invited before gets an email with a link to set a password. To send it again, choose **Accounts** on the company's page and press **Send invite** or **Resend invite** beside the name. To end somebody's access, press **Remove** there.
 
 ### Review a sponsor's signed agreement
 

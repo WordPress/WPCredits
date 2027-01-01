@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.170
+Stable tag: 1.123.171
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.171 =
+
+Notices that end by themselves, and one form that adds a person to a sponsor.
+
+* A notice at the top of the pages can have a last day, under **Show until**. After it the notice no longer shows, and the list says that it ended.
+* A group can have two notices at once, the newer first. **Write another** starts the second.
+* A sponsor's **Accounts** page has one form, **Add this person**. If the address has an account, that account joins the company and keeps its name. If not, the site makes one and emails the invitation.
+* A press sent twice makes one account and sends one email.
 
 = 1.123.170 =
 

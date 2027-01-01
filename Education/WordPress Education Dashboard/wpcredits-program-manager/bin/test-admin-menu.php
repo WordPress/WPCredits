@@ -132,7 +132,7 @@ class WPCPM_Track_Store {
 }
 
 class WPCPM_Notices {
-	public static function bodies() {
+	public static function audiences() {
 		return array();
 	}
 }

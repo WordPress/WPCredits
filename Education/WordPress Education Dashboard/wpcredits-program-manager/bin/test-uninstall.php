@@ -837,6 +837,10 @@ $GLOBALS['opts']['wpcpm_track_publish_lock']  = time() - DAY_IN_SECONDS;
 $GLOBALS['opts']['wpcpm_certificate_codes_lock'] = (string) ( time() + 10 ); // Held while a track's certificate code is kept or taken away.
 $GLOBALS['opts']['wpcpm_tracks_live_lock']    = (string) ( time() - DAY_IN_SECONDS ); // Held while what is live changes.
 $GLOBALS['opts']['wpcpm_track_turn_4711']     = (string) ( time() - DAY_IN_SECONDS ); // One per track, held while its draft is written.
+// Somebody added to a sponsor: the lock on the address, and what the press came to, as the two rows a transient is.
+$GLOBALS['opts']['wpcpm_sponsor_person_lock_0123456789abcdef0123456789abcdef'] = (string) ( time() - DAY_IN_SECONDS );
+$GLOBALS['opts']['_transient_wpcpm_sponsor_person_0123456789abcdef0123456789abcdef'] = array( 'status' => 'person-added', 'detail' => array( 'who' => 'Robin Example' ) );
+$GLOBALS['opts']['_transient_timeout_wpcpm_sponsor_person_0123456789abcdef0123456789abcdef'] = time() - DAY_IN_SECONDS;
 $GLOBALS['opts']['wpcpm_tracks_upgrade_lock'] = time() - HOUR_IN_SECONDS;
 set_transient( 'wpcpm_airtable_schema', array( 'read' => time() ), 15 * MINUTE_IN_SECONDS );
 set_transient( 'wpcpm_learn_course_example-course', array( 'id' => 1 ), DAY_IN_SECONDS );
@@ -1399,6 +1403,7 @@ ck( 'so does the lock of the tracks\' certificate codes', get_option( 'wpcpm_cer
 ck( 'the publish lock a killed run left behind goes', get_option( 'wpcpm_track_publish_lock', 'gone' ), 'gone' );
 ck( 'and the lock of what is live, the same way', get_option( 'wpcpm_tracks_live_lock', 'gone' ), 'gone' );
 ck( 'and the turn of a track that a killed press left behind', get_option( 'wpcpm_track_turn_4711', 'gone' ), 'gone' );
+ck( 'and what adding a person to a sponsor left: the lock on the address and the answer with the name in it', array_values( preg_grep( '/wpcpm_sponsor_person_/', array_map( 'strval', array_keys( $GLOBALS['opts'] ) ) ) ), array() );
 ck( 'and so does the claim on the upgrade of the seeding a killed request left behind', get_option( 'wpcpm_tracks_upgrade_lock', 'gone' ), 'gone' );
 ck( 'the copy of the base\'s schema goes, with its timeout', array_values( preg_grep( '/wpcpm_airtable_schema/', array_map( 'strval', array_keys( $GLOBALS['opts'] ) ) ) ), array() );
 ck( 'the linked names the Mentors row was written with go, with their timeout', array_values( preg_grep( '/wpcpm_mapp_link_names/', array_map( 'strval', array_keys( $GLOBALS['opts'] ) ) ) ), array() );
@@ -1473,6 +1478,8 @@ $names = array(
 	'WPCPM_Certificate_Codes::LOCK'                 => 'wpcpm_certificate_codes_lock',
 	'WPCPM_Track_Live::REBUILD'                     => 'wpcpm_tracks_rebuild',
 	'WPCPM_Track_Turn::PREFIX'                      => 'wpcpm_track_turn_',
+	'WPCPM_Sponsor_Person::LOCK'                    => 'wpcpm_sponsor_person_lock_',
+	'WPCPM_Sponsor_Person::ANSWER'                  => 'wpcpm_sponsor_person_',
 	'WPCPM_Airtable::SCHEMA_TRANSIENT'              => 'wpcpm_airtable_schema',
 	'WPCPM_Notices::POST_TYPE'                      => 'wpcpm_notice',
 	'WPCPM_Duplicate_Vault::POST_TYPE'              => 'wpcpm_dup_copy',
