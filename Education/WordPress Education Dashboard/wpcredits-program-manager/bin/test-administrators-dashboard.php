@@ -426,6 +426,7 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
 define( 'WPCPM_VERSION', 'test' );
 
+require_once __DIR__ . '/stubs/before-waits.php';
 require_once __DIR__ . '/stubs/compiled-seeds.php';
 require_once __DIR__ . '/stubs/scroll-regions.php';
 require_once __DIR__ . '/stubs/parts-inventory.php';
@@ -838,12 +839,13 @@ class WPCPM_Institution_Approval {
 class WPCPM_Institution_Agreement {
 	const POST_TYPE = 'wpcpm_agreement'; const META_INSTITUTION = '_wpcpm_agr_institution'; const META_STATE = '_wpcpm_agr_state'; const META_NOTE = '_wpcpm_agr_note';
 	const STATE_SUBMITTED = 'submitted'; const STATE_RETURNED = 'returned'; const STATE_REVOKED = 'revoked';
+	const SUMMARY_SUBMITTED = 'submitted'; const SUMMARY_ACCEPTED = 'accepted'; const SUMMARY_ON_FILE = 'on_file';
 	const ACTION_REINSTATE = 'wpcpm_agreement_reinstate';
 	public static function awaiting_review( $limit = 200 ) { return isset( $GLOBALS['agr']['submitted'] ) ? $GLOBALS['agr']['submitted'] : array(); }
 	public static function in_state( $state, $limit = 50 ) { return isset( $GLOBALS['agr'][ $state ] ) ? $GLOBALS['agr'][ $state ] : array(); }
 	/** The day a document was revoked, as the real class reads it: nothing for a document that is not revoked. */
 	public static function revoked_facts( $post_id ) { return isset( $GLOBALS['agr_revoked_facts'][ (int) $post_id ] ) ? $GLOBALS['agr_revoked_facts'][ (int) $post_id ] : array( 'at' => 0, 'note' => '' ); }
-	public static function summary( $record ) { return array( 'state' => isset( $GLOBALS['agr_summary'][ $record ] ) ? $GLOBALS['agr_summary'][ $record ] : 'none' ); }
+	public static function summary( $record ) { $GLOBALS['summary_read'] = ( $GLOBALS['summary_read'] ?? 0 ) + 1; return array( 'state' => isset( $GLOBALS['agr_summary'][ $record ] ) ? $GLOBALS['agr_summary'][ $record ] : 'none' ); }
 	/** The real rule, word for word (1.123.102, Part B and round 3, V4): why a revoked agreement may not be reinstated. */
 	// The real words, which bin/test-institution-agreements-view.php reads from the class itself.
 	public static function reinstate_blocked_line( array $block ) { return 'unlisted' === $block['reason'] ? 'Not in the site\'s list of institutions any more, so its agreement cannot be reinstated.' : sprintf( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ? 'At the stage "%s". Reinstate after it moves to an active stage on its Partnership card.' : 'At the stage "%s". Reinstate after it moves to an active stage in Airtable.', (string) $block['stage'] ); }
@@ -857,6 +859,7 @@ class WPCPM_Institution_Agreement {
 		return array( 'reason' => WPCPM_Institutions_Sync::is_in_pipeline( $stage, $active ) ? '' : 'left', 'stage' => $stage );
 	}
 	/** The words an Administrator reads for a summary state, as the real class holds them. */
+	public static function summaries( array $records ): array { $GLOBALS['summaries_read'] = ( $GLOBALS['summaries_read'] ?? 0 ) + 1; $of = array(); $alone = $GLOBALS['summary_read'] ?? 0; foreach ( array_filter( $records ) as $record ) { $of[ $record ] = self::summary( $record ); } $GLOBALS['summary_read'] = $alone; return $of; }
 	public static function summary_label( $state ) {
 		$words = array( 'none' => 'Not started', 'generated' => 'Template generated', 'submitted' => 'Awaiting review', 'returned' => 'Returned', 'revoked' => 'Revoked', 'accepted' => 'Accepted', 'on_file' => 'On file' );
 		return isset( $words[ $state ] ) ? $words[ $state ] : (string) $state;
@@ -1097,6 +1100,7 @@ class WPCPM_Sponsor_Agreement {
 	}
 }
 class WPCPM_Sponsor_Application {
+	const STATE_APPROVED = 'approved';
 	const QUERY_QUEUE = 'wpcpm_sapp_id';
 	public static function queue_facts( $limit = 50 ) { return sponsor_read( 'applications', isset( $GLOBALS['sponsor_apps'] ) ? $GLOBALS['sponsor_apps'] : array(), $limit ); }
 	/** The open applications, at most `$limit` of them, the menu bubble's count, or every one for 0, the cards' count. */
@@ -1131,6 +1135,10 @@ class WPCPM_Mentor_Application {
 class WPCPM_Sponsor_Offers {
 	const KIND_CODES  = 'codes';
 	const KIND_SHARED = 'shared';
+	const STATE_REVIEW = 'review';
+	const STATE_ENDED = 'ended';
+	public static function visible_states() { return array( 'live', 'paused', 'dormant' ); }
+	public static function offers_of( $record ) { return array_filter( self::all(), static function ( $o ) use ( $record ) { return '' !== $record && ( $o['sponsor'] ?? '' ) === $record; } ); }
 	public static function all() { return isset( $GLOBALS['offers'] ) ? $GLOBALS['offers'] : array(); }
 	public static function live() { return array_values( array_filter( self::all(), static function ( $o ) { return 'live' === $o['state']; } ) ); }
 	public static function is_live( array $offer, $today = '' ) {
@@ -1428,6 +1436,7 @@ function no_age_days( $html ) { return (string) preg_replace( '#(<span class="wp
  * @return string
  */
 function on_any_day( $html, array $days ) {
+	$html = before_waits( $html );
 	$html = (string) preg_replace( '/\b\d[\d,]*( days? waiting\b)/', 'N${1}', (string) $html );
 	$html = (string) preg_replace( '/(The oldest has waited )\d[\d,]*( days?\b)/', '${1}N${2}', $html );
 
@@ -2501,7 +2510,7 @@ echo "\n=== What is read before deciding, and a decided one's address ===\n";
 $checks_at = static function ( $html ) { return preg_match_all( '/data-checks="([^"]*)"/', (string) $html, $m ) ? $m[1] : array(); };
 ck( 'each application says what the site noticed, before its answers, its state handed over, the held one too', array(
 	array_slice( $checks_at( $apps ), 0, 2 ),
-	1 === preg_match( '#id="wpcpm-application-501"><h4.*?</p><p data-checks="501[^>]*></p><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary[^>]*>.*?Read the application#s', $apps ),
+	1 === preg_match( '#id="wpcpm-application-501"><h4.*?</p><ol class="wpcpm-ui-stages"><li class="wpcpm-ui-stages__item wpcpm-ui-stages__item--now" aria-current="step">(?:(?!</ol>).)*</ol><p data-checks="501[^>]*></p><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary[^>]*>.*?Read the application#s', $apps ),
 	has( $apps, 'Institutions screen to read which' ),
 ), array( array( '501|new|', '502|held|' ), true, false ) );
 $GLOBALS['on_site']      = true;
@@ -4602,8 +4611,8 @@ $current_of = static function ( array $items, $key ) {
 };
 ck( 'each view is at the page\'s own address; the view drawn is the one item marked current, by its class and by aria-current="page", on the Overview and The program alike', array(
 	array( $menu['Overview']['url'], $menu['The program']['url'] ),
-	array( $current_of( $menu, 'current' ), $current_of( $menu, 'marked' ), substr_count( $out, 'aria-current=' ) ),
-	array( $current_of( $ref_menu, 'current' ), $current_of( $ref_menu, 'marked' ), substr_count( $out_ref, 'aria-current=' ) ),
+	array( $current_of( $menu, 'current' ), $current_of( $menu, 'marked' ), substr_count( $out, 'aria-current="page"' ) ),
+	array( $current_of( $ref_menu, 'current' ), $current_of( $ref_menu, 'marked' ), substr_count( $out_ref, 'aria-current="page"' ) ),
 ), array(
 	array( $admin_page_url, $admin_page_url . '?wpcpm_view=reference' ),
 	array( array( 'Overview' ), array( 'Overview' ), 1 ),
@@ -6458,7 +6467,7 @@ ck( 'and every part the page draws sits inside the switch\'s root', array( $st_p
 // Repinned 30 Dec 2026 (1.123.145): each event is a line that says its own days too, and its forms name it for the way
 // back; between the two drawings nothing else differs.
 $st_digest = static function ( $card ) {
-	return md5( (string) preg_replace( '#\b\d[\d,]*( days? waiting</span>)#', 'N${1}', without_says( $card ) ) );
+	return md5( (string) preg_replace( '#\b\d[\d,]*( days? waiting</span>)#', 'N${1}', without_says( before_waits( $card ) ) ) );
 };
 $st_waits  = $st_card( $st_page( $st_kept[0] ) );
 $st_moved  = array();
@@ -7964,6 +7973,39 @@ preg_match_all( '#name="([a-z_]+)" value="([^"]*)"#', $tongue_form[1] ?? '', $to
 ck( 'a language that is not on the list is said on the fold the answers are in, and marked in them', array( $tongue_said[1], $tongue_marked[1] ), array( array( 'Has a language that is not on the list', 'Has languages that are not on the list', '' ), array( 'English, Icelandic', 'Faroese', 'Icelandic' ) ) );
 ck( 'and its press names the application, the language and this page', array_intersect_key( array_combine( $tongue_sent[1], $tongue_sent[2] ), array_flip( array( 'action', 'wpcpm_application', 'wpcpm_language', 'wpcpm_return', 'wpcpm_return_to', 'wpcpm_return_item' ) ) ), array( 'action' => 'wpcpm_app_language', 'wpcpm_application' => '7107', 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'applications', 'wpcpm_return_item' => '7107', 'wpcpm_language' => 'Icelandic' ) );
 unset( $GLOBALS['posts'][7107], $GLOBALS['posts'][7108], $GLOBALS['posts'][7109] );
+// The three steps of an application (1.123.175): which is the one now, by what stands about the school.
+$steps_of = static function ( $html ) {
+	$list = (string) strstr( (string) strstr( $html, '<ol class="wpcpm-ui-stages"' ), '</ol>', true );
+	preg_match_all( '#<li class="([^"]*)"([^>]*)>(.*?)</li>#s', $list, $m, PREG_SET_ORDER );
+	return array_map( static function ( $li ) { return ( has( $li[1], '--done' ) ? 'done' : ( has( $li[2], 'aria-current="step"' ) ? 'now' : 'later' ) ) . ': ' . trim( (string) preg_replace( '#\s+#', ' ', strip_tags( str_replace( "<", " <", $li[3] ) ) ) ); }, $m );
+};
+$steps_said = array(
+	'1 You approve They get an account, and an email with a link to set a password.',
+	'2 They send the signed agreement They make it on their Institution Dashboard, sign it and upload it.',
+	'3 You accept the agreement Their Institution Dashboard opens in full, and they can enroll students.',
+);
+ck( 'an application\'s steps: you approve is the one now, whether it is new, held or waits on the applicant', array_map( static function ( $app ) use ( $line_card, $steps_of ) { return $steps_of( $line_card( array( $app ) ) ); }, $line_apps ), array_fill( 0, 3, array( 'now: ' . $steps_said[0], 'later: ' . $steps_said[1], 'later: ' . $steps_said[2] ) ) );
+$steps_row = $GLOBALS['inst_rows']['recEXA00000000003'] ?? null;
+$GLOBALS['inst_rows']['recEXA00000000003'] = array( 'name' => 'Example Hill College' );
+$steps_at = array();
+foreach ( array( 'none', 'generated', 'submitted', 'returned', 'revoked', 'accepted', 'on_file' ) as $stands ) {
+	$GLOBALS['agr_summary']['recEXA00000000003'] = $stands;
+	$steps_at[ $stands ] = implode( ' ', array_map( static function ( $said ) { return strstr( $said, ':', true ); }, $steps_of( $line_card( array(), array( $line_gone[1] ) ) ) ) );
+}
+unset( $GLOBALS['agr_summary']['recEXA00000000003'] );
+ck( 'once approved, by where its school\'s agreement stands', $steps_at, array( 'none' => 'done now later', 'generated' => 'done now later', 'submitted' => 'done done now', 'returned' => 'done now later', 'revoked' => 'done now later', 'accepted' => 'done done done', 'on_file' => 'done done done' ) );
+$steps_lost = $line_app( 7110, 'Example Lost College', 'approved', 50, array( '_wpcpm_app_record' => 'recEXA00000000099' ) );
+ck( 'a rejected one has no steps to take, and neither has one whose school the record no longer holds', array( $steps_of( $line_card( array(), array( $line_gone[0] ) ) ), $steps_of( $line_card( array(), array( $steps_lost ) ) ) ), array( array(), array() ) );
+$GLOBALS['summaries_read'] = 0;
+$GLOBALS['summary_read']   = 0;
+$line_card( array(), array( $line_gone[1], $steps_lost, $line_gone[0] ) );
+ck( 'the agreements of a page of decided ones are read once, and none alone', array( $GLOBALS['summaries_read'], $GLOBALS['summary_read'] ), array( 1, 0 ) );
+$GLOBALS['pmeta'][7105][ WPCPM_Institution_Application::META_EVENT ] = array( array( 'event' => 'approved', 'at' => strtotime( '2026-08-03 10:00:00 UTC' ) ) );
+ck( 'the step that is done says its day', has( $steps_of( $line_card( array(), array( $line_gone[1] ) ) )[0], 'Done ' . wp_date( get_option( 'date_format', 'F j, Y' ), strtotime( '2026-08-03 10:00:00 UTC' ) ) ), true );
+unset( $GLOBALS['pmeta'][7105][ WPCPM_Institution_Application::META_EVENT ] );
+unset( $GLOBALS['posts'][7110] );
+unset( $GLOBALS['inst_rows']['recEXA00000000003'] );
+if ( null !== $steps_row ) { $GLOBALS['inst_rows']['recEXA00000000003'] = $steps_row; }
 ck( 'one alone is open', $lines_of( $line_card( array( $line_apps[1] ) ) ), array( str_replace( 'closed: ', 'open: ', $line_three[1] ) ) );
 $line_test = $line_app( 7106, 'TEST - Example Institute', 'new', 20 );
 ck( 'a test school\'s application is a line with its mark; the first of the real ones is the one open, which is the oldest the card counts', $lines_of( $line_card( array( $line_test, $line_apps[0], $line_apps[1] ) ) ), array( 'closed: TEST - Example Institute Test | 20 days waiting | new', $line_three[0], $line_three[1] ) );
@@ -8125,6 +8167,20 @@ ck( 'one alone is open, and so is the term whose Draft now was refused, which ha
 $line_sapp  = static function ( $id, $company, $days ) use ( $line_ago ) { return array_merge( $GLOBALS['sponsor_apps'][0], array( 'id' => $id, 'company' => $company, 'at' => $line_ago( $days ), 'state' => 'new' ) ); };
 $line_sapps = array( $line_sapp( 7451, 'TEST - Example Company', 14 ), $line_sapp( 7452, 'Example Hosting', 7 ), $line_sapp( 7453, 'Example Themes', 2 ) );
 foreach ( $line_sapps as $line_row ) { seed_post( $line_row['id'], 'wpcpm_sponsor_app', $line_row['company'] ); }
+// A company's three steps (1.123.175), by the offers it has.
+$steps_was = $GLOBALS['offers'] ?? null;
+$steps_co  = static function ( $state, array $offers = array(), $decided = 0 ) use ( $line_sapps, $line_draw, $steps_of ) {
+	$GLOBALS['offers'] = array_map( static function ( $offer ) { return array( 'sponsor' => 'recSPN00000000009', 'state' => $offer ); }, $offers );
+	return $steps_of( $line_draw( static function () use ( $state, $line_sapps, $decided ) { WPCPM_Administrators_Cards::render_sponsor_applications( array( array( 'state' => $state, 'record' => 'recSPN00000000009', 'decided' => $decided ) + $line_sapps[0] ) ); } ) );
+};
+$steps_short = static function ( array $steps ) { return implode( ' ', array_map( static function ( $said ) { return strstr( $said, ':', true ); }, $steps ) ); };
+ck( 'a company\'s steps: you approve is the one now', $steps_co( 'new' ), array( 'now: 1 You approve They get an account, an invitation and a first offer in draft.', 'later: 2 They send an offer They complete it and press Send for review.', 'later: 3 You approve the offer Students and mentors then see it in Tools and resources.' ) );
+ck( 'once approved, by the offer that came furthest: a draft is theirs, one sent for review is yours, one students can see ends it, and one that ended says nothing', array_map( static function ( $offers ) use ( $steps_co, $steps_short ) { return $steps_short( $steps_co( 'approved', $offers ) ); }, array( array( 'draft' ), array( 'draft', 'ended' ), array( 'draft', 'review' ), array( 'review', 'live' ), array( 'paused' ), array( 'ended' ) ) ), array( 'done now later', 'done now later', 'done done now', 'done done done', 'done done done', '' ) );
+ck( 'the step that is done says its day too', has( $steps_co( 'approved', array( 'draft' ), strtotime( '2026-08-03 10:00:00 UTC' ) )[0], 'Done ' . wp_date( get_option( 'date_format', 'F j, Y' ), strtotime( '2026-08-03 10:00:00 UTC' ) ) ), true );
+ck( 'a rejected one has none, and neither has one approved with no offer on record', array( $steps_co( 'rejected' ), $steps_co( 'approved' ) ), array( array(), array() ) );
+$GLOBALS['offers'] = $steps_was;
+if ( null === $steps_was ) { unset( $GLOBALS['offers'] ); }
+
 ck( 'sponsor applications: a test company\'s is a line with its mark, and the first of the real ones is open; where only test companies wait, the first of them is', array(
 	$lines_of( $line_draw( static function () use ( $line_sapps ) { WPCPM_Administrators_Cards::render_sponsor_applications( $line_sapps ); } ) ),
 	$lines_of( $line_draw( static function () use ( $line_sapps ) { WPCPM_Administrators_Cards::render_sponsor_applications( array( $line_sapps[0] ) ); } ) ),
@@ -8632,7 +8688,7 @@ $ev_page = WPCPM_Administrators_Dashboard::render( array() );
 WPCPM_UI::set_live( array() );
 list( $ev_page_outside, $ev_page_parts ) = parts_outside_switch( $ev_page );
 ck( 'on the page, the Events card draws its lines and Decide areas, and every part sits inside the switch\'s root', array(
-	has( substr( $ev_page, (int) strpos( $ev_page, 'id="wpcpm-sponsor-events"' ) ), '<div class="wpcpm-ui-decide" id="wpcpm-decide-event-1401">' ),
+	has( substr( $ev_page, (int) strpos( $ev_page, 'id="wpcpm-sponsor-events"' ) ), '<div class="wpcpm-ui-decide wpcpm-ui-decide--waits" id="wpcpm-decide-event-1401">' ),
 	$ev_page_parts > 0,
 	$ev_page_outside,
 ), array( true, true, array() ) );
@@ -10411,7 +10467,7 @@ function without_decided( $html ) {
 	return (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: id="wpcpm-applications-decided")?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">\d+ (?:rejected or spam|decided) applications?</span>.*?</details>(?=<p class="wpcpm-ui-fold__foot">)#s', '', (string) $html, 1, $GLOBALS['decided_cut'] );
 }
 ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them, the menu and the group Keep an eye on left out', array(
-	md5( on_any_day( without_says( without_names( without_checks( without_decided( card_before_139( without_menu( without_eye( $dq_off_page ) ) ) ) ) ) ), clock_days() ) ),
+	md5( on_any_day( without_says( without_names( without_checks( without_decided( card_before_139( without_menu( without_eye( before_waits( $dq_off_page ) ) ) ) ) ) ) ), clock_days() ) ),
 	md5( json_encode( $dq_off_counts ) ),
 	md5( $dq_off_grad ),
 	md5( $dq_off_none ),

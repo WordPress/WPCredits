@@ -4906,6 +4906,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				'id'        => 'wpcpm-decide-app-' . (int) $post->ID,
 				'level'     => 'h5',
 				'says'      => self::decide_says( $post, (string) $state, array_column( $decisions, 'key' ) ),
+				// One asked a question waits on the applicant, as its row says, unless its approval stopped halfway.
+				'waits'     => in_array( $state, self::open_states(), true ) && ( WPCPM_Institution_Application::STATE_INFO !== $state || self::half_done( (int) $post->ID ) ),
 				'decisions' => $decisions,
 			)
 		);

@@ -476,6 +476,7 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-roster.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-index.php';
 require_once __DIR__ . '/../includes/class-wpcpm-field-value.php';
 // The shell every card is drawn in.
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-profile.php';
 // The logo block the profile card prints beside its form, whose note is a hint of its two file boxes.
@@ -2046,6 +2047,7 @@ ck( 'a returned document prints the note and the upload form again', array(
 	false !== strpos( agreement_card( $A ), 'wpcpm-agreement__note' ),
 	false !== strpos( agreement_card( $A ), 'name="wpcpm_sponsor_agr_file"' ),
 ), array( true, true ) );
+ck( 'in the orange notice, which the form stands under', 1 === preg_match( '#wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head">.*?Needs you</span></div><p class="wpcpm-agreement__lead">[^<]*</p><blockquote class="wpcpm-agreement__note">.*?</blockquote></div>.*?name="wpcpm_sponsor_agr_file"#s', agreement_card( $A ) ), true );
 
 $GLOBALS['summary'] = array_merge( $GLOBALS['summary'], array( 'state' => 'accepted', 'agreement_id' => 778, 'accepted_at' => '2026-09-06' ) );
 $html               = agreement_card( $A );

@@ -607,6 +607,11 @@ ck( 'the member sees the card with its count, Write a post, and each post with i
 	false !== strpos( $html, '<p class="wpcpm-posts__note">Please add a screenshot.</p>' ),
 	false === strpos( $html, 'wpcpm_sponsor_post_publish' ),
 ), array( true, true, true, true, true, true, true ) );
+ck( 'the note of the one that came back is in the orange notice, and the one that waits for the program has none', array( substr_count( $html, 'wpcpm-ui-decide--waits' ), false !== strpos( $html, 'Needs you</span></div><p class="wpcpm-posts__note">Please add a screenshot.</p></div>' ) ), array( 1, true ) );
+$GLOBALS['pmeta'][ $draft ][ WPCPM_Sponsor_Posts::META_RETURN_NOTE ] = 'Say <script>alert(1)</script> less.';
+$noted = card( $S, 20 );
+ck( 'the note is printed as text', array( false !== strpos( $noted, '<p class="wpcpm-posts__note">Say &lt;script&gt;alert(1)&lt;/script&gt; less.</p>' ), false !== strpos( $noted, '<script>alert(1)' ) ), array( true, false ) );
+$GLOBALS['pmeta'][ $draft ][ WPCPM_Sponsor_Posts::META_RETURN_NOTE ] = 'Please add a screenshot.';
 ck( 'the list is the Updates list: its classes, the title as the link, the state and date on one muted line', array( substr_count( $html, '<ul class="wpcpm-updates wpcpm-updates--posts">' ), false !== strpos( $html, '<a class="wpcpm-updates__link" href="https://example.test/?p=' . $pid . '">Ten tips</a><span class="wpcpm-updates__date">Waiting for review &middot; 2026-09-06</span>' ) || false !== strpos( $html, '<span class="wpcpm-updates__link">Ten tips</span><span class="wpcpm-updates__date">Waiting for review &middot; 2026-09-06</span>' ) ), array( 1, true ) );
 ck( 'the card\'s query stands outside the gate by name and suppresses nothing else', array( $GLOBALS['last_get_posts'][ WPCPM_Content_Access::QUERY_UNGATED ], $GLOBALS['last_get_posts']['suppress_filters'] ), array( true, false ) );
 $html = card( $S, 1 );
@@ -1899,7 +1904,7 @@ $pp_lossy = "Kids <12 free, adults >18 pay.\nPlease change it.";
 // The decision is drawn on the parts alone since its old branch left (Task 18b), and its off digests with it.
 $pp_on = pp_drawn( $pp_one, 'administrator' );
 $pp_x  = pp_doc( $pp_on );
-$pp_area = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-post-' . $pp_one . '"]';
+$pp_area = '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-post-' . $pp_one . '"]';
 $pp_panel = '//div[@id="wpcpm-decide-post-' . $pp_one . '-return-panel"]';
 
 // Check 1: posted fields. The old forms left with their branch (Task 18b), so what the two forms post is pinned to
@@ -1926,10 +1931,10 @@ ck( 'on, Publish and Return post exactly what the handlers read: the same addres
 // Check 5: the words, one primary, nothing red.
 ck( 'over the row it says that Publish emails nobody', trim( (string) $pp_x->evaluate( 'string(' . $pp_area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Publish emails nobody.' );
 ck( 'on, the decision is one Decide area, id wpcpm-decide-post-{ID}, headed "Decide" under the item\'s heading, and nothing of today\'s block: no Preview (the item header carries it), no fold, no WordPress button', array(
-	$pp_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$pp_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$pp_x->query( $pp_area )->length,
-	trim( (string) $pp_x->evaluate( 'string(' . $pp_area . '/h5[@class="wpcpm-ui-h"])' ) ),
-	0 === strpos( $pp_on, '<div class="wpcpm-ui-decide" id="wpcpm-decide-post-' . $pp_one . '">' ),
+	trim( (string) $pp_x->evaluate( 'string(' . $pp_area . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
+	0 === strpos( $pp_on, '<div class="wpcpm-ui-decide wpcpm-ui-decide--waits" id="wpcpm-decide-post-' . $pp_one . '">' ),
 	strpos( $pp_on, 'Preview' ),
 	strpos( $pp_on, '<details' ),
 	strpos( $pp_on, 'class="button' ),
@@ -1984,7 +1989,7 @@ $pp_return_posts = static function ( $id ) use ( $pp_x2 ) {
 };
 ck( 'two posts on one card: their areas, panels and boxes have ids of their own, none repeats, and every aria-controls, for and aria-describedby names an element on the page', array(
 	pp_ids( $pp_x2 ),
-	$pp_x2->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$pp_x2->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$pp_x2->query( '//div[@data-wpcpm-panel]' )->length,
 	array_map( static function ( $node ) { return $node->getAttribute( 'aria-controls' ); }, iterator_to_array( $pp_x2->query( '//button[@aria-controls]' ) ) ),
 ), array( array( true, array() ), 2, 2, array( 'wpcpm-decide-post-' . $pp_one . '-return-panel', 'wpcpm-decide-post-' . $pp_two . '-return-panel' ) ) );

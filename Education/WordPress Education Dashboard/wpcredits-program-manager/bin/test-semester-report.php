@@ -4536,6 +4536,18 @@ function t18_without_steps( $html ) {
 }
 
 /**
+ * A report's page without the orange notice round Approve this report (1.123.175): the words and the button stand alone
+ * again, and on As it prints the button goes back beside Print this report.
+ */
+function before_report_waits( $html ) {
+	$tag  = '<div class="wpcpm-ui-decide wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head"><span class="wpcpm-status[^"]*--amber[^"]*">(?:(?!</div>).)*Needs you</span></div>';
+	$row  = '<div class="wpcpm-ui-actions">';
+	$html = (string) preg_replace( '#' . $tag . '(<p [^>]*>(?:(?!</p>).)*</p>)' . $row . '((?:(?!</div>).)*)</div></div>' . $row . '(<a [^>]*>Print this report</a>)</div>#s', '$1' . $row . '$3$2</div>', $html );
+
+	return (string) preg_replace( '#' . $tag . '(<p [^>]*>(?:(?!</p>).)*</p>' . $row . '(?:(?!</div>).)*</div>)</div>#s', '$1', $html );
+}
+
+/**
  * A draft being written, put back on one page as it was until 1.123.145: the document, its heading and Print this report
  * after the form, each section and the quotes under a heading of its own in place of a fold, and the two sentences that
  * said "above" and "below". So every check older than the split still holds the two pages to what the one page held, no part
@@ -4547,7 +4559,8 @@ function t18_without_steps( $html ) {
  * @return string
  */
 function t18_one_page( $write, $prints ) {
-	$write = t18_without_steps( $write );
+	$write  = t18_without_steps( before_report_waits( $write ) );
+	$prints = before_report_waits( $prints );
 	$write = str_replace(
 		array( 'Read what they wrote on As it prints, then save again to keep yours.', 'your words are in the boxes on Write, and the version that was saved is on As it prints.' ),
 		array( 'Read what they wrote, above, then save again to keep yours.', 'your words are in the boxes below, above the version that was saved.' ),
@@ -5622,7 +5635,8 @@ $st_prints = page_html( $A, $COHORT, 'prints' );
 $st_form   = form_for( $st_prints, WPCPM_Semester_Report_Screen::ACTION_APPROVE );
 $st_fields = form_fields( $st_form )['fields'];
 ck( 'As it prints offers Approve too, a form of its own with the same question and no field of the editor', array( has( $st_form, '>Approve this report</button>' ), has( $st_form, 'data-wpcpm-confirm="Approve the report for ' ), has( $st_form, '<textarea' ), isset( $st_fields['modified'] ), $st_fields['read'] ?? null ), array( true, true, false, false, (string) get_post( $sp_post )->post_modified_gmt ) );
-ck( 'and says over the button what it does and who is emailed, as Write does', array( has( $st_prints, '<p class="wpcpm-ui-intro wpcpm-report-hint">Approving lets the institution read and download the report. ' . ( preg_match( '#Its [\d,]+ accounts? (?:is|are) emailed\.|It has no account to email, so send the PDF by hand\.#', $st_write, $st_who ) ? $st_who[0] : 'NOBODY' ) . '</p><div class="wpcpm-ui-actions"><a ' ), has( $st_prints, 'Approving saves what you wrote.' ) ), array( true, false ) );
+ck( 'and says over the button what it does and who is emailed, as Write does', array( has( $st_prints, 'Needs you</span></div><p class="wpcpm-ui-intro wpcpm-report-hint">Approving lets the institution read and download the report. ' . ( preg_match( '#Its [\d,]+ accounts? (?:is|are) emailed\.|It has no account to email, so send the PDF by hand\.#', $st_write, $st_who ) ? $st_who[0] : 'NOBODY' ) . '</p><div class="wpcpm-ui-actions"><form ' ), has( $st_prints, 'Approving saves what you wrote.' ) ), array( true, false ) );
+ck( 'Write holds its Approve in the same notice, once, under the boxes', array( substr_count( $st_write, 'wpcpm-ui-decide--waits' ), 1 === preg_match( '#wpcpm-ui-decide--waits">(?:(?!</section>).)*>Approve this report</button>#s', $st_write ) ), array( 1, true ) );
 $st_text  = get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true );
 $st_yes   = array( WPCPM_Request::CONFIRMED => '1' ) + $st_fields;
 $st_older = array( 'read' => '2001-01-01 00:00:00' ) + $st_yes;

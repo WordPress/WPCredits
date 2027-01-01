@@ -578,16 +578,10 @@ final class WPCPM_Sponsor_Event_Planner {
 		$note = WPCPM_Sponsor_Event::returned_note( $record );
 
 		if ( '' !== $note ) {
-			printf(
-				'<p class="wpcpm-sevent__returned">%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: the note an Administrator returned the sponsor's last plan with. */
-						__( 'Your last plan was returned: %s', 'wpcredits-program-manager' ),
-						$note
-					)
-				)
-			);
+			/* translators: %s: the note an Administrator returned the sponsor's last plan with. */
+			$returned = sprintf( __( 'Your last plan was returned: %s', 'wpcredits-program-manager' ), $note );
+
+			echo WPCPM_UI::waits( '<p class="wpcpm-sevent__returned">' . esc_html( $returned ) . '</p>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 		}
 
 		$kept     = self::kept_for( $record, 0 );

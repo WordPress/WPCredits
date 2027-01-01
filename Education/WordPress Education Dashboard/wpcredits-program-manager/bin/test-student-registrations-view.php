@@ -264,6 +264,36 @@ ck( 'the way back is to the list as it stood', false !== strpos( $one, 'href="' 
 $over = static function ( $html ) { return 1 === preg_match( '#<h2 class="wpcpm-ui-h">Decide</h2>(?:<span class="wpcpm-status [^"]*--amber[^"]*">.*?Needs you</span></div>)?<p class="wpcpm-ui-intro">([^<]*)</p><div class="wpcpm-ui-actions">#', $html, $m ) ? plain( $m[1] ) : ''; };
 $orange = array_map( static function ( $who ) use ( $ids ) { return false !== strpos( page( array( 'wpcpm_registrations_one' => (string) $ids[ $who ] ) ), 'wpcpm-ui-decide--waits' ); }, array( 'cid', 'dan', 'eve', 'fay', 'ada', 'bob', 'gus' ) );
 ck( 'the decision is an orange notice while it is the reader\'s: one that failed and one held, and no other', $orange, array( true, true, false, false, false, false, false ) );
+$stages_of = static function ( $id ) {
+	preg_match_all( '#<li class="([^"]*)"([^>]*)>(.*?)</li>#s', (string) strstr( (string) strstr( page( array( 'wpcpm_registrations_one' => (string) $id ) ), '<ol class="wpcpm-ui-stages"' ), '</ol>', true ), $m, PREG_SET_ORDER );
+	return array_map( static function ( $li ) { return ( false !== strpos( $li[1], '--done' ) ? 'done: ' : ( false !== strpos( $li[2], 'aria-current="step"' ) ? 'now: ' : 'later: ' ) ) . trim( (string) preg_replace( '#\s+#', ' ', plain( str_replace( '<', ' <', $li[3] ) ) ) ); }, $m );
+};
+$where = static function ( $id ) use ( $stages_of ) { return implode( ' ', array_map( static function ( $said ) { return strstr( $said, ':', true ); }, $stages_of( $id ) ) ); };
+// The first step by what became of the link: one that works, one still to be sent, and one that no link can confirm.
+$fay_was = array( $GLOBALS['posts'][ $ids['fay'] ]->post_date, $GLOBALS['posts'][ $ids['fay'] ]->post_date_gmt, get_post_meta( $ids['fay'], Reg::META_OUTCOME, true ), get_post_meta( $ids['fay'], Reg::META_CONFIRM, true ) );
+ck( 'one whose link has ended has no steps: no link confirms it any more', $stages_of( $ids['fay'] ), array() );
+$GLOBALS['posts'][ $ids['fay'] ]->post_date     = gmdate( 'Y-m-d H:i:s' );
+$GLOBALS['posts'][ $ids['fay'] ]->post_date_gmt = gmdate( 'Y-m-d H:i:s' );
+update_post_meta( $ids['fay'], Reg::META_OUTCOME, array( 'confirm_mail' => 'ceiling' ) );
+ck( 'one whose link is still to be sent says so', $stages_of( $ids['fay'] )[0] ?? '', 'now: 1 They confirm their address The email with the link is not sent yet. The site tries again every hour.' );
+update_post_meta( $ids['fay'], Reg::META_STATE, Reg::STATE_PUBLISHING );
+ck( 'and so does one the site is still storing', $stages_of( $ids['fay'] )[0] ?? '', 'now: 1 They confirm their address The student gets an email with a link to confirm. The site sends it within the hour.' );
+update_post_meta( $ids['fay'], Reg::META_STATE, Reg::STATE_UNCONFIRMED );
+update_post_meta( $ids['fay'], Reg::META_OUTCOME, array( 'confirm_mail' => 'sent' ) );
+update_post_meta( $ids['fay'], Reg::META_CONFIRM, array( 'hash' => str_repeat( 'a', 64 ), 'expires' => time() + 3600 ) );
+ck( 'the three steps to an enrolled student, and the one it is at', $stages_of( $ids['fay'] ), array( 'now: 1 They confirm their address The link in their email works for three days.', 'later: 2 The site adds them This happens by itself. You get the email "New student registered".', 'later: 3 You enroll them Press Enroll on the student\'s page. The site sends the welcome email.' ) );
+list( $GLOBALS['posts'][ $ids['fay'] ]->post_date, $GLOBALS['posts'][ $ids['fay'] ]->post_date_gmt ) = $fay_was;
+update_post_meta( $ids['fay'], Reg::META_OUTCOME, $fay_was[2] );
+update_post_meta( $ids['fay'], Reg::META_CONFIRM, $fay_was[3] );
+ck( 'by the registration, and once it is a student by the student', array_map( $where, array_intersect_key( $ids, array_flip( array( 'ada', 'bob', 'cid', 'dan', 'eve', 'gus', 'ida' ) ) ) ), array( 'ada' => 'done done now', 'bob' => 'done done done', 'cid' => 'done now later', 'dan' => 'done now later', 'eve' => 'done now later', 'gus' => '', 'ida' => '' ) );
+$steps_then = array();
+foreach ( array( 'registered', 'enrolled', 'paused', 'pending', 'graduated', 'dropped_out', 'not_moving_forward', 'failed' ) as $state ) {
+	$GLOBALS['enrollments'][0]['state'] = $state;
+	$steps_then[ $state ] = $where( $ids['ada'] );
+}
+$GLOBALS['enrollments'][0]['state'] = 'registered';
+ck( 'all three are done for a student who is enrolled, paused, waiting to graduate or graduated; one who did not go on has no steps', $steps_then, array( 'registered' => 'done done now', 'enrolled' => 'done done done', 'paused' => 'done done done', 'pending' => 'done done done', 'graduated' => 'done done done', 'dropped_out' => '', 'not_moving_forward' => '', 'failed' => '' ) );
+ck( 'the step that waits for the reader says what to press: one held, one the site could not add', array( $stages_of( $ids['dan'] )[1], $stages_of( $ids['cid'] )[1] ), array( 'now: 2 The site adds them The site holds this one for you. Press Add now if the student is real.', 'now: 2 The site adds them The site could not do it. Read why above, then press Try again.' ) );
 ck( 'over the buttons: what the one there is does, and who is emailed', array( $over( $one ), $over( page( array( 'wpcpm_registrations_one' => (string) $ids['dan'] ) ) ), says( $one, 'Add now' ) ), array( 'Try again adds the student at once and emails them, or says why it could not. If the address is registered already, they are emailed that. Mark as spam emails nobody.', 'Add now adds the student at once and emails them, or says why it could not. If the address is registered already, they are emailed that. Mark as spam emails nobody.', false ) );
 ck( 'and for one in Spam, on its page and over the list', array( $over( page( array( 'wpcpm_registrations_one' => (string) $ids['gus'] ) ) ), says( page( array( 'wpcpm_registrations_show' => 'spam' ) ), 'Put back sends the student a link, unless one they hold still works or they have registered again since. The registration counts once they open it. Delete for good emails nobody.' ), says( page( array( 'wpcpm_registrations_show' => 'needs' ) ), 'Try again adds the student at once and emails them, or says why it could not.' ) ), array( 'Put back sends the student a link, unless one they hold still works or they have registered again since. The registration counts once they open it. Delete for good emails nobody.', true, true ) );
 ck( 'the list itself is not drawn', false !== strpos( $one, 'role="search"' ), false );

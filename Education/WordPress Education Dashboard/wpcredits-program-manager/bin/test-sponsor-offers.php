@@ -2132,6 +2132,7 @@ ck( 'the return is on the trail, with the note\'s length and never the note', ar
 $GLOBALS['uid'] = 5;
 $html = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
 ck( 'the card shows the returned change with its note, escaped, as a returned post shows', array( false !== strpos( $html, 'An Administrator returned your changes with a note. Students and mentors still see the offer as it reads above.' ), false !== strpos( $html, '<p class="wpcpm-offer__note">Say how long the two years run.</p>' ) ), array( true, true ) );
+ck( 'a returned change is the orange notice, with its note inside, once', array( substr_count( $html, 'wpcpm-ui-decide--waits' ), 1 === preg_match( '#wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head">.*?Needs you</span></div>(?:<p [^>]*>[^<]*</p>)+</div>#s', $html, $m ) && false !== strpos( $m[0], 'wpcpm-offer__note' ) ), array( 1, true ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv1 ), $k_discard );
 ck( 'Discard the changes drops the change and its note at once, and the form draws the offer as approved', array( $r[0], WPCPM_Sponsor_Offers::read( $rv1 )['proposed'], WPCPM_Sponsor_Offers::read( $rv1 )['note'], wpcpm_test_boxes( card( 'WPCPM_Sponsor_Offers', $A, $ctx_m ), $rv1 )['text']['shown'] ), array( 'offer-changes-discarded', array(), '', 'A year of hosting.' ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv1 ), $k_discard );
@@ -2307,6 +2308,7 @@ ck( 'a new offer returned goes back to the member as a draft with the note, unap
 $GLOBALS['uid'] = 5;
 $html = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
 ck( 'its card says it was returned and shows the note, escaped', array( false !== strpos( $html, 'Returned by the program with a note: change the offer, then send it for review again.' ), false !== strpos( $html, '<p class="wpcpm-offer__note">Add how to redeem it &amp; a &quot;link&quot;.</p>' ) ), array( true, true ) );
+ck( 'a returned new offer is the orange notice, with its note inside, once', array( substr_count( $html, 'wpcpm-ui-decide--waits' ), 1 === preg_match( '#wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head">.*?Needs you</span></div>(?:<p [^>]*>[^<]*</p>)+</div>#s', $html, $m ) && false !== strpos( $m[0], 'wpcpm-offer__note' ) ), array( 1, true ) );
 post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv2, 'wpcpm_state' => 'live' ), $k_state );
 ck( 'sent for review again, it waits once more, and the old note is gone', array( WPCPM_Sponsor_Offers::read( $rv2 )['state'], WPCPM_Sponsor_Offers::read( $rv2 )['note'], rv_waiting() ), array( 'review', '', array( array( $rv2, 'new' ) ) ) );
 post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv2, 'wpcpm_state' => 'draft' ), $k_state );
@@ -2518,6 +2520,7 @@ ck( 'the card says the codes were returned and taken out, with the note, escaped
 	false !== strpos( $block, '<p class="wpcpm-student__note">An Administrator returned the codes you added with a note. Students and mentors still see the offer as it reads above.</p><p class="wpcpm-student__note">3 codes you added were taken out of the offer.</p><p class="wpcpm-offer__note">Use single-use codes, not the shop link.</p>' ),
 	strpos( $block, 'Discard the changes' ),
 ), array( true, false ) );
+ck( 'codes that were returned is the orange notice, with its note inside, once', array( substr_count( $block, 'wpcpm-ui-decide--waits' ), 1 === preg_match( '#wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head">.*?Needs you</span></div>(?:<p [^>]*>[^<]*</p>)+</div>#s', $block, $m ) && false !== strpos( $m[0], 'wpcpm-offer__note' ) ), array( 1, true ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $hc, 'wpcpm_codes' => 'RET-1' ), $k_codes );
 ck( 'a returned code can be added again, and it waits once more, the old note gone', array( $r[0], WPCPM_Sponsor_Codes::held_count( $hc ), WPCPM_Sponsor_Offers::read( $hc )['note'], WPCPM_Sponsor_Offers::read( $hc )['codes_returned'], WPCPM_Sponsor_Offers::is_waiting( WPCPM_Sponsor_Offers::read( $hc ) ) ), array( 'codes-waiting', 1, '', 0, true ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $hc ), $k_discard );
@@ -2970,6 +2973,8 @@ $wp_counts = static function ( $label, $today = '' ) use ( $wp_key ) { return WP
 ck( 'the fixtures stand where the checks below need them: paused, ended, live past its last day and draft past its last day, three of them with a return the readers still see', array( $wp_offer( 'paused' )['state'], $wp_offer( 'ended' )['state'], $wp_offer( 'expired' )['state'], $wp_offer( 'old_draft' )['state'], WPCPM_Sponsor_Offers::is_past( $wp_offer( 'paused' ) ), WPCPM_Sponsor_Offers::is_past( $wp_offer( 'ended' ) ), WPCPM_Sponsor_Offers::is_past( $wp_offer( 'expired' ) ), WPCPM_Sponsor_Offers::is_past( $wp_offer( 'old_draft' ) ), WPCPM_Sponsor_Offers::is_returned( $wp_offer( 'paused' ) ), WPCPM_Sponsor_Offers::is_returned( $wp_offer( 'ended' ) ), WPCPM_Sponsor_Offers::is_returned( $wp_offer( 'expired' ) ), $wp_offer( 'expired' )['codes_returned'] ), array( 'paused', 'ended', 'live', 'draft', false, true, true, true, true, true, true, 2 ) );
 ck( 'a paused offer with a returned change counts as returned: the card lists it with its active offers and the company can still answer the note', $wp_counts( 'paused' ), array( 'returned' => 1, 'low' => 0, 'draft' => 0 ) );
 ck( 'an ended offer with a returned change counts nothing: the card lists it under ended and expired', $wp_counts( 'ended' ), $wp_none );
+$wp_drawn = static function ( $label ) use ( $wp_key ) { $was = $GLOBALS['uid']; $GLOBALS['uid'] = 1; $html = card( 'WPCPM_Sponsor_Offers', $wp_key[ $label ], array( 'can_manage' => true, 'open' => '', 'viewer' => wp_get_current_user() ) ); $GLOBALS['uid'] = $was; return array( substr_count( $html, 'wpcpm-ui-decide--waits' ), false !== strpos( $html, 'returned' ) && false !== strpos( $html, 'with a note' ) ); };
+ck( 'the notice follows the count: a paused offer that came back has it, and one that is over keeps its note without it', array( $wp_drawn( 'paused' ), $wp_drawn( 'ended' ), $wp_drawn( 'expired' ) ), array( array( 1, true ), array( 0, true ), array( 0, true ) ) );
 ck( 'an offer past its last day with a codes-only return counts nothing, and counts as returned through its last day: on 1 September it does, on the 2nd it does not', array( $wp_counts( 'expired' ), $wp_counts( 'expired', '2026-09-01' ), $wp_counts( 'expired', '2026-09-02' ) ), array( $wp_none, array( 'returned' => 1, 'low' => 0, 'draft' => 0 ), $wp_none ) );
 ck( 'a draft past its last day is no draft not switched on yet, as the card lists it under ended and expired; through its last day it is', array( $wp_counts( 'old_draft' ), $wp_counts( 'old_draft', '2026-09-01' ), $wp_counts( 'old_draft', '2026-09-02' ) ), array( $wp_none, array( 'returned' => 0, 'low' => 0, 'draft' => 1 ), $wp_none ) );
 
@@ -3237,7 +3242,7 @@ $GLOBALS['uid'] = 1;
 
 $of_on    = of_drawn( array( $of_one, $of_pool ), 'administrator' );
 $of_x     = of_doc( $of_on );
-$of_area  = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-offer-' . $of_one . '"]';
+$of_area  = '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-offer-' . $of_one . '"]';
 $of_panel = '//div[@id="wpcpm-decide-offer-' . $of_one . '-return-panel"]';
 $of_items = array();
 if ( preg_match_all( '#<article class="wpcpm-sponsor-offer wpcpm-ui-item" id="wpcpm-sponsor-offer-(\d+)">(.*?)</article>#s', $of_on, $of_found, PREG_SET_ORDER ) ) {
@@ -3286,7 +3291,7 @@ ck( 'what students would read, and the codes it adds, are today\'s words in the 
 	'' !== $of_details( $of_items[ $of_one ] ?? '' ),
 	'' !== $of_details( $of_items[ $of_pool ] ?? '' ),
 	false !== strpos( $of_items[ $of_pool ] ?? '', '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Codes added</th><td class="wpcpm-ui-cell--text" role="cell">' ),
-	strpos( $of_items[ $of_one ] ?? '', '</tbody></table><div class="wpcpm-ui-decide" id="wpcpm-decide-offer-' . $of_one . '">' ) > 0,
+	strpos( $of_items[ $of_one ] ?? '', '</tbody></table><div class="wpcpm-ui-decide wpcpm-ui-decide--waits" id="wpcpm-decide-offer-' . $of_one . '">' ) > 0,
 	strpos( $of_on, '<dl' ) . strpos( $of_on, 'wpcpm-offer__detail' ) . strpos( $of_on, 'wpcpm-sponsor-offer__codes' ),
 ), array( 2, true, true, true, true, '' ) );
 // Its words as the parts print them for this fixture (Task 18c: the review of Task 18b found them pinned for presence
@@ -3316,9 +3321,9 @@ ck( 'what students would read, word for word: the new offer\'s details in today\
 
 // Check 5: the words, one primary, nothing red.
 ck( 'on, each item\'s decision is one Decide area, id wpcpm-decide-offer-{ID}, headed "Decide" under the item\'s heading, and nothing of today\'s block: no fold, no WordPress button', array(
-	$of_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$of_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$of_x->query( $of_area )->length,
-	trim( (string) $of_x->evaluate( 'string(' . $of_area . '/h5[@class="wpcpm-ui-h"])' ) ),
+	trim( (string) $of_x->evaluate( 'string(' . $of_area . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
 	strpos( $of_on, '<details' ),
 	strpos( $of_on, 'class="button' ),
 	strpos( $of_on, 'wpcpm-sponsor-offer__decide' ),

@@ -441,6 +441,29 @@ final class WPCPM_UI {
 	}
 
 	/**
+	 * `stages()` of something by how far it is: those before are done and say their day where it is known, the one it is at
+	 * is marked, and the later ones say what will happen (1.123.175).
+	 *
+	 * @param int     $at     How many stages are done; below 0 for something that goes through them no more.
+	 * @param array[] $stages Each: title; says (what happens there); done (when it was done, a timestamp, or 0).
+	 * @return string Escaped markup.
+	 */
+	public static function stages_at( int $at, array $stages ): string {
+		if ( $at < 0 ) {
+			return '';
+		}
+
+		foreach ( $stages as $i => $stage ) {
+			$done = (int) ( $stage['done'] ?? 0 );
+
+			$stages[ $i ]['state'] = $i < $at ? 'done' : ( $i === $at ? 'now' : '' );
+			$stages[ $i ]['says']  = $i < $at ? ( $done > 0 ? (string) WPCPM_Dates::day( $done ) : '' ) : (string) ( $stage['says'] ?? '' );
+		}
+
+		return self::stages( $stages );
+	}
+
+	/**
 	 * An action row (design 2.5): the buttons in the order given, then the buttons' own consequence.
 	 *
 	 * @param string[] $buttons     Markup from button(), already escaped.
@@ -968,8 +991,9 @@ final class WPCPM_UI {
 	 *                    the owner's alone are used). The area may give context (plain text naming the item, such as an
 	 *                    event's title, '' for none): printed as screen-reader text on every opener and on every submit
 	 *                    that acts at once, never on a panel's confirming button or its dismissing button. waits (bool):
-	 *                    the record's own page waits for the reader's decision, so the area is an orange notice with a
-	 *                    tag beside its heading (1.123.174); not for the rows of a queue, which all wait.
+	 *                    the item waits for the reader's decision, so the area is an orange notice with a tag beside its
+	 *                    heading (1.123.174), on the item's own page and in an opened row of a queue (1.123.175); not for
+	 *                    one that waits for somebody else.
 	 * @return string Escaped markup, or '' when the area's id is refused.
 	 */
 	public static function decide( array $args ): string {
@@ -1129,11 +1153,32 @@ final class WPCPM_UI {
 
 		$waits = ! empty( $args['waits'] );
 		$head  = '' !== $title ? self::heading( $title, (string) ( $args['level'] ?? 'h4' ) ) : '';
-		$head  = $waits && '' !== $head ? '<div class="wpcpm-ui-decide__head">' . $head . self::state_tag( 'todo', __( 'Needs you', 'wpcredits-program-manager' ) ) . '</div>' : $head;
+		$head  = $waits ? self::waits_head( $head ) : $head;
 
 		return '<div class="wpcpm-ui-decide' . ( $waits ? ' wpcpm-ui-decide--waits' : '' ) . '" id="' . esc_attr( $base ) . '">' . $head
 			. $says
 			. '<div class="wpcpm-ui-actions">' . $row . '</div>' . $panels . '</div>';
+	}
+
+	/**
+	 * The top of an orange notice: a heading, or nothing, and the tag that says it in words.
+	 *
+	 * @param string $head Escaped heading, or ''.
+	 * @return string Escaped markup.
+	 */
+	private static function waits_head( string $head ): string {
+		return '<div class="wpcpm-ui-decide__head">' . $head . self::state_tag( 'todo', __( 'Needs you', 'wpcredits-program-manager' ) ) . '</div>';
+	}
+
+	/**
+	 * The orange notice of a decision that is no Decide area: a button of a form that stands elsewhere on the page, as
+	 * Approve this report is (1.123.175).
+	 *
+	 * @param string $html Escaped markup: what the decision does, and its buttons.
+	 * @return string Escaped markup.
+	 */
+	public static function waits( string $html ): string {
+		return '<div class="wpcpm-ui-decide wpcpm-ui-decide--waits">' . self::waits_head( '' ) . $html . '</div>';
 	}
 
 	/**

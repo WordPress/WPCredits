@@ -1801,7 +1801,7 @@ final class WPCPM_Semester_Report_Screen {
 			);
 		}
 
-		return WPCPM_UI::intro( $words, '', '', '', self::HINT ) . WPCPM_UI::actions( $row );
+		return WPCPM_UI::waits( WPCPM_UI::intro( $words, '', '', '', self::HINT ) . WPCPM_UI::actions( $row ) );
 	}
 
 	/**
@@ -1912,14 +1912,13 @@ final class WPCPM_Semester_Report_Screen {
 		// approved report has more than Print, and Approve on As it prints, here.
 		if ( ! $may_edit || WPCPM_Semester_Report::STATE_APPROVED !== $state ) {
 			if ( $may_edit && $approve ) {
-				$row[] = self::button_form_parts( $decide[0], $post->ID, $decide[1], $decide[2], $record, array( self::FIELD_READ => (string) $post->post_modified_gmt ), self::approve_question( $post, $record ) );
+				$press = self::button_form_parts( $decide[0], $post->ID, $decide[1], $decide[2], $record, array( self::FIELD_READ => (string) $post->post_modified_gmt ), self::approve_question( $post, $record ) );
+				$does  = WPCPM_UI::intro( __( 'Approving lets the institution read and download the report.', 'wpcredits-program-manager' ) . ' ' . self::emailed_words( $record ), '', '', '', self::HINT );
+
+				echo WPCPM_UI::waits( $does . WPCPM_UI::actions( array( $press ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 			}
 
-			$does = $may_edit && $approve
-				? WPCPM_UI::intro( __( 'Approving lets the institution read and download the report.', 'wpcredits-program-manager' ) . ' ' . self::emailed_words( $record ), '', '', '', self::HINT )
-				: '';
-
-			echo $does . WPCPM_UI::actions( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+			echo WPCPM_UI::actions( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 			return;
 		}

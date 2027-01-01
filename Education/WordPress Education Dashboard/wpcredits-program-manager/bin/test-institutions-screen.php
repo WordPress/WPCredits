@@ -7912,6 +7912,13 @@ $decide_on = array();
 foreach ( array( 7101, 7103, 7104 ) as $decide_id ) {
 	$decide_on[ $decide_id ] = decide_drawn( 1, $decide_id, true );
 }
+// Whose turn it is (1.123.175): the decision on a new one is an orange notice; one asked a question waits for the
+// applicant and has none, unless its approval stopped halfway and waits for Approve; a rejected one has none.
+$decide_turn = array_map( static function ( $html ) { return substr_count( $html, 'wpcpm-ui-decide--waits' ); }, $decide_on );
+$GLOBALS['half_done'] = array( 7103 );
+$decide_turn['half'] = substr_count( decide_drawn( 1, 7103, true ), 'wpcpm-ui-decide--waits' );
+$GLOBALS['half_done'] = array();
+ck( 'the orange notice stands on the applications that wait for the reader, and on no other', $decide_turn, array( 7101 => 1, 7103 => 0, 7104 => 0, 'half' => 1 ) );
 // The inventory of old classes on the parts (bin/stubs/parts-inventory.php): an application whose approval stopped
 // partway, its note as the Administrator Dashboard draws it with its switch on.
 $GLOBALS['half_done'] = array( 7102 );
@@ -7946,7 +7953,7 @@ $decide_form = static function ( $id, $action, array $boxes = array(), $asks = '
 };
 ck( 'every form posts exactly what the handlers read: the same hidden fields and nonce action, the same box, the same question asked, guarded the same way, form by form, each application one Decide area (Task 10, posted fields)', array(
 	array_map( 'decide_posted', $decide_on ),
-	array_map( static function ( $html ) { return substr_count( $html, '<div class="wpcpm-ui-decide"' ); }, $decide_on ),
+	array_map( static function ( $html ) { return substr_count( $html, '<div class="wpcpm-ui-decide' ) - substr_count( $html, '<div class="wpcpm-ui-decide__head"' ); }, $decide_on ),
 ), array(
 	array(
 		7101 => array(
@@ -8010,13 +8017,13 @@ function decide_buttons( DOMXPath $x, $path ) {
 
 $x_new    = decide_doc( $decide_on[7101] );
 $x_closed = decide_doc( $decide_on[7104] );
-$area     = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-app-7101"]';
+$area     = '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-app-7101"]';
 ck( 'on, each application has one Decide area, id wpcpm-decide-app-{ID}, headed "Decide", and nothing heads it again', array(
-	$x_new->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$x_new->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$x_new->query( $area )->length,
-	trim( (string) $x_new->evaluate( 'string(' . $area . '/h5[@class="wpcpm-ui-h"])' ) ),
+	trim( (string) $x_new->evaluate( 'string(' . $area . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
 	strpos( $decide_on[7101], 'What happens next' ),
-	$x_closed->query( '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-app-7104"]' )->length,
+	$x_closed->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-app-7104"]' )->length,
 ), array( 1, 1, 'Decide', false, 1 ) );
 // Task 13d fix round 1: decide() prints the row in one order, primary, secondary, danger; and on an application waiting
 // on the applicant Put back in the queue comes before the red ones. Task 16's first step (controller's ruling): while
@@ -8040,8 +8047,8 @@ foreach ( array( 7105, 7106 ) as $decide_id ) {
 	$unconfirmed_on[ $decide_id ]  = decide_drawn( 1, $decide_id, true );
 }
 ck( 'held, or waiting on the applicant, with the address unconfirmed: Send the confirmation link again is the one primary and leads the row, Approve a secondary; every form posts exactly what it posts off; off, the link\'s form still comes first, before Approve, as today', array(
-	array_map( static function ( $html ) { return decide_buttons( decide_doc( $html ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ); }, $unconfirmed_on ),
-	array_map( static function ( $html ) { return count( array_filter( decide_buttons( decide_doc( $html ), '//div[@class="wpcpm-ui-decide"]//button' ), static function ( $b ) { return 0 === strpos( $b, 'primary: ' ); } ) ); }, $unconfirmed_on ),
+	array_map( static function ( $html ) { return decide_buttons( decide_doc( $html ), '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button' ); }, $unconfirmed_on ),
+	array_map( static function ( $html ) { return count( array_filter( decide_buttons( decide_doc( $html ), '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]//button' ), static function ( $b ) { return 0 === strpos( $b, 'primary: ' ); } ) ); }, $unconfirmed_on ),
 	array_map( 'decide_posted', $unconfirmed_on ) === array_map( 'decide_posted', $unconfirmed_off ),
 	array_map( static function ( $html ) { return strpos( $html, 'wpcpm_app_resend_link' ) < strpos( $html, 'wpcpm_app_approve' ); }, $unconfirmed_off ),
 ), array(
@@ -8053,13 +8060,13 @@ ck( 'held, or waiting on the applicant, with the address unconfirmed: Send the c
 	true,
 	array( 7105 => true, 7106 => true ),
 ) );
-ck( 'once the address is confirmed, Approve is the one primary and leads the row, and no link is offered', decide_buttons( decide_doc( decide_drawn( 1, 7102, true ) ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ), array(
+ck( 'once the address is confirmed, Approve is the one primary and leads the row, and no link is offered', decide_buttons( decide_doc( decide_drawn( 1, 7102, true ) ), '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button' ), array(
 	'primary: Approve',
 	'secondary: Ask a question',
 	'danger: Reject',
 	'danger: Reject as spam',
 ) );
-ck( 'on an application waiting on the applicant, Put back in the queue sits with the secondary ones, before the red ones', decide_buttons( decide_doc( $decide_on[7103] ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ), array(
+ck( 'on an application waiting on the applicant, Put back in the queue sits with the secondary ones, before the red ones', decide_buttons( decide_doc( $decide_on[7103] ), '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button' ), array(
 	'primary: Approve',
 	'secondary: Ask a question',
 	'secondary: Put back in the queue',
@@ -8101,7 +8108,7 @@ ck( 'each box\'s label is the name the queue\'s refusal sentences give it, so th
 ck( 'the boxes keep the names the handlers read, take ids of their own, `{field}-{ID}`, and keep their room', array(
 	array_map( static function ( $box ) { return $box->getAttribute( 'id' ) . ' ' . $box->getAttribute( 'name' ) . ' ' . $box->getAttribute( 'maxlength' ); }, iterator_to_array( $x_new->query( '//textarea' ) ) ),
 ), array( array( 'wpcpm_question-7101 wpcpm_question 2000', 'wpcpm_reason-7101 wpcpm_reason 2000' ) ) );
-ck( 'a closed application\'s area holds Put back in the queue and Delete for good, and nothing else', decide_buttons( $x_closed, '//div[@class="wpcpm-ui-decide"]//button' ), array( 'secondary: Put back in the queue', 'danger: Delete for good' ) );
+ck( 'a closed application\'s area holds Put back in the queue and Delete for good, and nothing else', decide_buttons( $x_closed, '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]//button' ), array( 'secondary: Put back in the queue', 'danger: Delete for good' ) );
 ck( 'the parts\' script is asked for where a panel is drawn', in_array( WPCPM_UI::SCRIPT, $GLOBALS['enqueued'], true ), true );
 
 // Who gets an email, said over the row for the buttons that act at once, and in the panel for Reject: before any press.
@@ -8109,7 +8116,7 @@ seed_application( 7107, 'Escuela Decide Siete', WPCPM_Institution_Application::S
 seed_application( 7108, 'Escuela Decide Ocho', WPCPM_Institution_Application::STATE_APPROVED, $now - ( 2 * $day ), array( WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-7108', WPCPM_Institution_Application::META_FIELDS => array( 'Contact Email' => 'ocho@example.org' ) ) );
 seed_application( 7109, 'Escuela Decide Nueve', WPCPM_Institution_Application::STATE_REJECTED, $now - ( 2 * $day ), array( WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-7109', WPCPM_Institution_Application::META_FIELDS => array( 'Contact Email' => 'nueve@example.org' ) ) );
 $decide_says = static function ( $html ) {
-	return trim( (string) decide_doc( $html )->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/p[@class="wpcpm-ui-intro"][following-sibling::div[@class="wpcpm-ui-actions"]])' ) );
+	return trim( (string) decide_doc( $html )->evaluate( 'string(//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/p[@class="wpcpm-ui-intro"][following-sibling::div[@class="wpcpm-ui-actions"]])' ) );
 };
 $GLOBALS['half_done'] = array( 7102 );
 $decide_half          = decide_drawn( 1, 7102, true );
@@ -8170,7 +8177,7 @@ $reject_posts = static function ( $id ) use ( $x_two ) {
 	}
 	return $fields;
 };
-ck( 'two applications on one card: their areas, panels and boxes have ids of their own, and none repeats (Review Focus 2)', array( count( $two_ids ) === count( array_unique( $two_ids ) ), $x_two->query( '//div[@class="wpcpm-ui-decide"]' )->length, $x_two->query( '//div[@data-wpcpm-panel]' )->length ), array( true, 2, 4 ) );
+ck( 'two applications on one card: their areas, panels and boxes have ids of their own, and none repeats (Review Focus 2)', array( count( $two_ids ) === count( array_unique( $two_ids ) ), $x_two->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length, $x_two->query( '//div[@data-wpcpm-panel]' )->length ), array( true, 2, 4 ) );
 ck( 'every aria-controls, for and aria-describedby names an element on the page', $dangle, array() );
 ck( 'each opener controls its own application\'s panel', array_map( static function ( $node ) { return $node->getAttribute( 'aria-controls' ); }, iterator_to_array( $x_two->query( '//button[@aria-controls]' ) ) ), array( 'wpcpm-decide-app-7101-info-panel', 'wpcpm-decide-app-7101-reject-panel', 'wpcpm-decide-app-7102-info-panel', 'wpcpm-decide-app-7102-reject-panel' ) );
 ck( 'and each Reject panel\'s form posts its own application\'s ID, under a nonce keyed to it', array( $reject_posts( 7101 ), $reject_posts( 7102 ) ), array(

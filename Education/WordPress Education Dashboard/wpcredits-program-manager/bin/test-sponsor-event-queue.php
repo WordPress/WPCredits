@@ -227,6 +227,7 @@ function apply_filters( $hook, $value, ...$args ) {
 // area keeps each one as a browser posts it, two bytes. `wp_check_invalid_utf8()` stands beside
 // them, as the plugin calls it itself.
 require_once __DIR__ . '/stubs/cleaners.php';
+require_once __DIR__ . '/stubs/before-waits.php';
 require_once __DIR__ . '/stubs/parts-inventory.php';
 function wp_check_invalid_utf8( $text, $strip = false ) { return (string) $text; }
 function is_email( $value ) { return is_string( $value ) && filter_var( $value, FILTER_VALIDATE_EMAIL ) ? $value : false; }
@@ -3610,7 +3611,7 @@ $pc_on    = pc_card( MANAGER, 'administrator' );
 $pc_on2   = pc_card( MANAGER_TWO, 'administrator' );
 $pc_x     = pc_doc( $pc_on );
 $pc_ids   = array( $pc_w1, $pc_w2, $pc_wp, $pc_a1, $pc_a2, $pc_pp );
-$pc_area  = static function ( $id ) { return '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-event-' . $id . '"]'; };
+$pc_area  = static function ( $id ) { return '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-event-' . $id . '"]'; };
 $pc_panel = static function ( $id, $key ) { return '//div[@id="wpcpm-decide-event-' . $id . '-' . $key . '-panel"]'; };
 
 // Check 1: posted fields, in every state. The old card left with its branch (Task 18b), so what every form posts is
@@ -3720,7 +3721,7 @@ ck(
 			0 === strpos( pc_item( $pc_on, $pc_a2 ), pc_header( $pc_a2, array( '10 places', 'Nobody has joined yet', 'No longer offered' ) ) ),
 			0 === strpos( pc_item( $pc_on, $pc_pp ), pc_header( $pc_pp, array( 'Open to everyone', 'Nobody has joined yet' ) ) ),
 			substr_count( $pc_on, '<span class="wpcpm-status">' ),
-			substr_count( $pc_on, 'wpcpm-status--' ),
+			substr_count( before_waits( $pc_on ), 'wpcpm-status--' ),
 		);
 	},
 	array( true, true, true, true, true, true, true, 6, 0 )
@@ -3764,11 +3765,11 @@ ck(
 	static function () use ( $pc_on, $pc_on2, $pc_x, $pc_ids, $pc_area, $pc_a1, $pc_pp, $pc_w1 ) {
 		$areas = array();
 		foreach ( $pc_ids as $id ) {
-			$areas[] = $pc_x->query( $pc_area( $id ) )->length . ' ' . trim( (string) $pc_x->evaluate( 'string(' . $pc_area( $id ) . '/h5[@class="wpcpm-ui-h"])' ) );
+			$areas[] = $pc_x->query( $pc_area( $id ) )->length . ' ' . trim( (string) $pc_x->evaluate( 'string(' . $pc_area( $id ) . '//h5[@class="wpcpm-ui-h"])' ) ) . ( $pc_x->query( $pc_area( $id ) . '[contains( @class, "--waits" )]/div[@class="wpcpm-ui-decide__head"]/span[contains( ., "Needs you" )]' )->length ? ', waits' : '' );
 		}
 		return array(
 			$areas,
-			$pc_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+			$pc_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 			1 === preg_match( '#<div class="wpcpm-ui-decide" id="wpcpm-decide-event-' . $pc_a1 . '"><h5 class="wpcpm-ui-h">Decide</h5><div class="wpcpm-ui-actions"><form method="post" action="[^"]*" data-wpcpm-once data-wpcpm-busy="Joining">(?:(?!</form>).)*<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Join<span class="screen-reader-text"> [^<]*</span></button></form><button [^>]*>Cancel with a note<span class="screen-reader-text"> [^<]*</span></button></div>#s', pc_item( $pc_on, $pc_a1 ) ),
 			1 === preg_match( '#<div class="wpcpm-ui-decide" id="wpcpm-decide-event-' . $pc_a1 . '"><h5 class="wpcpm-ui-h">Decide</h5><div class="wpcpm-ui-actions"><form method="post" action="[^"]*" data-wpcpm-once data-wpcpm-busy="Leaving">(?:(?!</form>).)*<button type="submit" class="wpcpm-btn wpcpm-btn--danger" data-wpcpm-confirm="Leave this event\? Your place goes back.">Leave<span class="screen-reader-text"> [^<]*</span></button></form><button [^>]*>Cancel with a note<span #s', pc_item( $pc_on2, $pc_a1 ) ),
 			false !== strpos( pc_item( $pc_on, $pc_pp ), '>Join<span' ),
@@ -3779,7 +3780,7 @@ ck(
 			substr_count( pc_item( $pc_on, $pc_a1 ), '<div class="wpcpm-ui-actions">' ) - substr_count( pc_item( $pc_on, $pc_a1 ), '<div class="wpcpm-ui-panel"' ),
 		);
 	},
-	array( array( '1 Decide', '1 Decide', '1 Decide', '1 Decide', '1 Decide', '1 Decide' ), 6, true, true, true, false, false, false, 1 )
+	array( array( '1 Decide, waits', '1 Decide, waits', '1 Decide, waits', '1 Decide', '1 Decide', '1 Decide' ), 6, true, true, true, false, false, false, 1 )
 );
 ck(
 	'each area\'s row, in today\'s words: Approve, the one primary, at once, and Return with a note, a secondary opener; Return alone where the sponsor no longer offers events; Cancel with a note, red, an opener; for the program\'s own, Change the event, a secondary opener, and Cancel the event, red, an opener of its own panel (fix round 1), the one form in its row Join\'s (design 2.6, 5; Task 18d)',

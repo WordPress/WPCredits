@@ -646,6 +646,7 @@ final class WPCPM_Sponsor_Agreement {
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'says'      => __( 'Accepting it emails everybody with an account at the company.', 'wpcredits-program-manager' ),
+				'waits'     => true,
 				'decisions' => array(
 					array(
 						'key'        => 'accept',

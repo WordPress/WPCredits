@@ -5665,6 +5665,8 @@ class WPCPM_Sponsor_Application {
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'says'      => self::decide_says( array_column( $decisions, 'key' ) ),
+				// One asked a question waits on the applicant, as its row says, unless its approval stopped halfway.
+				'waits'     => in_array( $state, self::open_states(), true ) && ( self::STATE_INFO !== $state || self::half_done( (int) $post->ID ) ),
 				'decisions' => $decisions,
 			)
 		);

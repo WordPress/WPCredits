@@ -20,6 +20,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/student-forms.php';
+require_once __DIR__ . '/stubs/before-waits.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interest.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interests-tab.php';
 
@@ -162,7 +163,7 @@ ck( 'every press names its student, for the page it comes back to', array( subst
 echo "\n=== One interest ===\n";
 
 $ana = item( $all, $ids['ana'] );
-ck( 'its reference, from where, since when; its line said who and the state', array( 1 === preg_match( '#<h4 class="wpcpm-ui-item__title">' . Interest::reference_of( get_post( $ids['ana'] ) ) . '</h4>#', $ana ), says( $ana, 'Example College' ), says( $ana, 'December 5, 2026' ), substr_count( $ana, 'wpcpm-status' ) ), array( true, true, true, 0 ) );
+ck( 'its reference, from where, since when; its line said who and the state', array( 1 === preg_match( '#<h4 class="wpcpm-ui-item__title">' . Interest::reference_of( get_post( $ids['ana'] ) ) . '</h4>#', $ana ), says( $ana, 'Example College' ), says( $ana, 'December 5, 2026' ), substr_count( before_waits( $ana ), 'wpcpm-status' ) ), array( true, true, true, 0 ) );
 ck( 'the person to write to, as a link that opens an email to that mailbox alone', false !== strpos( $ana, '<a href="mailto:rep%2Bcredits@example.test">rep+credits@example.test</a>' ), true );
 ck( 'and the rest of the answers, a stranger\'s markup as text', array( says( $ana, 'Porto, Portugal' ), false !== strpos( $ana, 'href="https://college.example.test"' ), says( $ana, 'Computer Science' ), says( $ana, 'Based on required hours, Optional' ), false !== strpos( $ana, 'Second &lt;b&gt;line&lt;/b&gt;' ), says( $ana, 'ana@example.test' ) ), array( true, true, true, true, true, true ) );
 ck( 'what they agreed to, folded', says( $ana, 'Agreed to: I have told them. I agree.' ), true );
@@ -171,6 +172,7 @@ $ben = item( $all, $ids['ben'] );
 ck( 'a held one says why, and takes the same presses', array( says( $ben, 'It holds several links.' ), says( $ben, 'More than 40 arrived that day.' ), buttons( $ben ) ), array( true, true, array( 'Mark as contacted Example Ben', 'Close Example Ben', 'Mark as spam Example Ben' ) ) );
 $cas = item( $all, $ids['cas'] );
 ck( 'an answered one says who did and when, and can be put back', array( 1 === preg_match( '#Changed on .* by Example Admin\.#', plain( $cas ) ), buttons( $cas ) ), array( true, array( 'Close Example Cas' ) ) );
+ck( 'each that waits is an orange notice, a held one too; an answered one, a closed one and a spam one are none', array_map( static function ( $who ) use ( $all, $ids ) { return substr_count( item( $all, $ids[ $who ] ), 'wpcpm-ui-decide--waits' ); }, array( 'ana', 'ben', 'cas', 'dee', 'eli' ) ), array( 1, 1, 0, 0, 0 ) );
 ck( 'a closed one and a spam one: back, or away for good', array( buttons( item( $all, $ids['dee'] ) ), buttons( item( $all, $ids['eli'] ) ) ), array( array( 'Put back to New Example Dee', 'Delete for good Example Dee' ), array( 'Put back to New Example Eli', 'Delete for good Example Eli' ) ) );
 $odd = wants( 'Odd', 'new', '2026-12-06', array(), array( 'website' => 'javascript:alert(1)', 'contact_email' => 'no address', 'department' => '', 'representative' => '' ) );
 $odd = item( card(), $odd );

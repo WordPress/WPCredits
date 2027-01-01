@@ -1177,7 +1177,7 @@ final class WPCPM_Mentor_Applications_View {
 			echo WPCPM_UI::actions( array( $mentor ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		}
 
-		echo WPCPM_UI::stages( self::stages( $row ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::stages().
+		echo self::stages( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::stages().
 
 		$decide = self::render_decide( $row, $chosen );
 
@@ -1206,18 +1206,14 @@ final class WPCPM_Mentor_Applications_View {
 	 * Approve begins, and that the rest comes by itself where the settings have it so.
 	 *
 	 * @param array $row A row of `read()`.
-	 * @return array[] As `WPCPM_UI::stages()` takes them; none for an application that is closed, declined or spam.
+	 * @return string Escaped markup; '' for an application that is closed, declined or spam.
 	 */
-	private static function stages( array $row ): array {
+	private static function stages( array $row ): string {
 		$at = array(
 			self::NEEDS  => 0,
 			self::COURSE => 1,
 			self::MADE   => 3,
 		)[ $row['set'] ] ?? -1;
-
-		if ( $at < 0 ) {
-			return array();
-		}
 
 		// The course shows: what is left is the third step, by the reader's press or once the setting is on again.
 		$at     = self::COURSE === $row['set'] && WPCPM_Mentor_Application::course_shows( $row['post'] ) ? 2 : $at;
@@ -1245,13 +1241,7 @@ final class WPCPM_Mentor_Applications_View {
 			$stages[2]['says'] = __( 'Waits: Make mentors from applications is off in Settings.', 'wpcredits-program-manager' );
 		}
 
-		foreach ( $stages as $i => $stage ) {
-			$stages[ $i ]['state'] = $i < $at ? 'done' : ( $i === $at ? 'now' : '' );
-			// What is done says its day where the record has one, and no more what would happen.
-			$stages[ $i ]['says'] = $i < $at ? ( $stage['done'] > 0 ? (string) WPCPM_Dates::day( $stage['done'] ) : '' ) : $stage['says'];
-		}
-
-		return $stages;
+		return WPCPM_UI::stages_at( $at, $stages );
 	}
 
 	/**

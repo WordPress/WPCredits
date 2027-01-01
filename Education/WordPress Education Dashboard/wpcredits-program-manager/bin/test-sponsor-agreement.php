@@ -1528,7 +1528,7 @@ WPCPM_Flash::new_request();
 
 $sa_on    = sa_drawn( $sa_one, 'administrator' );
 $sa_x     = sa_doc( $sa_on );
-$sa_area  = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-sagr-' . $sa_one . '"]';
+$sa_area  = '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-sagr-' . $sa_one . '"]';
 $sa_panel = '//div[@id="wpcpm-decide-sagr-' . $sa_one . '-return-panel"]';
 $sa_asks  = 'Accept the signed agreement from Other Sponsor? It is recorded as accepted with today\'s date and the 1 person at the company is emailed. Nothing is opened or closed by this: a company\'s Sponsor Dashboard never depended on an agreement. An Administrator can take it out of force later, with a note to the company.';
 
@@ -1556,10 +1556,10 @@ ck( 'on, Accept it and Return post exactly what the handlers read: the same addr
 // Check 5: the words, one primary, nothing red.
 ck( 'over the row it says who Accept it emails', trim( (string) $sa_x->evaluate( 'string(' . $sa_area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Accepting it emails everybody with an account at the company.' );
 ck( 'on, the decision is one Decide area, id wpcpm-decide-sagr-{ID}, headed "Decide" under the item\'s heading, and nothing of today\'s block: no Download (the item header carries it), no fold, no WordPress button, no class of today\'s', array(
-	$sa_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$sa_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$sa_x->query( $sa_area )->length,
-	trim( (string) $sa_x->evaluate( 'string(' . $sa_area . '/h5[@class="wpcpm-ui-h"])' ) ),
-	0 === strpos( $sa_on, '<div class="wpcpm-ui-decide" id="wpcpm-decide-sagr-' . $sa_one . '">' ),
+	trim( (string) $sa_x->evaluate( 'string(' . $sa_area . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
+	0 === strpos( $sa_on, '<div class="wpcpm-ui-decide wpcpm-ui-decide--waits" id="wpcpm-decide-sagr-' . $sa_one . '">' ),
 	strpos( $sa_on, 'Download' ),
 	strpos( $sa_on, '<details' ),
 	strpos( $sa_on, 'class="button' ),
@@ -1662,7 +1662,7 @@ $sa_posts_of = static function ( $id ) use ( $sa_x2 ) {
 };
 ck( 'two documents and an agreement out of force on one card: their areas, panels and boxes have ids of their own, none repeats, and every aria-controls, for and aria-describedby names an element on the page', array(
 	sa_ids( $sa_x2 ),
-	$sa_x2->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$sa_x2->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$sa_x2->query( '//div[@data-wpcpm-panel]' )->length,
 	array_map( static function ( $node ) { return $node->getAttribute( 'aria-controls' ); }, iterator_to_array( $sa_x2->query( '//button[@aria-controls]' ) ) ),
 ), array( array( true, array() ), 2, 2, array( 'wpcpm-decide-sagr-' . $sa_one . '-return-panel', 'wpcpm-decide-sagr-' . $sa_two . '-return-panel' ) ) );

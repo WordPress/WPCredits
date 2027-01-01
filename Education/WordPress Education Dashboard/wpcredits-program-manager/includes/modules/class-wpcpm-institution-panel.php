@@ -629,6 +629,7 @@ class WPCPM_Institution_Panel {
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'says'      => __( 'Accepting it emails everybody with an account at the institution.', 'wpcredits-program-manager' ),
+				'waits'     => true,
 				'decisions' => $decisions,
 			)
 		);
@@ -2664,10 +2665,13 @@ class WPCPM_Institution_Panel {
 
 			case WPCPM_Institution_Agreement::SUMMARY_RETURNED:
 			case WPCPM_Institution_Agreement::SUMMARY_REVOKED:
-				$returned = WPCPM_Institution_Agreement::SUMMARY_RETURNED === $state;
-				$out      = self::lede_parts( $returned ? __( 'Returned', 'wpcredits-program-manager' ) : __( 'Revoked', 'wpcredits-program-manager' ), 'red', esc_html( self::lede_text( $state ) ) )
-					. self::note_parts( $record_id, $returned ? WPCPM_Institution_Agreement::STATE_RETURNED : WPCPM_Institution_Agreement::STATE_REVOKED )
-					. self::upload_form_parts( $record_id, self::state_sentence( $state ) )
+				// One that came back is the institution's to correct and send again: the orange notice says so, in place of the tag
+				// (1.123.175). A new agreement after a revoked one is made when both are ready for it.
+				$out = WPCPM_Institution_Agreement::SUMMARY_RETURNED === $state
+					? WPCPM_UI::waits( self::lede_parts( '', '', esc_html( self::lede_text( $state ) ) ) . self::note_parts( $record_id, WPCPM_Institution_Agreement::STATE_RETURNED ) )
+					: self::lede_parts( __( 'Revoked', 'wpcredits-program-manager' ), 'red', esc_html( self::lede_text( $state ) ) ) . self::note_parts( $record_id, WPCPM_Institution_Agreement::STATE_REVOKED );
+
+				$out .= self::upload_form_parts( $record_id, self::state_sentence( $state ) )
 					. self::document_parts( $record_id, $row )
 					. self::school_lines( $row, $can_manage, false );
 				break;

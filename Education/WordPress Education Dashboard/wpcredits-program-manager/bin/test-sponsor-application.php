@@ -3664,7 +3664,7 @@ $u_expect = static function ( $id, $name, $email, $test, $reopen, $question = ''
 };
 ck( 'on, every form posts exactly what the handlers read: the same address and guard, the same hidden fields under the same nonce, the same boxes and bounds, the same Test sponsor box ticked as today, the same question asked, in each state; one Decide area per application (check 1)', array(
 	array_map( 'u_posted', $u_on_f ),
-	array_map( static function ( $html ) { return substr_count( $html, '<div class="wpcpm-ui-decide"' ); }, $u_on_f ),
+	array_map( static function ( $html ) { return substr_count( $html, '<div class="wpcpm-ui-decide' ) - substr_count( $html, '<div class="wpcpm-ui-decide__head"' ); }, $u_on_f ),
 	array_map( static function ( $html ) { return array_sum( array_map( 'count', u_posted( $html ) ) ); }, $u_on_f ),
 ), array(
 	array(
@@ -3693,16 +3693,16 @@ unset( $GLOBALS['faithful_nonces'] );
 $u_x = u_doc( $u_on['held'] );
 $u_area = 'wpcpm-decide-sapp-' . $u_held;
 ck( 'on, one Decide area per application, its id the application\'s, with no heading of its own over one row of buttons, neither "Decide" nor "What happens next"', array(
-	$u_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
-	$u_x->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/@id)' ),
-	$u_x->query( '//div[@class="wpcpm-ui-decide"]//*[self::h2 or self::h3 or self::h4 or self::h5 or self::h6]' )->length,
+	$u_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
+	$u_x->evaluate( 'string(//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/@id)' ),
+	$u_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]//*[self::h2 or self::h3 or self::h4 or self::h5 or self::h6]' )->length,
 	strpos( $u_on['held'], 'What happens next' ),
 	$u_x->query( '//h3' )->length,
 ), array( 1, $u_area, 0, false, 0 ) );
 ck( 'its row holds every decision the state allows in today\'s words, in the one order, each naming its company to a screen reader: Approve the one primary, Ask a question and, while the application is held or waiting on the applicant, Put back in the queue secondary, then Reject and Reject as spam red (check 5)', array(
-	u_buttons( $u_x, '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ),
-	u_buttons( u_doc( $u_on['new'] ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ),
-	$u_x->query( '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button[@aria-controls]' )->length,
+	u_buttons( $u_x, '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button' ),
+	u_buttons( u_doc( $u_on['new'] ), '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button' ),
+	$u_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button[@aria-controls]' )->length,
 	$u_x->query( '//*[contains(concat(" ", @class, " "), " screen-reader-text ")]' )->length,
 ), array(
 	// Task 13d fix round 1: decide() prints the row primary, secondary, danger, so Put back in the queue sits before the red ones.
@@ -3719,8 +3719,8 @@ ck( 'Approve opens its own panel, as its Test sponsor box is a field today: the 
 	0 === strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"]//button[@type="submit"]/@data-wpcpm-confirm)' ), 'Create a sponsor record with Status Approved and a site account for Parts Held Co, and email a password-set link to held@example.org?' ),
 ), array( array( 'primary: Approve the application', 'quiet: Cancel' ), 1, 1, 'Test sponsor: not listed publicly', true ) );
 ck( 'the buttons that act at once say over the row who is emailed: nobody', array(
-	trim( $u_x->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/p[@class="wpcpm-ui-intro"])' ) ),
-	trim( u_doc( $u_on['new'] )->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/p[@class="wpcpm-ui-intro"])' ) ),
+	trim( $u_x->evaluate( 'string(//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/p[@class="wpcpm-ui-intro"])' ) ),
+	trim( u_doc( $u_on['new'] )->evaluate( 'string(//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/p[@class="wpcpm-ui-intro"])' ) ),
 ), array( 'Reject as spam and Put back in the queue email nobody.', 'Reject as spam emails nobody.' ) );
 ck( 'the panels of Approve and Reject say what the press does and who is emailed, before the button', array(
 	strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"])' ), 'This creates the company\'s record, its account and a first offer in draft. The contact gets an email with a link to set a password.' ) !== false,
@@ -3766,7 +3766,7 @@ foreach ( $u_tx->query( '//*[@aria-controls] | //label[@for] | //*[@aria-describ
 	}
 }
 $u_owned = array();
-foreach ( $u_tx->query( '//div[@class="wpcpm-ui-decide"]' ) as $u_decide ) {
+foreach ( $u_tx->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' ) as $u_decide ) {
 	$u_mine = (int) substr( $u_decide->getAttribute( 'id' ), strlen( 'wpcpm-decide-sapp-' ) );
 	foreach ( $u_tx->query( './/input[@name="wpcpm_sapp"]', $u_decide ) as $u_input ) {
 		$u_owned[] = (int) $u_input->getAttribute( 'value' ) === $u_mine;
@@ -3867,6 +3867,11 @@ ck( 'a blank question, refused and keeping nothing, beside a reason kept earlier
 	'said'      => '',
 	'marked'    => 0,
 ), '' ) );
+$u_turn = array( get_post_meta( $u_new, WPCPM_Sponsor_Application::META_STATE, true ), get_post_meta( $u_new, WPCPM_Sponsor_Application::META_RECORD, true ) );
+$u_says = static function ( $state, $record = '' ) use ( $u_new ) { update_post_meta( $u_new, WPCPM_Sponsor_Application::META_STATE, $state ); update_post_meta( $u_new, WPCPM_Sponsor_Application::META_RECORD, $record ); return substr_count( u_drawn( $u_new, 'on' ), 'wpcpm-ui-decide--waits' ); };
+ck( 'the orange notice stands on an application that waits for the reader: a new one and a held one, and one asked a question only when its approval stopped halfway; on no decided one', array( $u_says( WPCPM_Sponsor_Application::STATE_NEW ), $u_says( WPCPM_Sponsor_Application::STATE_HELD ), $u_says( WPCPM_Sponsor_Application::STATE_INFO ), $u_says( WPCPM_Sponsor_Application::STATE_INFO, 'spoHALFDONE000001' ), $u_says( WPCPM_Sponsor_Application::STATE_REJECTED ), $u_says( WPCPM_Sponsor_Application::STATE_SPAM ), $u_says( WPCPM_Sponsor_Application::STATE_APPROVED ) ), array( 1, 1, 0, 1, 0, 0, 0 ) );
+update_post_meta( $u_new, WPCPM_Sponsor_Application::META_STATE, $u_turn[0] );
+update_post_meta( $u_new, WPCPM_Sponsor_Application::META_RECORD, $u_turn[1] );
 
 // The details in the fold: the answers as the table part's key and value table, the column names not printed.
 $u_det = $u_details( $u_new, 'on' );
@@ -3978,7 +3983,7 @@ ck( 'on, the Test sponsor box is one checkbox through the choice part in Approve
 ), array( true, true, array( 'clear' => array( 'wpcpm_test=1' ), 'ticked' => array( 'wpcpm_test=1 checked' ) ), false ) );
 
 // Ruling 3: the row in one order.
-ck( 'on, a held application\'s row is in the one order: Approve, Ask a question, Put back in the queue, then Reject and Reject as spam', u_buttons( u_doc( $f_box_on['clear'] ), '//div[@class="wpcpm-ui-decide"]/div[@class="wpcpm-ui-actions"]//button' ), array( 'primary: Approve Parts Held Two', 'secondary: Ask a question Parts Held Two', 'secondary: Put back in the queue Parts Held Two', 'danger: Reject Parts Held Two', 'danger: Reject as spam Parts Held Two' ) );
+ck( 'on, a held application\'s row is in the one order: Approve, Ask a question, Put back in the queue, then Reject and Reject as spam', u_buttons( u_doc( $f_box_on['clear'] ), '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]/div[@class="wpcpm-ui-actions"]//button' ), array( 'primary: Approve Parts Held Two', 'secondary: Ask a question Parts Held Two', 'secondary: Put back in the queue Parts Held Two', 'danger: Reject Parts Held Two', 'danger: Reject as spam Parts Held Two' ) );
 
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.

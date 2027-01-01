@@ -1662,7 +1662,7 @@ class WPCPM_Sponsor_Posts {
 		);
 
 		if ( 'returned' === $state ) {
-			printf( '<p class="wpcpm-posts__note">%s</p>', esc_html( (string) get_post_meta( $post->ID, self::META_RETURN_NOTE, true ) ) );
+			echo WPCPM_UI::waits( '<p class="wpcpm-posts__note">' . esc_html( (string) get_post_meta( $post->ID, self::META_RETURN_NOTE, true ) ) . '</p>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 		}
 
 		echo '</li>';
@@ -1907,6 +1907,7 @@ class WPCPM_Sponsor_Posts {
 				'side'      => 'front',
 				// `handle_publish()` sends nothing, and keeps the post from Jetpack's subscribers.
 				'says'      => __( 'Publish emails nobody.', 'wpcredits-program-manager' ),
+				'waits'     => true,
 				'decisions' => array(
 					array(
 						'key'        => 'publish',

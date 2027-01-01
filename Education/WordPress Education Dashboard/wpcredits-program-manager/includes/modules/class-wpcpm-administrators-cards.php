@@ -1233,6 +1233,7 @@ final class WPCPM_Administrators_Cards {
 		echo WPCPM_UI::item_open( 'wpcpm-sponsor-application', 'wpcpm-sponsor-application-' . $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
 		echo $header; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header().
 
+		echo self::company_stages( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::stages().
 		echo self::company_line( (string) ( $row['record'] ?? '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in company_line().
 
 		if ( ! empty( $row['half_done'] ) ) {
@@ -1253,6 +1254,44 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		echo '</article>';
+	}
+
+	/**
+	 * The three steps from a company's application to its first offer, and which is the one now (1.123.175).
+	 *
+	 * @param array $row A row as `WPCPM_Sponsor_Application::facts()` gives it.
+	 * @return string Escaped markup; '' for one rejected or spam, and for a company with no offer on record.
+	 */
+	private static function company_stages( array $row ): string {
+		$state  = (string) ( $row['state'] ?? '' );
+		$at     = in_array( $state, WPCPM_Sponsor_Application::open_states(), true ) ? 0 : -1;
+		$offers = WPCPM_Sponsor_Application::STATE_APPROVED === $state ? array_column( WPCPM_Sponsor_Offers::offers_of( (string) ( $row['record'] ?? '' ) ), 'state' ) : array();
+		// An offer that ended says nothing about how far the company is: it ends from any state.
+		$offers = array_diff( $offers, array( WPCPM_Sponsor_Offers::STATE_ENDED ) );
+
+		if ( array() !== $offers ) {
+			$at = in_array( WPCPM_Sponsor_Offers::STATE_REVIEW, $offers, true ) ? 2 : 1;
+			$at = array() !== array_intersect( WPCPM_Sponsor_Offers::visible_states(), $offers ) ? 3 : $at;
+		}
+
+		return WPCPM_UI::stages_at(
+			$at,
+			array(
+				array(
+					'title' => __( 'You approve', 'wpcredits-program-manager' ),
+					'says'  => __( 'They get an account, an invitation and a first offer in draft.', 'wpcredits-program-manager' ),
+					'done'  => $at > 0 ? (int) ( $row['decided'] ?? 0 ) : 0,
+				),
+				array(
+					'title' => __( 'They send an offer', 'wpcredits-program-manager' ),
+					'says'  => __( 'They complete it and press Send for review.', 'wpcredits-program-manager' ),
+				),
+				array(
+					'title' => __( 'You approve the offer', 'wpcredits-program-manager' ),
+					'says'  => __( 'Students and mentors then see it in Tools and resources.', 'wpcredits-program-manager' ),
+				),
+			)
+		);
 	}
 
 	/**
@@ -3122,6 +3161,16 @@ final class WPCPM_Administrators_Cards {
 			$closed_open = $closed_open || ( $post instanceof WP_Post && WPCPM_Dashboard_Card::names( 'wpcpm-applications', (int) $post->ID ) );
 		}
 
+		// Where each school's agreement stands, read once for the page of decided ones and not once for each.
+		self::$agreements = WPCPM_Institution_Agreement::summaries(
+			array_map(
+				static function ( $post ): string {
+					return $post instanceof WP_Post ? trim( (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_RECORD, true ) ) : '';
+				},
+				array_values( (array) $closed )
+			)
+		);
+
 		self::render_decided_fold(
 			array( 'closed_open' => $closed_open ) + $data,
 			$closed_total,
@@ -3335,6 +3384,7 @@ final class WPCPM_Administrators_Cards {
 
 		$join = self::join_of( $post, $state );
 
+		echo self::school_stages( $post, $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::stages().
 		echo self::school_line( $post, $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in school_line().
 
 		if ( is_object( $module ) && method_exists( $module, 'render_application_checks' ) ) {
@@ -3389,6 +3439,56 @@ final class WPCPM_Administrators_Cards {
 		$join = WPCPM_Institution_Approval::join_preview( (int) $post->ID );
 
 		return is_array( $join ) ? $join : null;
+	}
+
+	/**
+	 * Where the agreements stand of the schools on the page of decided applications being drawn, by record ID
+	 * (`WPCPM_Institution_Agreement::summaries()`).
+	 *
+	 * @var array[]
+	 */
+	private static $agreements = array();
+
+	/**
+	 * The three steps from a school's application to a school that can enroll students, and which is the one now
+	 * (1.123.175).
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @return string Escaped markup; '' for one rejected or spam, and for one whose school the record no longer holds.
+	 */
+	private static function school_stages( WP_Post $post, $state ): string {
+		$at = in_array( $state, WPCPM_Institutions::open_states(), true ) ? 0 : -1;
+
+		if ( WPCPM_Institution_Application::STATE_APPROVED === (string) $state ) {
+			$record = trim( (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_RECORD, true ) );
+			$stands = is_array( WPCPM_Institutions_Index::row( $record ) ) ? (string) ( ( self::$agreements[ $record ] ?? WPCPM_Institution_Agreement::summary( $record ) )['state'] ?? '' ) : '';
+			$at     = array(
+				''                                            => -1,
+				WPCPM_Institution_Agreement::SUMMARY_SUBMITTED => 2,
+				WPCPM_Institution_Agreement::SUMMARY_ACCEPTED  => 3,
+				WPCPM_Institution_Agreement::SUMMARY_ON_FILE   => 3,
+			)[ $stands ] ?? 1;
+		}
+
+		return WPCPM_UI::stages_at(
+			$at,
+			array(
+				array(
+					'title' => __( 'You approve', 'wpcredits-program-manager' ),
+					'says'  => __( 'They get an account, and an email with a link to set a password.', 'wpcredits-program-manager' ),
+					'done'  => $at > 0 ? WPCPM_Institutions::decided_at( $post ) : 0,
+				),
+				array(
+					'title' => __( 'They send the signed agreement', 'wpcredits-program-manager' ),
+					'says'  => __( 'They make it on their Institution Dashboard, sign it and upload it.', 'wpcredits-program-manager' ),
+				),
+				array(
+					'title' => __( 'You accept the agreement', 'wpcredits-program-manager' ),
+					'says'  => __( 'Their Institution Dashboard opens in full, and they can enroll students.', 'wpcredits-program-manager' ),
+				),
+			)
+		);
 	}
 
 	/**

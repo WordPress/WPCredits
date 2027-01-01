@@ -3222,7 +3222,7 @@ ck( 'drawn to be read on a surface that is on, the block is still today\'s: the 
 $GLOBALS['faithful_nonces'] = true;
 $on_one  = review_drawn( $agr_one, 'administrator' );
 $x_one   = review_doc( $on_one );
-$area    = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-agr-' . $agr_one . '"]';
+$area    = '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-agr-' . $agr_one . '"]';
 
 // Fix round 1, ruling 3: the loss sentence names the box as its label reads, on the parts and off them.
 WPCPM_UI::set_live( array( 'administrator' ) );
@@ -3271,9 +3271,9 @@ ck( 'on, the review keeps its anchor and its heading, today\'s words and name, a
 	substr_count( $on_one, '<li class="wpcpm-ui-checklist__item">' ),
 	false !== strpos( $on_one, 'The scan is a courtesy and not evidence' ),
 	false !== strpos( $on_one, 'action=wpcpm_agreement_download&post=' . $agr_one ),
-	$x_one->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$x_one->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$x_one->query( $area )->length,
-	trim( (string) $x_one->evaluate( 'string(' . $area . '/h5[@class="wpcpm-ui-h"])' ) ),
+	trim( (string) $x_one->evaluate( 'string(' . $area . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
 	strrpos( $on_one, '</section>' ) > strpos( $on_one, 'id="wpcpm-decide-agr-' . $agr_one . '"' ),
 ), array( true, true, 3, true, true, 1, 1, 'Decide', true ) );
 ck( 'its row: Accept it, the one primary, acting at once with its question; Return with a note, a secondary opener (design 5)', array(
@@ -3335,7 +3335,7 @@ $return_posts = static function ( $id ) use ( $x_two ) {
 };
 ck( 'two agreements on one card: their areas, panels and boxes have ids of their own, none repeats, and every aria-controls, for and aria-describedby names an element on the page', array(
 	count( $ids ) === count( array_unique( $ids ) ),
-	$x_two->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$x_two->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$x_two->query( '//div[@data-wpcpm-panel]' )->length,
 	$loose,
 	array_map( static function ( $node ) { return $node->getAttribute( 'aria-controls' ); }, iterator_to_array( $x_two->query( '//button[@aria-controls]' ) ) ),
@@ -4093,6 +4093,8 @@ function t21_without_document( $html ) {
  * @return string
  */
 function t21_reworded( $html ) {
+	// 1.123.175: one that came back is an orange notice, its tag in place of "Returned" before the sentence.
+	$html = (string) preg_replace( '#<div class="wpcpm-ui-decide wpcpm-ui-decide--waits"><div class="wpcpm-ui-decide__head">.*?Needs you</span></div><p class="wpcpm-ui-intro">(An Administrator returned your agreement, with this note:</p>(?:<blockquote.*?</blockquote>|<p [^>]*>.*?</p>)<p [^>]*>.*?</p>)</div>#s', '<p class="wpcpm-ui-intro"><span class="wpcpm-status wpcpm-status--red">Returned</span> $1', (string) $html );
 	$html = (string) preg_replace( '#<span class="wpcpm-ui-steps__mark" aria-hidden="true">\d</span>|<h3 class="wpcpm-ui-h">Or have a new agreement signed and uploaded here</h3>#', '', t21_without_document( $html ) );
 	$html = str_replace( WPCPM_UI::state_tag( 'done', 'Done' ), '', $html );
 	return strtr(
@@ -4265,6 +4267,11 @@ ck( 'Task 21: on the parts one block carries the anchor in every state, settled 
  */
 function t21_lead( $html ) {
 	$x     = review_doc( $html );
+	// One that came back is the orange notice, whose tag stands over the sentence (1.123.175).
+	$waits = $x->query( '//section/div[contains(@class, "wpcpm-ui-decide--waits")]/div[@class="wpcpm-ui-decide__head"]/span' )->item( 0 );
+	if ( $waits ) {
+		return trim( $waits->lastChild->textContent ) . ' | the orange notice | ' . ( '' !== trim( (string) $x->evaluate( 'string(//section/div/p[contains(concat(" ", @class, " "), " wpcpm-ui-intro ")])' ) ) ? 'said in words' : 'tag alone' );
+	}
 	$first = $x->query( '//section/p[contains(concat(" ", @class, " "), " wpcpm-ui-intro ")]' )->item( 0 );
 	if ( ! $first ) {
 		return 'no line';
@@ -4279,7 +4286,7 @@ $t21_tags_expected = array(
 	'none'      => 'no tag',
 	'generated' => 'no tag',
 	'submitted' => 'Waiting for review | wpcpm-status wpcpm-status--amber | said in words',
-	'returned'  => 'Returned | wpcpm-status wpcpm-status--red | said in words',
+	'returned'  => 'Needs you | the orange notice | said in words',
 	'revoked'   => 'Revoked | wpcpm-status wpcpm-status--red | said in words',
 	'disagree'  => 'no tag',
 	'accepted'  => 'Accepted | wpcpm-status wpcpm-status--green | said in words',
@@ -4298,7 +4305,7 @@ foreach ( array( 'accepted', 'waiting', 'on file' ) as $t21_state ) {
 	$t21_tags[ $t21_state . ', tutor' ]      = t21_lead( $t21_new[ $t21_state . ', tutor' ] );
 	$t21_tags_want[ $t21_state . ', tutor' ] = $t21_tags_expected[ $t21_state ];
 }
-ck( 'Task 21: a status tag leads, in words and in its tone: Accepted green, Waiting for review amber, Returned and Revoked red, none for none, generated and a base that disagrees; the state said in words beside it', $t21_tags, $t21_tags_want );
+ck( 'Task 21: a status tag leads, in words and in its tone: Accepted green, Waiting for review amber, Revoked red, one returned the orange notice, none for none, generated and a base that disagrees; the state said in words beside it', $t21_tags, $t21_tags_want );
 
 // Withdrawing a school's file on its behalf emails nobody there: an Administrator reads it over the button, the school's own
 // people, who withdraw their own file, do not (1 January 2027).

@@ -146,8 +146,7 @@ final class WPCPM_Sponsor_Agreement_Card {
 				break;
 
 			case WPCPM_Sponsor_Agreement::SUMMARY_RETURNED:
-				printf( '<p class="wpcpm-agreement__lead">%s</p>', esc_html__( 'An Administrator read your agreement and sent it back, with this note:', 'wpcredits-program-manager' ) );
-				self::render_note( $record, WPCPM_Sponsor_Agreement::STATE_RETURNED );
+				self::render_returned( $record, __( 'An Administrator read your agreement and sent it back, with this note:', 'wpcredits-program-manager' ) );
 				self::render_upload( $record, __( 'Upload the corrected agreement, signed, as a PDF.', 'wpcredits-program-manager' ) );
 				break;
 
@@ -220,8 +219,7 @@ final class WPCPM_Sponsor_Agreement_Card {
 		}
 
 		if ( ! empty( $summary['returned_id'] ) ) {
-			printf( '<p class="wpcpm-agreement__lead">%s</p>', esc_html__( 'An Administrator read the newer agreement you sent and sent it back, with the note below. The one above stays in force.', 'wpcredits-program-manager' ) );
-			self::render_note( $record, WPCPM_Sponsor_Agreement::STATE_RETURNED );
+			self::render_returned( $record, __( 'An Administrator read the newer agreement you sent and sent it back, with the note below. The one above stays in force.', 'wpcredits-program-manager' ) );
 			self::render_upload( $record, __( 'Upload the corrected agreement, signed, as a PDF.', 'wpcredits-program-manager' ) );
 
 			return;
@@ -412,6 +410,21 @@ final class WPCPM_Sponsor_Agreement_Card {
 			),
 			esc_html( $label )
 		);
+	}
+
+	/**
+	 * An agreement sent back: what happened and the note, in the orange notice of something the reader has to do
+	 * (1.123.175).
+	 *
+	 * @param string $record Sponsor key.
+	 * @param string $lead   The sentence over the note, not escaped.
+	 */
+	private static function render_returned( $record, string $lead ): void {
+		ob_start();
+		self::render_note( $record, WPCPM_Sponsor_Agreement::STATE_RETURNED );
+		$note = (string) ob_get_clean();
+
+		echo WPCPM_UI::waits( '<p class="wpcpm-agreement__lead">' . esc_html( $lead ) . '</p>' . $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here and in render_note().
 	}
 
 	/**

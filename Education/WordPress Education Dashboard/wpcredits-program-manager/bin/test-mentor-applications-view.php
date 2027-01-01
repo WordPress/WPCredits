@@ -280,6 +280,8 @@ ck( 'a new application: approve, then the course, then an active mentor, and the
 ck( 'the same while it is held, waits for an answer or for a colleague', array( $of( 'Ben' ) === $of( 'Ana' ), $of( 'Cora' ) === $of( 'Ana' ), $of( 'Dag' ) === $of( 'Ana' ) ), array( true, true, true ) );
 ck( 'approved: the day, and the course is the step now', array_slice( $of( 'Eli' ), 0, 2 ), array( array( 'done', '1 You approve Done November 25, 2026' ), array( 'now', '2 They complete the course The site looks for it on their WordPress.org profile every day.' ) ) );
 ck( 'a mentor: all three are done', array( array_column( $of( 'Gil' ), 0 ), $of( 'Gil' )[2][1] ), array( array( 'done', 'done', 'done' ), '3 Active mentor Done December 1, 2026' ) );
+App::note_check( $ids['Gil'], 'completed', '' );
+ck( 'and so they stay for a mentor whose course the record shows', array_column( $of( 'Gil' ), 0 ), array( 'done', 'done', 'done' ) );
 ck( 'a closed, a declined and a spam application have no steps to take', array( $of( 'Hana' ), $of( 'Ivo' ), $of( 'Jon' ) ), array( array(), array(), array() ) );
 $told = array();
 foreach ( array( 'looks alone' => array( true, false, true ), 'daily check off' => array( false, true, true ), 'nobody is made a mentor' => array( true, true, false ) ) as $is => $set ) {

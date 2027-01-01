@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.174
+Stable tag: 1.123.175
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.175 =
+
+What needs a decision stands out on every page, and applications show how far they are.
+
+* Every decision that is yours on the **Administrator Dashboard** is an orange notice with **Needs you**: applications of schools and sponsors, Collaboration Agreements, requests from institutions, interest from students, and the posts, offers and events of sponsors. So is the approval of a semester report, on the report's own pages. One that waits for somebody else has no notice.
+* The application of a school or a sponsor, and a student's registration, show their three steps, with the one they are at marked.
+* On a school's or a sponsor's own pages, what came back with a note is an orange notice too. So is a student's question that waits for a mentor's answer.
+* The email that confirms an application to mentor says what its link is for: so that the program can write to them about the application.
 
 = 1.123.174 =
 

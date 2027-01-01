@@ -1504,7 +1504,8 @@ JS;
 			// Dashboard (21px), a group's note the last option's 6px under it (5.4px), an empty view's line and a member's
 			// Overview's "Nothing waits for you." at the root's 28px under the head or the figures' source line (40px), and
 			// the mentor tiles' photo, name and counts 8px apart (7px).
-			array( 'institution-request', 'heading', 'panel', '/^Decide$/', 12 ),
+			// Since 1.123.175 the tag **Needs you** stands beside that heading, and is the last thing over the panel.
+			array( 'institution-request', 'block <span.wpcpm-status>', 'panel', '/^Needs you$/', 12 ),
 			array( 'sponsor-event-queue', 'in-card heading', 'panel', '/^Decide$/', 12 ),
 			array( 'administrators-dashboard', 'in-card heading', 'panel', '/^Decide$/', 12 ),
 			array( 'sponsor-cards', 'error summary', 'paragraph', '/need(s)? a change/', 16 ),

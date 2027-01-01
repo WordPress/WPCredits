@@ -72,6 +72,7 @@ require_once __DIR__ . '/stubs/mail-since-1-123-24.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-26.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-141.php';
 require_once __DIR__ . '/stubs/mail-since-1-123-174.php';
+require_once __DIR__ . '/stubs/mail-since-1-123-175.php';
 
 $GLOBALS['sent']       = array();
 $GLOBALS['settings']   = array();
@@ -925,13 +926,14 @@ ck( 'and 1.123.24\'s site address is put into the footer of every recorded email
 
 // And 1.123.26's sentence about the acknowledgement's link, in the four recorded acknowledgements.
 if ( is_array( $recorded ) && isset( $recorded['cases'] ) ) {
-	$recorded['cases'] = wpcpm_mails_since_1_123_174( wpcpm_mails_since_1_123_141( wpcpm_mails_since_1_123_26( $recorded['cases'] ) ) );
+	$recorded['cases'] = wpcpm_mails_since_1_123_175( wpcpm_mails_since_1_123_174( wpcpm_mails_since_1_123_141( wpcpm_mails_since_1_123_26( $recorded['cases'] ) ) ) );
 }
 
 ck( 'and 1.123.26\'s sentence saying the link is needed is put into each of the four recorded acknowledgements, and into nothing else', $GLOBALS['wpcpm_since_1_123_26'], array( 'confirm_link' => 4 ) );
 ck( 'and 1.123.141\'s way to the application is put into each of the six recorded notices, and into nothing else', $GLOBALS['wpcpm_since_1_123_141'], array( 'application_link' => 6 ) );
 
 ck( 'and 1.123.174\'s shorter sentence for somebody who did not apply is put into each of the four recorded acknowledgements, and into nothing else', $GLOBALS['wpcpm_since_1_123_174'], array( 'ignore_it' => 4 ) );
+ck( 'and 1.123.175\'s words on what the link is for, into the same four and into nothing else', $GLOBALS['wpcpm_since_1_123_175'], array( 'link' => 4 ) );
 
 // And the welcome's words for the list of students, in step with the Mentor Report Card's (1 January 2027): the card says
 // who has no recent note, and a note is no call.
@@ -984,7 +986,7 @@ $first = isset( $first['cases'] ) ? $first['cases'] : array();
 // As 1.123.24 sends them, the site's address in their footers (bin/stubs/mail-since-1-123-24.php),
 // as 1.123.26 sends the acknowledgement (bin/stubs/mail-since-1-123-26.php), and as 1.123.141 sends the notice
 // (bin/stubs/mail-since-1-123-141.php).
-$first = wpcpm_mails_since_1_123_174( wpcpm_mails_since_1_123_141( wpcpm_mails_since_1_123_26( wpcpm_mails_since_1_123_24( $first ) ) ) );
+$first = wpcpm_mails_since_1_123_175( wpcpm_mails_since_1_123_174( wpcpm_mails_since_1_123_141( wpcpm_mails_since_1_123_26( wpcpm_mails_since_1_123_24( $first ) ) ) ) );
 $mine  = array(
 	'applied'  => isset( $first['applied'] ) ? $first['applied'] : array(),
 	'selected' => isset( $first['more-information-then-selected'][4] ) ? $first['more-information-then-selected'][4] : null,

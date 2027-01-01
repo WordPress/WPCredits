@@ -505,6 +505,8 @@ $others_139 = array(
 	', and the mentor is not away on the day of the call.' => '.',
 	// And the press that was Select, with the email's name on the Emails page, and the acknowledgement's shorter sentence for
 	// somebody who did not apply (1.123.174).
+	// What the link of a mentor's acknowledgement is for (1.123.175).
+	'Please follow this link, so that we can write to you about your application.' => 'Please follow this link: we cannot take your application further until you do.',
 	'was given on the mentor application form at {site_name}. If it was not you, you can ignore it.' => 'was given on the mentor application form at {site_name}. If it was not you, you can ignore it: nothing happens until the address is confirmed.',
 	"Mentor application approved: the mentors\\' course"            => "Selected to mentor: the mentors\\' course",
 	'When an Administrator presses Approve on a mentor application:' => 'When an Administrator presses Select on a mentor application:',

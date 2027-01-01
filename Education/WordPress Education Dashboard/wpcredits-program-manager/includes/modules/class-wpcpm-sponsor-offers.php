@@ -3277,6 +3277,7 @@ final class WPCPM_Sponsor_Offers {
 		echo '<div class="wpcpm-offer__changes">';
 
 		if ( self::is_returned( $offer, $held ) ) {
+			ob_start();
 			printf(
 				'<p class="wpcpm-student__note">%s</p>',
 				empty( $offer['proposed'] )
@@ -3290,6 +3291,10 @@ final class WPCPM_Sponsor_Offers {
 			}
 
 			printf( '<p class="wpcpm-offer__note">%s</p>', esc_html( $offer['note'] ) );
+			$came_back = (string) ob_get_clean();
+
+			// Once the offer is over the note is history, as `waiting_counts()` has it: nothing waits for the reader.
+			echo self::is_past( $offer ) ? $came_back : WPCPM_UI::waits( $came_back ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it was printed.
 		} elseif ( ! empty( $offer['proposed'] ) ) {
 			printf( '<p class="wpcpm-student__note">%s</p>', esc_html__( 'Your changes wait for an Administrator\'s review. Until they are approved, students and mentors see the offer as it reads above.', 'wpcredits-program-manager' ) );
 		}
@@ -3369,11 +3374,12 @@ final class WPCPM_Sponsor_Offers {
 
 		echo '<div class="wpcpm-offer__moves">';
 		printf( '<h5 class="wpcpm-offer__subtitle">%s</h5>', esc_html__( 'State', 'wpcredits-program-manager' ) );
-		printf( '<p class="wpcpm-student__note wpcpm-offer__state-note">%s</p>', esc_html( $sentence ) );
+		$says = '<p class="wpcpm-student__note wpcpm-offer__state-note">' . esc_html( $sentence ) . '</p>';
 
-		if ( '' !== $note ) {
-			printf( '<p class="wpcpm-offer__note">%s</p>', esc_html( $note ) );
-		}
+		$says .= '' !== $note ? '<p class="wpcpm-offer__note">' . esc_html( $note ) . '</p>' : '';
+
+		// One that came back with a note is the reader's to change and send again, until its last day has passed.
+		echo '' !== $note && ! self::is_past( $offer ) ? WPCPM_UI::waits( $says ) : $says; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 
 		self::render_state_form( $offer, $record, $staff );
 		echo '</div>';

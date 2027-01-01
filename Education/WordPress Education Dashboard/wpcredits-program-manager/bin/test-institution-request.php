@@ -2622,7 +2622,7 @@ $GLOBALS['enqueued']  = array();
 $req_one              = seed_open( 'add', $B, 'recS0000000000301' );
 $req_two              = seed_open( 'mentor', $B, 'recS0000000000302' );
 $req_area             = static function ( $id ) {
-	return '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-req-' . (int) $id . '"]';
+	return '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-req-' . (int) $id . '"]';
 };
 $req_panel            = static function ( $id ) {
 	return 'wpcpm-decide-req-' . (int) $id . '-done-panel';
@@ -2651,11 +2651,11 @@ ck( 'on, the one form posts exactly what the handler reads: admin-post.php, the 
 // Task 17b fix round, ruling 3: the two sentences are the parts' intro lines, the second muted, in today's words; their
 // old classes are not printed on the parts.
 ck( 'on, the student line (the intro line) and the Airtable sentence (the muted intro line) come first, in today\'s words, then one Decide area, id wpcpm-decide-req-{ID}, headed "Decide"', array(
-	1 === preg_match( '#<p class="wpcpm-ui-intro">The student is [^<]*\. Raised by [^<]*\.</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Assigning a mentor happens in Airtable, and this site learns about it at the next students sync\. Closing the row here only says the queue has dealt with it\.</p><div class="wpcpm-ui-decide"#', $req_on ),
+	1 === preg_match( '#<p class="wpcpm-ui-intro">The student is [^<]*\. Raised by [^<]*\.</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Assigning a mentor happens in Airtable, and this site learns about it at the next students sync\. Closing the row here only says the queue has dealt with it\.</p><div class="wpcpm-ui-decide wpcpm-ui-decide--waits"#', $req_on ),
 	false === strpos( $req_on, 'wpcpm-request__student' ) && false === strpos( $req_on, 'class="description"' ),
 	strpos( $req_on, 'The student is' ) < strpos( $req_on, 'Assigning a mentor' ) && strpos( $req_on, 'Assigning a mentor' ) < strpos( $req_on, 'wpcpm-ui-decide' ),
-	$req_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
-	trim( (string) $req_x->evaluate( 'string(' . $req_area( $req_one ) . '/h5[@class="wpcpm-ui-h"])' ) ),
+	$req_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
+	trim( (string) $req_x->evaluate( 'string(' . $req_area( $req_one ) . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
 ), array( true, true, true, 1, 'Decide' ) );
 ck( 'its row: two openers, Mark as handled (primary) and Decline (danger, the one red thing), each controlling the one panel, printed hidden for the script to reveal, neither pressed', array(
 	req_buttons( $req_x, $req_area( $req_one ) . '/div[@class="wpcpm-ui-actions"]/button' ),
@@ -2730,7 +2730,7 @@ $req_posts_of = static function ( $id ) use ( $req_xb ) {
 };
 ck( 'two requests on one card: areas, panels and boxes have ids of their own, none repeats, and every aria-controls, for and aria-describedby names an element on the page', array(
 	count( $req_ids ) === count( array_unique( $req_ids ) ),
-	$req_xb->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$req_xb->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$req_xb->query( '//div[@data-wpcpm-panel]' )->length,
 	$req_lost,
 	array_map( static function ( $node ) { return $node->getAttribute( 'aria-controls' ); }, iterator_to_array( $req_xb->query( '//button[@aria-controls]' ) ) ),
@@ -2955,7 +2955,7 @@ $det_one                    = det_raise( det_school( 71 ) );
 $det_two                    = det_raise( det_school( 72 ) );
 $det_on                     = det_drawn( 61, $det_one );
 $det_x                      = req_doc( $det_on );
-$det_area                   = '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-req-' . $det_one . '"]';
+$det_area                   = '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-req-' . $det_one . '"]';
 $det_panel                  = static function ( $id ) {
 	return 'wpcpm-decide-req-' . (int) $id . '-decline-panel';
 };
@@ -2972,8 +2972,8 @@ ck( 'and Approve is what the handler reads without a note: its path settles the 
 
 // The words, the kinds, the shape.
 ck( 'one Decide area, id wpcpm-decide-req-{ID}, headed "Decide": its row holds Approve and update the records, the primary, a form that posts at once, then Decline, the danger opener of its own panel, printed hidden, not pressed', array(
-	$det_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
-	trim( (string) $det_x->evaluate( 'string(' . $det_area . '/h5[@class="wpcpm-ui-h"])' ) ),
+	$det_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
+	trim( (string) $det_x->evaluate( 'string(' . $det_area . '/div[@class="wpcpm-ui-decide__head"]/h5[@class="wpcpm-ui-h"])' ) ),
 	req_buttons( $det_x, $det_area . '/div[@class="wpcpm-ui-actions"]//button' ),
 	$det_x->query( $det_area . '/div[@class="wpcpm-ui-actions"]/form/button[@type="submit"][@name="decision"][@value="approve"]' )->length,
 	array_map( static function ( $b ) { return $b->getAttribute( 'type' ) . ' ' . $b->getAttribute( 'aria-controls' ) . ' ' . $b->getAttribute( 'aria-expanded' ) . ' ' . $b->getAttribute( 'data-wpcpm-for' ); }, iterator_to_array( $det_x->query( $det_area . '/div[@class="wpcpm-ui-actions"]/button' ) ) ),
@@ -3039,7 +3039,7 @@ $det_posts_of = static function ( $id ) use ( $det_xb ) {
 };
 ck( 'two details requests and an ordinary one on one card: their areas, panels and boxes have ids of their own (the post IDs differ), none repeats, and every aria-controls, for and aria-describedby names an element on the page', array(
 	count( $det_ids ) === count( array_unique( $det_ids ) ),
-	$det_xb->query( '//div[@class="wpcpm-ui-decide"]' )->length,
+	$det_xb->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )]' )->length,
 	$det_xb->query( '//div[@data-wpcpm-panel]' )->length,
 	$det_lost,
 	$det_xb->query( '//textarea[@id="wpcpm-request-note-' . $req_one . '"]' )->length + $det_xb->query( '//textarea[@id="wpcpm-request-note-' . $det_one . '"]' )->length + $det_xb->query( '//textarea[@id="wpcpm-request-note-' . $det_two . '"]' )->length,
@@ -3918,10 +3918,11 @@ $grp_back = 'redirect:https://example.test/administrator-dashboard/#wpcpm-reques
 $grp_html = req_group_drawn( 201, $l61 );
 $grp_x    = req_doc( $grp_html );
 ck( 'an Administrator is drawn one Decide area for the group: Mark all 3 as handled, its panel holding the act in full, and no Decline', array(
-	$grp_x->query( '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-reqs-' . $l61[0] . '"]' )->length,
+	$grp_x->query( '//div[contains( concat( " ", @class, " " ), " wpcpm-ui-decide " )][@id="wpcpm-decide-reqs-' . $l61[0] . '"]' )->length,
 	req_buttons( $grp_x, '//button' ),
 	has( $grp_html, 'Decline' ),
 ), array( 1, array( 'primary: Mark all 3 as handled (hidden)', 'primary: Mark the 3 requests as handled', 'quiet: Cancel (hidden)' ), false ) );
+ck( 'the group\'s press is in an orange notice, as each of its requests is', substr_count( $grp_html, 'wpcpm-ui-decide--waits' ), 1 );
 ck( 'its one form posts what the handler reads: admin-post.php, the once guard, the nonce keyed to the group\'s first request, that request, every request the page drew, the way back to the card, and the one note box under its name and bound', req_posted( $grp_html ), array(
 	array(
 		'posts'   => 'post https://example.test/wp-admin/admin-post.php ',

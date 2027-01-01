@@ -775,6 +775,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/../includes/class-wpcpm-request.php';
 require_once __DIR__ . '/../includes/class-wpcpm-refusal-meter.php';
 require_once __DIR__ . '/../includes/class-wpcpm-ics.php';
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-availability.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-group-sessions.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-calls.php';
@@ -1760,7 +1761,7 @@ ck(
 	'returned, the last plan\'s note stands above the form, escaped; a sponsor with no term has no last day for the date box',
 	static function () {
 		$html = draw( CHAMPION, CHAMPION_REP );
-		return array( strpos( $html, 'wpcpm-sevent__own' ), false !== strpos( $html, '<h4 class="wpcpm-sponsor__subheading">Plan your co-hosted event</h4><p class="wpcpm-sevent__returned">Your last plan was returned: Add the &quot;agenda&quot; &amp; the speakers.</p><form method="post"' ), false !== strpos( $html, 'name="wpcpm_sevent_date" value="" min="2026-10-06" required />' ) );
+		return array( strpos( $html, 'wpcpm-sevent__own' ), false !== strpos( $html, '<h4 class="wpcpm-sponsor__subheading">Plan your co-hosted event</h4>' . WPCPM_UI::waits( '<p class="wpcpm-sevent__returned">Your last plan was returned: Add the &quot;agenda&quot; &amp; the speakers.</p>' ) . '<form method="post"' ), false !== strpos( $html, 'name="wpcpm_sevent_date" value="" min="2026-10-06" required />' ) );
 	},
 	array( false, true, true )
 );
@@ -3996,8 +3997,6 @@ ck(
 /* ---- the rows on the parts ------------------------------------------------------- */
 
 echo "\n=== The planner's rows on the Administrator Dashboard's parts, behind the switch (UI shared parts, Task 13e) ===\n";
-
-require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 
 // The rows of each form the planner draws, as `render_fields()` is handed them: a sponsor's change filled from its
 // event and its plan, empty, both with the term's last day; the program's change and plan on the Administrator

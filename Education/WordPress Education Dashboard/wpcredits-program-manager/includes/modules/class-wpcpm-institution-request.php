@@ -2713,6 +2713,7 @@ class WPCPM_Institution_Request {
 			array(
 				'id'        => 'wpcpm-decide-req-' . (int) $post_id,
 				'level'     => 'h5',
+				'waits'     => true,
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'decisions' => array(
@@ -2848,6 +2849,7 @@ class WPCPM_Institution_Request {
 			array(
 				'id'        => 'wpcpm-decide-reqs-' . $first,
 				'level'     => 'h5',
+				'waits'     => true,
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'decisions' => array(
@@ -2973,6 +2975,7 @@ class WPCPM_Institution_Request {
 			array(
 				'id'        => 'wpcpm-decide-req-' . $post_id,
 				'level'     => 'h5',
+				'waits'     => true,
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'says'      => $asked ? __( 'Approve and update the records emails the person who asked.', 'wpcredits-program-manager' ) : __( 'Nobody is emailed: the account that asked is gone.', 'wpcredits-program-manager' ),

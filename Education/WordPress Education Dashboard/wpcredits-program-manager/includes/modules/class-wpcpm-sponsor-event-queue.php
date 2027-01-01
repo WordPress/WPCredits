@@ -712,6 +712,7 @@ final class WPCPM_Sponsor_Event_Queue {
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'says'      => $says,
+				'waits'     => ! $approved,
 				'decisions' => $decisions,
 			)
 		);

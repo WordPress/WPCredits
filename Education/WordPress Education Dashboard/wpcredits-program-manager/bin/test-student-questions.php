@@ -541,6 +541,7 @@ ck( 'above each button: write to the student first, and the button sends nothing
 ck( 'a waiting question has Mark as answered: one small secondary button in a once-only form, the nonce of its ID',
 	2 === substr_count( $html, '>Mark as answered</button>' ) && 2 === substr_count( $html, 'data-wpcpm-once' ) && 2 === substr_count( $html, 'wpcpm-button wpcpm-button--secondary' )
 	&& false !== strpos( $html, 'value="nonce-wpcpm_question_answered_' . $q_wait . '"' ) && false !== strpos( $html, 'name="action" value="wpcpm_question_answered"' ) && false !== strpos( $html, 'name="question" value="' . $q_wait . '"' ) );
+ck( 'each waiting question has its press in the orange notice, and an answered one has none (1.123.175)', array( substr_count( $html, 'wpcpm-ui-decide--waits' ), 2 === preg_match_all( '#Needs you</span></div><p class="wpcpm-ui-intro">Write to the student first[^<]*</p><form class="wpcpm-question__answer"#', $html ) ), array( 2, true ) );
 ck( 'an answered question is marked and greyed, with "Answered" and its date and no button', 1 === substr_count( $html, 'wpcpm-question--answered' ) && 1 === substr_count( $html, 'Answered ' ) );
 ck( 'Ruling 10: nothing carries wpcpm-note', false === strpos( $html, 'wpcpm-note' ) );
 ck( 'the mentor\'s own page names no mentor field', false === strpos( $html, 'name="mentor"' ) );

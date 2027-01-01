@@ -423,6 +423,7 @@ final class WPCPM_Student_Interests_Card {
 				'id'        => 'wpcpm-decide-interest-' . (int) $post->ID,
 				'side'      => 'front',
 				'context'   => $name,
+				'waits'     => in_array( $state, array( WPCPM_Student_Interest::STATE_NEW, WPCPM_Student_Interest::STATE_HELD ), true ),
 				'decisions' => $decisions,
 			)
 		);

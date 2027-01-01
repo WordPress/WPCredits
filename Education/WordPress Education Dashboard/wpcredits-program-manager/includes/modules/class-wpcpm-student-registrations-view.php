@@ -1270,6 +1270,7 @@ final class WPCPM_Student_Registrations_View {
 			echo WPCPM_UI::actions( array( self::student_button( $row, $student, 'secondary' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		}
 
+		echo self::stages( $row, $student ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::stages().
 		self::render_decide( $row, $chosen );
 
 		$answers = array();
@@ -1292,6 +1293,63 @@ final class WPCPM_Student_Registrations_View {
 		}
 
 		echo WPCPM_UI::heading( __( 'Consent', 'wpcredits-program-manager' ), 'h2' ) . WPCPM_UI::intro( WPCPM_Student_Registrations_Tab::consent_line( $row['post'] ), 'muted' ) . '</article>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+	}
+
+	/**
+	 * The three steps from a registration to an enrolled student, and which is the one now (1.123.175).
+	 *
+	 * @param array      $row     A row of `read()`.
+	 * @param array|null $student `student_of()`.
+	 * @return string Escaped markup; '' for spam, for one no link can confirm any more, and for one whose student is
+	 *                gone or did not go on.
+	 */
+	private static function stages( array $row, ?array $student ): string {
+		$at    = array(
+			self::UNCONFIRMED => 0,
+			self::WAITING     => 1,
+			self::NEEDS       => 1,
+		)[ $row['set'] ] ?? -1;
+		$state = self::text( $student['state'] ?? '' );
+
+		if ( self::ALL === $row['set'] && WPCPM_Enrollment_States::REGISTERED === $state ) {
+			$at = 2;
+		} elseif ( self::ALL === $row['set'] && in_array( $state, array( WPCPM_Enrollment_States::ENROLLED, WPCPM_Enrollment_States::PAUSED, WPCPM_Enrollment_States::PENDING, WPCPM_Enrollment_States::GRADUATED ), true ) ) {
+			$at = 3;
+		}
+
+		$confirms = __( 'The link in their email works for three days.', 'wpcredits-program-manager' );
+
+		if ( WPCPM_Student_Registration::STATE_PUBLISHING === $row['state'] ) {
+			$confirms = __( 'The student gets an email with a link to confirm. The site sends it within the hour.', 'wpcredits-program-manager' );
+		} elseif ( 0 === $at ) {
+			$fate     = WPCPM_Student_Registration::link_fate( $row['post'] )['fate'];
+			$confirms = 'later' === $fate ? __( 'The email with the link is not sent yet. The site tries again every hour.', 'wpcredits-program-manager' ) : $confirms;
+			$at       = in_array( $fate, array( 'works', 'later' ), true ) ? 0 : -1;
+		}
+
+		$adds = __( 'This happens by itself. You get the email "New student registered".', 'wpcredits-program-manager' );
+
+		if ( self::NEEDS === $row['set'] ) {
+			$adds = $row['held'] ? __( 'The site holds this one for you. Press Add now if the student is real.', 'wpcredits-program-manager' ) : __( 'The site could not do it. Read why above, then press Try again.', 'wpcredits-program-manager' );
+		}
+
+		return WPCPM_UI::stages_at(
+			$at,
+			array(
+				array(
+					'title' => __( 'They confirm their address', 'wpcredits-program-manager' ),
+					'says'  => $confirms,
+				),
+				array(
+					'title' => __( 'The site adds them', 'wpcredits-program-manager' ),
+					'says'  => $adds,
+				),
+				array(
+					'title' => __( 'You enroll them', 'wpcredits-program-manager' ),
+					'says'  => __( 'Press Enroll on the student\'s page. The site sends the welcome email.', 'wpcredits-program-manager' ),
+				),
+			)
+		);
 	}
 
 	/**

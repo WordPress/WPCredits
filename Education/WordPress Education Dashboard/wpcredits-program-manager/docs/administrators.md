@@ -10,6 +10,8 @@ Sign in with your own account and open the Administrator Dashboard at /administr
 
 A red number in the side menu counts decisions that wait for you. The amber number beside **Partnerships** counts your own follow-ups that are due.
 
+On a page, an orange notice with **Needs you** holds a decision that waits for you. Applications also show their steps, with the one they are at marked.
+
 The side menu has sections. Press **Students**, **Mentors**, **Institutions** or **Sponsors** to open one, and press it again to close it. The section of the page you are on opens by itself, and your browser remembers the others you opened.
 
 | Section | Page | What you do there |

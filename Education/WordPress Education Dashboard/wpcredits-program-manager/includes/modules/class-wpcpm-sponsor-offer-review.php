@@ -501,6 +501,7 @@ final class WPCPM_Sponsor_Offer_Review {
 				'side'      => 'front',
 				// `handle_approve()` sends nothing.
 				'says'      => __( 'Approve emails nobody.', 'wpcredits-program-manager' ),
+				'waits'     => true,
 				'decisions' => array(
 					array(
 						'key'        => 'approve',

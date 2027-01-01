@@ -3907,6 +3907,29 @@ blockquote.wpcpm-ui-note {
 	padding: 16px;
 }
 
+/* What follows a notice on a page keeps its distance, and the notice ends with its own padding. */
+
+.wpcpm-ui-decide--waits:not( :last-child ) {
+	margin-bottom: 16px;
+}
+
+.wpcpm-ui-decide.wpcpm-ui-decide--waits > :last-child {
+	margin-bottom: 0;
+}
+
+/* On a sponsor's own pages, which are not drawn in the parts: the tag's icon keeps its place, and the note an agreement
+   came back with needs no line of its own, since the notice is its frame. */
+
+.wpcpm-ui-decide__head svg {
+	margin-inline-end: 4px;
+	vertical-align: -3px;
+}
+
+.wpcpm-ui-decide--waits > blockquote:not( .wpcpm-ui-note ) {
+	border: 0;
+	padding: 0;
+}
+
 .wpcpm-ui-decide__head {
 	align-items: center;
 	display: flex;
@@ -3928,6 +3951,13 @@ blockquote.wpcpm-ui-note {
 .wpcpm-ui-decide > .wpcpm-ui-actions {
 	align-items: flex-start;
 	margin-top: 0;
+}
+
+/* With no words between them, the buttons or an open panel keep the room under the head they have under a plain heading. */
+
+.wpcpm-ui-decide > .wpcpm-ui-decide__head + .wpcpm-ui-actions,
+.wpcpm-ui-decide > .wpcpm-ui-decide__head + .wpcpm-ui-panel {
+	margin-top: var( --wpcpm-f-gap );
 }
 
 /* With no script the row's openers are hidden and the row is empty, so the first open panel stands where the row
