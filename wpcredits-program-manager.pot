@@ -8022,8 +8022,12 @@ msgstr ""
 msgid "Lost your password?"
 msgstr ""
 
-#: inc/login.php:153
+#: inc/login.php:155
 msgid "Code is poetry."
+msgstr ""
+
+#: inc/login.php:177
+msgid "No account yet?"
 msgstr ""
 
 #: inc/site-menu.php:79
