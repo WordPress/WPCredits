@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T14:54:22+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.175\n"
+"POT-Creation-Date: 2027-01-01T14:55:42+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.176\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -605,7 +605,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-resources-view.php:165
 #: includes/modules/class-wpcpm-settings-cards.php:126
 #: includes/modules/class-wpcpm-settings-cards.php:817
-#: includes/modules/class-wpcpm-sponsor-posts.php:848
+#: includes/modules/class-wpcpm-sponsor-posts.php:892
 #: includes/modules/class-wpcpm-sponsors-view.php:922
 #: includes/modules/class-wpcpm-sponsors.php:231
 #: includes/modules/class-wpcpm-sponsors.php:2971
@@ -6314,13 +6314,13 @@ msgid "the program team"
 msgstr ""
 
 #. translators: %s: the company name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1971
+#: includes/modules/class-wpcpm-sponsor-posts.php:2015
 #: includes/modules/class-wpcpm-sponsor-tools.php:622
 #, php-format
 msgid "Guides from %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2436
+#: includes/modules/class-wpcpm-sponsor-posts.php:2480
 #: includes/modules/class-wpcpm-sponsor-tools.php:588
 #: includes/modules/class-wpcpm-sponsor-tools.php:727
 msgid "A sponsor"
