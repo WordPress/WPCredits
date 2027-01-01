@@ -166,11 +166,14 @@ ck( 'the index and the band are what the hub pattern writes, and the flow\'s row
 // HTML block held, and its index and band what the theme's pattern draws.
 preg_match( '#<!-- wp:html -->\n(.*?)\n<!-- /wp:html -->#s', substr( $saved, $html_span[0], $html_span[1] ), $saved_flow );
 
-ck( 'the migrated template draws its flow byte for byte as the saved Custom HTML block held it, and its index and band as the hub pattern draws them; the address the WordPress Credits card links to is on the section once',
+// The hub pattern's band has the saved page's lede since 1 January 2027; the migration writes the one it always did.
+$pattern_band = render_block( wpcredits_test_block_in( wpcredits_test_pattern( 'hub-programs.php' ), 'wpcredits/course-band' ) );
+
+ck( 'the migrated template draws its flow byte for byte as the saved Custom HTML block held it, its index as the hub pattern draws it, and its band the same but for the lede, which is 1.31\'s; the address the WordPress Credits card links to is on the section once',
 	array(
 		trim( render_block( $fit_block ) ) === $saved_flow[1],
 		render_block( $index_block ) === render_block( wpcredits_test_block_in( wpcredits_test_pattern( 'hub-programs.php' ), 'wpcredits/program-index' ) ),
-		render_block( $band_block ) === render_block( wpcredits_test_block_in( wpcredits_test_pattern( 'hub-programs.php' ), 'wpcredits/course-band' ) ),
+		1 === substr_count( $pattern_band, 'Compare the five courses below.' ) && render_block( $band_block ) === str_replace( 'Compare the five courses below.', 'What each asks of a student, so a school and its students can choose. Access to each course comes through the student&#039;s institution.', $pattern_band ),
 		$programs_group ? count( dom_of( render_block( $programs_group ) )->query( '//*[@id="wordpress-credits-courses"]' ) ) : 0,
 	),
 	array( true, true, true, 1 ) );

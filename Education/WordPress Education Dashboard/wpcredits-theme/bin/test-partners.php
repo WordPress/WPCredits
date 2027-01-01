@@ -1,14 +1,14 @@
 <?php
 /**
- * Checks for the Partners page (templates/page-partners.html, the partners-* patterns,
- * inc/partners.php, the Partner levels, Partner level and Levels at a glance blocks and
- * assets/css/partners.css), run with `php bin/test-partners.php` on the WordPress of
- * bin/stubs/hub-wp.php. The page presents the WordPress Credits partnership levels in a program
- * lead's words (21 October 2026), in the Education Hub's look (the owner, the same day). Since theme
- * 1.32.1 the levels and their table are blocks Administrators edit in the Site Editor, and the plugin's
- * sponsor application reads the levels of the Partners template in use; the checks on 1.31.11's markup
- * read live's saved copy of the template, bin/fixtures/saved-partners.html, saved from 1.31.11 on
- * 22 October 2026 and read on 23 October 2026.
+ * Checks for the Partners page (templates/page-partners.html, its pattern, inc/partners.php, the
+ * Partner levels, Partner level and Levels at a glance blocks and assets/css/partners.css), run with
+ * `php bin/test-partners.php` on the WordPress of bin/stubs/hub-wp.php. The theme's own page, in the
+ * Education Hub's look, has the page's title, the listing and the way to the sponsor application; what
+ * the program says of its levels is the site's content, in the copy of the template saved there. Since
+ * theme 1.32.1 the levels and their table are blocks Administrators edit in the Site Editor, and the
+ * plugin's sponsor application reads the levels of the saved Partners template. Every level here is an
+ * invented one (bin/stubs/example-partners.php); the checks on 1.31.11's markup read
+ * bin/fixtures/saved-partners.html, a template as 1.31.11 saved it, its texts invented too.
  *
  * @package WPCredits_Theme
  */
@@ -47,6 +47,7 @@ $GLOBALS['rest_request'] = false;
 
 require_once WPCREDITS_THEME_DIR . 'inc/template-tags.php';
 require_once WPCREDITS_THEME_DIR . 'inc/partners.php';
+require_once __DIR__ . '/stubs/example-partners.php';
 
 $fail  = 0;
 $total = 0;
@@ -171,43 +172,28 @@ $GLOBALS['viewer_roles'] = array();
 $template = (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-partners.html' );
 
 /**
- * The Partners template with each pattern's content in place, as the Site Editor saves a copy of it,
- * the levels pattern's in place of its own when one is given.
+ * The Partners page as WordPress draws it from a template: every block rendered, the theme's own by their
+ * render.php and core's as their saved markup (the template parts, the title and the page's own content,
+ * which core draws, are left out).
  *
- * @param string|null $levels The levels section's block markup, or null for the pattern's.
- * @return string Block markup.
- */
-function partners_template( $levels = null ) {
-	$template = (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-partners.html' );
-
-	return preg_replace_callback(
-		'#<!-- wp:pattern \{"slug":"wpcredits/([a-z-]+)"\} /-->#',
-		static function ( $part ) use ( $levels ) {
-			return null !== $levels && 'partners-levels' === $part[1] ? $levels : wpcredits_test_pattern( $part[1] . '.php' );
-		},
-		$template
-	);
-}
-
-/**
- * The Partners page as WordPress draws it from the template: each pattern's content in place and every
- * block rendered, the theme's own by their render.php and core's as their saved markup (the template
- * parts and the page's own content, which core draws, are left out).
- *
- * @param string|null $template The template's block markup, or null for the theme's file.
+ * @param string|null $template The template's block markup, or null for the theme's file, its pattern in place.
  * @return string
  */
 function partners_page( $template = null ) {
-	return do_blocks( null === $template ? partners_template() : $template );
+	return do_blocks( null === $template ? wpcredits_test_example_template( '' ) : $template );
 }
 
 echo "=== The template ===\n";
 
 preg_match_all( '#<!-- wp:(pattern \{"slug":"wpcredits/([a-z-]+)"\}|post-content|template-part \{"slug":"([a-z-]+)")#', $template, $parts, PREG_SET_ORDER );
 
-ck( 'the page is drawn by its slug\'s template, the hub\'s: the WordPress.org bar, the header, then a hub main of five patterns with the page\'s own content, the listing, between the founding members and the close, then the footer',
+ck( 'the page is drawn by its slug\'s template, the hub\'s: the WordPress.org bar, the header, then a hub main of the page\'s own content, the listing, and the one pattern that closes it, then the footer',
 	array_map( static function ( $part ) { return isset( $part[3] ) && '' !== $part[3] ? 'part:' . $part[3] : ( isset( $part[2] ) && '' !== $part[2] ? $part[2] : 'post-content' ); }, $parts ),
-	array( 'part:wporg-header', 'part:header', 'partners-hero', 'partners-funds', 'partners-levels', 'partners-commons', 'post-content', 'partners-apply', 'part:wporg-footer' ) );
+	array( 'part:wporg-header', 'part:header', 'post-content', 'partners-apply', 'part:wporg-footer' ) );
+
+ck( 'its one h1 is the page\'s own title, in the hero\'s serif, so the theme\'s file says nothing of the program itself',
+	array( substr_count( $template, '<!-- wp:post-title {"level":1,"className":"wpc-partners-hero__title"} /-->' ), substr_count( $template, '<h1' ), trim( (string) preg_replace( '/\s+/', ' ', strip_tags( (string) preg_replace( '/<!--.*?-->/s', '', $template ) ) ) ) ),
+	array( 1, 0, '' ) );
 
 ck( 'the main is a hub main, so the hub\'s type, heads, rhythm and buttons are the page\'s; the listing sits in a section of its own, anchored #partners',
 	array( substr_count( $template, '<main class="wp-block-group wpc-main wpc-hub wpc-partners">' ), substr_count( $template, '<div id="partners" class="wp-block-group alignwide wpc-partners-listing wpc-hub-anchored" style="padding-top:48px;padding-bottom:48px"><!-- wp:post-content' ) ),
@@ -218,102 +204,19 @@ $px   = dom_of( $page );
 
 echo "\n=== The words ===\n";
 
-ck( 'the hero: the eyebrow, the one h1, the lede, the two ways to start (the application read from the plugin, the education team\'s address) and the two figures with their source',
+ck( 'the theme\'s own page has one section of words, the close: its heading, a line and one button to the sponsor application, read from the plugin; no address is on the page',
 	array(
-		found( $px, '//div[contains(@class,"wpc-partners-hero__copy")]/p[@class="is-style-eyebrow"]' ),
-		found( $px, '//h1' ),
-		found( $px, '//div[contains(@class,"wpc-partners-hero__actions")]//a' ),
-		found( $px, '//div[contains(@class,"wpc-partners-hero__actions")]//a', 'href' ),
-		found( $px, '//dl[@class="wpc-partners-figures"]/div/dt' ),
-		found( $px, '//dl[@class="wpc-partners-figures"]/div/dd' ),
-		found( $px, '//p[@class="wpc-partners-figures__source"]/a', 'href' ),
+		found( $px, '//h1 | //h2 | //h3' ),
+		found( $px, '//div[@id="apply"]//p' ),
+		found( $px, '//a' ),
+		found( $px, '//a', 'href' ),
+		substr_count( $page, 'mailto:' ),
 	),
-	array(
-		array( 'WordPress Credits Program' ),
-		array( 'Fund real student contributions to WordPress' ),
-		array( 'Apply to become a partner', 'Talk to the education team' ),
-		array( 'https://site.example/sponsor-application/', 'mailto:education@wordpressfoundation.org' ),
-		array( '500+', '17' ),
-		array( 'students currently contributing through the program', 'countries with participating institutions, from 8 institutions at the start of the year' ),
-		array( 'https://make.wordpress.org/community/2026/08/13/wpcredits-dashboard/' ),
-	) );
+	array( array( 'Become a sponsor' ), array( 'Tell us about your company in the sponsor application.' ), array( 'Open the sponsor application' ), array( 'https://site.example/sponsor-application/' ), 0 ) );
 
-ck( 'the sections\' headings in the page\'s order',
-	found( $px, '//h2 | //h3[not(ancestor::li)]' ),
-	array( 'What your support funds', '2027 is a pilot year', 'Partnership levels', 'Levels at a glance', 'Products donated for student use', 'How student work is used', 'Automattic and Weglot', 'Become a partner' ) );
-
-ck( 'what support funds: three cards',
-	found( $px, '//ul[@class="wpc-partners-funds__grid"]/li/h3' ),
-	array( 'Curriculum and mentorship', 'Translation and accessibility', 'Institutional onboarding' ) );
-
-ck( 'the five levels, each its name, its amount, the line that leads its list and the three things it adds; the Partner level a program of its own, with its tag',
-	array(
-		found( $px, '//li[contains(@class,"wpc-partners-level")]/h3' ),
-		found( $px, '//li[contains(@class,"wpc-partners-level")]/p[@class="wpc-partners-level__amount"]' ),
-		array_map( static function ( $lead ) { return substr( $lead, 0, 28 ); }, found( $px, '//li[contains(@class,"wpc-partners-level")]/p[@class="wpc-partners-level__lead"]' ) ),
-		array_map( 'count', array_map( static function ( $level ) use ( $px ) { return iterator_to_array( $px->query( './/ul[@class="wpc-partners-level__items"]/li', $level ) ); }, iterator_to_array( $px->query( '//li[contains(@class,"wpc-partners-level ")] | //li[@class="wpc-partners-level"]' ) ) ) ),
-		found( $px, '//li[contains(@class,"wpc-partners-level--program")]/h3/span[@class="wpc-partners-tag"]' ),
-	),
-	array(
-		array( 'Friend', 'Supporter', 'Backer', 'Champion', 'Partner Funds a named program' ),
-		array( 'In-kind, through Five for the Future', '$5,000 a year', '$10,000 a year', '$15,000 a year', 'From $30,000 a year' ),
-		array( 'For companies sponsoring men', 'Everything in Friend, plus:', 'Everything in Supporter, plu', 'Everything in Backer, plus:', 'Everything in Champion, plus' ),
-		array( 3, 3, 3, 3, 3 ),
-		array( 'Funds a named program' ),
-	) );
-
-$shipped_partner = (array) ( ( (array) theme_call( 'wpcredits_partner_levels_defaults' ) )[4]['items'] ?? array() );
-$commons_source  = theme_file( 'patterns/partners-commons.php' );
-
-ck( 'the copy the theme ships follows the Administrators\' edit of live\'s copy (27 October 2026): the founding section\'s eyebrow is "Founding members", in the pattern and on the page, and the pattern never says "Founding partners"; the Partner level\'s first item is "Named as program partner on the program you fund", in the levels the theme ships and on the page, without the exclusive role',
-	array(
-		found( $px, '//div[contains(@class,"wpc-partners-founding")]//p[@class="is-style-eyebrow"]' ),
-		false !== strpos( $commons_source, "esc_html_e( 'Founding members', 'wpcredits-theme' )" ),
-		false !== stripos( $commons_source, 'Founding partners' ),
-		$shipped_partner[0] ?? null,
-		found( $px, '//li[contains(@class,"wpc-partners-level--program")]/ul[@class="wpc-partners-level__items"]/li[1]' ),
-	),
-	array( array( 'Founding members' ), true, false, 'Named as program partner on the program you fund', array( 'Named as program partner on the program you fund' ) ) );
-
-$columns = array();
-
-foreach ( range( 2, 6 ) as $column ) {
-	$columns[] = count( $px->query( '//table[@class="wpc-partners-glance__table"]/tbody/tr/td[' . ( $column - 1 ) . '][@class="wpc-partners-glance__yes"]' ) );
-}
-
-ck( 'the table: a region named by its heading and a tab stop, a head of the five levels with their amounts, fifteen rows, and Yes from each row\'s first level up, so each level has three more than the one below: 3, 6, 9, 12 and 15',
-	array(
-		found( $px, '//div[@class="wpc-partners-glance__scroll"]', 'role' ),
-		found( $px, '//div[@class="wpc-partners-glance__scroll"]', 'tabindex' ),
-		found( $px, '//div[@class="wpc-partners-glance__scroll"]', 'aria-labelledby' ) === found( $px, '//h2[.="Levels at a glance"]', 'id' ),
-		found( $px, '//table/thead/tr/th' ),
-		count( $px->query( '//table/tbody/tr' ) ),
-		$columns,
-		count( $px->query( '//table/tbody/tr/td' ) ),
-	),
-	array(
-		array( 'region' ),
-		array( '0' ),
-		true,
-		array( 'Recognition', 'Friend In-kind', 'Supporter $5,000', 'Backer $10,000', 'Champion $15,000', 'Partner From $30,000' ),
-		15,
-		array( 3, 6, 9, 12, 15 ),
-		75,
-	) );
-
-ck( 'the close: the application read from the plugin and the education team\'s address, then the Slack line and the tax note',
-	array(
-		found( $px, '//div[@id="apply"]//a', 'href' ),
-		found( $px, '//div[@id="apply"]//a' ),
-		count( $px->query( '//p[@class="wpc-partners-apply__more"]' ) ),
-		count( $px->query( '//p[@class="wpc-partners-note"]' ) ),
-	),
-	array(
-		array( 'https://site.example/sponsor-application/', 'mailto:education@wordpressfoundation.org' ),
-		array( 'Partner application form', 'education@wordpressfoundation.org' ),
-		1,
-		1,
-	) );
+ck( 'it has no levels: no section, card, table, heading or empty box for them, and no link to where they would be',
+	array_map( static function ( $sign ) use ( $page ) { return substr_count( $page, $sign ); }, array( 'wpc-partners-level', 'wpc-partners-glance', '<table', 'id="levels"', 'id="glance"', 'href="#', '<ul', 'wp:wpcredits/' ) ),
+	array_fill( 0, 8, 0 ) );
 
 // The levels are read once a request: read again for the marked strings, and again after them.
 theme_call( 'wpcredits_partner_levels_reset' );
@@ -329,19 +232,18 @@ foreach ( $marked_px->query( '//body//text()[normalize-space()]' ) as $node ) {
 
 	// A sentence with a link in it is one string whose words the link splits: its first part opens the
 	// brackets and its last closes them.
-	if ( ! preg_match( '/^\[.*\]$|^\[|\]$/u', $text ) && ! in_array( $text, array( '→', 'education@wordpressfoundation.org' ), true ) && 0 !== strpos( $text, '<!--' ) ) {
+	if ( ! preg_match( '/^\[.*\]$|^\[|\]$/u', $text ) && ! in_array( $text, array( '→', '#wpcredits' ), true ) && 0 !== strpos( $text, '<!--' ) ) {
 		$unmarked[] = $text;
 	}
 }
 
-ck( 'every word on the page is a translated string, the education team\'s address and the arrows apart',
+ck( 'every word on the page is a translated string, the Slack channel\'s name and the arrows apart',
 	array_values( array_unique( $unmarked ) ), array() );
 
 $words = $px->query( '//body' )->item( 0 )->textContent;
 
-ck( 'US English and full product names: no "recognised", "organisation" or "acknowledgement letter" spelling of the source, and no "WP Credits"',
-	array( preg_match( '/recognis|organis|WP Credits/u', $words ), substr_count( $words, 'acknowledgment letter' ) ),
-	array( 0, 1 ) );
+ck( 'US English and full product names: no "recognised" or "organisation" spelling of the source, and no "WP Credits"',
+	preg_match( '/recognis|organis|WP Credits/u', $words ), 0 );
 
 $sources = '';
 
@@ -663,41 +565,58 @@ WPCPM_Sponsor_Tiers::$live = false;
 
 echo "\n=== The levels ===\n";
 
-$defaults = (array) theme_call( 'wpcredits_partner_levels_defaults' );
+$examples = wpcredits_test_example_levels();
+
+theme_call( 'wpcredits_partner_levels_reset' );
+
+ck( 'with no copy of the Partners template saved, the theme\'s file is the template in use, and there are no levels: none is read, and the plugin\'s form is handed none, so it names the Partners page',
+	array( theme_call( 'wpcredits_partner_levels' ), apply_filters( 'wpcpm_partner_levels', array( 'a left-over level' ) ) ),
+	array( array(), array() ) );
+
+// From here on a copy is saved, as on the site, the two example levels in it.
+wpcredits_test_saved_template( 'page-partners', wpcredits_test_example_template() );
+theme_call( 'wpcredits_partner_levels_reset' );
+
 $levels   = (array) theme_call( 'wpcredits_partner_levels' );
+$saved_px = dom_of( partners_page( wpcredits_test_example_template() ) );
 
-ck( 'the five levels the theme ships are one list in a function, in the program lead\'s order: each its name, amount, short amount, lead and three items, and the Partner level also its tag',
+ck( 'with a copy saved, its levels are the levels, in its order, each its name, amount, short amount, lead and items, and its tag when it has one',
+	array( $levels === $examples, count( $levels ) ), array( true, 2 ) );
+
+ck( 'the page draws from them: in the cards each level\'s name (and the tag beside the second\'s), amount, lead and items, and in the table\'s head its name and short amount; the level with a tag is a program\'s',
 	array(
-		array_column( $defaults, 'name' ),
-		array_map( 'array_keys', $defaults ),
-		array_map( static function ( $level ) { return count( $level['items'] ); }, $defaults ),
-		array_column( $defaults, 'tag' ),
+		found( $saved_px, '//li[contains(@class,"wpc-partners-level")]/h3' ),
+		found( $saved_px, '//li[contains(@class,"wpc-partners-level")]/p[@class="wpc-partners-level__amount"]' ),
+		found( $saved_px, '//li[contains(@class,"wpc-partners-level")]/p[@class="wpc-partners-level__lead"]' ),
+		found( $saved_px, '//ul[@class="wpc-partners-level__items"]/li' ),
+		found( $saved_px, '//table/thead/tr/th' ),
+		found( $saved_px, '//li[contains(@class,"wpc-partners-level--program")]/h3/span[@class="wpc-partners-tag"]' ),
 	),
 	array(
-		array( 'Friend', 'Supporter', 'Backer', 'Champion', 'Partner' ),
-		array_merge( array_fill( 0, 4, array( 'name', 'amount', 'short', 'lead', 'items' ) ), array( array( 'name', 'amount', 'short', 'tag', 'lead', 'items' ) ) ),
-		array( 3, 3, 3, 3, 3 ),
-		array( 'Funds a named program' ),
+		array( 'Example level one', 'Example level two Example tag' ),
+		array( '123 a year', 'From 456 a year' ),
+		array( 'The first example level.', 'Everything in Example level one, plus:' ),
+		array_merge( array(), ...array_column( $examples, 'items' ) ),
+		array( 'Recognition', 'Example level one 123', 'Example level two From 456' ),
+		array( 'Example tag' ),
 	) );
 
-ck( 'with no copy of the Partners template saved, the theme\'s file is the template in use, and its levels are those five',
-	$levels === $defaults && 5 === count( $levels ), true );
+$columns = array();
 
-ck( 'the page draws from them: in the cards each level\'s name (and the tag beside the Partner\'s), amount, lead and items, and in the table\'s head its name and short amount',
+foreach ( range( 2, 3 ) as $column ) {
+	$columns[] = count( $saved_px->query( '//table[@class="wpc-partners-glance__table"]/tbody/tr/td[' . ( $column - 1 ) . '][@class="wpc-partners-glance__yes"]' ) );
+}
+
+ck( 'the table: a region named by its heading and a tab stop, ten rows, and Yes from each row\'s first level up, so the upper level has five more than the lower: 5 and 10',
 	array(
-		found( $px, '//li[contains(@class,"wpc-partners-level")]/h3' ),
-		found( $px, '//li[contains(@class,"wpc-partners-level")]/p[@class="wpc-partners-level__amount"]' ),
-		found( $px, '//li[contains(@class,"wpc-partners-level")]/p[@class="wpc-partners-level__lead"]' ),
-		found( $px, '//ul[@class="wpc-partners-level__items"]/li' ),
-		found( $px, '//table/thead/tr/th' ),
+		found( $saved_px, '//div[@class="wpc-partners-glance__scroll"]', 'role' ),
+		found( $saved_px, '//div[@class="wpc-partners-glance__scroll"]', 'tabindex' ),
+		found( $saved_px, '//div[@class="wpc-partners-glance__scroll"]', 'aria-labelledby' ) === found( $saved_px, '//div[@id="glance"]//h2', 'id' ),
+		count( $saved_px->query( '//table/tbody/tr' ) ),
+		$columns,
+		count( $saved_px->query( '//table/tbody/tr/td' ) ),
 	),
-	array(
-		array_map( static function ( $level ) { return $level['name'] . ( isset( $level['tag'] ) ? ' ' . $level['tag'] : '' ); }, $defaults ),
-		array_column( $defaults, 'amount' ),
-		array_column( $defaults, 'lead' ),
-		array_merge( array(), ...array_column( $defaults, 'items' ) ),
-		array_merge( array( 'Recognition' ), array_map( static function ( $level ) { return $level['name'] . ' ' . $level['short']; }, $defaults ) ),
-	) );
+	array( array( 'region' ), array( '0' ), true, 10, array( 5, 10 ), 20 ) );
 
 // The plugin asks while the levels are public; the answer does not depend on it.
 WPCPM_Sponsor_Tiers::$live = false;
@@ -708,7 +627,7 @@ $open = (array) apply_filters( 'wpcpm_partner_levels', array() );
 
 WPCPM_Sponsor_Tiers::$live = false;
 
-ck( 'the plugin\'s form is given the levels through its filter: five, in order, each its name, amount, lead and items, and the Partner\'s also its tag, never the table\'s short amount; they replace what the filter received',
+ck( 'the plugin\'s form is given the levels through its filter: two, in order, each its name, amount, lead and items, and the second\'s also its tag, never the table\'s short amount; they replace what the filter received',
 	array(
 		array_column( $closed, 'name' ),
 		array_map( 'array_keys', array_filter( $closed, 'is_array' ) ),
@@ -716,24 +635,28 @@ ck( 'the plugin\'s form is given the levels through its filter: five, in order, 
 		in_array( 'a left-over level', $closed, true ),
 	),
 	array(
-		array( 'Friend', 'Supporter', 'Backer', 'Champion', 'Partner' ),
-		array_merge( array_fill( 0, 4, array( 'name', 'amount', 'lead', 'items' ) ), array( array( 'name', 'amount', 'lead', 'items', 'tag' ) ) ),
-		array( 'Funds a named program' ),
+		array( 'Example level one', 'Example level two' ),
+		array( array( 'name', 'amount', 'lead', 'items' ), array( 'name', 'amount', 'lead', 'items', 'tag' ) ),
+		array( 'Example tag' ),
 		false,
 	) );
 
 ck( 'the filter\'s words are the page\'s: the same names, amounts, leads, items and tag, each item a string in a list; and the answer is the same while the levels are public or not',
 	array(
-		array_column( $open, 'name' ) === array_column( $defaults, 'name' ),
-		array_column( $open, 'amount' ) === array_column( $defaults, 'amount' ),
-		array_column( $open, 'lead' ) === array_column( $defaults, 'lead' ),
-		array_column( $open, 'items' ) === array_column( $defaults, 'items' ),
-		array_column( $open, 'tag' ) === array_column( $defaults, 'tag' ),
-		array_unique( array_map( static function ( $level ) { return array_keys( $level['items'] ) === array( 0, 1, 2 ) && array() === array_filter( $level['items'], static function ( $item ) { return ! is_string( $item ); } ); }, $open ) ),
+		array_column( $open, 'name' ) === array_column( $examples, 'name' ),
+		array_column( $open, 'amount' ) === array_column( $examples, 'amount' ),
+		array_column( $open, 'lead' ) === array_column( $examples, 'lead' ),
+		array_column( $open, 'items' ) === array_column( $examples, 'items' ),
+		array_column( $open, 'tag' ) === array_column( $examples, 'tag' ),
+		array_unique( array_map( static function ( $level ) { return array_keys( $level['items'] ) === range( 0, 4 ) && array() === array_filter( $level['items'], static function ( $item ) { return ! is_string( $item ); } ); }, $open ) ),
 		$open === $closed,
-		5 === count( $open ),
+		2 === count( $open ),
 	),
 	array( true, true, true, true, true, array( true ), true, true ) );
+
+// The saved copy is taken away: each check below puts its own there.
+$GLOBALS['block_templates'] = array();
+theme_call( 'wpcredits_partner_levels_reset' );
 
 ck( 'the theme hooks the filter once, at the default priority, with the one argument the plugin passes',
 	array_map(
@@ -824,42 +747,37 @@ ck( 'the table\'s head word and its two cell words are the strings 1.31.11\'s pa
 	),
 	array( 1, 1, 1, array( 'label labelWord', 'yes yesWord', 'no noWord' ), 1, 1, 1 ) );
 
-// The pattern's code, its comments left out, so a docblock that names a function does not count.
-$pattern_source = implode( '', array_map( static function ( $token ) { return is_array( $token ) ? ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1] ) : $token; }, token_get_all( theme_file( 'patterns/partners-levels.php' ) ) ) );
-$pattern        = wpcredits_test_pattern( 'partners-levels.php' );
-$pattern_levels = wpcredits_test_block_in( $pattern, 'wpcredits/partner-levels' );
-$pattern_glance = wpcredits_test_block_in( $pattern, 'wpcredits/partner-glance' );
+// The sections that hold the example levels, as the Site Editor saves them.
+$sections        = wpcredits_test_example_sections();
+$sections_levels = wpcredits_test_block_in( $sections, 'wpcredits/partner-levels' );
+$sections_glance = wpcredits_test_block_in( $sections, 'wpcredits/partner-glance' );
 
-ck( 'the levels pattern holds the levels block, a level block for each of the five levels with the defaults as its attributes, and the table block with none; no Custom HTML is left in it; it writes the defaults, never wpcredits_partner_levels(), which reads the template that refers to this pattern',
+ck( 'the levels written as blocks: the levels block, a level block for each level with the level as its attributes, and the table block with none; no Custom HTML is in it',
 	array(
-		$pattern_levels ? array_map( static function ( $parsed ) { return array( $parsed['blockName'], $parsed['attrs'] ); }, $pattern_levels['innerBlocks'] ) : null,
-		$pattern_levels ? trim( implode( '', array_filter( $pattern_levels['innerContent'], 'is_string' ) ) ) : null,
-		$pattern_glance ? $pattern_glance['attrs'] : null,
-		substr_count( $pattern, '<!-- wp:html' ),
-		substr_count( $pattern_source, 'wpcredits_partner_levels_defaults()' ),
-		preg_match( '/wpcredits_partner_levels\(\s*\)/', $pattern_source ),
+		$sections_levels ? array_map( static function ( $parsed ) { return array( $parsed['blockName'], $parsed['attrs'] ); }, $sections_levels['innerBlocks'] ) : null,
+		$sections_levels ? trim( implode( '', array_filter( $sections_levels['innerContent'], 'is_string' ) ) ) : null,
+		$sections_glance ? $sections_glance['attrs'] : null,
+		substr_count( $sections, '<!-- wp:html' ),
 	),
 	array(
-		array_map( static function ( $level ) { return array( 'wpcredits/partner-level', $level ); }, $defaults ),
+		array_map( static function ( $level ) { return array( 'wpcredits/partner-level', $level ); }, $examples ),
 		'',
 		array(),
-		0,
-		1,
 		0,
 	) );
 
 ck( 'each sits in its own section, after the section\'s head: the levels in #levels, the table in #glance, named by its heading',
 	array(
-		count( $px->query( '//div[@id="levels"]/ul[@class="wpc-partners-levels__grid"]' ) ),
-		count( $px->query( '//div[@id="glance"]/div[@class="wpc-partners-glance__scroll"]/table' ) ),
-		found( $px, '//div[@id="glance"]//h2', 'id' ),
+		count( $saved_px->query( '//div[@id="levels"]/ul[@class="wpc-partners-levels__grid"]' ) ),
+		count( $saved_px->query( '//div[@id="glance"]/div[@class="wpc-partners-glance__scroll"]/table' ) ),
+		found( $saved_px, '//div[@id="glance"]//h2', 'id' ),
 	),
 	array( 1, 1, array( 'wpc-partners-glance-title' ) ) );
 
-// The proof the page looks as it did. Live's saved copy (bin/fixtures/saved-partners.html) was saved from
-// 1.31.11, whose cards and table 1.32.0 kept: its Custom HTML blocks hold them as 1.31.11 drew them.
-// The test removes from it the clause the theme dropped on 27 October 2026, so it reads as today's levels.
-$fixture = str_replace( ', with the exclusive role in that program', '', theme_file( 'bin/fixtures/saved-partners.html' ) );
+// The proof a page looks as it did. bin/fixtures/saved-partners.html is a template as 1.31.11 saved it,
+// whose cards and table 1.32.0 kept: its Custom HTML blocks hold five levels as 1.31.11 drew them.
+$levels_131 = wpcredits_test_example_saved_levels();
+$fixture    = theme_file( 'bin/fixtures/saved-partners.html' );
 
 /**
  * The cards' list in some markup, from its opening tag to the closing tag at the start of a line.
@@ -881,9 +799,9 @@ function table_of( $html ) {
 	return preg_match( '#<div class="wpc-partners-glance__scroll".*?</table>\n</div>#s', $html, $found ) ? $found[0] : '';
 }
 
-$drawn_levels = $pattern_levels ? render_block( $pattern_levels ) : '';
-$drawn_glance = $pattern_glance ? render_block( $pattern_glance ) : '';
-$items        = array_merge( array(), ...array_column( $defaults, 'items' ) );
+$drawn_levels = do_blocks( (string) theme_call( 'wpcredits_partner_levels_markup', $levels_131 ) );
+$drawn_glance = table_of( with_saved( (string) theme_call( 'wpcredits_partner_levels_markup', $levels_131 ) . "\n\n" . (string) theme_call( 'wpcredits_partner_glance_markup' ) )['page'] );
+$items        = array_merge( array(), ...array_column( $levels_131, 'items' ) );
 $row_at       = 0;
 $rows_now     = preg_replace_callback(
 	'#<th scope="row">[^<]*</th>#',
@@ -893,12 +811,12 @@ $rows_now     = preg_replace_callback(
 	table_of( $fixture )
 );
 
-ck( 'today\'s levels block draws the cards byte for byte as 1.31.11 drew them, between the new lines its Custom HTML block held them in, so the #levels section is what it was',
+ck( 'today\'s levels block, holding 1.31.11\'s five levels, draws the cards byte for byte as 1.31.11 drew them, between the new lines its Custom HTML block held them in, so the #levels section is what it was',
 	array( '' !== grid_of( $fixture ), $drawn_levels === "\n" . grid_of( $fixture ) . "\n" ),
 	array( true, true ) );
 
-ck( 'today\'s table block draws 1.31.11\'s table byte for byte but for its fifteen rows\' words, now the levels\' items in their own words: the region and its name, the head, and the Yes and No of every cell as they were',
-	array( 15 === $row_at, '' !== table_of( $fixture ), $drawn_glance === "\n" . $rows_now . "\n" ),
+ck( 'today\'s table block, beside those five levels, draws 1.31.11\'s table byte for byte but for its fifteen rows\' words, now the levels\' items in their own words: the region and its name, the head, and the Yes and No of every cell as they were',
+	array( 15 === $row_at, '' !== table_of( $fixture ), $drawn_glance === $rows_now ),
 	array( true, true, true ) );
 
 ck( 'the rows read as the items do, each level\'s in its order, the lowest level\'s first',
@@ -908,7 +826,7 @@ ck( 'the rows read as the items do, each level\'s in its order, the lowest level
 	),
 	array(
 		$items,
-		array( 'Name on the partner page', 'Mention in the mentor feature', 'Acknowledged in the partner thank you post', 'Logo and description on the partner page', 'Badge for your own site', 'Annual program report', 'Named for what you fund in program communications', 'Report covering that cost line', 'A self-written educational post about the sponsored product', 'A second self-written post about additional products', 'Invitation to the annual education partners session', 'Co-hosted webinar or event', 'Named as program partner on the program you fund', 'Named in launch communications', 'Program-specific report' ),
+		array_map( static function ( $row ) { return 'Example row ' . $row; }, range( 1, 15 ) ),
 	) );
 
 /**
@@ -932,9 +850,9 @@ function levels_block( array $levels ) {
 }
 
 $plain_level = array(
-	'name'   => 'Friend',
-	'amount' => 'In-kind',
-	'short'  => 'In-kind',
+	'name'   => 'Example one',
+	'amount' => '123 a year',
+	'short'  => '123',
 	'lead'   => 'For companies.',
 	'items'  => array( 'Name on the page' ),
 );
@@ -945,12 +863,12 @@ $bare       = do_blocks( levels_block( array( array( 'name' => 'Bare' ) ) ) );
 $no_lead    = do_blocks( levels_block( array( array_merge( $plain_level, array( 'lead' => '', 'amount' => '  ', 'items' => array( '', '  ' ) ) ) ) ) );
 $nameless   = do_blocks( levels_block( array( array_merge( $plain_level, array( 'name' => ' <strong></strong> ' ) ) ) ) );
 $no_levels  = do_blocks( levels_block( array() ) );
-$rich_level = do_blocks( levels_block( array( array_merge( $plain_level, array( 'name' => '<strong>Friend</strong> &amp; <a href="https://site.example/">co</a>', 'lead' => 'For <em>companies</em>.', 'items' => array( 'Logo <b>and</b> a & b' ) ) ) ) ) );
+$rich_level = do_blocks( levels_block( array( array_merge( $plain_level, array( 'name' => '<strong>Example one</strong> &amp; <a href="https://site.example/">co</a>', 'lead' => 'For <em>companies</em>.', 'items' => array( 'Logo <b>and</b> a & b' ) ) ) ) ) );
 
 ck( 'nothing empty is printed: an empty tag no tag and no program class, an empty lead or amount no paragraph, no items no list; a level with no name is a draft and draws nothing, and the levels with no level to draw print nothing at all',
 	array(
 		array( substr_count( $no_tag, 'wpc-partners-tag' ), substr_count( $no_tag, 'wpc-partners-level--program' ), substr_count( $no_tag, '<li class="wpc-partners-level">' ) ),
-		array( substr_count( $tagged, '<li class="wpc-partners-level wpc-partners-level--program">' ), substr_count( $tagged, '<h3 class="wpc-partners-level__name">Friend <span class="wpc-partners-tag">Funds &amp; names</span></h3>' ) ),
+		array( substr_count( $tagged, '<li class="wpc-partners-level wpc-partners-level--program">' ), substr_count( $tagged, '<h3 class="wpc-partners-level__name">Example one <span class="wpc-partners-tag">Funds &amp; names</span></h3>' ) ),
 		$bare,
 		array( substr_count( $no_lead, 'wpc-partners-level__lead' ), substr_count( $no_lead, 'wpc-partners-level__amount' ), substr_count( $no_lead, 'wpc-partners-level__items' ), substr_count( $no_lead, '<li>' ) ),
 		$nameless,
@@ -967,7 +885,7 @@ ck( 'nothing empty is printed: an empty tag no tag and no program class, an empt
 
 ck( 'the texts edited inline keep the editor\'s bold and italic and lose any other tag, their words kept; an item is text, printed as typed',
 	array(
-		substr_count( $rich_level, '<h3 class="wpc-partners-level__name"><strong>Friend</strong> &amp; co</h3>' ),
+		substr_count( $rich_level, '<h3 class="wpc-partners-level__name"><strong>Example one</strong> &amp; co</h3>' ),
 		substr_count( $rich_level, '<p class="wpc-partners-level__lead">For <em>companies</em>.</p>' ),
 		substr_count( $rich_level, '<li>Logo &lt;b&gt;and&lt;/b&gt; a &amp; b</li>' ),
 	),
@@ -1005,6 +923,7 @@ function with_saved( $content, $status = 'publish' ) {
 	return $read;
 }
 
+wpcredits_test_saved_template( 'page-partners', wpcredits_test_example_template() );
 theme_call( 'wpcredits_partner_levels_reset' );
 $GLOBALS['template_reads'] = 0;
 $asked                     = array( theme_call( 'wpcredits_partner_levels' ), theme_call( 'wpcredits_partner_levels' ), apply_filters( 'wpcpm_partner_levels', array() ) );
@@ -1013,33 +932,36 @@ theme_call( 'wpcredits_partner_levels_reset' );
 theme_call( 'wpcredits_partner_levels' );
 $reads_after_reset = $GLOBALS['template_reads'];
 
+$GLOBALS['block_templates'] = array();
+theme_call( 'wpcredits_partner_levels_reset' );
+
 ck( 'the template is read once a request, however often the levels are asked for, and again after a reset',
-	array( $asked[0] === $defaults, $asked[1] === $asked[0], 5 === count( $asked[2] ), $reads_once, $reads_after_reset ),
+	array( $asked[0] === $examples, $asked[1] === $asked[0], 2 === count( $asked[2] ), $reads_once, $reads_after_reset ),
 	array( true, true, true, 1, 2 ) );
 
-$edited_levels = $defaults;
+$edited_levels = $examples;
 
-$edited_levels[1]['name']     = 'Sustainer';
-$edited_levels[1]['items'][2] = 'The annual program report, in print';
-unset( $edited_levels[4]['tag'] );
+$edited_levels[0]['name']     = 'Example renamed level';
+$edited_levels[0]['items'][4] = 'Example item E, reworded';
+unset( $edited_levels[1]['tag'] );
 $edited_levels[] = array(
-	'name'   => 'Patron',
-	'amount' => 'From $50,000 a year',
-	'short'  => 'From $50,000',
-	'lead'   => 'Everything in Partner, plus:',
-	'items'  => array( 'A seat at the program review' ),
+	'name'   => 'Example level three',
+	'amount' => 'From 789 a year',
+	'short'  => 'From 789',
+	'lead'   => 'Everything in Example level two, plus:',
+	'items'  => array( 'Example item K' ),
 );
 
 $edited_markup = (string) theme_call( 'wpcredits_partner_levels_markup', $edited_levels );
-$edited        = with_saved( partners_template( str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), $edited_markup, $pattern ) ) );
+$edited        = with_saved( wpcredits_test_example_template( wpcredits_test_example_sections( $edited_markup ) ) );
 $edited_px     = dom_of( $edited['page'] );
 
 ck( 'a saved copy with its levels edited in the Site Editor: its levels block\'s levels, found inside the sections that hold it, are the levels, the page\'s cards and table both follow them, and the plugin\'s form is handed them',
 	array(
 		$edited['levels'] === $edited_levels,
 		array_column( $edited['form'], 'name' ),
-		$edited['form'][1]['items'] ?? null,
-		array_key_exists( 'tag', $edited['form'][4] ?? array() ),
+		$edited['form'][0]['items'] ?? null,
+		array_key_exists( 'tag', $edited['form'][1] ?? array( 'tag' => '' ) ),
 		found( $edited_px, '//li[contains(@class,"wpc-partners-level")]/h3' ),
 		found( $edited_px, '//table/thead/tr/th' ),
 		count( $edited_px->query( '//table/tbody/tr' ) ),
@@ -1047,41 +969,58 @@ ck( 'a saved copy with its levels edited in the Site Editor: its levels block\'s
 	),
 	array(
 		true,
-		array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ),
-		array( 'Logo and description on the partner page', 'A badge for your own site', 'The annual program report, in print' ),
+		array( 'Example renamed level', 'Example level two', 'Example level three' ),
+		array( 'Example item A', 'Example item B', 'Example item C', 'Example item D', 'Example item E, reworded' ),
 		false,
-		array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ),
-		array( 'Recognition', 'Friend In-kind', 'Sustainer $5,000', 'Backer $10,000', 'Champion $15,000', 'Partner From $30,000', 'Patron From $50,000' ),
-		16,
-		array( 'A seat at the program review', 'No', 'No', 'No', 'No', 'No', 'Yes' ),
+		array( 'Example renamed level', 'Example level two', 'Example level three' ),
+		array( 'Recognition', 'Example renamed level 123', 'Example level two From 456', 'Example level three From 789' ),
+		11,
+		array( 'Example item K', 'No', 'No', 'Yes' ),
 	) );
 
-$emptied = with_saved( partners_template( str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), '<!-- wp:wpcredits/partner-levels /-->', $pattern ) ) );
+$emptied = with_saved( wpcredits_test_example_template( wpcredits_test_example_sections( '<!-- wp:wpcredits/partner-levels /-->' ) ) );
 
 ck( 'a saved copy whose levels block an Administrator emptied: no levels, so no cards and no table, and the plugin\'s form is handed none, so it names the Partners page instead',
 	array( $emptied['levels'], $emptied['form'], grid_of( $emptied['page'] ), substr_count( $emptied['page'], '<table' ), substr_count( $emptied['page'], 'wpc-partners-glance__scroll' ) ),
 	array( array(), array(), '', 0, 0 ) );
+
+/**
+ * A level of plain text as the plugin's form is handed it: no short amount, its tag last.
+ *
+ * @param array $level The level.
+ * @return array
+ */
+function form_level( array $level ) {
+	$tag = array_intersect_key( $level, array( 'tag' => '' ) );
+
+	return array_diff_key( $level, array( 'short' => '', 'tag' => '' ) ) + $tag;
+}
 
 $from_31   = with_saved( $fixture );
 $neither   = with_saved( (string) preg_replace( '#<!-- wp:html -->\s*<ul class="wpc-partners-levels__grid">.*?<!-- /wp:html -->#s', '', $fixture ) );
 $glance_on_source = str_replace( '<!-- wp:html -->' . "\n" . table_of( $fixture ) . "\n" . '<!-- /wp:html -->', '<!-- wp:wpcredits/partner-glance /-->', (string) preg_replace( '#<!-- wp:html -->\s*<ul class="wpc-partners-levels__grid">.*?<!-- /wp:html -->#s', '', $fixture ) );
 $glance_on        = with_saved( $glance_on_source );
 
-ck( 'a saved copy with no levels block but 1.31\'s cards (live\'s, before its migration): the levels are read from those cards, and are the five the theme ships; the form is handed what 1.31.11 handed it',
-	array( $from_31['levels'] === $defaults, $from_31['form'] === $open ),
+ck( 'a saved copy with no levels block but 1.31\'s cards (live\'s, before its migration): the levels are read from those cards, and are its five; the form is handed what 1.31.11 handed it',
+	array( $from_31['levels'] === $levels_131, $from_31['form'] === array_map( 'form_level', $levels_131 ) ),
 	array( true, true ) );
 
 ck( 'a saved copy with neither the levels block nor 1.31\'s cards: no levels, and the form is handed none; a table block there draws nothing',
 	array( $neither['levels'], $neither['form'], substr_count( $glance_on_source, '<!-- wp:wpcredits/partner-glance /-->' ), substr_count( $glance_on_source, 'wpc-partners-levels__grid' ), $glance_on['levels'], substr_count( $glance_on['page'], 'wpc-partners-glance__scroll' ) ),
 	array( array(), array(), 1, 0, array(), 0 ) );
 
-$by_pattern = with_saved( (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-partners.html' ) );
-$unknown    = with_saved( '<!-- wp:pattern {"slug":"wpcredits/no-such-pattern"} /-->' );
-$trashed    = with_saved( partners_template( str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), '<!-- wp:wpcredits/partner-levels /-->', $pattern ) ), 'trash' );
+// A pattern registered with the example levels in it, which the saved copy refers to.
+$GLOBALS['test_patterns'] = array( 'wpcredits/example-levels' => wpcredits_test_example_sections() );
 
-ck( 'a saved copy that refers to the levels pattern is read through the pattern; a pattern the site does not have holds nothing; a saved copy in the trash is not the template in use, so the theme\'s file is',
-	array( $by_pattern['levels'] === $defaults, $unknown['levels'], $trashed['levels'] === $defaults ),
-	array( true, array(), true ) );
+$by_pattern = with_saved( wpcredits_test_example_template( '<!-- wp:pattern {"slug":"wpcredits/example-levels"} /-->' ) );
+$unknown    = with_saved( '<!-- wp:pattern {"slug":"wpcredits/no-such-pattern"} /-->' );
+$trashed    = with_saved( wpcredits_test_example_template(), 'trash' );
+
+$GLOBALS['test_patterns'] = array();
+
+ck( 'a saved copy that refers to a pattern with levels in it is read through the pattern; a pattern the site does not have holds nothing; a saved copy in the trash is not the template in use, so the theme\'s file is, which has no levels',
+	array( $by_pattern['levels'] === $examples, $unknown['levels'], $trashed['levels'] ),
+	array( true, array(), array() ) );
 
 // Theme 1.32.1: an Administrator can turn the #levels group into a synced pattern (a `wp_block` post, which
 // the template then refers to with `core/block`) or into a template part (`core/template-part`), as the
@@ -1129,11 +1068,11 @@ function read_with_table( $content ) {
 
 $levels_group_re = '#(<!-- wp:group \{"align":"wide","anchor":"levels".*?<!-- /wp:group -->)\s*(?=<!-- wp:group \{"align":"wide","anchor":"glance")#s';
 
-preg_match( $levels_group_re, (string) $pattern, $levels_group );
+preg_match( $levels_group_re, $sections, $levels_group );
 
 $levels_group_markup = $levels_group[1] ?? '';
-$in_template         = static function ( $held ) use ( $levels_group_re, $pattern ) {
-	return partners_template( (string) preg_replace( $levels_group_re, $held . "\n\n", (string) $pattern ) );
+$in_template         = static function ( $held ) use ( $levels_group_re, $sections ) {
+	return wpcredits_test_example_template( (string) preg_replace( $levels_group_re, $held . "\n\n", $sections ) );
 };
 $synced_ref          = '<!-- wp:block {"ref":501} /-->';
 $part_ref            = '<!-- wp:template-part {"slug":"partners-levels-part","theme":"wpcredits-theme"} /-->';
@@ -1142,7 +1081,7 @@ $GLOBALS['synced'] = array();
 synced( 501, $levels_group_markup );
 synced( 502, '<!-- wp:block {"ref":502} /-->' );
 synced( 503, '<!-- wp:paragraph --><p>Around.</p><!-- /wp:paragraph -->' . "\n" . '<!-- wp:block {"ref":501} /-->' );
-synced( 504, str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), $edited_markup, $levels_group_markup ) );
+synced( 504, str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $examples ), $edited_markup, $levels_group_markup ) );
 synced( 505, $levels_group_markup, 'draft' );
 synced( 506, $levels_group_markup, 'trash' );
 synced( 507, $levels_group_markup, 'publish', 'wp_block', 'secret' );
@@ -1160,8 +1099,8 @@ $synced_deep  = $by_ref( 503 );
 $synced_loop  = $by_ref( 509 );
 $synced_gone  = array_map( $by_ref, array( 502, 505, 506, 507, 508, 999, 0 ) );
 
-ck( 'a saved copy whose levels group an Administrator made a synced pattern refers to it with core/block: the levels are read from the pattern\'s content, so the table is drawn and the form is handed the five levels, as with the group in the template',
-	array( $synced_read['levels'] === $defaults, $synced_read['form'] === $open, $synced_read['table'] ),
+ck( 'a saved copy whose levels group an Administrator made a synced pattern refers to it with core/block: the levels are read from the pattern\'s content, so the table is drawn and the form is handed the two levels, as with the group in the template',
+	array( $synced_read['levels'] === $examples, $synced_read['form'] === $open, $synced_read['table'] ),
 	array( true, true, 1 ) );
 
 ck( 'the synced pattern is the source: an edit of its levels is what the table and the form follow; a synced pattern inside another is followed, and two that refer to each other, or one to itself, are read once, not for ever',
@@ -1169,13 +1108,13 @@ ck( 'the synced pattern is the source: an edit of its levels is what the table a
 		array_column( $synced_edit['levels'], 'name' ),
 		array_column( $synced_edit['form'], 'name' ),
 		$synced_edit['table'],
-		$synced_deep['levels'] === $defaults,
-		$synced_loop['levels'] === $defaults,
+		$synced_deep['levels'] === $examples,
+		$synced_loop['levels'] === $examples,
 		$by_ref( 502 )['levels'],
 	),
 	array(
-		array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ),
-		array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ),
+		array( 'Example renamed level', 'Example level two', 'Example level three' ),
+		array( 'Example renamed level', 'Example level two', 'Example level three' ),
 		1,
 		true,
 		true,
@@ -1209,7 +1148,7 @@ $GLOBALS['synced']          = array();
 theme_call( 'wpcredits_partner_levels_reset' );
 
 ck( 'a saved copy whose levels group an Administrator made a template part is read through the part, found by its slug in this theme (a part with no theme named is this theme\'s, as core has it): the levels are read, the table drawn and the form handed them; the part is asked of WordPress, not of the theme\'s files alone',
-	array( $part_read['levels'] === $defaults, $part_read['form'] === $open, $part_read['table'], $part_no_say['levels'] === $defaults, $part_reads > 0 ),
+	array( $part_read['levels'] === $examples, $part_read['form'] === $open, $part_read['table'], $part_no_say['levels'] === $examples, $part_reads > 0 ),
 	array( true, true, 1, true, true ) );
 
 ck( 'a part of another theme, a part that does not exist, and a saved copy of a part in draft, which WordPress does not draw (the theme\'s own file is, and holds no levels), are no source of levels; a saved copy of a part published takes the place of the theme\'s file of that name',
@@ -1217,7 +1156,7 @@ ck( 'a part of another theme, a part that does not exist, and a saved copy of a 
 		array( $part_other['levels'], $part_other['table'] ),
 		array( $part_none['levels'], $part_none['table'] ),
 		array( $part_draft['levels'], $part_draft['table'] ),
-		array( $part_over_file['levels'] === $defaults, $part_over_file['table'] ),
+		array( $part_over_file['levels'] === $examples, $part_over_file['table'] ),
 	),
 	array( array( array(), 0 ), array( array(), 0 ), array( array(), 0 ), array( true, 1 ) ) );
 
@@ -1227,12 +1166,12 @@ ck( 'a part of another theme, a part that does not exist, and a saved copy of a 
 // the header, which hold no levels: a saved copy whose levels block is in its own blocks reads neither.
 // Where a copy holds a levels block in its own blocks and another in what it refers to, its own is read.
 $GLOBALS['synced'] = array();
-synced( 504, str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), $edited_markup, $levels_group_markup ) );
+synced( 504, str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $examples ), $edited_markup, $levels_group_markup ) );
 
 $GLOBALS['part_reads'] = 0;
-$own_first             = with_saved( partners_template() );
+$own_first             = with_saved( wpcredits_test_example_template() );
 $own_first_reads       = $GLOBALS['part_reads'];
-$own_and_ref           = read_with_table( str_replace( $levels_group_markup, '<!-- wp:block {"ref":504} /-->' . "\n\n" . $levels_group_markup, partners_template() ) );
+$own_and_ref           = read_with_table( str_replace( $levels_group_markup, '<!-- wp:block {"ref":504} /-->' . "\n\n" . $levels_group_markup, wpcredits_test_example_template() ) );
 $GLOBALS['part_reads'] = 0;
 $ref_only              = read_with_table( $in_template( '<!-- wp:block {"ref":504} /-->' ) );
 $ref_only_reads        = $GLOBALS['part_reads'];
@@ -1241,12 +1180,12 @@ $GLOBALS['synced'] = array();
 theme_call( 'wpcredits_partner_levels_reset' );
 
 ck( 'a saved copy whose levels block is in its own blocks is read without a template part being read: the levels are found before the WordPress.org bar and the header are looked into; a copy with the levels only in a synced pattern still finds them there, the parts before it looked into first, in their order',
-	array( $own_first['levels'] === $defaults, $own_first_reads, array_column( $ref_only['levels'], 'name' ), $ref_only_reads ),
-	array( true, 0, array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ), 2 ) );
+	array( $own_first['levels'] === $examples, $own_first_reads, array_column( $ref_only['levels'], 'name' ), $ref_only_reads ),
+	array( true, 0, array( 'Example renamed level', 'Example level two', 'Example level three' ), 2 ) );
 
 ck( 'a saved copy with a levels block in its own blocks and another in a synced pattern it refers to, the reference first in the markup: its own block is the source, of the levels, the table and the form',
-	array( $own_and_ref['levels'] === $defaults, array_column( $own_and_ref['form'], 'name' ), $own_and_ref['table'] ),
-	array( true, array( 'Friend', 'Supporter', 'Backer', 'Champion', 'Partner' ), 1 ) );
+	array( $own_and_ref['levels'] === $examples, array_column( $own_and_ref['form'], 'name' ), $own_and_ref['table'] ),
+	array( true, array( 'Example level one', 'Example level two' ), 1 ) );
 
 // Theme 1.32.1, the final review: core's block visibility (WordPress 7.0 and later). An Administrator can
 // hide any block in the Site Editor, from the block's menu, which saves `"metadata":{"blockVisibility":false}`
@@ -1303,44 +1242,44 @@ function what_each_says( $content ) {
 	);
 }
 
-$levels_markup  = (string) theme_call( 'wpcredits_partner_levels_markup', $defaults );
-$hide_supporter = static function ( $visible ) use ( $levels_markup ) {
-	return hidden_in( $levels_markup, '<!-- wp:wpcredits/partner-level {"name":"Supporter"', $visible );
+$levels_markup  = (string) theme_call( 'wpcredits_partner_levels_markup', $examples );
+$hide_first = static function ( $visible ) use ( $levels_markup ) {
+	return hidden_in( $levels_markup, '<!-- wp:wpcredits/partner-level {"name":"Example level one"', $visible );
 };
-$with_levels    = static function ( $markup ) use ( $levels_markup ) {
-	return partners_template( str_replace( $levels_markup, $markup, wpcredits_test_pattern( 'partners-levels.php' ) ) );
+$with_levels    = static function ( $markup ) {
+	return wpcredits_test_example_template( wpcredits_test_example_sections( $markup ) );
 };
-$four           = array( 'Friend', 'Backer', 'Champion', 'Partner' );
-$five           = array_column( $defaults, 'name' );
+$one            = array( 'Example level two' );
+$both           = array_column( $examples, 'name' );
 
-$hidden_level    = what_each_says( $with_levels( $hide_supporter( false ) ) );
-$level_on_phones = what_each_says( $with_levels( $hide_supporter( array( 'viewport' => array( 'mobile' => false ) ) ) ) );
-$phone_page      = with_saved( $with_levels( $hide_supporter( array( 'viewport' => array( 'mobile' => false ) ) ) ) )['page'];
+$hidden_level    = what_each_says( $with_levels( $hide_first( false ) ) );
+$level_on_phones = what_each_says( $with_levels( $hide_first( array( 'viewport' => array( 'mobile' => false ) ) ) ) );
+$phone_page      = with_saved( $with_levels( $hide_first( array( 'viewport' => array( 'mobile' => false ) ) ) ) )['page'];
 
-ck( 'a level an Administrator hid is no level: the page draws four cards, the table four columns and the rows of their items alone, and the plugin\'s form is handed the same four; a level hidden on phones only stays a level in all three, its card drawn with core\'s class that hides it at that size',
+ck( 'a level an Administrator hid is no level: the page draws the other card, the table its column and the rows of its items alone, and the plugin\'s form is handed it alone; a level hidden on phones only stays a level in all three, its card drawn with core\'s class that hides it at that size',
 	array(
 		array( $hidden_level['levels'], $hidden_level['cards'], $hidden_level['table'], $hidden_level['form'], $hidden_level['rows'] === $hidden_level['items'], count( $hidden_level['rows'] ) ),
 		array( $level_on_phones['levels'], $level_on_phones['cards'], $level_on_phones['table'], $level_on_phones['form'], count( $level_on_phones['rows'] ) ),
 		substr_count( $phone_page, '<li class="wpc-partners-level wp-block-hidden-mobile">' ),
 	),
 	array(
-		array( $four, $four, $four, $four, true, 12 ),
-		array( $five, $five, $five, $five, 15 ),
+		array( $one, $one, $one, $one, true, 5 ),
+		array( $both, $both, $both, $both, 10 ),
 		1,
 	) );
 
 $none_said     = array( 'levels' => array(), 'cards' => array(), 'table' => array(), 'form' => array(), 'rows' => array(), 'items' => array() );
 $levels_hidden = what_each_says( $with_levels( hidden_in( $levels_markup, '<!-- wp:wpcredits/partner-levels -->' ) ) );
-$group_hidden  = what_each_says( hidden_in( partners_template(), '<!-- wp:group {"align":"wide","anchor":"levels"', false ) );
-$main_hidden   = what_each_says( hidden_in( partners_template(), '<!-- wp:group {"tagName":"main"', false ) );
+$group_hidden  = what_each_says( hidden_in( wpcredits_test_example_template(), '<!-- wp:group {"align":"wide","anchor":"levels"', false ) );
+$main_hidden   = what_each_says( hidden_in( wpcredits_test_example_template(), '<!-- wp:group {"tagName":"main"', false ) );
 $with_31_cards = what_each_says( $with_levels( hidden_in( $levels_markup, '<!-- wp:wpcredits/partner-levels -->' ) . "\n\n" . hidden_in( '<!-- wp:html -->' . "\n" . grid_of( $fixture ) . "\n" . '<!-- /wp:html -->', '<!-- wp:html -->' ) ) );
 $phones_markup = $with_levels( hidden_in( $levels_markup, '<!-- wp:wpcredits/partner-levels -->', array( 'viewport' => array( 'mobile' => false, 'tablet' => false ) ) ) );
 $levels_phones = what_each_says( $phones_markup );
 $phones_grid   = substr_count( with_saved( $phones_markup )['page'], '<ul class="wpc-partners-levels__grid wp-block-hidden-mobile wp-block-hidden-tablet">' );
 
-ck( 'a levels block an Administrator hid, or the group around it, or the page\'s main around that: no card, no table, and the plugin\'s form is handed no level, so it names the Partners page; the same beside 1.31\'s cards in a hidden Custom HTML block, which the reading does not fall back to; a levels block hidden on phones and tablets only keeps its five levels',
+ck( 'a levels block an Administrator hid, or the group around it, or the page\'s main around that: no card, no table, and the plugin\'s form is handed no level, so it names the Partners page; the same beside 1.31\'s cards in a hidden Custom HTML block, which the reading does not fall back to; a levels block hidden on phones and tablets only keeps its two levels',
 	array( $levels_hidden, $group_hidden, $main_hidden, $with_31_cards, array( $levels_phones['levels'], $levels_phones['cards'], $levels_phones['table'], $levels_phones['form'], $phones_grid ) ),
-	array( $none_said, $none_said, $none_said, $none_said, array( $five, $five, $five, $five, 1 ) ) );
+	array( $none_said, $none_said, $none_said, $none_said, array( $both, $both, $both, $both, 1 ) ) );
 
 $GLOBALS['synced'] = array();
 synced( 501, $levels_group_markup );
@@ -1349,7 +1288,7 @@ synced( 511, hidden_in( $levels_group_markup, '<!-- wp:group {"align":"wide","an
 
 $ref_hidden    = read_with_table( $in_template( hidden_in( '<!-- wp:block {"ref":501} /-->', '<!-- wp:block {', false ) ) );
 $in_ref_hidden = read_with_table( $in_template( '<!-- wp:block {"ref":511} /-->' ) );
-$shown_after   = read_with_table( str_replace( $levels_group_markup, hidden_in( $levels_group_markup, '<!-- wp:group {"align":"wide","anchor":"levels"', false ) . "\n\n" . '<!-- wp:block {"ref":504} /-->', partners_template() ) );
+$shown_after   = read_with_table( str_replace( $levels_group_markup, hidden_in( $levels_group_markup, '<!-- wp:group {"align":"wide","anchor":"levels"', false ) . "\n\n" . '<!-- wp:block {"ref":504} /-->', wpcredits_test_example_template() ) );
 
 $GLOBALS['synced'] = array();
 theme_call( 'wpcredits_partner_levels_reset' );
@@ -1363,7 +1302,7 @@ ck( 'a synced pattern holding the levels, hidden where the template refers to it
 	array(
 		array( array(), array(), 0 ),
 		array( array(), array(), 0 ),
-		array( array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ), array( 'Friend', 'Sustainer', 'Backer', 'Champion', 'Partner', 'Patron' ), 1 ),
+		array( array( 'Example renamed level', 'Example level two', 'Example level three' ), array( 'Example renamed level', 'Example level two', 'Example level three' ), 1 ),
 	) );
 
 remove_filter( 'render_block', 'wpcredits_test_block_visibility', 10 );
@@ -1375,12 +1314,12 @@ remove_filter( 'render_block', 'wpcredits_test_block_visibility', 10 );
 $draft_copies = array();
 
 foreach ( array( 'draft', 'auto-draft', 'trash' ) as $not_drawn ) {
-	$draft_copies[ $not_drawn ] = with_saved( partners_template( str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), '<!-- wp:wpcredits/partner-levels /-->', $pattern ) ), $not_drawn )['levels'] === $defaults;
+	$draft_copies[ $not_drawn ] = with_saved( wpcredits_test_example_template(), $not_drawn )['levels'];
 }
 
-ck( 'a saved copy of the Partners template that WordPress does not draw is not the template in use, so the theme\'s file is, and its levels the defaults: a copy in draft, auto-draft or the trash; only a published copy is',
-	array( $draft_copies, with_saved( partners_template( str_replace( (string) theme_call( 'wpcredits_partner_levels_markup', $defaults ), '<!-- wp:wpcredits/partner-levels /-->', $pattern ) ), 'publish' )['levels'] ),
-	array( array_fill_keys( array( 'draft', 'auto-draft', 'trash' ), true ), array() ) );
+ck( 'a saved copy of the Partners template that WordPress does not draw is not the template in use, so the theme\'s file is, which has no levels: a copy in draft, auto-draft or the trash; only a published copy is',
+	array( $draft_copies, with_saved( wpcredits_test_example_template(), 'publish' )['levels'] === $examples ),
+	array( array_fill_keys( array( 'draft', 'auto-draft', 'trash' ), array() ), true ) );
 
 // Theme 1.32.1: an item that is only a no-break space says nothing, though PHP's trim keeps it: the editor's
 // own trim (tidy()) drops it from the list, so the page, the table and the form leave it out as well.
@@ -1411,11 +1350,11 @@ $rich = with_saved(
 	levels_block(
 		array(
 			array(
-				'name'   => '<strong>Friend</strong> &amp; co',
-				'amount' => 'In-kind, <em>through</em> Five for the Future',
-				'short'  => 'In-kind',
+				'name'   => '<strong>Example one</strong> &amp; co',
+				'amount' => '123 a year, <em>paid</em> by card',
+				'short'  => '123',
 				'tag'    => 'Funds &amp; names',
-				'lead'   => 'For companies,<br>sponsoring mentors.',
+				'lead'   => 'For companies,<br>large and small.',
 				'items'  => array( 'Partners&#039; report', '<b>Bold</b> claim', '   ' ),
 			),
 			array(
@@ -1423,7 +1362,7 @@ $rich = with_saved(
 				'items' => array( 'A draft level, with no name' ),
 			),
 			array(
-				'name' => 'Supporter',
+				'name' => 'Example two',
 				'tag'  => '<strong> </strong>',
 			),
 		)
@@ -1434,14 +1373,14 @@ ck( 'what the plugin is handed is plain text, as it escapes what it prints: the 
 	$rich['form'],
 	array(
 		array(
-			'name'   => 'Friend & co',
-			'amount' => 'In-kind, through Five for the Future',
-			'lead'   => 'For companies, sponsoring mentors.',
+			'name'   => 'Example one & co',
+			'amount' => '123 a year, paid by card',
+			'lead'   => 'For companies, large and small.',
 			'items'  => array( 'Partners\' report', '<b>Bold</b> claim' ),
 			'tag'    => 'Funds & names',
 		),
 		array(
-			'name'   => 'Supporter',
+			'name'   => 'Example two',
 			'amount' => '',
 			'lead'   => '',
 			'items'  => array(),
@@ -1450,7 +1389,7 @@ ck( 'what the plugin is handed is plain text, as it escapes what it prints: the 
 
 ck( 'the levels the theme reads keep what the blocks hold, texts as rich text keeps them, for the page to draw',
 	array_column( (array) $rich['levels'], 'name' ),
-	array( '<strong>Friend</strong> &amp; co', 'Supporter' ) );
+	array( '<strong>Example one</strong> &amp; co', 'Example two' ) );
 
 // Theme 1.32.1, the final review: an item is plain text, typed in the level's settings and printed by the
 // page and the table with esc_html(), so an angle bracket in it is a character. The form is handed it as
@@ -1459,7 +1398,7 @@ ck( 'the levels the theme reads keep what the blocks hold, texts as rich text ke
 // (it does not encode one again), so a browser shows "A &amp; B" as "A & B"; the stand-in's encodes it
 // again, so what the page shows is worked out here as core prints it.
 $angled_items = array( 'Up to <5 students', '<3 mentors', 'A &amp; B', 'Two   spaces' );
-$angled       = with_saved( levels_block( array( array( 'name' => '<strong>Friend</strong>', 'items' => $angled_items ) ) ) . wpcredits_partner_glance_markup() );
+$angled       = with_saved( levels_block( array( array( 'name' => '<strong>Example one</strong>', 'items' => $angled_items ) ) ) . wpcredits_partner_glance_markup() );
 $angled_px    = dom_of( $angled['page'] );
 $as_core      = array_map( static function ( $item ) { return found( dom_of( '<li>' . htmlspecialchars( $item, ENT_QUOTES, 'UTF-8', false ) . '</li>' ), '//li' )[0]; }, $angled_items );
 
@@ -1476,7 +1415,7 @@ ck( 'an item reaches the plugin\'s form as the page shows it: "Up to <5 students
 		true,
 		array( 'Up to <5 students', '<3 mentors' ),
 		array( 'Up to <5 students', '<3 mentors' ),
-		'Friend',
+		'Example one',
 	) );
 
 echo "\n=== The table: its rows and its words ===\n";
@@ -1525,7 +1464,7 @@ function rows_of( DOMXPath $xpath ) {
 }
 
 $two = array(
-	array( 'name' => 'Low', 'short' => '$1', 'items' => array( 'A', 'B' ) ),
+	array( 'name' => 'Low', 'short' => '1', 'items' => array( 'A', 'B' ) ),
 	array( 'name' => 'High', 'short' => '', 'items' => array( 'C' ) ),
 );
 $two_px = dom_of( glance_with( $two ) );
@@ -1537,7 +1476,7 @@ ck( 'a row for every item of every level, the lowest level\'s first, Yes from th
 		count( $two_px->query( '//thead//span[@class="wpc-partners-glance__amount"]' ) ),
 	),
 	array(
-		array( 'Recognition', 'Low $1', 'High' ),
+		array( 'Recognition', 'Low 1', 'High' ),
 		array( array( 'A', 'Yes', 'Yes' ), array( 'B', 'Yes', 'Yes' ), array( 'C', 'No', 'Yes' ) ),
 		1,
 	) );
@@ -1572,11 +1511,11 @@ ck( 'the head word and the two cell words: as typed in the block, and with none 
 
 echo "\n=== Reading 1.31's cards, and writing the blocks ===\n";
 
-ck( 'live\'s saved copy reads as the five levels exactly as the theme ships them: each its name, amount, tag, lead and items from the cards, and its short amount from the table\'s head, by column',
-	theme_call( 'wpcredits_partner_levels_from_html', $fixture ) === $defaults, true );
+ck( 'a template as 1.31.11 saved it reads as its five levels exactly: each its name, amount, tag, lead and items from the cards, and its short amount from the table\'s head, by column',
+	theme_call( 'wpcredits_partner_levels_from_html', $fixture ) === $levels_131, true );
 
 $cards_only = theme_call( 'wpcredits_partner_levels_from_html', grid_of( $fixture ) );
-$edited_31  = theme_call( 'wpcredits_partner_levels_from_html', '<ul class="wpc-partners-levels__grid"><li class="wpc-partners-level"><h3 class="wpc-partners-level__name">Friend &amp; co <span class="wpc-partners-tag"> In  kind </span></h3><p class="wpc-partners-level__lead">For <strong>companies</strong>.</p><ul class="wpc-partners-level__items"><li> One </li><li></li></ul></li><li class="wpc-partners-level"><h3 class="wpc-partners-level__name"> </h3></li></ul>' );
+$edited_31  = theme_call( 'wpcredits_partner_levels_from_html', '<ul class="wpc-partners-levels__grid"><li class="wpc-partners-level"><h3 class="wpc-partners-level__name">Example one &amp; co <span class="wpc-partners-tag"> Example  tag </span></h3><p class="wpc-partners-level__lead">For <strong>companies</strong>.</p><ul class="wpc-partners-level__items"><li> One </li><li></li></ul></li><li class="wpc-partners-level"><h3 class="wpc-partners-level__name"> </h3></li></ul>' );
 
 ck( 'cards with no table have no short amount; an Administrator\'s edit of the markup is read as plain text, spaces run together, an empty item and a level with no name left out; markup with no cards reads as no levels',
 	array(
@@ -1587,22 +1526,22 @@ ck( 'cards with no table have no short amount; an Administrator\'s edit of the m
 	),
 	array(
 		array_merge( array_fill( 0, 4, array( 'name', 'amount', 'lead', 'items' ) ), array( array( 'name', 'amount', 'tag', 'lead', 'items' ) ) ),
-		array( array( 'name' => 'Friend & co', 'amount' => '', 'tag' => 'In kind', 'lead' => 'For companies.', 'items' => array( 'One' ) ) ),
+		array( array( 'name' => 'Example one & co', 'amount' => '', 'tag' => 'Example tag', 'lead' => 'For companies.', 'items' => array( 'One' ) ) ),
 		array(),
 		array(),
 	) );
 
 $special = array(
 	array(
-		'name'   => 'Friend & <co>',
-		'amount' => '$5,000 a year',
-		'short'  => '$5,000',
+		'name'   => 'Example one & <co>',
+		'amount' => '123 a year',
+		'short'  => '123',
 		'tag'    => 'Funds "names"',
 		'lead'   => 'Everything & more:',
 		'items'  => array( 'A & B', 'C' ),
 	),
 	array(
-		'name'   => 'Supporter',
+		'name'   => 'Example two',
 		'amount' => '',
 		'lead'   => '',
 		'tag'    => '',
@@ -1619,8 +1558,8 @@ ck( 'the levels block as the Site Editor saves it: a level block for each level,
 	),
 	array(
 		array(
-			array( 'name' => 'Friend &amp; &lt;co&gt;', 'amount' => '$5,000 a year', 'short' => '$5,000', 'tag' => 'Funds &quot;names&quot;', 'lead' => 'Everything &amp; more:', 'items' => array( 'A & B', 'C' ) ),
-			array( 'name' => 'Supporter' ),
+			array( 'name' => 'Example one &amp; &lt;co&gt;', 'amount' => '123 a year', 'short' => '123', 'tag' => 'Funds &quot;names&quot;', 'lead' => 'Everything &amp; more:', 'items' => array( 'A & B', 'C' ) ),
+			array( 'name' => 'Example two' ),
 		),
 		'<!-- wp:wpcredits/partner-levels /-->',
 		'<!-- wp:wpcredits/partner-glance /-->',

@@ -74,7 +74,7 @@
 						el( components.TextControl, {
 							label: __( 'Short amount', 'wpcredits-theme' ),
 							value: attributes.short || '',
-							help: __( 'The amount the Levels at a glance table shows under the level\'s name, such as $5,000.', 'wpcredits-theme' ),
+							help: __( 'The amount the Levels at a glance table shows under the level\'s name: shorter than the amount on its card, as the table is narrow.', 'wpcredits-theme' ),
 							onChange: set( 'short' ),
 							__nextHasNoMarginBottom: true,
 							__next40pxDefaultSize: true,

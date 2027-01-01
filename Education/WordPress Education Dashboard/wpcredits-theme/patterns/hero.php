@@ -34,11 +34,11 @@
 
 <!-- wp:buttons {"className":"wpc-hero__actions","style":{"spacing":{"blockGap":"12px"}}} -->
 <div class="wp-block-buttons wpc-hero__actions"><!-- wp:button {"className":"wpc-button--large"} -->
-<div class="wp-block-button wpc-button--large"><a class="wp-block-button__link wp-element-button" href="#"><?php esc_html_e( 'Apply as a student', 'wpcredits-theme' ); ?></a></div>
+<div class="wp-block-button wpc-button--large"><a class="wp-block-button__link wp-element-button" href="https://make.wordpress.org/community/handbook/education/credits/student-guide/" target="_blank" rel="noopener"><?php esc_html_e( 'Apply as a student', 'wpcredits-theme' ); ?></a></div>
 <!-- /wp:button -->
 
 <!-- wp:button {"className":"is-style-outline wpc-button--large"} -->
-<div class="wp-block-button is-style-outline wpc-button--large"><a class="wp-block-button__link wp-element-button" href="#"><?php esc_html_e( 'Become a mentor', 'wpcredits-theme' ); ?></a></div>
+<div class="wp-block-button is-style-outline wpc-button--large"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( wpcredits_mentor_application_url() ); ?>"><?php esc_html_e( 'Become a mentor', 'wpcredits-theme' ); ?></a></div>
 <!-- /wp:button --></div>
 <!-- /wp:buttons --></div>
 <!-- /wp:column -->

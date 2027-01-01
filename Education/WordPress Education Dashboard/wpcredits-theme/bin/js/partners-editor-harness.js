@@ -248,7 +248,7 @@ function notes( tree ) {
 
 /* ---- the table ------------------------------------------------------------------------------ */
 
-scenario( 'the table in the editor is the server\'s for today\'s five levels: the same head, the same fifteen rows, the same Yes and No', CASES.today.drawn, () => table( glance( CASES.today.levels ) ) );
+scenario( 'the table in the editor is the server\'s for today\'s two levels: the same head, the same ten rows, the same Yes and No', CASES.today.drawn, () => table( glance( CASES.today.levels ) ) );
 
 scenario( 'an edit of the levels shows in the table at once, as the server draws it: a renamed level, an item added, a short amount taken out, a level with no name left out', CASES.edited.drawn, () => table( glance( CASES.edited.levels ) ) );
 
@@ -258,10 +258,10 @@ scenario( 'with no Partner levels block in the template, a note where the table 
 	return [ table( tree ), notes( tree ) ];
 } );
 
-scenario( 'the note says what the page shows, wherever the block is placed: the table of the Partners template in use, which the server draws on another page too, or nothing while that template shows no levels', [ true, null, 'This editor shows no Partner levels block to draw the table from. On the page, the table compares the levels of the Partners template in use, and is left out while that template shows none.' ], () => {
+scenario( 'the note says what the page shows, wherever the block is placed: the table of the Partners template in use, which the server draws on another page too, or nothing while that template shows no levels, a saved one or the theme\'s own file', [ true, null, null, 'This editor shows no Partner levels block to draw the table from. On the page, the table compares the levels of the Partners template in use, and is left out while that template shows none.' ], () => {
 	const tree = glance( null );
 
-	return [ null !== CASES.elsewhere.drawn && CASES.elsewhere.drawn.head.length === CASES.today.drawn.head.length, CASES.elsewhere.none, all( tree, ( node ) => 'p' === node.type && 'wpc-partners-glance__note' === node.props.className ).map( said )[ 0 ] ];
+	return [ null !== CASES.elsewhere.drawn && CASES.elsewhere.drawn.head.length === CASES.today.drawn.head.length, CASES.elsewhere.none, CASES.elsewhere.file, all( tree, ( node ) => 'p' === node.type && 'wpc-partners-glance__note' === node.props.className ).map( said )[ 0 ] ];
 } );
 
 scenario( 'the block\'s settings name the levels the table is drawn from as the Partners template\'s, true on any page it is placed on', [ 'The table is drawn from the Partner levels of the Partners template in use: a level\'s name, short amount and what it includes are edited there.' ], () => {
@@ -281,9 +281,9 @@ scenario( 'with the levels emptied, or no level including anything, a note and n
 
 const HIDDEN = { metadata: { blockVisibility: false } };
 
-scenario( 'a level hidden from its block\'s menu is left out of the table, as the server leaves it out: four levels in the head, and the rows of their items alone', [ 5, CASES.hidden.drawn ], () => [ CASES.hidden.drawn.head.length, table( glance( CASES.hidden.levels ) ) ] );
+scenario( 'a level hidden from its block\'s menu is left out of the table, as the server leaves it out: the other level in the head, and the rows of its items alone', [ 2, CASES.hidden.drawn ], () => [ CASES.hidden.drawn.head.length, table( glance( CASES.hidden.levels ) ) ] );
 
-scenario( 'a level hidden on phones only stays in the table, as the page still shows its card at the other sizes', [ 6, CASES.onPhones.drawn ], () => [ CASES.onPhones.drawn.head.length, table( glance( CASES.onPhones.levels ) ) ] );
+scenario( 'a level hidden on phones only stays in the table, as the page still shows its card at the other sizes', [ 3, CASES.onPhones.drawn ], () => [ CASES.onPhones.drawn.head.length, table( glance( CASES.onPhones.levels ) ) ] );
 
 scenario( 'a Partner levels block hidden, or in a group that is hidden, is no levels block: a note and no table, as the server draws none', [ null, null, 1, null, null, 1 ], () => {
 	const own = glanceOn( holding( CASES.today.levels, HIDDEN ) );
@@ -363,9 +363,8 @@ function level( attributes, isSelected, onChange ) {
 	return editor( holding( null ), {} ).registered[ 'wpcredits/partner-level' ].edit( { attributes, isSelected: !! isSelected, setAttributes: onChange || ( () => {} ) } );
 }
 
-scenario( 'a level is drawn as its card: the program class and the tag after the name for a level with a tag, its amount, its lead and its list of what it includes', [ 'wpc-partners-level wpc-partners-level--program', [ 'Partner', 'Funds a named program' ], 'From $30,000 a year', 3 ], () => {
-	const partner = CASES.today.levels[ 4 ];
-	const tree = level( partner );
+scenario( 'a level is drawn as its card: the program class and the tag after the name for a level with a tag, its amount, its lead and its list of what it includes', [ 'wpc-partners-level wpc-partners-level--program', [ 'Example level two', 'Example tag' ], 'From 456 a year', 5 ], () => {
+	const tree = level( CASES.today.levels[ 1 ] );
 	const card = all( tree, tag( 'li' ) )[ 0 ];
 
 	return [
@@ -377,7 +376,7 @@ scenario( 'a level is drawn as its card: the program class and the tag after the
 } );
 
 scenario( 'a level with no tag shows none and no program class, but a tag field while it is selected; with no items, a hint in place of the list', [ 'wpc-partners-level', 1, 2, 0, 1 ], () => {
-	const plain = { name: 'Friend', tag: ' ', items: [] };
+	const plain = { name: 'Example level', tag: ' ', items: [] };
 	const idle = level( plain, false );
 	const selected = level( plain, true );
 
@@ -390,15 +389,15 @@ scenario( 'a level with no tag shows none and no program class, but a tag field 
 	];
 } );
 
-scenario( 'its short amount and its items, one to a line, are in its settings; the items typed keep what is typed until the field loses the focus, then each is trimmed and an empty one goes', [ '$5,000', 'Logo\nBadge', [ { items: [ ' Logo ', '', 'Badge' ] } ], [ { items: [ 'Logo', 'Badge' ] } ] ], () => {
+scenario( 'its short amount and its items, one to a line, are in its settings; the items typed keep what is typed until the field loses the focus, then each is trimmed and an empty one goes', [ '123', 'Logo\nBadge', [ { items: [ ' Logo ', '', 'Badge' ] } ], [ { items: [ 'Logo', 'Badge' ] } ] ], () => {
 	const typed = [];
-	const tree = level( { name: 'Supporter', short: '$5,000', items: [ 'Logo', 'Badge' ] }, true, ( change ) => typed.push( change ) );
+	const tree = level( { name: 'Example level', short: '123', items: [ 'Logo', 'Badge' ] }, true, ( change ) => typed.push( change ) );
 	const short = all( tree, named( 'TextControl' ), true )[ 0 ];
 	const items = all( tree, named( 'TextareaControl' ), true )[ 0 ];
 	const blurred = [];
 
 	items.props.onChange( ' Logo \n\nBadge' );
-	all( level( { name: 'Supporter', items: [ ' Logo ', '', 'Badge' ] }, true, ( change ) => blurred.push( change ) ), named( 'TextareaControl' ), true )[ 0 ].props.onBlur();
+	all( level( { name: 'Example level', items: [ ' Logo ', '', 'Badge' ] }, true, ( change ) => blurred.push( change ) ), named( 'TextareaControl' ), true )[ 0 ].props.onBlur();
 
 	return [ short.props.value, items.props.value, typed, blurred ];
 } );

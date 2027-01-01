@@ -38,7 +38,7 @@
 	margin: 0 0 26px;
 }
 
-/* The two figures, one above the other between card hairlines, as the hub's figures row draws them
+/* The figures, one above the other between card hairlines, as the hub's figures row draws them
    side by side: the number in the serif at 56px, its label in Inter. */
 .wpc-partners-figures {
 	border-bottom: 1px solid var( --wpc-line-card );
@@ -77,7 +77,7 @@
 }
 
 /* ==========================================================================
-   Cards: what support funds, the levels
+   Cards: a row of three, the levels
    ========================================================================== */
 
 /* The cards are lists: no bullets, no indent, 16px apart, as the hub's program cards. */
@@ -104,7 +104,7 @@
 		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
 	}
 
-	/* The Partner level, a program of its own, across both columns. */
+	/* A level with a tag, across both columns. */
 	.wpc-partners-levels__grid .wpc-partners-level--program {
 		grid-column: 1 / -1;
 	}
@@ -135,7 +135,7 @@
 	margin: 0;
 }
 
-/* "2027 is a pilot year": a hairline box above the levels, no tint, as the hub draws no panel. */
+/* The note above the levels: a hairline box, no tint, as the hub draws no panel. */
 .wp-block-group.wpc-partners-pilot {
 	border: 1px solid var( --wpc-line-card );
 	border-radius: var( --wpc-radius-control );
@@ -215,7 +215,7 @@
 	padding-bottom: 0;
 }
 
-/* The Partner level's tag, in the hub's tag shape, in the brand blue on its tint. */
+/* A level's tag, in the hub's tag shape, in the brand blue on its tint. */
 .wpc-partners-tag {
 	background: var( --wpc-brand-tint );
 	border: 1px solid var( --wpc-brand-border );
@@ -293,7 +293,7 @@
 }
 
 /* ==========================================================================
-   Products and student work, the founding members, the listing, the close
+   The columns, the card under them, the listing, the close
    ========================================================================== */
 
 .wp-block-columns.wpc-partners-commons__cols {
@@ -304,7 +304,7 @@
 	margin-bottom: 0;
 }
 
-/* The founding members' card: the hub's card, its head inside. */
+/* The card under the columns: the hub's card, its head inside. */
 .wpc-partners-founding__card .wpc-hub-head {
 	margin-bottom: 0;
 }

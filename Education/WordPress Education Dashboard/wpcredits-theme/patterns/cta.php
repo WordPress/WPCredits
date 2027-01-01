@@ -22,10 +22,6 @@ if ( '' !== $wpcredits_page ) {
 	$wpcredits_target = is_user_logged_in() ? $wpcredits_page : wp_login_url( $wpcredits_page );
 }
 
-$wpcredits_lede = is_user_logged_in()
-	? __( 'Your students, their details and your call notes are on one page.', 'wpcredits-theme' )
-	: __( 'Your students, their details and your call notes are on one page. Sign in and it opens straight away.', 'wpcredits-theme' );
-
 ?>
 <!-- wp:group {"align":"wide","className":"wpc-cta","backgroundColor":"brand","style":{"spacing":{"padding":{"top":"40px","bottom":"40px","left":"40px","right":"40px"},"margin":{"bottom":"48px"}},"border":{"radius":"12px"}},"layout":{"type":"flex","flexWrap":"wrap","justifyContent":"space-between","verticalAlignment":"center"}} -->
 <div class="wp-block-group alignwide wpc-cta has-brand-background-color has-background" style="border-radius:12px;margin-bottom:48px;padding:40px"><!-- wp:group {"className":"wpc-cta__copy","layout":{"type":"constrained"}} -->
@@ -34,7 +30,7 @@ $wpcredits_lede = is_user_logged_in()
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"textColor":"brand-tint","fontSize":"small","style":{"typography":{"lineHeight":"1.57"},"spacing":{"margin":{"top":"0","bottom":"0"}}}} -->
-<p class="has-brand-tint-color has-text-color has-small-font-size" style="margin-top:0;margin-bottom:0;line-height:1.57"><?php echo esc_html( $wpcredits_lede ); ?></p>
+<p class="has-brand-tint-color has-text-color has-small-font-size" style="margin-top:0;margin-bottom:0;line-height:1.57"><?php esc_html_e( 'Your students, their details and your call notes are on one page.', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 

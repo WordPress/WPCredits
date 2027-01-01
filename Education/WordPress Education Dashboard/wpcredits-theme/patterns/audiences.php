@@ -18,7 +18,7 @@ $wpcredits_audiences = array(
 		'icon'  => 'people',
 		'tone'  => 'blue',
 		'title' => __( 'Students', 'wpcredits-theme' ),
-		'text'  => __( 'Join an internship track - In Sensei or In Sensei 50h - with a mentor assigned to you.', 'wpcredits-theme' ),
+		'text'  => __( 'Join an internship track with a mentor assigned to you.', 'wpcredits-theme' ),
 	),
 	array(
 		'icon'  => 'comment',

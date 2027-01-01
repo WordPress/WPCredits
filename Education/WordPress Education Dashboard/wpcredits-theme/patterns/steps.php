@@ -37,7 +37,7 @@ $wpcredits_steps = array(
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"className":"wpc-section__more","fontSize":"small","style":{"typography":{"fontWeight":"500"},"spacing":{"margin":{"top":"0","bottom":"0"}}}} -->
-<p class="wpc-section__more has-small-font-size" style="margin-top:0;margin-bottom:0;font-weight:500"><a href="#"><?php esc_html_e( 'Read the handbook', 'wpcredits-theme' ); ?> →</a></p>
+<p class="wpc-section__more has-small-font-size" style="margin-top:0;margin-bottom:0;font-weight:500"><a href="https://make.wordpress.org/community/handbook/education/credits/" target="_blank" rel="noopener"><?php esc_html_e( 'Read the handbook', 'wpcredits-theme' ); ?> →</a></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 

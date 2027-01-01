@@ -32,17 +32,17 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:heading -->
-<h2 class="wp-block-heading"><?php esc_html_e( 'Every education program, in one list', 'wpcredits-theme' ); ?></h2>
+<h2 class="wp-block-heading"><?php esc_html_e( 'Find your starting point', 'wpcredits-theme' ); ?></h2>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"className":"wpc-hub-lede"} -->
-<p class="wpc-hub-lede"><?php esc_html_e( 'Programs are free unless noted. You don\'t need to take them in order, but each one is designed to lead into the next.', 'wpcredits-theme' ); ?></p>
+<p class="wpc-hub-lede"><?php esc_html_e( 'Pick the program that fits where you are today, then keep going.', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 
 <?php echo wpcredits_hub_program_index_markup( wpcredits_hub_programs() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Block markup, its texts escaped as they are written. ?>
 
-<?php echo wpcredits_hub_course_bands_markup( wpcredits_hub_programs() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Block markup, its texts escaped as they are written. ?>
+<?php echo wpcredits_hub_course_bands_markup( wpcredits_hub_programs(), __( 'Compare the five courses below.', 'wpcredits-theme' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Block markup, its texts escaped as they are written. ?>
 
 
 <!-- wp:group {"className":"wpc-hub-fit","layout":{"type":"default"}} -->
@@ -56,7 +56,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"className":"wpc-hub-lede"} -->
-<p class="wpc-hub-lede"><?php esc_html_e( 'You work in the area of WordPress that fits your degree, so a design student shows design work and a CS student shows reviewed code.', 'wpcredits-theme' ); ?></p>
+<p class="wpc-hub-lede"><?php esc_html_e( 'Whatever you study, there’s a place for you in WordPress.', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph --></div>
 <!-- /wp:group -->
 

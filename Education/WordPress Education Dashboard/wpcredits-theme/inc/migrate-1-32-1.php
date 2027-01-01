@@ -18,12 +18,12 @@
  *   block, its levels read from that markup, the short amounts from the table's head, so an
  *   Administrator's edits there are kept. A well-formed grid that holds no level (every card removed,
  *   or none with a name) becomes the emptied block, so the page and the sponsor application still show
- *   none; the theme's own levels are written only for markup that is not a readable grid, and that is
- *   said. The Custom HTML block that holds the table becomes the Levels at a glance block, which draws
- *   the table from those levels, its head word and its two cell words kept where an Administrator
- *   changed them, but only where there are levels to draw it from: the cards converted in the same run,
- *   or a levels block the template already holds. A table without either stays its Custom HTML block,
- *   still shown;
+ *   none. Markup that is not a readable grid stays as it is, its Custom HTML block still shown, and that
+ *   is said: the levels are the site's content, and the theme has none of its own to write there. The
+ *   Custom HTML block that holds the table becomes the Levels at a glance block, which draws the table
+ *   from those levels, its head word and its two cell words kept where an Administrator changed them, but
+ *   only where there are levels to draw it from: the cards converted in the same run, or a levels block
+ *   the template already holds. A table without either stays its Custom HTML block, still shown;
  * - in the Education Hub template, a Program index that holds Program cards and is not marked gains
  *   `"editable":true`, written first among its attributes as the Site Editor writes them. The page draws
  *   it as it did; the mark only tells an index an Administrator emptied from the 1.31 index.
@@ -67,11 +67,10 @@ const WPCREDITS_MIGRATE_1_32_1_SLUGS = array( 'page-partners', 'page-education-h
  * @return array{content: string, changed: string[], skipped: string[]} The content; what was replaced
  *         (`partner-levels`, `partner-levels-emptied` for a grid that holds no level, `partner-glance`,
  *         `program-index-marked`); and why a part was left (`partner-levels-done`,
- *         `partner-levels-missing`, `partner-glance-done`, `partner-glance-missing`,
- *         `partner-glance-no-levels`, `program-index-marked-done`, `program-index-emptied`,
- *         `program-index-legacy`, `program-index-missing`, `other-template`), or, with `partner-levels`
- *         changed, `partner-levels-unreadable`: the markup is not a readable grid, so the theme's own
- *         levels were written.
+ *         `partner-levels-missing`, `partner-levels-unreadable` for markup that is not a readable grid,
+ *         `partner-glance-done`, `partner-glance-missing`, `partner-glance-no-levels`,
+ *         `program-index-marked-done`, `program-index-emptied`, `program-index-legacy`,
+ *         `program-index-missing`, `other-template`).
  */
 function wpcredits_migrate_1_32_1_content( $content, $slug ) {
 	$result = array(
@@ -103,11 +102,12 @@ function wpcredits_migrate_1_32_1_content( $content, $slug ) {
  * from an editor of 1.32.1, the only one that can insert them: a Custom HTML block beside it that holds
  * the same part is an Administrator's own, not a stale tab's, and is left whole.
  *
- * The cards' grid that holds no level, well formed, becomes the emptied levels block: the theme's levels
- * written there would put back levels an Administrator removed, on the page and in the sponsor
- * application. The table becomes its block only where there are levels to draw it from, the cards
- * converted here or a levels block already in the template: the block draws nothing without them,
- * where the Custom HTML block shows the table.
+ * The cards' grid that holds no level, well formed, becomes the emptied levels block, so the page and the
+ * sponsor application show none, as an Administrator left them. Markup that is not a readable grid is
+ * left whole: what it says stays on the page, where a block with no level would draw nothing. The table
+ * becomes its block only where there are levels to draw it from, the cards converted here or a levels
+ * block already in the template: the block draws nothing without them, where the Custom HTML block shows
+ * the table.
  *
  * A Custom HTML block an Administrator hid in the Site Editor, or named, carries that in its metadata:
  * the block that replaces it carries the same metadata (theme 1.32.2), so a hidden part stays hidden;
@@ -145,6 +145,22 @@ function wpcredits_migrate_1_32_1_partners( array $result ) {
 		}
 	}
 
+	$levels     = array();
+	$emptied    = false;
+	$unreadable = false;
+
+	if ( null !== $cards ) {
+		$levels  = wpcredits_partner_levels_from_html( $blocks[ $cards ][2][0] . ( null !== $table && $table !== $cards ? $blocks[ $table ][2][0] : '' ) );
+		$emptied = ! $levels && wpcredits_migrate_1_32_1_grid_found( $blocks[ $cards ][2][0] );
+
+		// Markup that is not a readable grid has no levels to write, and stays as it is.
+		$unreadable = ! $levels && ! $emptied;
+
+		if ( $unreadable ) {
+			$cards = null;
+		}
+	}
+
 	// The table is drawn from the template's levels: with no cards converted here and no levels block, the
 	// block would draw nothing, so the Custom HTML block that shows the table is left.
 	$no_levels = null !== $table && null === $cards && ! $has['levels'];
@@ -153,7 +169,9 @@ function wpcredits_migrate_1_32_1_partners( array $result ) {
 		$table = null;
 	}
 
-	if ( null === $cards ) {
+	if ( $unreadable ) {
+		$result['skipped'][] = 'partner-levels-unreadable';
+	} elseif ( null === $cards ) {
 		$result['skipped'][] = $has['levels'] ? 'partner-levels-done' : 'partner-levels-missing';
 	}
 
@@ -166,15 +184,7 @@ function wpcredits_migrate_1_32_1_partners( array $result ) {
 	$replace = array();
 
 	if ( null !== $cards ) {
-		$levels   = wpcredits_partner_levels_from_html( $blocks[ $cards ][2][0] . ( null !== $table && $table !== $cards ? $blocks[ $table ][2][0] : '' ) );
-		$emptied  = ! $levels && wpcredits_migrate_1_32_1_grid_found( $blocks[ $cards ][2][0] );
 		$metadata = wpcredits_migrate_1_32_1_metadata( $blocks[ $cards ] );
-
-		// Only markup that is not a readable grid gets the theme's levels; a grid that holds none stays empty.
-		if ( ! $levels && ! $emptied ) {
-			$levels              = wpcredits_partner_levels_defaults();
-			$result['skipped'][] = 'partner-levels-unreadable';
-		}
 
 		$replace[ $cards ]   = array( wpcredits_partner_levels_markup( $levels, $metadata ? array( 'metadata' => $metadata ) : array() ) );
 		$result['changed'][] = $emptied ? 'partner-levels-emptied' : 'partner-levels';
@@ -514,6 +524,7 @@ function wpcredits_migrate_1_32_1_summary( $record ) {
 		'program-index-marked'      => __( 'its Program index is now marked as edited in the Site Editor, so removing every card from it leaves it empty', 'wpcredits-theme' ),
 		'partner-levels-done'       => __( 'its partnership levels are already the Partner levels block', 'wpcredits-theme' ),
 		'partner-levels-missing'    => __( 'it holds no Custom HTML block of partnership levels', 'wpcredits-theme' ),
+		'partner-levels-unreadable' => __( 'its Custom HTML block of partnership levels could not be read, so it stays as it was', 'wpcredits-theme' ),
 		'partner-glance-done'       => __( 'its Levels at a glance table is already its own block', 'wpcredits-theme' ),
 		'partner-glance-missing'    => __( 'it holds no Custom HTML block of the Levels at a glance table', 'wpcredits-theme' ),
 		'partner-glance-no-levels'  => __( 'its Levels at a glance table stays a Custom HTML block, as the template holds no partnership levels to draw it from', 'wpcredits-theme' ),
@@ -548,10 +559,6 @@ function wpcredits_migrate_1_32_1_summary( $record ) {
 			if ( $skipped ) {
 				/* translators: %s: what the update left as it was, and why, a list. */
 				$sentence .= ' ' . sprintf( __( 'It left the rest as it was: %s.', 'wpcredits-theme' ), implode( '; ', $skipped ) );
-			}
-
-			if ( in_array( 'partner-levels-unreadable', (array) $template['skipped'], true ) ) {
-				$sentence .= ' ' . __( 'Its partnership levels could not be read from its Custom HTML block, so the theme\'s own levels were written in their place: compare them with the template as it was.', 'wpcredits-theme' );
 			}
 
 			if ( in_array( 'saved-differently', (array) $template['skipped'], true ) ) {

@@ -1114,7 +1114,8 @@ function wpcredits_test_saved_template( $slug, $content, $status = 'publish', $t
 /**
  * Core's block pattern registry, as far as the theme asks it: each of the theme's patterns, registered
  * by the Slug of its file's header, as core registers a theme's patterns, its content the file's
- * output, read when it is asked for.
+ * output, read when it is asked for; and a pattern a check registers itself, its content in
+ * `$GLOBALS['test_patterns']` by its name.
  */
 class WP_Block_Patterns_Registry {
 	private static $instance = null;
@@ -1128,10 +1129,17 @@ class WP_Block_Patterns_Registry {
 	}
 
 	public function is_registered( $name ) {
-		return '' !== self::file_of( $name );
+		return isset( $GLOBALS['test_patterns'][ $name ] ) || '' !== self::file_of( $name );
 	}
 
 	public function get_registered( $name ) {
+		if ( isset( $GLOBALS['test_patterns'][ $name ] ) ) {
+			return array(
+				'name'    => $name,
+				'content' => $GLOBALS['test_patterns'][ $name ],
+			);
+		}
+
 		$file = self::file_of( $name );
 
 		return '' === $file ? null : array(

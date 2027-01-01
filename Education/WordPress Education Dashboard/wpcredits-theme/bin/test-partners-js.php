@@ -7,7 +7,7 @@
  *
  * The Levels at a glance block's editor draws the table from the Partner levels block the editor holds,
  * read from the editor's store, and the server draws it from the levels of the Partners template in
- * use: the two must say the same. So the levels are taken from the theme's own levels pattern, the
+ * use: the two must say the same. So two example levels are taken (bin/stubs/example-partners.php), the
  * table the server draws for a Partners template holding them is rendered here, by the blocks'
  * render.php files on the WordPress of bin/stubs/hub-wp.php, and both are handed to
  * bin/js/partners-editor-harness.js on stdin, which runs the three editor scripts on a stand-in of the
@@ -46,6 +46,7 @@ if ( ! function_exists( 'get_post' ) ) {
 }
 
 require_once WPCREDITS_THEME_DIR . 'inc/partners.php';
+require_once __DIR__ . '/stubs/example-partners.php';
 require_once __DIR__ . '/stubs/node-suite.php';
 
 if ( '' === wpcredits_node() ) {
@@ -133,15 +134,22 @@ function wpcredits_test_glance_drawn_in( $template, array $attributes = array(),
 	);
 }
 
-// Today's levels, as the theme's levels pattern writes them, and the same levels as an Administrator
-// may have edited them: a level renamed, an item added, a short amount taken out, a level with no name.
-$pattern_levels = wpcredits_test_block_in( wpcredits_test_pattern( 'partners-levels.php' ), 'wpcredits/partner-levels' );
-$today          = array_map( static function ( $parsed ) { return $parsed['attrs']; }, $pattern_levels ? $pattern_levels['innerBlocks'] : array() );
-$edited         = $today;
+// Today's levels, the two example ones as the Partner level blocks hold them, and the same levels as an
+// Administrator may have edited them: a level renamed, an item added, a short amount taken out, a level
+// added, and one with no name.
+$sections_levels = wpcredits_test_block_in( wpcredits_test_example_sections(), 'wpcredits/partner-levels' );
+$today           = array_map( static function ( $parsed ) { return $parsed['attrs']; }, $sections_levels ? $sections_levels['innerBlocks'] : array() );
+$edited          = $today;
 
-$edited[1]['name']    = 'Sustainer';
-$edited[1]['items'][] = 'A seat at the program review';
-$edited[3]['short']   = '';
+$edited[0]['name']    = 'Example renamed level';
+$edited[0]['items'][] = 'Example item K';
+$edited[1]['short']   = '';
+$edited[]             = array(
+	'name'   => 'Example level three',
+	'amount' => 'From 789 a year',
+	'short'  => 'From 789',
+	'items'  => array( 'Example item L' ),
+);
 $edited[]             = array( 'items' => array( 'A draft level, with no name' ) );
 
 $translations = array(
@@ -163,8 +171,8 @@ $hidden_everywhere = array( 'metadata' => array( 'blockVisibility' => false ) );
 $hidden            = $today;
 $on_phones         = $today;
 
-$hidden[1]    += $hidden_everywhere;
-$on_phones[2] += array( 'metadata' => array( 'blockVisibility' => array( 'viewport' => array( 'mobile' => false ) ) ) );
+$hidden[0]    += $hidden_everywhere;
+$on_phones[1] += array( 'metadata' => array( 'blockVisibility' => array( 'viewport' => array( 'mobile' => false ) ) ) );
 
 // Theme 1.32.2: a template that holds two Partner levels blocks shown, one among its own blocks and one in
 // what it refers to (a synced pattern, a template part), even earlier in the markup. The server reads the
@@ -227,10 +235,11 @@ $cases = array(
 		'drawn'  => wpcredits_test_glance_drawn( $edited ),
 	),
 	// The table block placed where the editor holds no Partner levels block, on another page or in another
-	// template: the server draws the Partners template's table there, the theme's file's five levels while
-	// no copy is saved, and nothing while the saved copy shows no levels.
+	// template: the server draws the Partners template's table there, and nothing while the saved copy
+	// shows no levels, or while no copy is saved, as the theme's file holds none.
 	'elsewhere'    => array(
-		'drawn' => wpcredits_test_glance_drawn_in( null ),
+		'drawn' => wpcredits_test_glance_drawn_in( wpcredits_test_example_template() ),
+		'file'  => wpcredits_test_glance_drawn_in( null ),
 		'none'  => wpcredits_test_glance_drawn_in( '<!-- wp:paragraph --><p>No levels.</p><!-- /wp:paragraph -->' ),
 	),
 	'translated'   => array(

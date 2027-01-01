@@ -34,7 +34,7 @@ $wpcredits_step  = $wpcredits_steps[2];
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"className":"wpc-hub-lede","textColor":"ink-70","style":{"spacing":{"margin":{"top":"0","bottom":"26px"}}}} -->
-<p class="wpc-hub-lede has-ink-70-color has-text-color" style="margin-top:0;margin-bottom:26px"><?php esc_html_e( 'Students earn academic credit, credentials, and a portfolio employers can check, and each program leads to the next. Institutions can start with one workshop or a small pilot, and every group of students they run moves them up a partner level with more support.', 'wpcredits-theme' ); ?></p>
+<p class="wpc-hub-lede has-ink-70-color has-text-color" style="margin-top:0;margin-bottom:26px"><?php esc_html_e( 'Learn WordPress, contribute to open source, and earn recognition along the way, one program at a time. Students, faculty, and institutions can start wherever they are.', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:buttons {"className":"wpc-hero__actions","style":{"spacing":{"blockGap":"12px"}}} -->

@@ -1309,7 +1309,7 @@ ck( 'under the cards, the band of the five courses, a block of its own right aft
 		0,
 		array( 'wordpress-credits-courses' ),
 		array( 'wordpress-credits-courses-title' ),
-		array( 'Choosing a course', 'Which WordPress Credits course?', 'What each asks of a student, so a school and its students can choose. Access to each course comes through the student\'s institution.' ),
+		array( 'Choosing a course', 'Which WordPress Credits course?', 'Compare the five courses below.' ),
 		array( 'wordpress-credits-courses-title' ),
 		array( '50 hours', '150 hours or more', 'For developers', 'For designers', 'For translators' ),
 		array( 'Intro to Contribution →', 'Foundations →', 'Developer track →', 'Designer track →', 'Translation track →' ),
@@ -1982,8 +1982,9 @@ ck( 'the index is written marked, first among its attributes as the editor write
 // The proof the page looks as it did: today's index, drawn from the pattern's cards, draws its chips and
 // cards byte for byte as theme 1.31.12 drew them from its PHP list (bin/fixtures/hub-1-31-12-index.html,
 // rendered from a9a829e), and the band block its section byte for byte as 1.31.12's index drew it under
-// the cards. What is left of each is the index's closing tag and, in 1.31.12, the whitespace around the
-// band it held.
+// the cards, but for its lede: the pattern gives the saved page's (1 January 2027), and a band written
+// without one, as the 1.32.0 migration and a 1.31 index write it, keeps 1.31.12's. What is left of each is
+// the index's closing tag and, in 1.31.12, the whitespace around the band it held.
 unset( $GLOBALS['hooks']['wpcredits_hub_show_planned'] );
 
 $fixture_index = theme_file( 'bin/fixtures/hub-1-31-12-index.html' );
@@ -1996,14 +1997,19 @@ $band_part     = static function ( $html ) {
 	return preg_match( '#<section class="wpc-hub-courses".*</section>#s', $html, $section ) ? $section[0] : '';
 };
 
-ck( 'today the index the pattern holds draws its chips and cards byte for byte as 1.31.12 drew them, and the band block its section byte for byte as 1.31.12\'s index drew it; the index ends with its own closing tag',
+$lede_part     = static function ( $html, $lede ) {
+	return preg_replace( '#(<p class="wpc-hub-lede">).*?(</p>)#s', '$1' . $lede . '$2', $html, 1 );
+};
+
+ck( 'today the index the pattern holds draws its chips and cards byte for byte as 1.31.12 drew them, and a band given no lede its section byte for byte as 1.31.12\'s index drew it, the pattern\'s band the same but for its lede; the index ends with its own closing tag',
 	array(
 		'' !== $grid_part( $fixture_index ) && $grid_part( pattern_index() ) === $grid_part( $fixture_index ),
-		'' !== $band_part( $fixture_index ) && $band_part( pattern_band() ) === $band_part( $fixture_index ),
+		'' !== $band_part( $fixture_index ) && $band_part( do_blocks( wpcredits_hub_course_bands_markup( wpcredits_hub_programs() ) ) ) === $band_part( $fixture_index ),
+		$band_part( pattern_band() ) === $lede_part( $band_part( $fixture_index ), 'Compare the five courses below.' ),
 		substr( pattern_index(), strlen( $grid_part( pattern_index() ) ) ),
 		trim( substr( $fixture_index, strlen( $grid_part( $fixture_index ) ) ) ) === trim( $band_part( $fixture_index ) . "\n\t</div>" ),
 	),
-	array( true, true, "\n</div>\n", true ) );
+	array( true, true, true, "\n</div>\n", true ) );
 
 add_filter( 'wpcredits_hub_show_planned', 'wpcredits_test_true' );
 
@@ -3786,7 +3792,7 @@ ck( 'and nothing on it is hidden but the controls the scripts show: the chips, t
 
 ck( 'the headings in order: the one h1, a heading for every section, the roles\' for screen readers second, the sign-in section\'s last',
 	found( $page, '//h1 | //h2' ),
-	array( 'Start learning with WordPress. Every step counts. Keep climbing.', 'Get involved', 'Every education program, in one list', 'Seven steps from first workshop to first job', 'Four partner levels, measured on student outcomes', 'Looking for WordPress talent?', 'Help more students reach the next step', 'Sign in to your page' ) );
+	array( 'Start learning with WordPress. Every step counts. Keep climbing.', 'Get involved', 'Find your starting point', 'Seven steps from first workshop to first job', 'Four partner levels, measured on student outcomes', 'Looking for WordPress talent?', 'Help more students reach the next step', 'Sign in to your page' ) );
 
 /**
  * Every link on the page, in order: its words, then where it goes.
@@ -3961,7 +3967,7 @@ $look_flow    = preg_replace( '#/\*.*?\*/#s', '', theme_file( 'assets/css/hub.cs
 ck( 'the section keeps its head as it was: the eyebrow, the heading "Find where you fit in WordPress Credits" anchored at #wpc-hub-fit, so a link to it lands under the sticky header, and the lede',
 	array( found( $page, $flow_section . '/div[' . flow_class( 'wpc-hub-head' ) . ']/*' ), found( $page, $flow_section . '//h3', 'id' ), found( $page, $flow_section . '//h3', 'class' ) ),
 	array(
-		array( 'Matched to your field of study', 'Find where you fit in WordPress Credits', 'You work in the area of WordPress that fits your degree, so a design student shows design work and a CS student shows reviewed code.' ),
+		array( 'Matched to your field of study', 'Find where you fit in WordPress Credits', 'Whatever you study, there’s a place for you in WordPress.' ),
 		array( 'wpc-hub-fit' ),
 		array( 'wp-block-heading wpc-hub-anchored' ),
 	) );
@@ -4515,9 +4521,9 @@ ck( 'full product names: no "WP Credits", and the Institution Dashboard by its n
 	array( substr_count( $words, 'WP Credits' ), substr_count( strtolower( $words ), 'institution dashboard' ), substr_count( $words, 'Institution Dashboard' ), substr_count( $words, 'Student Report Card' ), substr_count( $words, 'Mentor Report Card' ), substr_count( $words, 'Sponsor Dashboard' ) ),
 	array( 0, 2, 2, 1, 1, 1 ) );
 
-ck( 'nothing says what sponsorship costs or what a sponsor receives: the band\'s eyebrow and its button, then the sign-in card\'s eyebrow and the name of its page, are the only words of sponsors, and no sum is on the page (the one there was, a program\'s planned award, is not written into its card)',
+ck( 'nothing says what sponsorship costs or what a sponsor receives: the band\'s button, then the sign-in card\'s eyebrow and the name of its page, are the only words of sponsors, and no sum is on the page (the one there was, a program\'s planned award, is not written into its card)',
 	array( found( $page, '//body//*[not(*)][contains(translate(., "S", "s"), "sponsor")]' ), preg_match_all( '/\$\s?\d[\d,]*/', $words, $sums ), $sums[0] ),
-	array( array( 'Sponsors and schools', 'Sponsor', 'Sponsors', 'Sponsor Dashboard' ), 0, array() ) );
+	array( array( 'Sponsor', 'Sponsors', 'Sponsor Dashboard' ), 0, array() ) );
 
 echo "\n=== The page's look ===\n";
 
@@ -5189,16 +5195,17 @@ ck( 'the band\'s buttons are 12px apart, as the hero\'s pair is, side by side an
 	array( array( 'gap: 12px;' ), 2, array( 'Hire from WordPress', 'Sponsor', 'Partner as an institution' ), 3 ) );
 
 // The homepage's template holds the sponsor strip between the steps and the call to action (theme
-// 1.25.0), so its bytes are not 1.24.14's; the four patterns are.
+// 1.25.0). Its four patterns hold the words and links of the copy saved on the site since 1 January 2027,
+// which bin/test-saved-wording.php compares; here their bytes are pinned, so no work on the hub moves them.
 $homepage_files = array(
 	'templates/front-page.html' => '98bd3126906c016c61491fed129033fb24e12302',
-	'patterns/hero.php'         => 'dfbfa1052b95995dcfe4be022f56ea4298aab534',
-	'patterns/audiences.php'    => '831a99841c03e31578a3f67a43e3fa05e5c6911b',
-	'patterns/steps.php'        => '44559443966fc01246f6f96941cfac6f6001458d',
-	'patterns/cta.php'          => '897bc5a00b08bbabcffec41935af3889c44dd539',
+	'patterns/hero.php'         => '6469ab40c20b0052731697659fb1a08583b3b6b4',
+	'patterns/audiences.php'    => 'd6f91e939d6c157e568be56aed68cdd4e0051882',
+	'patterns/steps.php'        => 'b9c97bbaffcc1efc435fa349767df8c9fc9c36d4',
+	'patterns/cta.php'          => '39936b7517b636fea23a972b18abb4322050e21a',
 );
 
-ck( 'the live homepage\'s template and patterns are as 1.24.14 shipped them, byte for byte, the template with the sponsor strip',
+ck( 'the homepage\'s template and patterns are byte for byte what they were when the saved copy\'s words and links were brought into them, the template with the sponsor strip',
 	array_map( static function ( $file ) { return sha1( theme_file( $file ) ); }, array_combine( array_keys( $homepage_files ), array_keys( $homepage_files ) ) ),
 	$homepage_files );
 
@@ -5345,7 +5352,7 @@ ck( 'today the page has no pathway: no section anchored #pathway, no pathway blo
 // The program lead's "we may also want to remove the links to the jobs site" (21 October 2026), the
 // owner's "do it": the Companies door and the closing band's Companies card exist to link there, so
 // both are parked with the planned content.
-ck( 'today nothing links to the jobs site: the roles are the students\', the mentors\' and the institutions\', the closing band holds the sponsors\' and schools\' card alone; with the filter on, the closing band\'s Companies card comes back, and the roles are the same, as the band has no Companies card (the doors\' parked one went with the doors)',
+ck( 'today nothing links to the jobs site: the roles are the students\', the mentors\' and the institutions\', the closing band holds the schools\' and universities\' card alone; with the filter on, the closing band\'s Companies card comes back, and the roles are the same, as the band has no Companies card (the doors\' parked one went with the doors)',
 	array(
 		substr_count( $today_page, 'jobs.wordpress.net' ),
 		found( $today_px, '//div[contains(concat(" ", @class, " "), " wpc-hub-roles ")]//div[contains(concat(" ", @class, " "), " wpc-hub-role ")]/h3' ),
@@ -5353,7 +5360,7 @@ ck( 'today nothing links to the jobs site: the roles are the students\', the men
 		found( $page, '//div[contains(concat(" ", @class, " "), " wpc-hub-roles ")]//div[contains(concat(" ", @class, " "), " wpc-hub-role ")]/h3' ),
 		found( $page, '//div[contains(@class,"wpc-hub-cta__card")]/p[contains(@class,"is-style-eyebrow")]' ),
 	),
-	array( 0, array( 'Students', 'Mentors', 'Institutions' ), array( 'Sponsors and schools' ), array( 'Students', 'Mentors', 'Institutions' ), array( 'Companies', 'Sponsors and schools' ) ) );
+	array( 0, array( 'Students', 'Mentors', 'Institutions' ), array( 'Schools and universities' ), array( 'Students', 'Mentors', 'Institutions' ), array( 'Companies', 'Schools and universities' ) ) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 

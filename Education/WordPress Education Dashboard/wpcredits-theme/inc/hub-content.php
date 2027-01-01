@@ -1145,13 +1145,17 @@ function wpcredits_hub_band_courses( $block ) {
 /**
  * The band of a program's courses, as the Site Editor saves it: anchored at the program's slug and
  * `-courses`, the address its card links to, with the programs section's head (an eyebrow, a heading,
- * a lede that says access to a course comes through the institution) and a void Course card for each
- * course, its texts as rich text keeps them.
+ * a lede) and a void Course card for each course, its texts as rich text keeps them.
  *
- * @param array $program A program, as `wpcredits_hub_programs()` gives it.
+ * The hub pattern gives the lede the page shows. Without one the band says what it said until 1.32.48,
+ * that access to a course comes through the institution: what the 1.32.0 migration writes, and what a
+ * 1.31 index still draws under its cards (blocks/program-index/render.php), stay as they were.
+ *
+ * @param array       $program A program, as `wpcredits_hub_programs()` gives it.
+ * @param string|null $lede    The band's lede, translated, or null for the one of 1.32.48 and earlier.
  * @return string Block markup, or '' for a program without courses.
  */
-function wpcredits_hub_course_band_markup( array $program ) {
+function wpcredits_hub_course_band_markup( array $program, $lede = null ) {
 	if ( empty( $program['courses'] ) ) {
 		return '';
 	}
@@ -1176,7 +1180,7 @@ function wpcredits_hub_course_band_markup( array $program ) {
 			'anchor'  => $program['slug'] . '-courses',
 			'eyebrow' => wpcredits_hub_rich( __( 'Choosing a course', 'wpcredits-theme' ) ),
 			'heading' => wpcredits_hub_rich( __( 'Which WordPress Credits course?', 'wpcredits-theme' ) ),
-			'lede'    => wpcredits_hub_rich( __( 'What each asks of a student, so a school and its students can choose. Access to each course comes through the student\'s institution.', 'wpcredits-theme' ) ),
+			'lede'    => wpcredits_hub_rich( null !== $lede ? $lede : __( 'What each asks of a student, so a school and its students can choose. Access to each course comes through the student\'s institution.', 'wpcredits-theme' ) ),
 		),
 		$courses
 	);
@@ -1185,11 +1189,18 @@ function wpcredits_hub_course_band_markup( array $program ) {
 /**
  * The bands of courses of some programs, one for each program that has courses, in their order.
  *
- * @param array[] $programs Programs, as `wpcredits_hub_programs()` gives them.
+ * @param array[]     $programs Programs, as `wpcredits_hub_programs()` gives them.
+ * @param string|null $lede     Each band's lede, as `wpcredits_hub_course_band_markup()` takes it.
  * @return string Block markup, '' when none has courses.
  */
-function wpcredits_hub_course_bands_markup( array $programs ) {
-	return implode( "\n\n", array_filter( array_map( 'wpcredits_hub_course_band_markup', $programs ) ) );
+function wpcredits_hub_course_bands_markup( array $programs, $lede = null ) {
+	$bands = array();
+
+	foreach ( $programs as $program ) {
+		$bands[] = wpcredits_hub_course_band_markup( $program, $lede );
+	}
+
+	return implode( "\n\n", array_filter( $bands ) );
 }
 
 /**

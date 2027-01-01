@@ -5,26 +5,29 @@
  * sponsor rows (inc/get-involved.php).
  *
  * The page is the plugin's public sponsors page, at `/partners/` (plugin 1.123.18). WordPress draws a
- * page by its slug's template before `page.html`, so `templates/page-partners.html` draws it: the
- * program lead's words about the partnership levels (21 October 2026) in the Education Hub's look,
- * five patterns around the page's own content, which is the plugin's listing of the partners. The
- * plugin keeps the page a draft until the levels go public, and refuses it to visitors until then.
+ * page by its slug's template before `page.html`, so `templates/page-partners.html` draws it in the
+ * Education Hub's look: the page's title, its own content, which is the plugin's listing of the
+ * partners, and a card that leads to the sponsor application. The plugin keeps the page a draft until the
+ * levels go public, and refuses it to visitors until then.
  *
- * The menu's "Partners" link leads to this page, whose own "Become a partner" section has the button
- * on to the sponsorship application (a program Administrator asked for it and the product owner agreed,
- * 22 October 2026). From 1.32.7 to 1.32.11 the menu ended with two buttons, "Become a sponsor" and
- * "Partner as an institution"; since 1.32.12 they are rows of the Get involved menu (inc/get-involved.php,
- * the product owner, 5 November 2026), and before 1.32.7 the menu's one item, "Become a partner", led to
- * this page, and before that to the sponsorship application.
+ * What the page says of the program, its levels and their amounts is the site's content, not the theme's:
+ * it is written in the copy of the template saved in the Site Editor, and there alone. No file of the
+ * theme holds any of it (bin/test-partner-content.php), so a site with no saved copy has a page with no
+ * levels.
  *
- * The levels are written once, in the Partners template, and edited in the Site Editor (theme 1.32.1,
- * the design's D5 and D6): the Partner levels block holds a Partner level block for each level and
+ * The menu's "Partners" link leads to this page, whose last section has the button on to the sponsorship
+ * application (a program Administrator asked for it and the product owner agreed, 22 October 2026). From
+ * 1.32.7 to 1.32.11 the menu ended with two buttons, "Become a sponsor" and "Partner as an institution";
+ * since 1.32.12 they are rows of the Get involved menu (inc/get-involved.php, the product owner, 5
+ * November 2026), and before 1.32.7 the menu's one item led to this page, and before that to the
+ * sponsorship application.
+ *
+ * The levels are written once, in the saved Partners template, and edited in the Site Editor (theme
+ * 1.32.1, the design's D5 and D6): the Partner levels block holds a Partner level block for each level and
  * draws the cards, and the Levels at a glance block draws the comparison table from the levels of the
  * Partners template in use, `wpcredits_partner_levels()`, so the cards and the table cannot disagree.
  * The plugin's sponsor application shows the same levels in its "What each level includes" section,
- * asked through its `wpcpm_partner_levels` filter, as plain text. The five levels the theme ships, in
- * a program lead's words, are `wpcredits_partner_levels_defaults()`, which the levels pattern writes
- * into the blocks.
+ * asked through its `wpcpm_partner_levels` filter, as plain text.
  *
  * @package WPCredits_Theme
  */
@@ -260,94 +263,9 @@ function wpcredits_partners_link_block( $block, $type, $position, $anchor ) {
 }
 add_filter( 'hooked_block_' . WPCREDITS_PARTNERS_LINK_HOOK, 'wpcredits_partners_link_block', 10, 4 );
 
-/**
- * The five partnership levels the theme ships, in a program lead's words (21 October 2026), the lowest
- * first: what the levels pattern (`patterns/partners-levels.php`) writes into the Partner levels block,
- * and so the Partners template's levels while no copy of it is saved.
- *
- * The texts are looked up when this is called, never when the file loads, since translations are not
- * ready until `init`. The amounts are the program's own, text on the page; the site handles no
- * payment.
- *
- * @return array[] Each level, as plain text: `name`, `amount` (what it costs, as the cards say it),
- *                 `short` (the amount in the comparison table's head), `lead` (the line before its
- *                 list, or what the level funds), `items` (what it adds, a list of strings) and, for
- *                 the Partner level alone, `tag`.
- */
-function wpcredits_partner_levels_defaults() {
-	return array(
-		array(
-			'name'   => __( 'Friend', 'wpcredits-theme' ),
-			'amount' => __( 'In-kind, through Five for the Future', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount in the comparison table's head, short: given in kind, not paid. */
-			'short'  => __( 'In-kind', 'wpcredits-theme' ),
-			'lead'   => __( 'For companies sponsoring mentors through Five for the Future.', 'wpcredits-theme' ),
-			'items'  => array(
-				__( 'Company name on the partner page', 'wpcredits-theme' ),
-				__( 'Mention in the mentor feature', 'wpcredits-theme' ),
-				__( 'Acknowledgement in the annual partner thank you post', 'wpcredits-theme' ),
-			),
-		),
-		array(
-			'name'   => __( 'Supporter', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount, in US dollars a year. */
-			'amount' => __( '$5,000 a year', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount in the comparison table's head, in US dollars. */
-			'short'  => __( '$5,000', 'wpcredits-theme' ),
-			'lead'   => __( 'Everything in Friend, plus:', 'wpcredits-theme' ),
-			'items'  => array(
-				__( 'Logo and description on the partner page', 'wpcredits-theme' ),
-				__( 'A badge for your own site', 'wpcredits-theme' ),
-				__( 'The annual program report', 'wpcredits-theme' ),
-			),
-		),
-		array(
-			'name'   => __( 'Backer', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount, in US dollars a year. */
-			'amount' => __( '$10,000 a year', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount in the comparison table's head, in US dollars. */
-			'short'  => __( '$10,000', 'wpcredits-theme' ),
-			'lead'   => __( 'Everything in Supporter, plus:', 'wpcredits-theme' ),
-			'items'  => array(
-				__( 'Named for the part of the program you fund in program communications', 'wpcredits-theme' ),
-				__( 'A report covering that cost line', 'wpcredits-theme' ),
-				__( 'One self-written educational post about the sponsored product', 'wpcredits-theme' ),
-			),
-		),
-		array(
-			'name'   => __( 'Champion', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount, in US dollars a year. */
-			'amount' => __( '$15,000 a year', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount in the comparison table's head, in US dollars. */
-			'short'  => __( '$15,000', 'wpcredits-theme' ),
-			'lead'   => __( 'Everything in Backer, plus:', 'wpcredits-theme' ),
-			'items'  => array(
-				__( 'A second self-written post with factual, value-neutral information about additional products', 'wpcredits-theme' ),
-				__( 'An invitation to the annual education partners session', 'wpcredits-theme' ),
-				__( 'A webinar or event co-hosted with the education program', 'wpcredits-theme' ),
-			),
-		),
-		array(
-			'name'   => _x( 'Partner', 'the highest partnership level, a noun: a company that funds a named program', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount, in US dollars a year, the least it starts from. */
-			'amount' => __( 'From $30,000 a year', 'wpcredits-theme' ),
-			/* translators: A partnership level's amount in the comparison table's head, in US dollars, the least it starts from. */
-			'short'  => __( 'From $30,000', 'wpcredits-theme' ),
-			'tag'    => __( 'Funds a named program', 'wpcredits-theme' ),
-			'lead'   => __( 'Everything in Champion, plus a complete program funded end to end, the kind we have not been able to build yet because we have always had to work within the budget available. Students translating WordPress into languages with thin coverage, students working on accessibility, students building sites for nonprofit organizations that could not otherwise commission them.', 'wpcredits-theme' ),
-			'items'  => array(
-				__( 'Named as program partner on the program you fund', 'wpcredits-theme' ),
-				__( 'Named in launch communications', 'wpcredits-theme' ),
-				__( 'A report specific to that program', 'wpcredits-theme' ),
-			),
-		),
-	);
-}
-
 /*
  * The levels as blocks (theme 1.32.1): what a Partner level block's attributes hold, how the levels of
- * the Partners template in use are read, and the block markup the levels pattern and the 1.32.1
- * migration write.
+ * the Partners template in use are read, and the block markup the 1.32.1 migration writes.
  */
 
 /**
@@ -387,8 +305,8 @@ function wpcredits_partner_level( array $attributes ) {
 
 /**
  * A level as `wpcredits_partner_levels()` lists it, from what `wpcredits_partner_level()` gives: its
- * `name`, `amount`, `short`, its `tag` only when the tag has words, its `lead` and its `items`, in the
- * order of the defaults.
+ * `name`, `amount`, `short`, its `tag` only when the tag has words, its `lead` and its `items`, in that
+ * order.
  *
  * @param array $level A level, as `wpcredits_partner_level()` gives it.
  * @return array|null The level, or null for one with no name, a draft the page does not draw.
@@ -415,8 +333,8 @@ function wpcredits_partner_level_listed( array $level ) {
 }
 
 /**
- * A Partner level block's attributes for a level of plain text, as the defaults and the 1.31 cards'
- * reading give one: its name, amount, tag and lead as rich text keeps them, escaped, so an ampersand or
+ * A Partner level block's attributes for a level of plain text, as the 1.31 cards' reading gives one:
+ * its name, amount, tag and lead as rich text keeps them, escaped, so an ampersand or
  * an angle bracket stays a character; its short amount and its items as they are, since they are
  * edited in the block's settings as plain text. A text or a list with nothing in it is not written, as
  * the editor leaves out an attribute at its default.
@@ -448,7 +366,7 @@ function wpcredits_partner_level_attributes( array $level ) {
  * Levels of plain text as the Partner level blocks hold them, and as `wpcredits_partner_levels()` lists
  * them, a level with no name left out.
  *
- * @param array[] $levels Levels, as the defaults and the 1.31 cards' reading give them.
+ * @param array[] $levels Levels, as the 1.31 cards' reading gives them.
  * @return array[]
  */
 function wpcredits_partner_levels_as_blocks( array $levels ) {
@@ -653,7 +571,7 @@ function wpcredits_partner_reference_blocks( array $parsed ) {
 /**
  * A registered pattern's blocks, parsed: what a `core/pattern` block that refers to it draws.
  *
- * @param string $slug The pattern's name, such as `wpcredits/partners-levels`.
+ * @param string $slug The pattern's name, such as `wpcredits/partners-apply`.
  * @return array[] Its blocks, none for a pattern the site does not have.
  */
 function wpcredits_partner_pattern_blocks( $slug ) {
@@ -718,8 +636,8 @@ function wpcredits_partner_part_blocks( $slug, $theme ) {
  * else the theme's file (the design's D6, as ruling R2 has it):
  *
  * - no saved copy, or one that is not published (in draft or in the trash: get_block_template()
- *   answers with those, but WordPress draws only a published copy): the levels the theme's file draws,
- *   the defaults its levels pattern writes;
+ *   answers with those, but WordPress draws only a published copy): none, as the theme's file holds no
+ *   levels, the levels being the site's content;
  * - a saved copy with the Partner levels block, found at any depth among its own blocks first, then in a
  *   pattern, a synced pattern or a template part it refers to (an Administrator can turn the levels
  *   group into one of the last two; `wpcredits_partner_levels_block_in()`): the levels the block holds,
@@ -765,8 +683,9 @@ function wpcredits_partner_levels_reset() {
 function wpcredits_partner_levels_read() {
 	$template = get_block_template( get_stylesheet() . '//page-' . WPCREDITS_PARTNERS_SLUG );
 
+	// WordPress draws the theme's file, which holds no levels.
 	if ( ! $template instanceof WP_Block_Template || 'custom' !== $template->source || 'publish' !== $template->status ) {
-		return wpcredits_partner_levels_as_blocks( wpcredits_partner_levels_defaults() );
+		return array();
 	}
 
 	$content = (string) $template->content;
@@ -796,9 +715,9 @@ function wpcredits_partner_levels_read() {
  * the cards and the columns from one list. A card with no name, and an empty item, are left out.
  *
  * @param string $html The markup, such as a whole saved template.
- * @return array[] Each level as plain text, in the order of the defaults: `name`, `amount`, `short`
- *                 (where the table's head has it), `tag` (where the card has one), `lead` and `items`;
- *                 an empty list when no card can be read.
+ * @return array[] Each level as plain text, in the cards' order: `name`, `amount`, `short` (where the
+ *                 table's head has it), `tag` (where the card has one), `lead` and `items`; an empty
+ *                 list when no card can be read.
  */
 function wpcredits_partner_levels_from_html( $html ) {
 	$html   = (string) $html;
@@ -893,10 +812,9 @@ function wpcredits_partners_text( $node ) {
 
 /**
  * The Partner levels block holding a Partner level block for each of some levels, as the Site Editor
- * saves it: what the levels pattern writes, and the 1.32.1 migration in place of the 1.31 cards.
+ * saves it: what the 1.32.1 migration writes in place of the 1.31 cards.
  *
- * @param array[] $levels     Levels of plain text, as `wpcredits_partner_levels_defaults()` and
- *                            `wpcredits_partner_levels_from_html()` give them.
+ * @param array[] $levels     Levels of plain text, as `wpcredits_partner_levels_from_html()` gives them.
  * @param array   $attributes The levels block's own attributes, none unless the block that it replaces
  *                            carried some (its `metadata`, in the 1.32.1 migration).
  * @return string Block markup; the block alone, with nothing in it, for no levels.

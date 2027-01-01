@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.48
+Stable tag: 1.32.50
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -218,6 +218,16 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.50 =
+
+* The theme's files hold no partnership levels, amounts or text of the Partners page any more. They are content of the site, and the Partners template saved there keeps them. The page looks the same.
+* Partners page, Site Editor: resetting the template now brings a neutral page, with the list of partners and a link to the sponsor application. The levels and the text are then gone from the site, and the sponsor application shows no levels. Keep a copy before you reset it.
+* Four of the patterns for the Partners page are gone. The fifth, which leads to the sponsor application, has neutral words.
+
+= 1.32.49 =
+
+* The theme's own front page, Education page and Partners page hold the wording and links that are saved on the site. Resetting one of them in the Site Editor no longer brings older text back.
 
 = 1.32.48 =
 
@@ -440,12 +450,12 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 
 * A signed-in reader's Menu panel, below 1200px, holds "Become a sponsor" and "Partner as an institution" as rows right after Partners (the product owner, 27 October 2026); they hover and take focus as the panel's other rows do. A reader who acts for a sponsor is not offered Become a sponsor, and one who acts for an institution is not offered Partner as an institution (the product owner, 28 October 2026), as the plugin's own membership tests answer it; with an older plugin, or none, both are there. The signed-in bar from 1200px, a signed-in reader without JavaScript and every visitor see the menu as before. The Site Editor, which reads and saves the menu over the REST API, is still never offered the two buttons, so a menu saved there never holds them.
 * The homepage's sign-in section ("Already in a program?") closes the page, above the footer, where it stood under the hero (the product owner, 27 October 2026); the sections keep their 96px apart and the last one its 48px above the footer. A homepage template saved in the Site Editor keeps the order it was saved with.
-* The Partners page as the theme ships it: the founding section's eyebrow reads "Founding members", and the Partner level's first line no longer promises the exclusive role in its program, as the Administrators' copy of the page already reads.
+* The Partners page as the theme ships it follows two edits of the Administrators' own copy of the page.
 * For developers: a signed-in reader's hooked buttons wear `wpc-nav__panel-only`, shown only by the open panel's rules; the navigation's lone-link count skips them, so a signed-in menu of Partners alone keeps its inline link without JavaScript.
 
 = 1.32.8 =
 
-* On the Sponsor Dashboard, a tier's name in At a glance fits its tile. Where the tiles are narrowest, about 152px in a 601px window, a long name such as Champion or Supporter ran past the tile's padding at 28px; it is now drawn at about 22px there, on one line, and at 28px from tiles about 180px wide. Numbers keep their 28px, and the Administrator Dashboard's strip is unchanged. Needs plugin 1.123.40, which marks the name as a word.
+* On the Sponsor Dashboard, a tier's name in At a glance fits its tile. Where the tiles are narrowest, about 152px in a 601px window, a long name ran past the tile's padding at 28px; it is now drawn at about 22px there, on one line, and at 28px from tiles about 180px wide. Numbers keep their 28px, and the Administrator Dashboard's strip is unchanged. Needs plugin 1.123.40, which marks the name as a word.
 * The phone menu for visitors who are not signed in (960px and down): its rows stand 8px apart, where they stood 2px apart, so Become a sponsor and Partner as an institution no longer nearly touch. The signed-in Menu panel is unchanged.
 * The readme's setup step 3 says what the theme adds to the menu itself, and that the Partners link shows in the Site Editor while the two visitor buttons do not; comments in `inc/partners.php` and `inc/header.php` describe 1.32.7's menu.
 
@@ -481,7 +491,7 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * A 1.31 Partners cards block or levels table hidden in the Site Editor stays hidden after the update.
 
 = 1.32.1 =
-* The Partners page's five levels and its "Levels at a glance" table are edited in the Site Editor. The Partner levels block holds a Partner level for each level: its name, amount, tag and lead are edited on the card, its list and the table's short amount in the level's settings. The table is a block of its own, drawn from those levels, with one row for each item a level lists and Yes from that level up, so the cards and the table always agree; its rows now read as the items do. The sponsor application's "What each level includes" reads the same levels, so the form tells a company what the page told it. A level, or the whole section, hidden in the Site Editor is left out of the table and the form too.
+* The Partners page's levels and its "Levels at a glance" table are edited in the Site Editor. The Partner levels block holds a Partner level for each level: its name, amount, tag and lead are edited on the card, its list and the table's short amount in the level's settings. The table is a block of its own, drawn from those levels, with one row for each item a level lists and Yes from that level up, so the cards and the table always agree; its rows now read as the items do. The sponsor application's "What each level includes" reads the same levels, so the form tells a company what the page told it. A level, or the whole section, hidden in the Site Editor is left out of the table and the form too.
 * A Partners template already saved in the Site Editor is updated once, in place: the levels and the table become the new blocks, filled with what the page showed, and every other edit stays. The template as it was is kept as an exact revision, read back after it is written, and the Site Editor's notice says what changed. The Education Hub's Program index is marked as edited, so an index whose cards an Administrator removes stays empty instead of filling with the theme's programs again.
 * Smaller fixes: the courses band keeps its space above it outside the Education Hub, the field of study list's headings are translated, and the filter chips count only the program cards shown at the window's size.
 
@@ -496,14 +506,14 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 = 1.31.11 =
 * The header menu's *Become a partner* leads to the Partners page, whose own *Become a partner* section leads to the application, where it led to the sponsorship application (a program Administrator's ask, the site's owner's yes, 22 October 2026). While the Partners page is not published it leads to the application, and with neither to the WordPress Credits handbook. On the Partners page the item is marked as the page being viewed: the signed-in phone menu shows it in the brand blue, at its own weight.
 * In the signed-in phone menu, *Become a partner* is a row like the others, with the rows' hairline under it, where it kept the wide row's outline on three sides with its words against the left line (since 1.31.9). On a wide screen it stays an outline button.
-* The Partners page's five levels, each with its amount, its lead line and what it includes, are written once, in `wpcredits_partner_levels()`, and the theme hands them to the plugin's sponsor application through its `wpcpm_partner_levels` filter (plugin 1.123.24), which shows them in a closed *What each level includes* section under the level question. The page itself draws exactly as before. With a plugin older than 1.123.24 the filter is never asked and nothing changes.
+* The Partners page's levels, each with its amount, its lead line and what it includes, are written once, in `wpcredits_partner_levels()`, and the theme hands them to the plugin's sponsor application through its `wpcpm_partner_levels` filter (plugin 1.123.24), which shows them in a closed *What each level includes* section under the level question. The page itself draws exactly as before. With a plugin older than 1.123.24 the filter is never asked and nothing changes.
 
 = 1.31.10 =
 * Sponsor forms: three rules that dressed nothing since plugin 1.123.22 are gone. The sponsor forms' control rule, on the Sponsor Dashboard and the Administrator Dashboard, no longer names a select, since the profile's Type of product was the only select a sponsor form drew; and the rule that put 24px above and 8px below a note following a field goes, since the profile's note on where offers are edited is now part of its first note and no sponsor form has a note after a field. Nothing on either page looks different. With a plugin older than 1.123.22, the profile's Type of product box would lose the theme's border and padding.
 
 = 1.31.9 =
 * The theme line takes main's 1.24.28 to 1.24.31, whose entries are further down: the Translation track on the Education Hub, its bigger hero picture, the hub as offered today, and its pathway and Companies cards set aside.
-* The Partners page: the plugin's public page of the partnership levels, at /partners/ (plugin 1.123.18), is drawn by a template of its own in the Education Hub's look, with a program lead's words: what the program is and what partner support funds, with two figures of its size and the two ways to start; what support pays for, in three cards; "2027 is a pilot year"; the five levels, Friend, Supporter, Backer, Champion and Partner, each with its amount and what it adds; a table comparing them, which scrolls sideways in its own box on a narrow screen and by keyboard; how donated products are offered and how student work is used; the founding partners; the page's own content, the plugin's alphabetical listing of the partners; and the close, the application form and the education team's address, with the note on tax deductibility. The page stays a draft, and visitors are refused it, until the levels go public.
+* The Partners page: the plugin's public page of the partnership levels, at /partners/ (plugin 1.123.18), is drawn by a template of its own in the Education Hub's look, with the levels, each with its amount and what it adds; a table comparing them, which scrolls sideways in its own box on a narrow screen and by keyboard; the page's own content, the plugin's alphabetical listing of the partners; and the way to the application form. The page stays a draft, and visitors are refused it, until the levels go public.
 * The menu: while the partnership levels are public, the header's menu ends with "Become a partner", an outline button in the brand blue that leads to the sponsorship application. Before that there is no such item.
 * Education Hub homepage: the Institutions door's button now reads "Partner as an institution", as the closing band's does, so the page's only "Become a partner" is the menu's, which leads to the sponsorship application.
 * For developers: `templates/page-partners.html`, five patterns (`partners-hero`, `partners-funds`, `partners-levels`, `partners-commons`, `partners-apply`), `inc/partners.php` (the stylesheets on the Partners page alone; the menu item hooked into the navigation as its last child while `WPCPM_Sponsor_Tiers::live()` is true) and `assets/css/partners.css`, which builds on the hub's sheet; the menu item's rule in `style.css`. `bin/test-partners.php` checks the template, the words, the table against the levels, the links, the stylesheets and the menu item.

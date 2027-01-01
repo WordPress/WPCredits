@@ -428,14 +428,15 @@ ck( 'one rule decides it: `wpcredits_is_hub_page()` takes the template to ask ab
 
 echo "\n=== The mountain ===\n";
 
-$hero     = pattern( 'hub-hero.php' );
+// The hero without the words of its lede, which are not the picture's and follow the page saved on the site.
+$hero     = preg_replace( '#(<p class="wpc-hub-lede[^>]*>)[^<]*(</p>)#', '$1$2', pattern( 'hub-hero.php' ) );
 $mountain = (string) theme_call( 'wpcredits_hub_mountain_svg' );
 $art      = pattern( 'hub-mountain.php' );
 $ax       = dom_of( $art );
 
-ck( 'the hero draws the picture it drew in 1.32.11, byte for byte, its mountain now the shared `wpcredits_hub_mountain_svg()`, which the Notice and 404 pages draw too, written once',
+ck( 'the hero, its lede\'s words apart, draws what it drew in 1.32.11, byte for byte, its mountain now the shared `wpcredits_hub_mountain_svg()`, which the Notice and 404 pages draw too, written once',
 	array( sha1( $hero ), strlen( $hero ), sha1( $mountain ), '' !== $mountain && 1 === substr_count( $hero, $mountain ), '' !== $mountain && 1 === substr_count( $art, $mountain ), substr_count( theme_file( 'patterns/hub-hero.php' ) . theme_file( 'patterns/hub-mountain.php' ), 'wpc-hub-mountain-words' ) ),
-	array( '00aecce88473cd6b4f33853983c6d859154d1a88', 15941, 'c5570c50c2083f794d6504b1b00655167233c0df', true, true, 0 ) );
+	array( '9c96c05bd233bb8ca0a593d28d7b0aa91a34c422', 15680, 'c5570c50c2083f794d6504b1b00655167233c0df', true, true, 0 ) );
 
 ck( 'the pages\' picture is a Custom HTML block hidden from screen readers, the hero\'s picture box holding the mountain of role words alone, and nothing to focus',
 	array(

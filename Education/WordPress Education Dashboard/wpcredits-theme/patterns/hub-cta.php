@@ -42,7 +42,7 @@
 <?php endif; ?><!-- wp:column -->
 <div class="wp-block-column"><!-- wp:group {"className":"is-style-card wpc-hub-cta__card","layout":{"type":"default"}} -->
 <div class="wp-block-group is-style-card wpc-hub-cta__card"><!-- wp:paragraph {"className":"is-style-eyebrow"} -->
-<p class="is-style-eyebrow"><?php esc_html_e( 'Sponsors and schools', 'wpcredits-theme' ); ?></p>
+<p class="is-style-eyebrow"><?php esc_html_e( 'Schools and universities', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"fontSize":"large"} -->
@@ -50,7 +50,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph {"className":"wpc-hub-cta__text"} -->
-<p class="wpc-hub-cta__text"><?php esc_html_e( 'Fund the programs, or bring them to your campus.', 'wpcredits-theme' ); ?></p>
+<p class="wpc-hub-cta__text"><?php esc_html_e( 'Bring the programs to your campus.', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
 <!-- wp:buttons -->

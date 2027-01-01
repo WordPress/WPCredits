@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Maciej Pilarski
+# Copyright (C) 2027 Maciej Pilarski
 # This file is distributed under the GNU General Public License v2 or later.
 msgid ""
 msgstr ""
@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-31T23:58:31+00:00\n"
-"Project-Id-Version: WPCredits 1.32.47\n"
+"POT-Creation-Date: 2027-01-01T12:16:19+00:00\n"
+"Project-Id-Version: WPCredits 1.32.50\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -356,7 +356,7 @@ msgstr ""
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Open").
 #: blocks/sign-in/render.php:142
 #: inc/login.php:121
-#: patterns/cta.php:43
+#: patterns/cta.php:39
 msgid "Open your Mentor Report Card"
 msgstr ""
 
@@ -445,6 +445,7 @@ msgstr ""
 
 #: blocks/sponsor-card/render.php:35
 #: inc/get-involved.php:108
+#: patterns/partners-apply.php:19
 msgid "Become a sponsor"
 msgstr ""
 
@@ -1147,178 +1148,178 @@ msgctxt "a benefit not offered yet"
 msgid "(planned)"
 msgstr ""
 
-#: inc/hub-content.php:1177
+#: inc/hub-content.php:1181
 msgid "Choosing a course"
 msgstr ""
 
-#: inc/hub-content.php:1178
+#: inc/hub-content.php:1182
 msgid "Which WordPress Credits course?"
 msgstr ""
 
-#: inc/hub-content.php:1179
+#: inc/hub-content.php:1183
 msgid "What each asks of a student, so a school and its students can choose. Access to each course comes through the student's institution."
 msgstr ""
 
-#: inc/hub-content.php:1205
+#: inc/hub-content.php:1216
 msgid "Computer science, engineering"
-msgstr ""
-
-#: inc/hub-content.php:1207
-msgctxt "a WordPress team a student joins"
-msgid "Core"
-msgstr ""
-
-#: inc/hub-content.php:1208
-msgctxt "a WordPress team a student joins"
-msgid "Plugins"
-msgstr ""
-
-#: inc/hub-content.php:1209
-#: inc/hub-content.php:1259
-msgctxt "a WordPress team a student joins"
-msgid "Testing"
-msgstr ""
-
-#: inc/hub-content.php:1210
-#: inc/hub-content.php:1258
-msgctxt "a WordPress team a student joins"
-msgid "Accessibility"
-msgstr ""
-
-#: inc/hub-content.php:1212
-msgid "Merged code and reviewed patches"
-msgstr ""
-
-#: inc/hub-content.php:1215
-msgid "Design, arts, UX"
-msgstr ""
-
-#: inc/hub-content.php:1217
-msgctxt "a WordPress team a student joins"
-msgid "Design"
 msgstr ""
 
 #: inc/hub-content.php:1218
 msgctxt "a WordPress team a student joins"
-msgid "Block patterns"
+msgid "Core"
 msgstr ""
 
 #: inc/hub-content.php:1219
 msgctxt "a WordPress team a student joins"
-msgid "Themes"
+msgid "Plugins"
+msgstr ""
+
+#: inc/hub-content.php:1220
+#: inc/hub-content.php:1270
+msgctxt "a WordPress team a student joins"
+msgid "Testing"
 msgstr ""
 
 #: inc/hub-content.php:1221
-msgid "Visual work in use on real sites"
+#: inc/hub-content.php:1269
+msgctxt "a WordPress team a student joins"
+msgid "Accessibility"
 msgstr ""
 
-#: inc/hub-content.php:1224
-msgid "Communications, journalism, marketing"
+#: inc/hub-content.php:1223
+msgid "Merged code and reviewed patches"
 msgstr ""
 
 #: inc/hub-content.php:1226
-msgctxt "a WordPress team a student joins"
-msgid "Documentation"
-msgstr ""
-
-#: inc/hub-content.php:1227
-msgctxt "a WordPress team a student joins"
-msgid "Learn WordPress"
+msgid "Design, arts, UX"
 msgstr ""
 
 #: inc/hub-content.php:1228
 msgctxt "a WordPress team a student joins"
-msgid "Marketing"
+msgid "Design"
+msgstr ""
+
+#: inc/hub-content.php:1229
+msgctxt "a WordPress team a student joins"
+msgid "Block patterns"
 msgstr ""
 
 #: inc/hub-content.php:1230
-msgid "Published work with a byline"
+msgctxt "a WordPress team a student joins"
+msgid "Themes"
 msgstr ""
 
-#: inc/hub-content.php:1233
-msgid "Translation, languages"
+#: inc/hub-content.php:1232
+msgid "Visual work in use on real sites"
 msgstr ""
 
 #: inc/hub-content.php:1235
+msgid "Communications, journalism, marketing"
+msgstr ""
+
+#: inc/hub-content.php:1237
+msgctxt "a WordPress team a student joins"
+msgid "Documentation"
+msgstr ""
+
+#: inc/hub-content.php:1238
+msgctxt "a WordPress team a student joins"
+msgid "Learn WordPress"
+msgstr ""
+
+#: inc/hub-content.php:1239
+msgctxt "a WordPress team a student joins"
+msgid "Marketing"
+msgstr ""
+
+#: inc/hub-content.php:1241
+msgid "Published work with a byline"
+msgstr ""
+
+#: inc/hub-content.php:1244
+msgid "Translation, languages"
+msgstr ""
+
+#: inc/hub-content.php:1246
 msgctxt "a WordPress team a student joins"
 msgid "Polyglots"
 msgstr ""
 
-#: inc/hub-content.php:1237
+#: inc/hub-content.php:1248
 msgid "Published translations"
 msgstr ""
 
-#: inc/hub-content.php:1240
+#: inc/hub-content.php:1251
 msgid "Business, events, tourism"
 msgstr ""
 
-#: inc/hub-content.php:1242
+#: inc/hub-content.php:1253
 msgctxt "a WordPress team a student joins"
 msgid "Community"
 msgstr ""
 
-#: inc/hub-content.php:1243
+#: inc/hub-content.php:1254
 msgctxt "a WordPress team a student joins"
 msgid "WordCamps"
 msgstr ""
 
-#: inc/hub-content.php:1245
+#: inc/hub-content.php:1256
 msgid "An event you ran, with attendance numbers"
 msgstr ""
 
-#: inc/hub-content.php:1248
+#: inc/hub-content.php:1259
 msgctxt "a field of study"
 msgid "Education"
 msgstr ""
 
-#: inc/hub-content.php:1250
+#: inc/hub-content.php:1261
 msgctxt "a WordPress team a student joins"
 msgid "Learn WordPress lesson plans"
 msgstr ""
 
-#: inc/hub-content.php:1251
+#: inc/hub-content.php:1262
 msgctxt "a WordPress team a student joins"
 msgid "Training"
 msgstr ""
 
-#: inc/hub-content.php:1253
+#: inc/hub-content.php:1264
 msgid "Course material in public use"
 msgstr ""
 
-#: inc/hub-content.php:1256
+#: inc/hub-content.php:1267
 msgid "Accessibility, social work"
 msgstr ""
 
-#: inc/hub-content.php:1261
+#: inc/hub-content.php:1272
 msgid "Audit work on a global platform"
 msgstr ""
 
-#: inc/hub-content.php:1274
+#: inc/hub-content.php:1285
 #: blocks/fit-list/index.js:94
 #: blocks/fit-list/index.js:96
 msgid "Your field of study"
 msgstr ""
 
-#: inc/hub-content.php:1275
+#: inc/hub-content.php:1286
 #: blocks/fit-list/index.js:102
 #: blocks/fit-list/index.js:104
 msgid "The team you join"
 msgstr ""
 
-#: inc/hub-content.php:1276
+#: inc/hub-content.php:1287
 #: blocks/fit-list/index.js:110
 #: blocks/fit-list/index.js:112
 msgid "What you'll have to show"
 msgstr ""
 
 #. translators: Read by screen readers before the teams a field of study joins; the header line above the rows shows "The team you join" to the eye.
-#: inc/hub-content.php:1278
+#: inc/hub-content.php:1289
 #: blocks/fit-list/index.js:71
 msgid "The team you join:"
 msgstr ""
 
 #. translators: Read by screen readers before what a student will have to show for a field of study; the header line above the rows shows "What you'll have to show" to the eye.
-#: inc/hub-content.php:1280
+#: inc/hub-content.php:1291
 #: blocks/fit-list/index.js:78
 msgid "What you'll have to show:"
 msgstr ""
@@ -1444,12 +1445,12 @@ msgid "its Program index already holds Program cards"
 msgstr ""
 
 #: inc/migrate-1-32-0.php:774
-#: inc/migrate-1-32-1.php:521
+#: inc/migrate-1-32-1.php:532
 msgid "its Program index was emptied in the Site Editor, so it stays empty"
 msgstr ""
 
 #: inc/migrate-1-32-0.php:775
-#: inc/migrate-1-32-1.php:523
+#: inc/migrate-1-32-1.php:534
 msgid "it holds no Program index"
 msgstr ""
 
@@ -1462,7 +1463,7 @@ msgid "it holds no \"Find where you fit\" Custom HTML block"
 msgstr ""
 
 #: inc/migrate-1-32-0.php:778
-#: inc/migrate-1-32-1.php:524
+#: inc/migrate-1-32-1.php:535
 #: inc/migrate-1-32-12.php:420
 msgid "the update could not be saved"
 msgstr ""
@@ -1475,25 +1476,25 @@ msgstr ""
 
 #. translators: %s: what the update left as it was, and why, a list.
 #: inc/migrate-1-32-0.php:794
-#: inc/migrate-1-32-1.php:550
+#: inc/migrate-1-32-1.php:561
 #, php-format
 msgid "It left the rest as it was: %s."
 msgstr ""
 
 #: inc/migrate-1-32-0.php:798
-#: inc/migrate-1-32-1.php:558
+#: inc/migrate-1-32-1.php:565
 #: inc/migrate-1-32-12.php:399
 msgid "What was saved differs from what the update wrote, so compare the template with its revisions."
 msgstr ""
 
 #: inc/migrate-1-32-0.php:801
-#: inc/migrate-1-32-1.php:566
+#: inc/migrate-1-32-1.php:573
 #: inc/migrate-1-32-12.php:407
 msgid "The template as it was before is kept in the theme's migration record."
 msgstr ""
 
 #: inc/migrate-1-32-0.php:801
-#: inc/migrate-1-32-1.php:566
+#: inc/migrate-1-32-1.php:573
 #: inc/migrate-1-32-12.php:407
 msgid "The template as it was before is kept in its revisions."
 msgstr ""
@@ -1508,82 +1509,82 @@ msgstr ""
 msgid "The theme's update to 1.32.0 could not finish updating the saved Education Hub template; a template it did not reach is as it was."
 msgstr ""
 
-#: inc/migrate-1-32-1.php:511
+#: inc/migrate-1-32-1.php:521
 msgid "the partnership levels are now the Partner levels block, read from its Custom HTML block"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:512
+#: inc/migrate-1-32-1.php:522
 msgid "its Custom HTML block of partnership levels held no level, so it is now an empty Partner levels block: until levels are added to it, the page shows no levels and no table, and the sponsor application lists none"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:513
+#: inc/migrate-1-32-1.php:523
 msgid "the Levels at a glance table is now its own block, drawn from those levels"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:514
+#: inc/migrate-1-32-1.php:524
 msgid "its Program index is now marked as edited in the Site Editor, so removing every card from it leaves it empty"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:515
+#: inc/migrate-1-32-1.php:525
 msgid "its partnership levels are already the Partner levels block"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:516
+#: inc/migrate-1-32-1.php:526
 msgid "it holds no Custom HTML block of partnership levels"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:517
+#: inc/migrate-1-32-1.php:527
+msgid "its Custom HTML block of partnership levels could not be read, so it stays as it was"
+msgstr ""
+
+#: inc/migrate-1-32-1.php:528
 msgid "its Levels at a glance table is already its own block"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:518
+#: inc/migrate-1-32-1.php:529
 msgid "it holds no Custom HTML block of the Levels at a glance table"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:519
+#: inc/migrate-1-32-1.php:530
 msgid "its Levels at a glance table stays a Custom HTML block, as the template holds no partnership levels to draw it from"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:520
+#: inc/migrate-1-32-1.php:531
 msgid "its Program index is already marked"
 msgstr ""
 
-#: inc/migrate-1-32-1.php:522
+#: inc/migrate-1-32-1.php:533
 msgid "its Program index is still as theme 1.31 saved it, so it still shows the theme's own programs"
 msgstr ""
 
 #. translators: %s: what the update changed in the template, a list.
-#: inc/migrate-1-32-1.php:529
+#: inc/migrate-1-32-1.php:540
 #, php-format
 msgid "The theme's update to 1.32.1 changed the saved Partners template, so its partnership levels are edited here and the sponsor application shows the same ones: %s."
 msgstr ""
 
-#: inc/migrate-1-32-1.php:529
+#: inc/migrate-1-32-1.php:540
 #, php-format
 msgid "The theme's update to 1.32.1 left the saved Partners template as it was: %s."
 msgstr ""
 
 #. translators: %s: what the update changed in the template, a list.
-#: inc/migrate-1-32-1.php:531
+#: inc/migrate-1-32-1.php:542
 #, php-format
 msgid "The theme's update to 1.32.1 changed the saved Education Hub template: %s."
 msgstr ""
 
-#: inc/migrate-1-32-1.php:531
+#: inc/migrate-1-32-1.php:542
 #, php-format
 msgid "The theme's update to 1.32.1 left the saved Education Hub template as it was: %s."
 msgstr ""
 
-#: inc/migrate-1-32-1.php:554
-msgid "Its partnership levels could not be read from its Custom HTML block, so the theme's own levels were written in their place: compare them with the template as it was."
-msgstr ""
-
-#: inc/migrate-1-32-1.php:564
+#: inc/migrate-1-32-1.php:571
 #: inc/migrate-1-32-12.php:405
 msgid "The template as it was before could not be kept, in its revisions or in the theme's migration record."
 msgstr ""
 
-#: inc/migrate-1-32-1.php:576
+#: inc/migrate-1-32-1.php:583
 msgid "The theme's update to 1.32.1 could not finish updating the saved Partners and Education Hub templates; a template it did not reach is as it was."
 msgstr ""
 
@@ -1626,176 +1627,22 @@ msgid "The theme's update to 1.32.12 could not finish updating the saved homepag
 msgstr ""
 
 #. translators: The header menu's link to the page about partnering with the program, a plural noun.
-#: inc/partners.php:255
+#: inc/partners.php:258
 msgid "Partners"
 msgstr ""
 
-#: inc/partners.php:280
-msgid "Friend"
-msgstr ""
-
-#: inc/partners.php:281
-msgid "In-kind, through Five for the Future"
-msgstr ""
-
-#. translators: A partnership level's amount in the comparison table's head, short: given in kind, not paid.
-#: inc/partners.php:283
-msgid "In-kind"
-msgstr ""
-
-#: inc/partners.php:284
-msgid "For companies sponsoring mentors through Five for the Future."
-msgstr ""
-
-#: inc/partners.php:286
-msgid "Company name on the partner page"
-msgstr ""
-
-#: inc/partners.php:287
-msgid "Mention in the mentor feature"
-msgstr ""
-
-#: inc/partners.php:288
-msgid "Acknowledgement in the annual partner thank you post"
-msgstr ""
-
-#: inc/partners.php:292
-msgid "Supporter"
-msgstr ""
-
-#. translators: A partnership level's amount, in US dollars a year.
-#: inc/partners.php:294
-msgid "$5,000 a year"
-msgstr ""
-
-#. translators: A partnership level's amount in the comparison table's head, in US dollars.
-#: inc/partners.php:296
-msgid "$5,000"
-msgstr ""
-
-#: inc/partners.php:297
-msgid "Everything in Friend, plus:"
-msgstr ""
-
-#: inc/partners.php:299
-msgid "Logo and description on the partner page"
-msgstr ""
-
-#: inc/partners.php:300
-msgid "A badge for your own site"
-msgstr ""
-
-#: inc/partners.php:301
-msgid "The annual program report"
-msgstr ""
-
-#: inc/partners.php:305
-msgid "Backer"
-msgstr ""
-
-#. translators: A partnership level's amount, in US dollars a year.
-#: inc/partners.php:307
-msgid "$10,000 a year"
-msgstr ""
-
-#. translators: A partnership level's amount in the comparison table's head, in US dollars.
-#: inc/partners.php:309
-msgid "$10,000"
-msgstr ""
-
-#: inc/partners.php:310
-msgid "Everything in Supporter, plus:"
-msgstr ""
-
-#: inc/partners.php:312
-msgid "Named for the part of the program you fund in program communications"
-msgstr ""
-
-#: inc/partners.php:313
-msgid "A report covering that cost line"
-msgstr ""
-
-#: inc/partners.php:314
-msgid "One self-written educational post about the sponsored product"
-msgstr ""
-
-#: inc/partners.php:318
-msgid "Champion"
-msgstr ""
-
-#. translators: A partnership level's amount, in US dollars a year.
-#: inc/partners.php:320
-msgid "$15,000 a year"
-msgstr ""
-
-#. translators: A partnership level's amount in the comparison table's head, in US dollars.
-#: inc/partners.php:322
-msgid "$15,000"
-msgstr ""
-
-#: inc/partners.php:323
-msgid "Everything in Backer, plus:"
-msgstr ""
-
-#: inc/partners.php:325
-msgid "A second self-written post with factual, value-neutral information about additional products"
-msgstr ""
-
-#: inc/partners.php:326
-msgid "An invitation to the annual education partners session"
-msgstr ""
-
-#: inc/partners.php:327
-msgid "A webinar or event co-hosted with the education program"
-msgstr ""
-
-#: inc/partners.php:331
-msgctxt "the highest partnership level, a noun: a company that funds a named program"
-msgid "Partner"
-msgstr ""
-
-#. translators: A partnership level's amount, in US dollars a year, the least it starts from.
-#: inc/partners.php:333
-msgid "From $30,000 a year"
-msgstr ""
-
-#. translators: A partnership level's amount in the comparison table's head, in US dollars, the least it starts from.
-#: inc/partners.php:335
-msgid "From $30,000"
-msgstr ""
-
-#: inc/partners.php:336
-msgid "Funds a named program"
-msgstr ""
-
-#: inc/partners.php:337
-msgid "Everything in Champion, plus a complete program funded end to end, the kind we have not been able to build yet because we have always had to work within the budget available. Students translating WordPress into languages with thin coverage, students working on accessibility, students building sites for nonprofit organizations that could not otherwise commission them."
-msgstr ""
-
-#: inc/partners.php:339
-msgid "Named as program partner on the program you fund"
-msgstr ""
-
-#: inc/partners.php:340
-msgid "Named in launch communications"
-msgstr ""
-
-#: inc/partners.php:341
-msgid "A report specific to that program"
-msgstr ""
-
-#: inc/partners.php:966
+#: inc/partners.php:884
 #: blocks/partner-glance/index.js:166
 msgid "Recognition"
 msgstr ""
 
-#: inc/partners.php:967
+#: inc/partners.php:885
 #: blocks/partner-glance/index.js:167
 msgctxt "a partnership level has this recognition"
 msgid "Yes"
 msgstr ""
 
-#: inc/partners.php:968
+#: inc/partners.php:886
 #: blocks/partner-glance/index.js:168
 msgctxt "a partnership level does not have this recognition"
 msgid "No"
@@ -2102,7 +1949,7 @@ msgid "A pale band with one column per audience the program serves - students, m
 msgstr ""
 
 #: patterns/audiences.php:21
-msgid "Join an internship track - In Sensei or In Sensei 50h - with a mentor assigned to you."
+msgid "Join an internship track with a mentor assigned to you."
 msgstr ""
 
 #: patterns/audiences.php:27
@@ -2131,16 +1978,12 @@ msgctxt "Pattern description"
 msgid "A brand-blue band pointing mentors at their Mentor Report Card."
 msgstr ""
 
-#: patterns/cta.php:26
-msgid "Your students, their details and your call notes are on one page."
-msgstr ""
-
-#: patterns/cta.php:27
-msgid "Your students, their details and your call notes are on one page. Sign in and it opens straight away."
+#: patterns/cta.php:29
+msgid "Already mentoring?"
 msgstr ""
 
 #: patterns/cta.php:33
-msgid "Already mentoring?"
+msgid "Your students, their details and your call notes are on one page."
 msgstr ""
 
 #: patterns/faq-question.php:3
@@ -2164,7 +2007,6 @@ msgid "Headline, standfirst and two calls to action beside a photo with a floati
 msgstr ""
 
 #: patterns/hero.php:24
-#: patterns/partners-hero.php:22
 msgid "WordPress Credits Program"
 msgstr ""
 
@@ -2252,7 +2094,7 @@ msgid "Hire from WordPress"
 msgstr ""
 
 #: patterns/hub-cta.php:45
-msgid "Sponsors and schools"
+msgid "Schools and universities"
 msgstr ""
 
 #: patterns/hub-cta.php:49
@@ -2260,7 +2102,7 @@ msgid "Help more students reach the next step"
 msgstr ""
 
 #: patterns/hub-cta.php:53
-msgid "Fund the programs, or bring them to your campus."
+msgid "Bring the programs to your campus."
 msgstr ""
 
 #: patterns/hub-cta.php:58
@@ -2293,7 +2135,7 @@ msgid "Keep climbing."
 msgstr ""
 
 #: patterns/hub-hero.php:37
-msgid "Students earn academic credit, credentials, and a portfolio employers can check, and each program leads to the next. Institutions can start with one workshop or a small pilot, and every group of students they run moves them up a partner level with more support."
+msgid "Learn WordPress, contribute to open source, and earn recognition along the way, one program at a time. Students, faculty, and institutions can start wherever they are."
 msgstr ""
 
 #: patterns/hub-hero.php:46
@@ -2373,11 +2215,15 @@ msgid "All programs"
 msgstr ""
 
 #: patterns/hub-programs.php:35
-msgid "Every education program, in one list"
+msgid "Find your starting point"
 msgstr ""
 
 #: patterns/hub-programs.php:39
-msgid "Programs are free unless noted. You don't need to take them in order, but each one is designed to lead into the next."
+msgid "Pick the program that fits where you are today, then keep going."
+msgstr ""
+
+#: patterns/hub-programs.php:45
+msgid "Compare the five courses below."
 msgstr ""
 
 #: patterns/hub-programs.php:51
@@ -2389,7 +2235,7 @@ msgid "Find where you fit in WordPress Credits"
 msgstr ""
 
 #: patterns/hub-programs.php:59
-msgid "You work in the area of WordPress that fits your degree, so a design student shows design work and a CS student shows reviewed code."
+msgid "Whatever you study, there’s a place for you in WordPress."
 msgstr ""
 
 #: patterns/hub-roles.php:3
@@ -2458,202 +2304,20 @@ msgstr ""
 
 #: patterns/partners-apply.php:3
 msgctxt "Pattern title"
-msgid "Partners page, become a partner"
+msgid "Partners page, the sponsor application"
 msgstr ""
 
 #: patterns/partners-apply.php:6
 msgctxt "Pattern description"
-msgid "The application form and the education team's address to close the page, and the note on tax deductibility."
-msgstr ""
-
-#: patterns/partners-apply.php:19
-msgid "Become a partner"
+msgid "A card that leads a company to the sponsor application, to close the page."
 msgstr ""
 
 #: patterns/partners-apply.php:23
-msgid "Apply through the form, or write to us first if you would rather talk it through. If you have an idea for supporting the program that does not match any level here, we want to hear it."
+msgid "Tell us about your company in the sponsor application."
 msgstr ""
 
 #: patterns/partners-apply.php:28
-msgid "Partner application form"
-msgstr ""
-
-#: patterns/partners-apply.php:37
-msgid "You can also find us in the #wpcredits channel in the Make WordPress Slack. Current sponsors will hear from a program manager directly, so there is nothing you need to do."
-msgstr ""
-
-#: patterns/partners-apply.php:42
-msgid "WordPress Credits is a program of the WordPress Foundation, a 501(c)(3) nonprofit organization. Donations may be tax deductible to the extent allowed by law, less the value of any benefits received, and we will note that value in your acknowledgment letter. Donated products and services are not tax deductible. Please check with your own tax advisor."
-msgstr ""
-
-#: patterns/partners-commons.php:3
-msgctxt "Pattern title"
-msgid "Partners page, products, student work and the founding members"
-msgstr ""
-
-#: patterns/partners-commons.php:6
-msgctxt "Pattern description"
-msgid "How donated products are offered and how student work is used, then the program's founding members."
-msgstr ""
-
-#: patterns/partners-commons.php:19
-msgid "Products donated for student use"
-msgstr ""
-
-#: patterns/partners-commons.php:23
-msgid "Separately from the levels above, partners at any level may offer free access to their products for students to use in the program, and the Foundation decides how those are shared. Donated products are offered at no cost to students, require no card details to use, and come with a way for students to export or move their work so nobody is locked in."
-msgstr ""
-
-#: patterns/partners-commons.php:31
-msgid "How student work is used"
-msgstr ""
-
-#: patterns/partners-commons.php:35
-msgid "Student work always serves the public commons or a nonprofit beneficiary, never a partner's commercial product. All partners are listed in the same format, with descriptions of the same length, in alphabetical order rather than by level. These levels cover the WordPress Credits program only."
-msgstr ""
-
-#: patterns/partners-commons.php:46
-msgid "Founding members"
-msgstr ""
-
-#: patterns/partners-commons.php:50
-msgid "Automattic and Weglot"
-msgstr ""
-
-#: patterns/partners-commons.php:54
-msgid "Automattic and Weglot have supported WordPress Credits since it was an idea on a page, sponsoring the people who designed and built the program and the mentors who guide students cohort after cohort. None of the numbers on this page would exist without them, and the levels above are built on what they made possible."
-msgstr ""
-
-#: patterns/partners-funds.php:3
-msgctxt "Pattern title"
-msgid "Partners page, what support funds"
-msgstr ""
-
-#: patterns/partners-funds.php:6
-msgctxt "Pattern description"
-msgid "What partner support pays for, in three cards."
-msgstr ""
-
-#: patterns/partners-funds.php:14
-msgid "Curriculum and mentorship"
-msgstr ""
-
-#: patterns/partners-funds.php:14
-msgid "Course materials, mentor time, and the review work that keeps student contributions at project standard."
-msgstr ""
-
-#: patterns/partners-funds.php:15
-msgid "Translation and accessibility"
-msgstr ""
-
-#: patterns/partners-funds.php:15
-msgid "Bringing the program, and the work students produce, to languages and communities with thin coverage today."
-msgstr ""
-
-#: patterns/partners-funds.php:16
-msgid "Institutional onboarding"
-msgstr ""
-
-#: patterns/partners-funds.php:16
-msgid "Tooling, administration, and the support each new university or school needs to run a cohort well."
-msgstr ""
-
-#: patterns/partners-funds.php:23
-msgid "What your support funds"
-msgstr ""
-
-#: patterns/partners-funds.php:27
-msgid "The program has reached the size where curriculum, translation, tooling, and the work of bringing new institutions on board all need steady funding behind them. Partner contributions go into that work directly."
-msgstr ""
-
-#: patterns/partners-hero.php:3
-msgctxt "Pattern title"
-msgid "Partners page hero"
-msgstr ""
-
-#: patterns/partners-hero.php:6
-msgctxt "Pattern description"
-msgid "The Partners page's opening: what the program is and what partner support funds, the two ways to start, and two figures of the program's size."
-msgstr ""
-
-#: patterns/partners-hero.php:26
-msgid "Fund real student contributions to WordPress"
-msgstr ""
-
-#: patterns/partners-hero.php:30
-msgid "WordPress Credits is a program of the WordPress Foundation, a 501(c)(3) nonprofit organization. Students at partner institutions contribute to the WordPress project for academic credit, guided by mentors and recognized on their WordPress.org profiles. Partner support funds the curriculum, mentorship, translation and tooling behind those placements."
-msgstr ""
-
-#: patterns/partners-hero.php:35
-msgid "Apply to become a partner"
-msgstr ""
-
-#: patterns/partners-hero.php:39
-msgid "Talk to the education team"
-msgstr ""
-
-#: patterns/partners-hero.php:47
-msgctxt "a figure: more than five hundred students"
-msgid "500+"
-msgstr ""
-
-#: patterns/partners-hero.php:47
-msgid "students currently contributing through the program"
-msgstr ""
-
-#: patterns/partners-hero.php:48
-msgctxt "a figure: seventeen countries"
-msgid "17"
-msgstr ""
-
-#: patterns/partners-hero.php:48
-msgid "countries with participating institutions, from 8 institutions at the start of the year"
-msgstr ""
-
-#. translators: %s: a link to the WordPress Credits dashboard, its words "WordPress Credits dashboard".
-#: patterns/partners-hero.php:53
-#, php-format
-msgid "Progress is reported weekly on the %s, refreshed from program records and WordPress.org profiles."
-msgstr ""
-
-#. translators: %s: a link to the WordPress Credits dashboard, its words "WordPress Credits dashboard".
-#: patterns/partners-hero.php:53
-msgid "WordPress Credits dashboard"
-msgstr ""
-
-#: patterns/partners-levels.php:3
-msgctxt "Pattern title"
-msgid "Partners page, the partnership levels"
-msgstr ""
-
-#: patterns/partners-levels.php:6
-msgctxt "Pattern description"
-msgid "The pilot year, the five partnership levels with what each gives, and a table comparing them."
-msgstr ""
-
-#: patterns/partners-levels.php:25
-msgid "2027 is a pilot year"
-msgstr ""
-
-#: patterns/partners-levels.php:29
-msgid "This is the first time we have offered partnership levels, and we are treating it as a test. We will run it through 2027, publish what we learn, and adjust or retire whatever does not work. If none of the levels below fits what your company wants to do, write to us and we will shape something that does."
-msgstr ""
-
-#: patterns/partners-levels.php:37
-msgid "Partnership levels"
-msgstr ""
-
-#: patterns/partners-levels.php:41
-msgid "Five levels, from contributing mentor time through to funding a complete program. Recognition is consistent across all of them: partners are listed in the same format, with descriptions of the same length, in alphabetical order rather than by level."
-msgstr ""
-
-#: patterns/partners-levels.php:45
-msgid "Compare all levels"
-msgstr ""
-
-#: patterns/partners-levels.php:55
-#: blocks/partner-glance/index.js:246
-msgid "Levels at a glance"
+msgid "Open the sponsor application"
 msgstr ""
 
 #: patterns/steps.php:3
@@ -2822,6 +2486,10 @@ msgstr ""
 msgid "The table's head word"
 msgstr ""
 
+#: blocks/partner-glance/index.js:246
+msgid "Levels at a glance"
+msgstr ""
+
 #: blocks/partner-glance/index.js:247
 msgid "The table is drawn from the Partner levels of the Partners template in use: a level's name, short amount and what it includes are edited there."
 msgstr ""
@@ -2843,7 +2511,7 @@ msgid "Short amount"
 msgstr ""
 
 #: blocks/partner-level/index.js:77
-msgid "The amount the Levels at a glance table shows under the level's name, such as $5,000."
+msgid "The amount the Levels at a glance table shows under the level's name: shorter than the amount on its card, as the table is narrow."
 msgstr ""
 
 #: blocks/partner-level/index.js:83

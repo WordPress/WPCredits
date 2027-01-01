@@ -7,12 +7,11 @@
  * `editable`; nothing else of either is touched. The repair of a save from an editor tab opened before
  * the update, and the Site Editor's notice, now cover both migrations (inc/migrate-1-32-0.php).
  *
- * Checked on live's own saved copies: bin/fixtures/saved-partners.html, the Partners template as live
- * holds it (saved from 1.31.11 on 22 October 2026, read on 23 October 2026), and the Education Hub
- * template as 1.32.0 migrated it on live, which is bin/fixtures/saved-education-hub.html run through the
+ * Checked on bin/fixtures/saved-partners.html, a Partners template as 1.31.11 saved live's, block for
+ * block, its texts, its levels and their amounts invented (they are the site's content, and in no file of
+ * the theme: bin/test-partner-content.php), and on the Education Hub template as 1.32.0 migrated it on live, which is bin/fixtures/saved-education-hub.html run through the
  * 1.32.0 migration with the index unmarked (the 1.32.0 release wrote no mark). Rendered on the
  * WordPress of bin/stubs/hub-wp.php, with the posts, options and users of bin/stubs/migrate-wp.php.
- * The test removes the clause the theme dropped on 27 October 2026 (`$partners`); the stale save keeps it.
  *
  * The copy of the template as it was is checked against the history live's 1.32.0 run met: a visitor's
  * request (kses on, no one signed in) and a newest revision that is the template without its svg.
@@ -33,6 +32,7 @@ require_once WPCREDITS_THEME_DIR . 'inc/hub-content.php';
 require_once WPCREDITS_THEME_DIR . 'inc/partners.php';
 require_once WPCREDITS_THEME_DIR . 'inc/migrate-1-32-0.php';
 require_once WPCREDITS_THEME_DIR . 'inc/migrate-1-32-1.php';
+require_once __DIR__ . '/stubs/example-partners.php';
 
 $fail  = 0;
 $total = 0;
@@ -126,23 +126,22 @@ function query_for( $slug ) {
 	);
 }
 
-$saved      = (string) file_get_contents( __DIR__ . '/fixtures/saved-partners.html' );
-$partners   = str_replace( ', with the exclusive role in that program', '', $saved );
+$partners   = (string) file_get_contents( __DIR__ . '/fixtures/saved-partners.html' );
 $cards_span = html_block_with( $partners, 'wpc-partners-levels__grid' );
 $table_span = html_block_with( $partners, 'wpc-partners-glance__table' );
-$defaults   = wpcredits_partner_levels_defaults();
+// The five levels its cards hold.
+$examples   = wpcredits_test_example_saved_levels();
 
-echo "=== Live's saved Partners template ===\n";
+echo "=== A Partners template as 1.31.11 saved it ===\n";
 
-ck( 'the fixture is live\'s saved Partners template: four Custom HTML blocks, the cards in one and the table in a later one; no Partner levels or Levels at a glance block; the levels read from the two are the theme\'s five, the short amounts of the table\'s head among them',
+ck( 'the fixture is a Partners template as 1.31.11 saved it: four Custom HTML blocks, the cards in one and the table in a later one; no Partner levels or Levels at a glance block; the levels read from the two are its five, the short amounts of the table\'s head among them',
 	array(
 		substr_count( $partners, '<!-- wp:html -->' ),
 		null !== $cards_span && null !== $table_span && $cards_span[0] < $table_span[0],
 		substr_count( $partners, 'wp:wpcredits/partner-' ),
-		wpcredits_partner_levels_from_html( $cards_span[2] . $table_span[2] ) === $defaults,
-		strlen( $saved ),
+		wpcredits_partner_levels_from_html( $cards_span[2] . $table_span[2] ) === $examples,
 	),
-	array( 4, true, 0, true, 25467 ) );
+	array( 4, true, 0, true ) );
 
 $migrated = wpcredits_migrate_1_32_1_content( $partners, 'page-partners' );
 $after    = $migrated['content'];
@@ -162,9 +161,9 @@ ck( 'every other byte of the template is unchanged: before the cards\' Custom HT
 	),
 	array( true, true, true ) );
 
-ck( 'the cards\' place holds the Partner levels block with the five levels read from them, for live\'s copy the theme\'s own, as the levels pattern writes it; the table\'s holds the Levels at a glance block with no attribute, its words the theme\'s',
+ck( 'the cards\' place holds the Partner levels block with the five levels read from them; the table\'s holds the Levels at a glance block with no attribute, its words the theme\'s',
 	array(
-		substr( $after, $levels_span[0], $levels_span[1] ) === wpcredits_partner_levels_markup( $defaults ),
+		substr( $after, $levels_span[0], $levels_span[1] ) === wpcredits_partner_levels_markup( $examples ),
 		count( wpcredits_test_block_in( $after, 'wpcredits/partner-levels' )['innerBlocks'] ?? array() ),
 		substr( $after, $glance_span[0], $glance_span[1] ),
 		substr( $after, $glance_span[0], $glance_span[1] ) === wpcredits_partner_glance_markup(),
@@ -179,7 +178,7 @@ wpcredits_partner_levels_reset();
 
 $drawn_cards = render_block( wpcredits_test_block_in( $after, 'wpcredits/partner-levels' ) );
 $drawn_table = render_block( wpcredits_test_block_in( $after, 'wpcredits/partner-glance' ) );
-$items       = array_merge( array(), ...array_column( $defaults, 'items' ) );
+$items       = array_merge( array(), ...array_column( $examples, 'items' ) );
 $row_at      = 0;
 $table_now   = preg_replace_callback(
 	'#<th scope="row">[^<]*</th>#',
@@ -201,9 +200,9 @@ wpcredits_test_saved_template( 'page-partners', $after );
 wpcredits_partner_levels_reset();
 $form_after = wpcredits_partners_levels_for_form( array() );
 
-ck( 'the sponsor application is handed the same levels before the migration (read from the 1.31 cards) and after it (read from the block): five, the Partner level\'s tag among them',
+ck( 'the sponsor application is handed the same levels before the migration (read from the 1.31 cards) and after it (read from the block): five, the last one\'s tag among them',
 	array( $form_before === $form_after, count( $form_after ), $form_after[4]['tag'] ?? null ),
-	array( true, 5, 'Funds a named program' ) );
+	array( true, 5, 'Example tag' ) );
 
 $again = wpcredits_migrate_1_32_1_content( $after, 'page-partners' );
 
@@ -289,16 +288,16 @@ echo "\n=== What the migration reads from the Partners template, and what it lea
 // template is kept byte for byte.
 $edited = str_replace(
 	array(
-		'<p class="wpc-partners-level__amount">$5,000 a year</p>',
-		'<li>A badge for your own site</li>',
-		'<span class="wpc-partners-glance__level">Supporter</span> <span class="wpc-partners-glance__amount">$5,000</span>',
-		'<h2 class="wp-block-heading wpc-partners-pilot__title">2027 is a pilot year</h2>',
+		'<p class="wpc-partners-level__amount">123 a year</p>',
+		'<li>Example item two of level two</li>',
+		'<span class="wpc-partners-glance__level">Example level two</span> <span class="wpc-partners-glance__amount">123</span>',
+		'<h2 class="wp-block-heading wpc-partners-pilot__title">Example heading 6</h2>',
 	),
 	array(
-		'<p class="wpc-partners-level__amount">$6,000 a year</p>',
-		'<li>A badge for your <strong>own</strong> site &amp; blog</li>',
-		'<span class="wpc-partners-glance__level">Supporter</span> <span class="wpc-partners-glance__amount">$6,000</span>',
-		'<h2 class="wp-block-heading wpc-partners-pilot__title">2027 is our pilot year</h2>',
+		'<p class="wpc-partners-level__amount">321 a year</p>',
+		'<li>Example item two, <strong>reworded</strong> &amp; longer</li>',
+		'<span class="wpc-partners-glance__level">Example level two</span> <span class="wpc-partners-glance__amount">321</span>',
+		'<h2 class="wp-block-heading wpc-partners-pilot__title">Example heading 6, reworded</h2>',
 	),
 	$partners
 );
@@ -312,16 +311,16 @@ ck( 'the levels are read from the saved markup, an Administrator\'s edits among 
 		$edited_run['changed'],
 		$edited_levels['innerBlocks'][1]['attrs'] ?? null,
 		pieces_around( $edited_run['content'], array( span_of( $edited_run['content'], 'wpcredits/partner-levels' ), span_of( $edited_run['content'], 'wpcredits/partner-glance' ) ) ) === pieces_around( $edited, array( $edited_cards, $edited_table ) ),
-		substr_count( $edited_run['content'], '2027 is our pilot year' ),
+		substr_count( $edited_run['content'], 'Example heading 6, reworded' ),
 	),
 	array(
 		array( 'partner-levels', 'partner-glance' ),
 		array(
-			'name'   => 'Supporter',
-			'amount' => '$6,000 a year',
-			'short'  => '$6,000',
-			'lead'   => 'Everything in Friend, plus:',
-			'items'  => array( 'Logo and description on the partner page', 'A badge for your own site & blog', 'The annual program report' ),
+			'name'   => 'Example level two',
+			'amount' => '321 a year',
+			'short'  => '321',
+			'lead'   => 'Everything in Example level one, plus:',
+			'items'  => array( 'Example item one of level two', 'Example item two, reworded & longer', 'Example item three of level two' ),
 		),
 		true,
 		1,
@@ -347,11 +346,11 @@ ck( 'the table\'s head word and the word of its Yes cells, changed in the saved 
 
 // An Administrator who removed every level from the 1.31 cards saved the grid with none in it, and one
 // who emptied each card's name left cards the page does not draw: both are a well-formed grid that holds
-// no level, which becomes the emptied Partner levels block (the container with no level), never the
-// theme's five. The page and the sponsor application show no level after the migration, as before it.
+// no level, which becomes the emptied Partner levels block (the container with no level). The page and the
+// sponsor application show no level after the migration, as before it.
 $emptied_cards = substr_replace( $partners, "<!-- wp:html -->\n<ul class=\"wpc-partners-levels__grid\">\n</ul>\n<!-- /wp:html -->", $cards_span[0], $cards_span[1] );
 $emptied_run   = wpcredits_migrate_1_32_1_content( $emptied_cards, 'page-partners' );
-$nameless      = substr_replace( $partners, "<!-- wp:html -->\n<ul class=\"wpc-partners-levels__grid\"><li class=\"wpc-partners-level\"><h3 class=\"wpc-partners-level__name\"> </h3><p class=\"wpc-partners-level__amount\">$5,000 a year</p></li></ul>\n<!-- /wp:html -->", $cards_span[0], $cards_span[1] );
+$nameless      = substr_replace( $partners, "<!-- wp:html -->\n<ul class=\"wpc-partners-levels__grid\"><li class=\"wpc-partners-level\"><h3 class=\"wpc-partners-level__name\"> </h3><p class=\"wpc-partners-level__amount\">123 a year</p></li></ul>\n<!-- /wp:html -->", $cards_span[0], $cards_span[1] );
 $nameless_run  = wpcredits_migrate_1_32_1_content( $nameless, 'page-partners' );
 
 wpcredits_test_saved_template( 'page-partners', $emptied_cards );
@@ -367,7 +366,7 @@ $emptied_table_after  = trim( render_block( wpcredits_test_block_in( $emptied_ru
 wpcredits_test_saved_template( 'page-partners', $after );
 wpcredits_partner_levels_reset();
 
-ck( 'a well-formed grid that holds no level, every card removed or none with a name, becomes the emptied Partner levels block in its place and the table its block, which draws nothing; the page and the sponsor application show no level after it, as before it, and the theme\'s levels are not written',
+ck( 'a well-formed grid that holds no level, every card removed or none with a name, becomes the emptied Partner levels block in its place and the table its block, which draws nothing; the page and the sponsor application show no level after it, as before it',
 	array(
 		$emptied_run['changed'],
 		$emptied_run['skipped'],
@@ -390,13 +389,16 @@ ck( 'a well-formed grid that holds no level, every card removed or none with a n
 $unreadable     = substr_replace( $partners, "<!-- wp:html -->\n<div class=\"wpc-partners-levels__grid\"><p>The levels are coming.</p></div>\n<!-- /wp:html -->", $cards_span[0], $cards_span[1] );
 $unreadable_run = wpcredits_migrate_1_32_1_content( $unreadable, 'page-partners' );
 
-ck( 'markup that is not a readable grid (the cards\' class on another element, no card in it) is written as the theme\'s five levels, and said in `skipped`',
+$unreadable_again = wpcredits_migrate_1_32_1_content( $unreadable_run['content'], 'page-partners' );
+
+ck( 'markup that is not a readable grid (the cards\' class on another element, no card in it) has no levels to write, and the theme none of its own: the template is left whole, the table it cannot draw from any level too, and both are said; run again, it is the same',
 	array(
+		$unreadable_run['content'] === $unreadable,
 		$unreadable_run['changed'],
 		$unreadable_run['skipped'],
-		false !== strpos( $unreadable_run['content'], wpcredits_partner_levels_markup( $defaults ) ),
+		$unreadable_again === $unreadable_run,
 	),
-	array( array( 'partner-levels', 'partner-glance' ), array( 'partner-levels-unreadable' ), true ) );
+	array( true, array(), array( 'partner-levels-unreadable', 'partner-glance-no-levels' ), true ) );
 
 // The table without the cards: 1.31 drew the table as its Custom HTML block held it. The Levels at a glance
 // block draws from the template's levels, and with no levels block it draws nothing, so a table whose
@@ -426,7 +428,7 @@ $merged_run = wpcredits_migrate_1_32_1_content( $merged, 'page-partners' );
 ck( 'the cards and the table in one Custom HTML block become the levels block and the table block, in that order, in its place, the levels read with the table\'s short amounts',
 	array(
 		$merged_run['changed'],
-		substr( $merged_run['content'], $cards_span[0], strlen( wpcredits_partner_levels_markup( $defaults ) . "\n\n" . wpcredits_partner_glance_markup() ) ) === wpcredits_partner_levels_markup( $defaults ) . "\n\n" . wpcredits_partner_glance_markup(),
+		substr( $merged_run['content'], $cards_span[0], strlen( wpcredits_partner_levels_markup( $examples ) . "\n\n" . wpcredits_partner_glance_markup() ) ) === wpcredits_partner_levels_markup( $examples ) . "\n\n" . wpcredits_partner_glance_markup(),
 		substr_count( $merged_run['content'], '<!-- wp:html -->' ),
 	),
 	array( array( 'partner-levels', 'partner-glance' ), true, 2 ) );
@@ -898,7 +900,7 @@ $limited_run = static function ( $keep ) use ( $partners, $hub_live ) {
 
 $one_kept       = $limited_run( 1 );
 $none_limit     = $limited_run( -1 );
-$stale_partners = str_replace( '<li>Named in launch communications</li>', '<li>Named in every launch communication</li>', $partners );
+$stale_partners = str_replace( '<li>Example item two of level five</li>', '<li>Example item two of level five, reworded</li>', $partners );
 
 $GLOBALS['posts'][1643]->post_content = $stale_partners;
 $GLOBALS['revisions_to_keep']         = 1;
@@ -1112,9 +1114,9 @@ echo "\n=== A save from an editor tab opened before the update ===\n";
 // writes the 1.31 Custom HTML back, with whatever else the Administrator changed in it. The save is
 // repaired at once: the Custom HTML becomes the blocks, every other edit stays.
 $stale_save = str_replace(
-	array( '<h2 class="wp-block-heading wpc-partners-pilot__title">2027 is a pilot year</h2>', '<li>Named in launch communications</li>' ),
-	array( '<h2 class="wp-block-heading wpc-partners-pilot__title">2027 is our pilot year</h2>', '<li>Named in every launch communication</li>' ),
-	$saved
+	array( '<h2 class="wp-block-heading wpc-partners-pilot__title">Example heading 6</h2>', '<li>Example item two of level five</li>' ),
+	array( '<h2 class="wp-block-heading wpc-partners-pilot__title">Example heading 6, reworded</h2>', '<li>Example item two of level five, reworded</li>' ),
+	$partners
 );
 $stale_run = wpcredits_migrate_1_32_1_content( $stale_save, 'page-partners' );
 
@@ -1161,11 +1163,11 @@ $repaired    = $GLOBALS['posts'][1643]->post_content;
 ck( 'the repair keeps the Administrator\'s other edits: the heading they changed, byte for byte everything around the two blocks, and the item they reworded in the 1.31 cards, read into the levels; the levels read in the request are forgotten',
 	array(
 		pieces_around( $repaired, array( span_of( $repaired, 'wpcredits/partner-levels' ), span_of( $repaired, 'wpcredits/partner-glance' ) ) ) === pieces_around( $stale_save, array( $stale_cards, $stale_table ) ),
-		substr_count( $repaired, '2027 is our pilot year' ),
+		substr_count( $repaired, 'Example heading 6, reworded' ),
 		wpcredits_test_block_in( $repaired, 'wpcredits/partner-levels' )['innerBlocks'][4]['attrs']['items'] ?? null,
 		isset( $GLOBALS['wpcredits_partner_levels'] ),
 	),
-	array( true, 1, array( 'Named as program partner on the program you fund, with the exclusive role in that program', 'Named in every launch communication', 'A report specific to that program' ), false ) );
+	array( true, 1, array( 'Example item one of level five', 'Example item two of level five, reworded', 'Example item three of level five' ), false ) );
 
 // A hub tab opened after 1.32.0 and before 1.32.1 saves the container index without the mark, with an
 // edit of its own; one opened before 1.32.0 saves the 1.31 index and Custom HTML.
@@ -1208,7 +1210,7 @@ ck( 'a save of either migrated template is left alone, and so are another theme\
 
 // A tab opened before the update on a template whose cards an Administrator had removed saves the table
 // alone: the save is left as it is, the table still shown. One on a template whose cards were emptied
-// saves the empty grid: it is repaired to the emptied levels block, not the theme's levels.
+// saves the empty grid: it is repaired to the emptied levels block.
 $GLOBALS['posts'][1643]->post_content = $table_only;
 $GLOBALS['calls']                     = array();
 
@@ -1371,7 +1373,7 @@ ck( 'each record is told for a week after its own run (theme 1.32.12, the review
 $records_said = array(
 	'unreadable' => array(
 		'ran'       => 1,
-		'templates' => array( array( 'id' => 1643, 'slug' => 'page-partners', 'changed' => array( 'partner-levels', 'partner-glance' ), 'skipped' => array( 'partner-levels-unreadable' ), 'kept' => 'revision', 'revision' => 9 ) ),
+		'templates' => array( array( 'id' => 1643, 'slug' => 'page-partners', 'changed' => array(), 'skipped' => array( 'partner-levels-unreadable', 'partner-glance-no-levels' ) ) ),
 	),
 	'left'       => array(
 		'ran'       => 1,
@@ -1395,10 +1397,10 @@ $records_said = array(
 	),
 );
 
-ck( 'the sentences for what was read as the theme\'s, what was left and why, a part replaced, a save that differs and a copy in the record, levels emptied, and a table left for want of levels: each true of what the page shows',
+ck( 'the sentences for levels that could not be read, what was left and why, a part replaced, a save that differs and a copy in the record, levels emptied, and a table left for want of levels: each true of what the page shows',
 	array_map( 'wpcredits_migrate_1_32_1_summary', $records_said ),
 	array(
-		'unreadable' => 'The theme\'s update to 1.32.1 changed the saved Partners template, so its partnership levels are edited here and the sponsor application shows the same ones: the partnership levels are now the Partner levels block, read from its Custom HTML block; the Levels at a glance table is now its own block, drawn from those levels. Its partnership levels could not be read from its Custom HTML block, so the theme\'s own levels were written in their place: compare them with the template as it was. The template as it was before is kept in its revisions.',
+		'unreadable' => 'The theme\'s update to 1.32.1 left the saved Partners template as it was: its Custom HTML block of partnership levels could not be read, so it stays as it was; its Levels at a glance table stays a Custom HTML block, as the template holds no partnership levels to draw it from.',
 		'left'       => 'The theme\'s update to 1.32.1 left the saved Partners template as it was: its partnership levels are already the Partner levels block; it holds no Custom HTML block of the Levels at a glance table. The theme\'s update to 1.32.1 left the saved Education Hub template as it was: its Program index is still as theme 1.31 saved it, so it still shows the theme\'s own programs. The theme\'s update to 1.32.1 left the saved Education Hub template as it was: its Program index was emptied in the Site Editor, so it stays empty.',
 		'some'       => 'The theme\'s update to 1.32.1 changed the saved Partners template, so its partnership levels are edited here and the sponsor application shows the same ones: the partnership levels are now the Partner levels block, read from its Custom HTML block. It left the rest as it was: it holds no Custom HTML block of the Levels at a glance table. What was saved differs from what the update wrote, so compare the template with its revisions. The template as it was before is kept in the theme\'s migration record.',
 		'emptied'    => 'The theme\'s update to 1.32.1 changed the saved Partners template, so its partnership levels are edited here and the sponsor application shows the same ones: its Custom HTML block of partnership levels held no level, so it is now an empty Partner levels block: until levels are added to it, the page shows no levels and no table, and the sponsor application lists none; the Levels at a glance table is now its own block, drawn from those levels. The template as it was before is kept in its revisions.',
