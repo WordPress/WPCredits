@@ -597,6 +597,14 @@ ck(
 	array( $again['outcome'], $again['stash']['problems'] ?? null, $again['stash']['values']['email'] ?? null, count( rows() ) ),
 	array( 'again', array( 'profile' => 'bad_profile', 'name' => 'required', 'languages' => 'required', 'gpl' => 'unticked' ), 'ada@example.test', 0 )
 );
+$again = page_after( $again );
+ck( '   and the languages come back with their fold open under the sentence, where the summary\'s link leads', array(
+	1 === preg_match( '#<div class="wpcpm-field wpcpm-field--languages has-problem" id="wpcpm-mentor-application-languages">.*?<span class="wpcpm-field__problem" id="wpcpm-mentor-application-languages-problem">[^<]+</span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open>#', $again ),
+	substr_count( $again, 'id="wpcpm-mentor-application-languages-problem"' ),
+	false !== strpos( $again, '<a href="#wpcpm-mentor-application-languages">' ),
+), array( true, 1, true ) );
+$again = page_after( submit( answers( array( 'name' => '' ) ) ) );
+ck( '   while ticked ones come back in a closed fold whose line names them', 1 === preg_match( '#data-wpcpm-ticks="Choose at least one"><summary [^>]*><span [^>]*>English, Polish</span>#', $again ), true );
 
 reset_world();
 for ( $i = 0; $i < WPCPM_Form_Guard::PER_DAY; $i++ ) {
@@ -923,6 +931,23 @@ ck(
 	array( substr_count( $page, 'name="wpcpm_mentor_application[languages][]"' ), substr_count( $page, 'name="wpcpm_mentor_application[expertise][]"' ), false !== strpos( $page, 'id="wpcpm-mentor-application-expertise-label">In which WordPress contribution areas do you have expertise?</span>' ), substr_count( $page, 'type="radio" name="wpcpm_mentor_application[teacher]"' ), false !== strpos( $page, 'role="group" aria-labelledby="wpcpm-mentor-application-languages-label"' ) ),
 	array( 39, 3, true, 2, true )
 );
+// The 39 languages in a closed fold whose line says what is ticked (1 January 2027). The boxes are in the page, so a browser
+// with no script opens the fold, ticks and sends; a refused form comes back with the fold open under its sentence.
+$speaks_fold = static function ( $html ) {
+	return 1 === preg_match( '#<div class="wpcpm-field wpcpm-field--languages[^>]*>.*?</details>.*?</div>(?=<div|<p|</)#s', $html, $m ) ? $m[0] : '';
+};
+ck( 'the languages are in a closed fold named by the question, the first line of it what is ticked: nothing yet', array(
+	1 === preg_match( '#^<div class="wpcpm-field wpcpm-field--languages" id="wpcpm-mentor-application-languages"><span class="wpcpm-field__label" id="wpcpm-mentor-application-languages-label">.*?</span></span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line" aria-labelledby="wpcpm-mentor-application-languages-label wpcpm-mentor-application-languages-ticks"><span class="wpcpm-ui-ticks__words" id="wpcpm-mentor-application-languages-ticks" data-wpcpm-ticks-words>Choose at least one</span>#', $speaks_fold( $page ) ),
+	substr_count( strstr( strstr( $speaks_fold( $page ), '<details' ), '</details>', true ), 'type="checkbox"' ),
+	substr_count( $page, 'id="wpcpm-mentor-application-languages"' ),
+	substr_count( $page, 'data-wpcpm-ticks="Choose at least one"' ),
+), array( true, 39, 1, 1 ) );
+// The contribution areas, 25 of them on the live site, stand in the same fold; they may stay empty, and the line says so.
+ck( 'the contribution areas are in a closed fold too, whose line says that none is ticked', array(
+	1 === preg_match( '#<div class="wpcpm-field wpcpm-field--teams" id="wpcpm-mentor-application-expertise"><span class="wpcpm-field__label" id="wpcpm-mentor-application-expertise-label">[^<]+</span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="None ticked"><summary class="wpcpm-ui-ticks__line" aria-labelledby="wpcpm-mentor-application-expertise-label wpcpm-mentor-application-expertise-ticks"><span class="wpcpm-ui-ticks__words" id="wpcpm-mentor-application-expertise-ticks" data-wpcpm-ticks-words>None ticked</span>#', $page ),
+	substr_count( $page, 'id="wpcpm-mentor-application-expertise"' ),
+	substr_count( $page, 'data-wpcpm-ticks=' ),
+), array( true, 1, 2 ) );
 ck(
 	'the hours take a decimal to one place, in steps of a tenth, between 2 and 40, as the site keeps them',
 	1 === preg_match( '#<input type="number" id="wpcpm-mentor-application-hours" name="wpcpm_mentor_application\[hours\]" value="" min="2" max="40" step="0\.1" inputmode="decimal" required="required"#', $page ),

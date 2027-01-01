@@ -4,12 +4,6 @@
  * sheet is loaded after. It is used on the Administrator Dashboard, and in wp-admin while the dashboard has no page.
  */
 
-/* ---------- The head: How to do this stands on one line ---------- */
-
-.wpcpm-head__lede > .wpcpm-job-link {
-	white-space: nowrap;
-}
-
 /* ---------- What stands in the way, in amber, on the message's own shape ---------- */
 
 .wpcpm-dashboard__message--warning {

@@ -1432,5 +1432,43 @@ scenario( 'a marked button outside its form, by the form attribute, leaves the m
 	return { marks: marks( form ), outside: wrap.querySelectorAll( 'input[name="wpcpm_confirmed"]' ).length };
 } );
 
+/* ---- A long list of boxes in a fold, whose line says what is ticked (1 January 2027). ---- */
+
+// The fold as the server prints it, and its line's words after each of the ticks given, as [ language, ticked ].
+function languages( printed, chosen, ticks, then ) {
+	const form = mk( 'form', {} );
+	const fold = mk( 'details', { 'data-wpcpm-ticks': 'Choose at least one' } );
+	const line = control( 'span', { 'data-wpcpm-ticks-words': '' }, printed );
+	const boxes = {};
+
+	fold.add( line );
+	[ 'English', 'Polish', 'Urdu' ].forEach( ( name ) => {
+		const label = control( 'label', {}, ' ' + name + ' ' );
+
+		boxes[ name ] = mk( 'input', { type: 'checkbox' } );
+		boxes[ name ].checked = chosen.includes( name );
+		label.add( boxes[ name ] );
+		fold.add( label );
+	} );
+	form.add( fold );
+
+	const { log } = load( FORMS );
+
+	return ticks.map( ( [ name, on ] ) => {
+		boxes[ name ].checked = on;
+
+		if ( then ) {
+			then( log );
+		} else {
+			dispatch( boxes[ name ], 'change' );
+		}
+
+		return line.textContent;
+	} );
+}
+
+scenario( 'Languages: the fold\'s line says what is ticked, in the list\'s order, and asks again when nothing is', [ 'Polish', 'English, Polish', 'English', 'Choose at least one' ], () => languages( 'Choose at least one', [], [ [ 'Polish', true ], [ 'English', true ], [ 'Polish', false ], [ 'English', false ] ] ) );
+scenario( 'Languages: a page the browser brings back says the ticks it holds', [ 'English, Urdu' ], () => languages( 'English', [ 'English' ], [ [ 'Urdu', true ] ], pageshow ) );
+
 console.log( '\n' + ran + ' scenarios, ' + failed + ' differ' );
 process.exit( failed ? 1 : 0 );

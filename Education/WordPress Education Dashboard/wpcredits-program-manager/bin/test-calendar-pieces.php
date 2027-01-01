@@ -669,6 +669,7 @@ ck( 'in the agenda a run of inner folds keeps the parts\' 0 between them and the
 	false !== strpos( $slot_rule( '.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text .wpcpm-ui-fold' ), 'margin-top: 16px;' ),
 	false !== strpos( $slot_rule( '.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text .wpcpm-ui-fold--inner + .wpcpm-ui-fold--inner' ), 'margin-top: 0;' ),
 ), array( true, true ) );
+ck( 'a time of the week looks as the form\'s other fields do: 40px high, the same edge and corners', 1 === preg_match( '/\n\.wpcpm-availability--parts \.wpcpm-availability__time \{\s*background-color: var\( --wpcpm-f-surface \);\s*border: 1px solid var\( --wpcpm-f-control \);\s*border-radius: 2px;[^}]*min-height: 40px;/', $parts_styles ), true );
 ck( 'parts calendar styles scope the editor windows and planner fields', array( false !== strpos( $parts_styles, '.wpcpm-availability--parts .wpcpm-availability__windows-parts' ), false !== strpos( $parts_styles, '.wpcpm-sessions--parts .wpcpm-ui-field' ) ), array( true, true ) );
 
 // A refused save comes back open, as it was typed, in both drawings (1.123.160). The stored hours are Monday's.

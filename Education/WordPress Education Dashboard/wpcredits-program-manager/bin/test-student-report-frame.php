@@ -704,6 +704,16 @@ $rf_css    = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/student.
 $rf_window = rf_block( $rf_css, '@media ( max-width: 853.98px ) {' );
 $rf_main   = rf_block( $rf_css, '@container wpcpm-main ( max-width: 879.98px ) {' );
 ck( 'the form stacks its questions while the frame\'s main area is under 880px, whatever the window, as it does in a window of 853px or less', null !== $rf_main && '' !== $rf_window && $rf_main === $rf_window, true );
+// Phones and looks, point 2: on a phone a scale is its five stars on a line and its two words on the line under them.
+$rf_phone = (string) rf_block( $rf_css, '@media (max-width: 600px) {' );
+ck( 'on a phone a scale draws five stars on one line, the word for one under the first and the word for five under the last',
+	array(
+		false !== strpos( $rf_phone, 'grid-template-columns: repeat( 5, minmax( 0, var( --wpcpm-scale-step, 3rem ) ) );' ),
+		false !== strpos( $rf_phone, '.wpcpm-rating__end--low { grid-column: 1 / span 2; text-align: start; }' ),
+		false !== strpos( $rf_phone, '.wpcpm-rating__end--high { grid-column: 3 / -1; text-align: end; }' ),
+	),
+	array( true, true, true ) );
+ck( 'the words of a scale are not faded', false === strpos( (string) rf_block( $rf_css, '.wpcpm-rating__end {' ), 'opacity' ), true );
 // Gate B, 18 Dec (fix round 3): the Report form's heading stands 8px over its body, as an in-card heading over its
 // block (design 2.11): the calendar sheet's 0.75em above the body (11px, 14 at some widths) goes under that heading.
 ck( 'under the Report form\'s heading its body keeps no margin of its own, so the heading stands 8px over it', rf_block( $rf_css, '.wpcpm-frame--student .wpcpm-ui-block > .wpcpm-ui-h + .wpcpm-report__body {' ), 'margin-top: 0;' );

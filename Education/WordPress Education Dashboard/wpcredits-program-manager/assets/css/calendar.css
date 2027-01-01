@@ -593,6 +593,11 @@
 		flex-direction: column;
 	}
 
+	/* On the narrowest phone the end stands under the start instead of past the edge. */
+	.wpcpm-availability__window {
+		flex-wrap: wrap;
+	}
+
 	.wpcpm-slots__list {
 		grid-template-columns: repeat( auto-fill, minmax( 7em, 1fr ) );
 	}
@@ -1114,7 +1119,7 @@
 .wpcpm-report__group--onboarding,
 .wpcpm-report__group--hours {
 	align-items: end;
-	grid-template-columns: repeat( auto-fit, minmax( 19em, 1fr ) );
+	grid-template-columns: repeat( auto-fit, minmax( min( 19em, 100% ), 1fr ) );
 }
 
 /* A mark is read like every other field: the course name over the box, not beside it. Four
@@ -1593,11 +1598,18 @@
 	gap: 6px;
 }
 
+/* A time looks as the form's other fields do (`.wpcpm-ui-field__control`, parts.css), at the width of its content. */
 .wpcpm-availability--parts .wpcpm-availability__time {
+	background-color: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-control );
+	border-radius: 2px;
 	box-sizing: border-box;
+	color: var( --wpcpm-f-ink );
 	font: inherit;
 	max-width: 100%;
+	min-height: 40px;
 	min-width: 0;
+	padding: 7px 8px;
 	width: 120px;
 }
 

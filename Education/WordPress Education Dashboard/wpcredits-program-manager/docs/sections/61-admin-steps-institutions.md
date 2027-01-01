@@ -166,7 +166,7 @@ The school is not emailed.
 ### Correct a school's details and its tracks
 
 1. Open the school's page and choose **Your institution**.
-2. Press **Correct these**, make the change and press **Save the details**.
+2. Press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them.
 3. For the tracks, press **Change the tracks**, tick the ones the school offers and press **Save tracks**.
 
 The school is not emailed.

@@ -201,6 +201,16 @@ class El {
 	querySelector( selector ) {
 		return this.querySelectorAll( selector )[ 0 ] || null;
 	}
+
+	closest( selector ) {
+		let node = this;
+
+		while ( node && node.matches && ! node.matches( selector ) ) {
+			node = node.parentNode;
+		}
+
+		return node && node.matches ? node : null;
+	}
 }
 
 // Every element made since the last reset(), in the order made: the document's tree, flat.

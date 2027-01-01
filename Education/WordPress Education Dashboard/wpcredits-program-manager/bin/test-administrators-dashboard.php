@@ -5399,7 +5399,7 @@ ck( 'the card\'s old row left this page\'s sheet; the section keeps its margin a
 	$admin_sheet['|.wpcpm-administrator .wpcpm-administrator__card'] ?? null,
 	$admin_sheet['|.wpcpm-administrator__card'] ?? null,
 	$admin_sheet['|.wpcpm-job-link'] ?? null,
-), array( array(), 'margin-bottom: 1.25em;', 'position: relative;', 'color: var( --wpcpm-ink-muted ); font-size: 13px; text-decoration: none; white-space: normal;' ) );
+), array( array(), 'margin-bottom: 1.25em;', 'position: relative;', null ) ); // How to do this is the shared parts' rule since the phones-and-looks release (test-parts-css.php).
 
 echo "\n=== The toolbar and the refusal ===\n";
 

@@ -154,6 +154,8 @@ function wp_json_encode( $v ) { return json_encode( $v ); }
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][ $hook ][] = $callback; return true; }
 function wp_enqueue_style( $handle, $src = '', $deps = array() ) { $GLOBALS['enqueued'][] = array( 'style', $handle, $deps ); }
 function wp_enqueue_script( $handle, $src = '', $deps = array() ) { $GLOBALS['enqueued'][] = array( 'script', $handle, $deps ); }
+function wp_style_is( ...$a ) { return true; }
+function wp_script_is( ...$a ) { return true; }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function add_option( $k, $v, $dep = '', $a = null ) {
 	if ( array_key_exists( $k, $GLOBALS['opts'] ) ) {
@@ -270,6 +272,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 // posts to, as the plugin's loader requires them.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
@@ -1091,6 +1094,7 @@ ck( 'the list: each student\'s table sits alone in a box that is a tab stop and 
 ck( 'and the same with deleting switched off, when a Ready student\'s name is a heading rather than the words of a checkbox', scroll_boxes( $list_off, 'wpcpm-duplicates__scroll' ), array( 'boxes' => array_merge( $students, array( $region( 'Deleted rows' ) ) ), 'loose' => array( 'form-table' ) ) );
 ck( 'the confirmation: each student\'s rows in a box named by the heading above them, their name and address', scroll_boxes( $confirm, 'wpcpm-duplicates__scroll' ), array( 'boxes' => array( $region( 'Ada Example ada@example.test' ), $region( 'Bo <b>Example</b> bo@example.test' ) ), 'loose' => array() ) );
 ck( 'View copy: the row in a box named by the screen\'s heading', scroll_boxes( $copy, 'wpcpm-duplicates__scroll' ), array( 'boxes' => array( $region( 'A deleted row' ) ), 'loose' => array() ) );
+ck( 'and the parts\' script comes with the boxes: it fades the edge while there is more to the right', in_array( array( 'script', 'wpcpm-parts', array() ), $GLOBALS['enqueued'], true ), true );
 
 $names_of = static function ( $html ) {
 	return array_column( scroll_boxes( $html, 'wpcpm-duplicates__scroll' )['boxes'], 'name' );

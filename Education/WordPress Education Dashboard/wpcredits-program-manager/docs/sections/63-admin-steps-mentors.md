@@ -70,7 +70,7 @@ The site deletes spam after 30 days, and declined or lapsed applications after a
 ### Change a mentor's details
 
 1. On the Administrator Dashboard, choose **All mentors** and press the name. Press **All** to include inactive mentors.
-2. Open **Change the details**, make the change and press **Save the details**.
+2. Open **Change the details**, make the change and press **Save the details**. The lists of languages and expertise open when you press the line that names them.
 
 To see what the mentor sees, press **Open the Mentor Report Card** on the same page.
 

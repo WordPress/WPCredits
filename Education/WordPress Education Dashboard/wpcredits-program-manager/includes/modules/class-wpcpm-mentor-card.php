@@ -1636,7 +1636,8 @@ final class WPCPM_Mentor_Card {
 	}
 
 	/**
-	 * A group of boxes in columns, each name of the list and then each name the record holds that the list lacks, ticked.
+	 * A group of boxes in columns, in a closed fold whose line names the ticked ones: each name of the list, and then each
+	 * name the record holds that the list lacks, ticked.
 	 *
 	 * @param string   $id      The group's id.
 	 * @param string   $name    The name posted, before the brackets.
@@ -1662,6 +1663,7 @@ final class WPCPM_Mentor_Card {
 				'options'       => $options,
 				'checked'       => array_values( $ticked ),
 				'columns'       => true,
+				'fold'          => __( 'None ticked', 'wpcredits-program-manager' ),
 				'group_problem' => $problem,
 			)
 		);

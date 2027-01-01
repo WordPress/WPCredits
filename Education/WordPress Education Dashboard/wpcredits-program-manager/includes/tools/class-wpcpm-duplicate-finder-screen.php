@@ -949,6 +949,8 @@ final class WPCPM_Duplicate_Finder_Screen {
 	 * @param string   $role   `group` for a student's table on the list, `region` for the others.
 	 */
 	private static function scroll_open( array $labels, $role = 'region' ) {
+		// The parts' script fades the edge while there is more to the right.
+		WPCPM_UI::enqueue_script();
 		printf( '<div class="wpcpm-duplicates__scroll" tabindex="0" role="%1$s" aria-labelledby="%2$s">', esc_attr( 'group' === $role ? 'group' : 'region' ), esc_attr( implode( ' ', $labels ) ) );
 	}
 

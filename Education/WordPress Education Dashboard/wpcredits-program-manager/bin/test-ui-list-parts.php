@@ -408,7 +408,9 @@ foreach ( array( '@media (max-width: 600px)' => '', '@container wpcpm-main ( max
 	$edges[ $query ] = array( false !== strpos( $rules, $pre . '.wpcpm-ui-paging__steps { margin-inline-start: -11px; }' ), false !== strpos( $rules, $pre . '.wpcpm-ui-paging__label { padding-inline-start: 0; }' ) );
 }
 ck( 'where the paging line wraps, First and Rows per page start at the line\'s own edge', $edges, array_fill_keys( array_keys( $edges ), array( true, true ) ) );
-ck( 'no rule outside the block names the parts', preg_match( '~\.wpcpm-ui-(sort|paging|narrow|chosen|list-head)(?![a-z0-9])~', str_replace( $block, '', $sheet ) ), 0 );
+// But the one rule for what a finger presses, which names every control of every page (phones and looks, point 1).
+$finger = (string) strstr( $sheet, '/* ---------- What a finger presses: from here' );
+ck( 'no rule outside the block names the parts, but the one for what a finger presses', array( '' !== $finger, preg_match( '~\.wpcpm-ui-(sort|paging|narrow|chosen|list-head)(?![a-z0-9])~', str_replace( array( $block, $finger ), '', $sheet ) ) ), array( true, 0 ) );
 ck( 'the arrow is drawn for both directions and the focus ring is the parts\' own', array( false !== strpos( $block, '.wpcpm-ui-sort--asc .wpcpm-ui-sort__arrow' ), false !== strpos( $block, '.wpcpm-ui-sort--desc .wpcpm-ui-sort__arrow' ), false !== strpos( $block, '.wpcpm-ui-sort:focus-visible' ) ), array( true, true, true ) );
 
 echo "\n" . ( $fail ? "$fail of $checks checks failed" : "all $checks checks passed" ) . "\n";

@@ -3,12 +3,6 @@
  * sheet holds what only these pages need.
  */
 
-/* ---------- How to do this stands on one line ---------- */
-
-.wpcpm-administrator--emails .wpcpm-job-link {
-	white-space: nowrap;
-}
-
 /* ---------- Email texts: the words under Find an email make its field the taller one, so the fields start on one line and
    Show stands as far down as a box, under a label's own room. ---------- */
 

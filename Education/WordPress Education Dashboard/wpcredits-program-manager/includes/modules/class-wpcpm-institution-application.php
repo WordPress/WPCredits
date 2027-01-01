@@ -1730,13 +1730,19 @@ class WPCPM_Institution_Application {
 		// scattered a field set across a row the last time this was got wrong.
 		$wrapper = in_array( $type, array( 'choices', 'country' ), true ) ? 'div' : 'p';
 
-		// A long list of boxes is drawn in columns, by the rule the mentor form's languages are.
+		// A long list of boxes is drawn in columns, in a closed fold, as the mentor form's languages are
+		// (WPCPM_UI::ticks_open()), and the question's id is then on the whole of it: the summary's link lands on the
+		// question, the sentence under it and the fold's line, not on a box inside.
+		$fold = ! empty( $spec['columns'] );
+		$said = '' !== $problem ? sprintf( '<span class="wpcpm-field__problem" id="%1$s-problem">%2$s</span>', esc_attr( $id ), esc_html( self::problem_text( $problem, $spec ) ) ) : '';
+
 		printf(
-			'<%1$s class="wpcpm-field wpcpm-field--%2$s%3$s%4$s">',
+			'<%1$s class="wpcpm-field wpcpm-field--%2$s%3$s%4$s"%5$s>',
 			esc_attr( $wrapper ),
 			esc_attr( $type ),
-			! empty( $spec['columns'] ) ? ' wpcpm-field--columns' : '',
-			'' !== $problem ? ' has-problem' : ''
+			$fold ? ' wpcpm-field--columns' : '',
+			'' !== $problem ? ' has-problem' : '',
+			$fold ? ' id="' . esc_attr( $id ) . '"' : ''
 		);
 
 		if ( 'consent' === $type ) {
@@ -1759,12 +1765,17 @@ class WPCPM_Institution_Application {
 			// form's lists of boxes are.
 			printf( '<span class="wpcpm-field__label" id="%1$s-label">%2$s%3$s</span>', esc_attr( $id ), esc_html( $spec['label'] ), $required_mark ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from a literal and esc_html__() above.
 
-			$picked = is_array( $value ) ? $value : array();
+			$picked  = is_array( $value ) ? $value : array();
+			$choices = isset( $spec['choices'] ) ? (array) $spec['choices'] : array();
 
-			// The group carries the question's id, so the summary's link to it lands on its boxes.
-			printf( '<span class="wpcpm-field__choices" id="%1$s" role="group" aria-labelledby="%1$s-label"%2$s>', esc_attr( $id ), $describedby ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from the escaped id above.
+			if ( $fold ) {
+				echo $said . WPCPM_UI::ticks_open( array_intersect( $choices, $picked ), '' !== $problem, $id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and by the shared part.
+			}
 
-			foreach ( isset( $spec['choices'] ) ? (array) $spec['choices'] : array() as $choice ) {
+			// The group carries the question's id, so the summary's link to it lands on its boxes, but in the fold.
+			printf( '<span class="wpcpm-field__choices"%1$s role="group" aria-labelledby="%2$s-label"%3$s>', $fold ? '' : ' id="' . esc_attr( $id ) . '"', esc_attr( $id ), $describedby ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from the escaped id above.
+
+			foreach ( $choices as $choice ) {
 				printf(
 					'<label class="wpcpm-field__check"><input type="checkbox" name="%1$s[]" value="%2$s"%3$s /> <span>%4$s</span></label>',
 					esc_attr( $name ),
@@ -1777,7 +1788,7 @@ class WPCPM_Institution_Application {
 				);
 			}
 
-			echo '</span>';
+			echo '</span>' . ( $fold ? WPCPM_UI::ticks_close() : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static closing markup.
 		} elseif ( 'country' === $type ) {
 			WPCPM_Dashboards::render_combo(
 				array(
@@ -1858,13 +1869,8 @@ class WPCPM_Institution_Application {
 			);
 		}
 
-		if ( '' !== $problem ) {
-			printf(
-				'<span class="wpcpm-field__problem" id="%1$s-problem">%2$s</span>',
-				esc_attr( $id ),
-				esc_html( self::problem_text( $problem, $spec ) )
-			);
-		}
+		// Under the answer, but over a fold, where it is read with the fold closed too.
+		echo $fold ? '' : $said; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 
 		printf( '</%s>', esc_attr( $wrapper ) );
 	}

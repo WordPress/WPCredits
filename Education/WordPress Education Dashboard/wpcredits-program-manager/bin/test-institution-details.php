@@ -595,6 +595,13 @@ $clean = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => 'An
 ck( 'a required answer that was empty on record and stays empty stops nothing', $clean['problems'], array() );
 ck( 'and is not among the values, so a save writes nothing over it', array( $clean['values']['contact_person'], array_key_exists( 'contact_role', $clean['values'] ), array_key_exists( 'student_languages', $clean['values'] ) ), array( 'Ana Example', false, false ) );
 ck( 'an answer typed where the record held none is a value like any other', WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => 'Ana', 'contact_role' => 'Registrar', 'student_languages' => array( 'English' ) ), $held )['values']['contact_role'], 'Registrar' );
+// A language on record that the site's list lacks: its box is on the form, ticked, so it stays while it is ticked.
+$off_list = static function ( array $posted ) use ( $held ) {
+	$clean = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => 'Ana', 'contact_role' => 'Registrar', 'student_languages' => $posted ), array_merge( $held, array( 'student_languages' => array( 'English', 'Klingon' ) ) ) );
+	return array( $clean['values']['student_languages'] ?? null, $clean['problems'] );
+};
+ck( 'a language on record that the list lacks stays while it is ticked, alone too', array( $off_list( array( 'English', 'Klingon' ) ), $off_list( array( 'Klingon' ) ) ), array( array( array( 'English', 'Klingon' ), array() ), array( array( 'Klingon' ), array() ) ) );
+ck( 'unticked it goes, and one the record never held is not taken', array( $off_list( array( 'English' ) ), $off_list( array( 'French', 'Vulcan' ) ) ), array( array( array( 'English' ), array() ), array( array( 'French' ), array() ) ) );
 $emptied = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => '', 'contact_role' => '', 'student_languages' => array() ), array_merge( $held, array( 'student_languages' => array( 'Spanish' ) ) ) );
 ck( 'an answer on record that was emptied now is asked for, the languages in words of their own', $emptied['problems'], array( 'contact_person' => 'Fill this in.', 'student_languages' => 'Tick at least one language.' ) );
 $wrong = WPCPM_Institution_Details::clean( 'checked', array( 'name' => 'Universidad', 'website' => 'not a site', 'city' => '', 'country' => COSTA, 'contact_email' => 'ana at example dot test' ), array( 'name' => 'Universidad', 'website' => '', 'city' => '', 'country' => COSTA, 'contact_email' => '' ) );

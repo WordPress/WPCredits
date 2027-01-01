@@ -39,6 +39,9 @@
  *   the words of the Not sure yet choice and `data-wpcpm-tracks-choices` the element the radios are
  *   drawn in. The institution combo sets its select and sends no `change`, so the select is read again
  *   after a click, a key or a blur in the form as well as on `change`;
+ * - `data-wpcpm-ticks` on a fold holding a long list of boxes is what its line says while none is ticked;
+ *   otherwise the line, `data-wpcpm-ticks-words` in it, names the ticked ones, "English, Polish". The server
+ *   prints it so, and it is written again at each tick, and when the browser brings a page back with its ticks;
  * - `data-wpcpm-confirm` on a form or on a submit control is a question asked with
  *   `window.confirm()` before the form posts, and a No posts nothing. A yes adds the hidden field
  *   `wpcpm_confirmed` to the form, so a handler guarded by `WPCPM_Request::ask_first()` does not ask
@@ -783,6 +786,47 @@
 		apply();
 	}
 
+	/**
+	 * Write a fold's line again: the words of its ticked boxes, in the list's order, or its own words for none.
+	 *
+	 * @param {HTMLElement|null} fold The fold, or null.
+	 */
+	function sayTicks( fold ) {
+		var line = fold ? fold.querySelector( '[data-wpcpm-ticks-words]' ) : null;
+		var boxes = line ? fold.querySelectorAll( 'input[type="checkbox"]' ) : [];
+		var words = [];
+		var i;
+		var label;
+
+		for ( i = 0; i < boxes.length; i++ ) {
+			label = boxes[ i ].checked ? boxes[ i ].closest( 'label' ) : null;
+
+			if ( label ) {
+				words.push( label.textContent.trim() );
+			}
+		}
+
+		if ( line ) {
+			line.textContent = words.length ? words.join( ', ' ) : fold.getAttribute( 'data-wpcpm-ticks' );
+		}
+	}
+
+	function nameTicks() {
+		document.addEventListener( 'change', function ( event ) {
+			sayTicks( event.target && event.target.closest ? event.target.closest( '[data-wpcpm-ticks]' ) : null );
+		} );
+
+		// A page the browser brings back, from its cache or with the answers it kept, holds the ticks and not the line.
+		window.addEventListener( 'pageshow', function () {
+			var folds = document.querySelectorAll( '[data-wpcpm-ticks]' );
+			var i;
+
+			for ( i = 0; i < folds.length; i++ ) {
+				sayTicks( folds[ i ] );
+			}
+		} );
+	}
+
 	ready( function () {
 		focusOutcome();
 		focusAfterFragment();
@@ -793,5 +837,6 @@
 		showForKind();
 		requireWith();
 		trackQuestion();
+		nameTicks();
 	} );
 }() );

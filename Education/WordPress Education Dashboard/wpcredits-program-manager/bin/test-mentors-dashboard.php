@@ -629,6 +629,12 @@ $no_hours = page_for( 30 );
 ck( 'a track with no Hours question draws its student\'s card with no Hours row',
 	array( false !== strpos( $no_hours, '<h3 class="wpcpm-mentee__name">Bo Example</h3>' ), hours_row( $no_hours, 'Bo Example' ) ),
 	array( true, null ) );
+// In the shared drawing a phone's row holds no hours, so a count such a student has is in the opened card, for a phone alone.
+WPCPM_UI::set_live( array( 'report-cards' ) );
+$hours_cards = page_for( 30 );
+WPCPM_UI::set_live( $report_cards_off );
+preg_match_all( '#<tr role="row"( class="wpcpm-mentee__fact")?><th[^>]*>Hours</th><td[^>]*>(.*?)</td>#s', $hours_cards, $hours_rows, PREG_SET_ORDER );
+ck( 'on the parts that count is a phone\'s row of the card, and the other students\' hours are every screen\'s', array_map( static function ( $row ) { return array( '' !== $row[1], strip_tags( $row[2] ) ); }, $hours_rows ), array( array( false, '12 of 150' ), array( true, '7.5 h' ), array( false, '0 of 150' ), array( false, 'Not set' ) ) );
 ck( 'and a track that asks it still draws the row', hours_row( $no_hours, 'Ada Example' ), '12 of 150' );
 
 // Asked of the printed status's track again, not the account's.

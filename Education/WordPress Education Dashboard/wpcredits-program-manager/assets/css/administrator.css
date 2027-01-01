@@ -1,9 +1,9 @@
 /*
- * The Administrator Dashboard's base layout: the cards' sections, the help link, the held message,
+ * The Administrator Dashboard's base layout: the cards' sections, the held message,
  * the tiles and the Overview's grid. Theme-agnostic, so the page reads on any theme; the WPCredits
  * theme's dashboard skin adds its type, its card and its insets on top. The cards' heads, items,
  * lists and tables are the shared parts' (parts.css) since release 1; the Sponsor Dashboard, whose
- * sheet depends on this one, wears the tiles, the help link, the message and the quiet line.
+ * sheet depends on this one, wears the tiles, the message and the quiet line.
  */
 
 .wpcpm-administrator .wpcpm-administrator__card {
@@ -12,23 +12,6 @@
 
 .wpcpm-administrator__card {
 	position: relative;
-}
-
-.wpcpm-job-link {
-	color: var( --wpcpm-ink-muted );
-	font-size: 13px;
-	text-decoration: none;
-	white-space: normal;
-}
-
-.wpcpm-job-link:hover,
-.wpcpm-job-link:focus-visible {
-	text-decoration: underline;
-}
-
-.wpcpm-job-link:focus-visible {
-	outline: 2px solid currentColor;
-	outline-offset: 2px;
 }
 
 /* The base shape only: color is a theme's job (the WPCredits theme's dashboard skin paints
@@ -667,6 +650,11 @@
 	.wpcpm-administrator--students-quiet .wpcpm-ui-table .wpcpm-ui-whole {
 		white-space: normal;
 	}
+}
+
+/* The answers of an application: a long address breaks in its cell, so the table is no wider than its card on a phone. */
+.wpcpm-administrator .wpcpm-app-answers td {
+	overflow-wrap: anywhere;
 }
 
 /* "Talked with the program" is the longest of them: beside long names it has no room in the narrowest table either. */

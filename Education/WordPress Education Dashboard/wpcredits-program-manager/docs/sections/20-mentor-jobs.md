@@ -50,6 +50,8 @@ Do this once a week.
 2. Press **Report form**.
 3. Open the links in it, and check that the contributions are genuine: the student's own website, posts and events.
 
+On a phone the list shows the name, the call and **Add a note**. Press the name to see the rest.
+
 You cannot change the report. Ask the student to correct it. Students who finished or left are under **Past students**.
 
 ### Add a note after a call

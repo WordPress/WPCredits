@@ -239,6 +239,9 @@ require_once __DIR__ . '/stubs/guide-jobs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline-view.php';
 // The shared parts, which the view and the card are drawn on alone since their old branches left (Task 18b).
 function is_admin() { return false; }
+function wp_style_is( ...$a ) { return true; }
+function wp_script_is( ...$a ) { return true; }
+function wp_enqueue_script( $handle ) { $GLOBALS['scripts_asked'][] = $handle; }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 

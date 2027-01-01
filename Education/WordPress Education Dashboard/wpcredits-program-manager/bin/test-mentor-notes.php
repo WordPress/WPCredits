@@ -563,8 +563,26 @@ ck( 'on the Report Card: Save note is WPCPM_UI::actions() holding primary WPCPM_
 // triage.css rules scoped to My students on the Report Card.
 $triage_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/triage.css' );
 $scope      = '.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students';
+// Nothing of the notes or of the questions is text at part strength: on the theme's gray or red it fell under 4.5 to 1.
+$dashboard_css = (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard.css' ) );
+$faded         = array();
+preg_match_all( '/([^{}]*\.wpcpm-(?:need-help-)?(?:notes?|question)s?(?:__|--|\b)[^{}]*)\{([^{}]*)\}/', $dashboard_css, $note_rules, PREG_SET_ORDER );
+foreach ( $note_rules as $rule ) {
+	if ( false !== strpos( $rule[2], 'opacity' ) ) {
+		$faded[] = trim( $rule[1] );
+	}
+}
+ck( 'the notes and the questions are drawn at full strength, every rule of them', array( count( $note_rules ) > 20, $faded ), array( true, array() ) );
+ck( 'Delete is the red of a press that takes something away, and the empty line the muted gray', array(
+	2 === preg_match_all( '/\.wpcpm-(?:need-help-)?note__delete-button \{[^}]*color: var\( --wpcpm-f-red \);/', $dashboard_css ),
+	1 === preg_match( '/\.wpcpm-notes__empty \{\s*color: var\( --wpcpm-f-muted \);/', $dashboard_css ),
+), array( true, true ) );
+
 ck( 'triage.css drops dashboard.css grid and gap on .wpcpm-notes__form under the My students scope',
 	1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes__form\s*\{[^}]*display:\s*block;[^}]*gap:\s*0;/s', $triage_css ) );
+ck( 'the opened card\'s table, in a box of its own, keeps 12px from the box at both its edges',
+	1 === preg_match( '/\.wpcpm-mentee__table \.wpcpm-ui-table tr > :first-child \{\s*padding-inline-start: 12px;/', $triage_css )
+	&& 1 === preg_match( '/\.wpcpm-mentee__table \.wpcpm-ui-table tr > :last-child \{\s*padding-inline-end: 12px;/', $triage_css ) );
 ck( 'triage.css keeps the parts heading rhythm (24px above, 8px below, 0 on first-child, 0 above next sibling)',
 	1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes\s*>\s*\.wpcpm-ui-h\s*\{[^}]*margin:\s*var\(\s*--wpcpm-f-apart\s*\)\s+0\s+8px;/s', $triage_css )
 	&& 1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes\s*>\s*\.wpcpm-ui-h:first-child\s*\{[^}]*margin-top:\s*0;/s', $triage_css )

@@ -789,9 +789,11 @@
 	gap: 24px;
 }
 
+/* One column of the head's own width, so a long word breaks in it instead of widening it. */
 .wpcpm-head__copy {
 	display: grid;
 	gap: 10px;
+	grid-template-columns: minmax( 0, 1fr );
 	min-width: 0;
 }
 

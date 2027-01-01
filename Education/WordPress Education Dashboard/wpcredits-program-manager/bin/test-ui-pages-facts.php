@@ -153,8 +153,13 @@ foreach ( array( 'pages' => 'The pages of one record (short pages)', 'facts' => 
 	ck( "$part: its rules stand between its two markers, style its own classes, on the parts' colors, with no !important", array( '' !== $bare, $strays, preg_match( '/#[0-9a-f]{3}/i', $bare ), false === strpos( $bare, '!important' ) ), array( true, array(), 0, true ) );
 }
 $bare = $find( 'The pages of one record (short pages)' );
-ck( 'the row wraps, so no page is ever out of view', false !== strpos( $rule( $bare, '.wpcpm-ui-pages > ul' ), 'flex-wrap: wrap;' ), true );
-ck( 'a link is 44px high', false !== strpos( $rule( $bare, '.wpcpm-ui-pages a' ), 'min-height: 44px;' ), true );
+// Phones and looks, point 9: where a row of tabs needs more lines they are shared out evenly, so no tab stands alone on
+// the last, and each line has the row's hairline under it, so the shown tab's own line never floats over another line of
+// tabs. Two or three tabs stay on one line, their words breaking in the tab. bin/test-ui-layout.php draws them on a phone.
+ck( 'the row wraps, so no page is ever out of view, and its lines are balanced', array( false === strpos( $bare, 'flex-wrap: nowrap' ), 1 === preg_match( '/text-wrap: balance;/', $rule( $bare, '.wpcpm-ui-pages > ul' ) ) ), array( true, true ) );
+ck( '  two or three tabs stand on one line as long as their longest words fit side by side', array( $rule( $bare, '.wpcpm-ui-pages > ul:not( :has( > :nth-child( 4 ) ) )' ), $rule( $bare, '.wpcpm-ui-pages > ul:not( :has( > :nth-child( 4 ) ) ) > li' ) ), array( 'display: flex; flex-wrap: wrap; column-gap: min( var( --wpcpm-f-apart ), 6% );', 'flex: 1 1 auto; max-width: max-content; width: min-content;' ) );
+ck( '  every line of tabs has its hairline, on the last pixel of the 44 a line is high, and 8px under it', array( 1 === preg_match( '/background: repeating-linear-gradient\( to bottom, transparent 0 43px, var\( --wpcpm-f-line \) 43px 44px, transparent 44px 52px \);/', $rule( $bare, '.wpcpm-ui-pages > ul' ) ), false === strpos( $rule( $bare, '.wpcpm-ui-pages' ), 'border-bottom' ) ), array( true, true ) );
+ck( 'a link is 44px high, 8px over the next line of links', array( false !== strpos( $rule( $bare, '.wpcpm-ui-pages a' ), 'min-height: 44px;' ), false !== strpos( $rule( $bare, '.wpcpm-ui-pages a' ), 'margin-bottom: 8px;' ), false !== strpos( $rule( $bare, '.wpcpm-ui-pages > ul' ), 'margin: 0 0 -8px;' ) ), array( true, true, true ) );
 $shown = $rule( $bare, '.wpcpm-ui-pages a[aria-current="page"]' );
 ck( 'the page shown has an underline of its own, not a color alone', array( false !== strpos( $shown, 'border-bottom-color: var( --wpcpm-f-ink );' ), false !== strpos( $shown, 'color: var( --wpcpm-f-ink );' ) ), array( true, true ) );
 ck( 'a link has the focus ring', false !== strpos( $rule( $bare, '.wpcpm-ui-pages a:focus-visible' ), 'outline: 2px solid var( --wpcpm-f-brand );' ), true );
@@ -165,6 +170,15 @@ ck( 'a long one takes the whole line', false !== strpos( $rule( $bare, '.wpcpm-u
 
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Pages of one record', part( 'pages', $pages ), 'administrator' );
+	// The rows of tabs of the Track Builder, of a sponsor's record, of Settings and of Emails, each with its second page shown.
+	foreach ( array(
+		'Five pages'  => array( 'Track', 'Questions', 'Preview', 'Publish', 'History' ),
+		'Six pages'   => array( 'Overview', 'Record', 'Accounts', 'Agreement', 'Reports', 'Offers' ),
+		'Nine pages'  => array( 'Public forms', 'Who is emailed', 'Students', 'Mentors', 'Institutions', 'Areas', 'Sponsors', 'Need help? and AI Mentor', 'Site checks' ),
+		'Three pages' => array( 'Email texts', 'Email log', 'Signature and footer' ),
+	) as $kept => $names ) {
+		wpcpm_layout_keep( $kept, part( 'pages', array( 'label' => $kept, 'items' => array_map( static function ( $name, $at ) { return array( 'label' => $name, 'href' => '#', 'current' => 1 === $at, 'count' => in_array( $name, array( 'Questions', 'Accounts', 'Reports', 'Offers' ), true ) ? 12 : null ); }, $names, array_keys( $names ) ) ) ), 'administrator' );
+	}
 	wpcpm_layout_keep( 'Facts side by side', part( 'facts', $facts ), 'administrator' );
 }
 

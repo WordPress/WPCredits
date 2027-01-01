@@ -29,6 +29,8 @@
 	   65% of the ink is about 5:1 on a white page. Declared here too, this form being drawn on
 	   pages without the dashboard root. */
 	--wpcpm-ink-muted: color-mix( in srgb, currentColor 65%, transparent );
+	/* A refused answer: the dashboards' red, 5.6:1 on a white page. */
+	--wpcpm-refused: #cc1818;
 }
 
 /* Fallback for anything without color-mix(): a mid gray reads acceptably on both light and
@@ -175,6 +177,11 @@
 	width: 100%;
 }
 
+/* What is typed has the page's own type: the browser's is 13px, in a box 30px high, and a phone zooms in on it. */
+.wpcpm-application .wpcpm-field :is( input:not( [type="checkbox"], [type="radio"], [type="file"] ), select, textarea ) {
+	font: inherit;
+}
+
 .wpcpm-field textarea {
 	min-height: 6em;
 	resize: vertical;
@@ -225,10 +232,12 @@
 /*
  * What is wrong with one answer.
  *
- * Never colour alone: the sentence says what to do, and the field is marked `aria-invalid`,
- * so somebody who cannot tell the border apart is told the same thing in words.
+ * Never color alone: the sentence says what to do, and the field is marked `aria-invalid`,
+ * so somebody who cannot tell the border apart is told the same thing in words. A tick has no
+ * border to color, so it takes a line around it, which the focus ring replaces.
  */
 .wpcpm-field__problem {
+	color: var( --wpcpm-refused );
 	display: block;
 	font-weight: 600;
 	margin-top: 0.3em;
@@ -237,7 +246,20 @@
 .wpcpm-field.has-problem input,
 .wpcpm-field.has-problem select,
 .wpcpm-field.has-problem textarea {
+	border-color: var( --wpcpm-refused );
 	border-width: 2px;
+}
+
+.wpcpm-field.has-problem :is( [type="checkbox"], [type="radio"], [type="file"] ):not( :focus-visible ) {
+	outline: 1px solid var( --wpcpm-refused );
+	outline-offset: -1px;
+}
+
+/* A file by its own mark: one that has to be chosen again stands in a question that is not refused itself. */
+.wpcpm-field.has-problem [type="file"]:not( :focus-visible ),
+.wpcpm-field [type="file"][aria-invalid="true"]:not( :focus-visible ) {
+	outline: 1px solid var( --wpcpm-refused );
+	outline-offset: 3px;
 }
 
 /*
@@ -245,11 +267,12 @@
  *
  * Taken off the screen rather than hidden with `display: none`, which is the one thing a
  * form-filling script does look for. Nobody reading the page with a screen reader or a
- * keyboard reaches it: the wrapper is `aria-hidden` and the input's tabindex is -1.
+ * keyboard reaches it: the wrapper is `aria-hidden` and the input's tabindex is -1. It is moved off the edge the
+ * page starts at: off the other one a page read from right to left would scroll all the way to it.
  */
 .wpcpm-application__confirm {
 	height: 1px;
-	left: -9999px;
+	inset-inline-start: -9999px;
 	overflow: hidden;
 	position: absolute;
 	top: auto;
@@ -444,7 +467,15 @@
 	background-position: right 8px center;
 	background-repeat: no-repeat;
 	background-size: 20px 20px;
-	padding-right: 34px;
+}
+
+[dir="rtl"] .wpcpm-application .wpcpm-dashboard__switcher-input {
+	background-position: left 8px center;
+}
+
+/* The room, as heavy as the rule that gives every field of the form its own. */
+.wpcpm-application .wpcpm-field .wpcpm-dashboard__switcher-input.wpcpm-dashboard__switcher-input {
+	padding-inline-end: 34px;
 }
 
 /* Its list: under the field, at its width, over what follows, in a pair of colors that read on each
@@ -533,6 +564,74 @@
 }
 
 /*
+ * The closed fold of a long list, the languages and the contribution areas (`WPCPM_UI::ticks_open()`):
+ * an answer like the ones around it, as wide as one of two in a row, its line saying what is ticked. The dashboards' own look for it, in parts.css, said again with this form's
+ * tokens because this page loads none of their sheets.
+ */
+.wpcpm-application .wpcpm-ui-ticks {
+	border: 1px solid var( --wpcpm-control-border );
+	border-radius: var( --wpcpm-radius );
+	box-sizing: border-box;
+	max-width: min( 100%, max( 22em, calc( ( 100% - 1.25em ) / 2 ) ) );
+}
+
+.wpcpm-application .wpcpm-field__problem + .wpcpm-ui-ticks {
+	margin-top: 0.3em;
+}
+
+.wpcpm-application .has-problem > .wpcpm-ui-ticks {
+	border-color: var( --wpcpm-refused );
+}
+
+.wpcpm-application .wpcpm-ui-ticks__line {
+	align-items: center;
+	box-sizing: border-box;
+	cursor: pointer;
+	display: flex;
+	gap: 0.5em;
+	justify-content: space-between;
+	list-style: none;
+	padding: 0.5em 0.6em;
+}
+
+.wpcpm-application .wpcpm-ui-ticks__line::-webkit-details-marker {
+	display: none;
+}
+
+/* Weightless, as the levels' summary has it, so a theme's own ring wins. */
+:where( .wpcpm-application .wpcpm-ui-ticks__line:focus-visible ) {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+}
+
+.wpcpm-application .wpcpm-ui-ticks__words {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-application .wpcpm-ui-ticks__chev {
+	display: flex;
+	flex: none;
+	transition: transform 150ms;
+}
+
+.wpcpm-application .wpcpm-ui-ticks[open] .wpcpm-ui-ticks__chev {
+	transform: rotate( 180deg );
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+
+	.wpcpm-application .wpcpm-ui-ticks__chev {
+		transition: none;
+	}
+}
+
+.wpcpm-application .wpcpm-ui-ticks__boxes {
+	border-top: 1px solid var( --wpcpm-border );
+	padding: 0.75em 0.6em;
+}
+
+/*
  * A refused form's summary (`WPCPM_Form_Errors::summary()`, 1.123.58): the count of answers to change
  * and a link to each, bordered on the leading edge as the outcome of an attempt is, and outlined when
  * assets/js/forms.js moves the focus to it on load. A card's outcome takes the same outline.
@@ -577,4 +676,40 @@
 
 .wpcpm-application__columns > .wpcpm-field--track {
 	grid-column: 1 / -1;
+}
+
+/*
+ * What a finger presses: 44px high at least, and 8px to the next. The rule the dashboards have in
+ * parts.css, said again because this page loads none of their sheets. The words of a choice are its
+ * target, so the room is the label's own.
+ */
+@media (max-width: 782px), (pointer: coarse) {
+
+	.wpcpm-application .wpcpm-field .wpcpm-field__check {
+		box-sizing: border-box;
+		margin-bottom: 8px;
+		min-height: 44px;
+		padding-block: 9px;
+	}
+
+	.wpcpm-application .wpcpm-button,
+	.wpcpm-application .wpcpm-field__levels > summary {
+		box-sizing: border-box;
+		min-height: 44px;
+	}
+
+	.wpcpm-application .wpcpm-field__levels > summary {
+		padding-block: 9px;
+	}
+
+	.wpcpm-application .wpcpm-ui-ticks__line,
+	.wpcpm-application .wpcpm-field :is( input:not( [type="checkbox"], [type="radio"], [type="file"] ), select ) {
+		min-height: 44px;
+	}
+
+	.wpcpm-application .wpcpm-field [type="file"] {
+		box-sizing: border-box;
+		min-height: 44px;
+		padding-block: 11px;
+	}
 }

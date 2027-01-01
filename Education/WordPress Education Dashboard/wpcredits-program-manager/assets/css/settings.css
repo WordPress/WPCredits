@@ -279,19 +279,3 @@
 	font-family: inherit;
 	font-size: 13px;
 }
-
-/* The link to the guide stands at the end of a sentence, so its line tells it from the words. */
-
-.wpcpm-settings .wpcpm-job-link {
-	color: var( --wpcpm-f-muted );
-	font-size: inherit;
-	text-decoration: underline;
-	text-decoration-color: var( --wpcpm-f-line-card );
-	text-decoration-thickness: 1px;
-	text-underline-offset: 3px;
-	white-space: nowrap;
-}
-
-.wpcpm-settings .wpcpm-job-link:hover {
-	color: var( --wpcpm-f-brand );
-}

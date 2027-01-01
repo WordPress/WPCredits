@@ -496,7 +496,7 @@ class WPCPM_Institution_Details_Card {
 
 		if ( 'choices' === $type ) {
 			$spec['picked']  = is_array( $typed ) ? $typed : (array) $value;
-			$spec['choices'] = isset( $question['choices'] ) ? (array) $question['choices'] : array();
+			$spec['choices'] = WPCPM_Institution_Details::choices( $key, array( $key => $value ) );
 
 			return $spec;
 		}
@@ -824,6 +824,8 @@ class WPCPM_Institution_Details_Card {
 					'hint'          => $spec['help'],
 					'group_problem' => $problem,
 					'columns'       => $spec['columns'],
+					// An answer that may stay empty asks for none.
+					'fold'          => $spec['columns'] && ! $spec['required'] ? __( 'None ticked', 'wpcredits-program-manager' ) : $spec['columns'],
 				)
 			);
 		}
@@ -1095,7 +1097,7 @@ class WPCPM_Institution_Details_Card {
 			}
 
 			if ( 'choices' === $spec['type'] ) {
-				$typed[ $key ] = array_values( array_intersect( WPCPM_Request::posted_list( self::FIELD_PREFIX . $key, self::LIST_VALUE ), (array) $questions[ WPCPM_Institution_Details::question( $key ) ]['choices'] ) );
+				$typed[ $key ] = array_values( array_intersect( WPCPM_Request::posted_list( self::FIELD_PREFIX . $key, self::LIST_VALUE ), WPCPM_Institution_Details::choices( $key, $current ) ) );
 
 				continue;
 			}

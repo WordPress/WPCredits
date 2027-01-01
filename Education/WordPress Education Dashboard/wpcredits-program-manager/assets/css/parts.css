@@ -572,6 +572,38 @@
 	width: auto;
 }
 
+/* On a phone 320px wide, and on a wider page at 200%, nothing stands past the right edge: a list to choose from ends
+   with its block, and a tag longer than its line wraps inside it. */
+@container wpcpm-main ( max-width: 319.98px ) {
+	.wpcpm-ui-field .wpcpm-ui-field__control--select,
+	.wpcpm-ui-viewing .wpcpm-ui-viewing__box {
+		max-width: 100%;
+	}
+
+	.wpcpm-ui-on .wpcpm-status {
+		box-sizing: border-box;
+		flex-shrink: 0;
+		max-width: 100%;
+		white-space: normal;
+	}
+
+	/* Among the facts of a record it stands in the gutter they stand in. */
+	.wpcpm-ui-on .wpcpm-ui-item__facts > .wpcpm-status {
+		max-width: calc( 100% - 16px );
+	}
+
+	/* What stays on one line elsewhere, a date with its words, breaks between them. */
+	.wpcpm-ui-on .wpcpm-ui-whole {
+		white-space: normal;
+	}
+
+	/* The browser's own control, as it is without the script: as wide as its block, and no wider one asked for it. */
+	.wpcpm-ui-file .wpcpm-ui-file__input:not( .wpcpm-ui-file__input--hidden ) {
+		min-width: 100%;
+		width: 0;
+	}
+}
+
 /* The arrow is a background, which has no start and end to be placed by. */
 [dir="rtl"] .wpcpm-ui-field .wpcpm-ui-field__control--select,
 [dir="rtl"] .wpcpm-ui-viewing .wpcpm-ui-viewing__box {
@@ -721,6 +753,12 @@
 	margin-top: 8px;
 }
 
+/* So do two boxes of a fold that are questions of their own, a report's row of them, each
+   after the hidden field that says it may be empty. */
+.wpcpm-ui-fold__body > .wpcpm-ui-choices--alone + [type="hidden"] + .wpcpm-ui-choices--alone {
+	margin-top: 8px;
+}
+
 .wpcpm-ui-choice .wpcpm-ui-choice__input {
 	flex: none;
 	height: 16px;
@@ -759,6 +797,76 @@
 
 .wpcpm-ui-choices__grid > .wpcpm-ui-choice + .wpcpm-ui-choice {
 	margin-top: 0;
+}
+
+/* A long list of boxes in a closed fold (WPCPM_UI::ticks_open()): a field to the eye, 40px high, whose line says what is
+   ticked and wraps when that is much. Open, the boxes stand under a hairline. The public forms say it again in
+   application.css. */
+
+.wpcpm-ui-ticks {
+	background-color: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-control );
+	border-radius: 2px;
+	color: var( --wpcpm-f-ink );
+	max-width: 640px;
+}
+
+/* A refused list has its sentence over the fold. */
+.wpcpm-ui-choices.wpcpm-ui-field > .wpcpm-ui-ticks {
+	margin-top: var( --wpcpm-f-tie );
+}
+
+.wpcpm-ui-ticks:hover {
+	border-color: var( --wpcpm-f-ink-2 );
+}
+
+.wpcpm-ui-ticks__line {
+	align-items: center;
+	box-sizing: border-box;
+	cursor: pointer;
+	display: flex;
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	gap: 8px;
+	justify-content: space-between;
+	list-style: none;
+	min-height: 38px;
+	padding: 8px 12px;
+}
+
+.wpcpm-ui-ticks__line::-webkit-details-marker {
+	display: none;
+}
+
+.wpcpm-ui-ticks__words {
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-ui-ticks__chev {
+	display: flex;
+	flex: none;
+	transition: transform 150ms;
+}
+
+.wpcpm-ui-ticks[open] .wpcpm-ui-ticks__chev {
+	transform: rotate( 180deg );
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wpcpm-ui-ticks__chev {
+		transition: none;
+	}
+}
+
+/* The glyph takes the line's ink, over the gray the theme and dashboard.css give an icon. */
+.wpcpm-ui-on .wpcpm-ui-ticks .wpcpm-ui-ticks__chev > * {
+	color: var( --wpcpm-f-ink-2 );
+	opacity: 1;
+}
+
+.wpcpm-ui-ticks__boxes {
+	border-top: 1px solid var( --wpcpm-f-line );
+	padding: 12px;
 }
 
 /* The one combobox as a field (WPCPM_UI::field() type combo, Task 19): the select is a field's select; the field that
@@ -1001,15 +1109,15 @@
 }
 
 .wpcpm-ui-fold__help {
-	color: var( --wpcpm-f-muted );
+	color: var( --wpcpm-f-brand );
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	text-decoration: underline;
-	text-decoration-color: var( --wpcpm-f-line-card );
+	text-decoration-color: currentColor;
 	text-underline-offset: 3px;
 }
 
 .wpcpm-ui-fold__help:hover {
-	color: var( --wpcpm-f-brand );
+	color: var( --wpcpm-f-primary-hover );
 }
 
 /* The help link's box is laid over the head's slot (the card's grid, below), so it lets presses through to the
@@ -1020,38 +1128,47 @@
 }
 
 .wpcpm-ui-fold__help > * {
-	color: var( --wpcpm-f-muted );
+	color: var( --wpcpm-f-brand );
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	pointer-events: auto;
 	text-decoration: underline;
-	text-decoration-color: var( --wpcpm-f-line-card );
+	text-decoration-color: currentColor;
 	text-underline-offset: 3px;
 }
 
 .wpcpm-ui-fold__help > :hover {
-	color: var( --wpcpm-f-brand );
+	color: var( --wpcpm-f-primary-hover );
 }
 
-/* The help link carries the part's own class, and the part's look decides by weight, not by which sheet loads
-   last: the old sheet's one-class rule for the link stays for the surfaces that are off (task V1, ruling 3). */
+/* How to do this (WPCPM_Guide_Jobs::link()), one look on every page: in a card's head and in the open card, at the end
+   of a page's sentence, in Settings, and on the pages that are off the parts. The link's Blueberry, underlined in its
+   own colour, on one line. In a head it carries the part's own class too, for the weight against a theme's links. No
+   other sheet has a rule for it. */
 
+.wpcpm-job-link,
 .wpcpm-ui-fold__help .wpcpm-ui-fold__help-link {
-	color: var( --wpcpm-f-muted );
+	color: var( --wpcpm-f-brand );
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	text-decoration: underline;
-	text-decoration-color: var( --wpcpm-f-line-card );
+	text-decoration-color: currentColor;
 	text-decoration-thickness: 1px;
 	text-underline-offset: 3px;
 	white-space: nowrap;
 }
 
+.wpcpm-job-link:hover,
 .wpcpm-ui-fold__help .wpcpm-ui-fold__help-link:hover {
-	color: var( --wpcpm-f-brand );
+	color: var( --wpcpm-f-primary-hover );
 }
 
+.wpcpm-job-link:focus-visible,
 .wpcpm-ui-fold__help .wpcpm-ui-fold__help-link:focus-visible {
 	outline: 2px solid var( --wpcpm-f-brand );
 	outline-offset: 2px;
+}
+
+.wpcpm-wrap .wpcpm-job-link {
+	font-size: 13px;
 }
 
 .wpcpm-ui-fold__chev,
@@ -1155,18 +1272,6 @@
 
 .wpcpm-ui-fold__help--phone + * {
 	margin-top: 0;
-}
-
-/* Inside the open card the copy is a link of the card's body, as the approved 390 pictures draw it: Blueberry, its
-   underline its own colour 3px under the words, Deep Blueberry on hover. */
-
-.wpcpm-ui-fold__help--phone .wpcpm-ui-fold__help-link {
-	color: var( --wpcpm-f-brand );
-	text-decoration-color: currentColor;
-}
-
-.wpcpm-ui-fold__help--phone .wpcpm-ui-fold__help-link:hover {
-	color: var( --wpcpm-f-primary-hover );
 }
 
 /* The row that does not open (the Overview's Mentor applications): the card's box and head, its tag, then the
@@ -4882,9 +4987,10 @@ blockquote.wpcpm-ui-note {
 		margin-bottom: 4px;
 	}
 
-	/* The button keeps its 40px to press and lends half of its room to the lines around it. */
+	/* The button keeps its 40px to press and lends of its room to the lines around it: 6px above, where words stand, and
+	   2px under it, where the next thing to press may. */
 	.wpcpm-ui-on .wpcpm-ui-list-head .wpcpm-btn--quiet {
-		margin-block: -6px;
+		margin-block: -6px -2px;
 	}
 
 	.wpcpm-ui-list-head__count {
@@ -5312,14 +5418,17 @@ blockquote.wpcpm-ui-note {
 		padding-top: 10px;
 	}
 
-	/* A thumb gets 44 by 44 px: the box answers in the empty space around it, and nothing moves. */
+	/* A thumb gets 44 by 44 px: the box answers in the empty space around it, up to 8px from the name, and nothing moves. */
 	.wpcpm-ui-pick-cell > .wpcpm-ui-pick {
+		margin-inline-end: 8px;
 		position: relative;
+		width: 24px;
 	}
 
 	.wpcpm-ui-pick-cell > .wpcpm-ui-pick::after {
 		content: "";
-		inset: -10px 0 -10px -12px;
+		inset-block: -10px;
+		inset-inline: -20px 0;
 		position: absolute;
 	}
 
@@ -5395,14 +5504,17 @@ blockquote.wpcpm-ui-note {
 		padding-top: 10px;
 	}
 
-	/* A thumb gets 44 by 44 px: the box answers in the empty space around it, and nothing moves. */
+	/* A thumb gets 44 by 44 px: the box answers in the empty space around it, up to 8px from the name, and nothing moves. */
 	.wpcpm-ui-pick-cell > .wpcpm-ui-pick {
+		margin-inline-end: 8px;
 		position: relative;
+		width: 24px;
 	}
 
 	.wpcpm-ui-pick-cell > .wpcpm-ui-pick::after {
 		content: "";
-		inset: -10px 0 -10px -12px;
+		inset-block: -10px;
+		inset-inline: -20px 0;
 		position: absolute;
 	}
 
@@ -5531,25 +5643,49 @@ blockquote.wpcpm-ui-note {
 
 /* ---------- The pages of one record (short pages): from here ---------- */
 
-/* A row of links under the record's name. It wraps, so on a phone no page is out of view. The page shown is told by its
-   underline and its ink. */
+/* A row of links under the record's name. The page shown is told by its underline and its ink. Where the names need more
+   lines than one the row wraps, so on a phone no page is out of view, and the browser shares them out evenly: no tab
+   stands alone on the last line. Each line of tabs is 44px high with the row's hairline under it, drawn as the list's
+   background, so the shown tab's underline always stands on a line of its own row, and 8px over the next one. Two or
+   three tabs stay on one line, where even shares would leave one alone: each starts at the width of its longest word
+   and grows to its whole name, so the words break inside the tab. Where the longest words do not fit side by side, in
+   large type or a long language, the last one goes to the next line. */
 
 .wpcpm-ui-pages {
-	border-bottom: 1px solid var( --wpcpm-f-line );
 	margin: 0 0 var( --wpcpm-f-apart );
 }
 
 .wpcpm-ui-pages > ul {
+	background: repeating-linear-gradient( to bottom, transparent 0 43px, var( --wpcpm-f-line ) 43px 44px, transparent 44px 52px );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	line-height: 0;
+	list-style: none;
+	margin: 0 0 -8px;
+	padding: 0;
+	text-wrap: balance;
+}
+
+.wpcpm-ui-pages > ul:not( :has( > :nth-child( 4 ) ) ) {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 var( --wpcpm-f-apart );
-	list-style: none;
-	margin: 0;
-	padding: 0;
+	column-gap: min( var( --wpcpm-f-apart ), 6% );
+}
+
+.wpcpm-ui-pages > ul:not( :has( > :nth-child( 4 ) ) ) > li {
+	flex: 1 1 auto;
+	max-width: max-content;
+	width: min-content;
 }
 
 .wpcpm-ui-pages li {
+	display: inline;
 	margin: 0;
+}
+
+/* The 24px between two tabs of a line: a space, which ends with its line, where a margin would widen it. */
+.wpcpm-ui-pages li:not( :last-child )::after {
+	content: " ";
+	word-spacing: 20px;
 }
 
 .wpcpm-ui-pages a {
@@ -5560,9 +5696,12 @@ blockquote.wpcpm-ui-note {
 	display: inline-flex;
 	font: 600 14px/20px var( --wpcpm-f-sans );
 	gap: 6px;
-	margin-bottom: -1px;
+	margin-bottom: 8px;
+	max-width: 100%;
 	min-height: 44px;
+	position: relative;
 	text-decoration: none;
+	vertical-align: top;
 }
 
 .wpcpm-ui-pages a:hover {
@@ -5637,3 +5776,158 @@ blockquote.wpcpm-ui-note {
 }
 
 /* ---------- The facts of a record, side by side (short pages): to here ---------- */
+
+/* ---------- More to the right: from here ---------- */
+
+/* A chart or a table that goes on to the right in its own box fades out at that edge, and only while there is more:
+   the parts' script gives it the class (parts.js). Not while the keyboard is on the box or on anything in it, whose ring
+   and figures the fade would cut, and not on paper, where nothing scrolls. */
+
+@media screen {
+	.wpcpm-ui-more:not( :focus-visible ):not( :has( :focus-visible ) ) {
+		-webkit-mask-image: linear-gradient( to right, #000 calc( 100% - 48px ), transparent );
+		mask-image: linear-gradient( to right, #000 calc( 100% - 48px ), transparent );
+	}
+
+	[dir="rtl"] .wpcpm-ui-more:not( :focus-visible ):not( :has( :focus-visible ) ) {
+		-webkit-mask-image: linear-gradient( to left, #000 calc( 100% - 48px ), transparent );
+		mask-image: linear-gradient( to left, #000 calc( 100% - 48px ), transparent );
+	}
+}
+
+/* ---------- More to the right: to here ---------- */
+
+/* ---------- A refused field: from here ---------- */
+
+/* A refused control has a red edge and the sentence under it is red, on every form of the dashboards and of wp-admin,
+   the older ones included: the words say what to do, so the color never stands alone. The attribute is named four
+   times to outweigh the pages' and the theme's rules for a box. A tick and the browser's own file control have no
+   border to color, so they take a line, which the focus ring replaces; a refused group marks each of its choices. */
+
+:is( .wpcpm-frame, .wpcpm-dashboard, .wpcpm-wrap ) [aria-invalid="true"][aria-invalid="true"][aria-invalid="true"][aria-invalid="true"],
+.wpcpm-ui-file:has( > [aria-invalid="true"] ) .wpcpm-ui-file__choose.wpcpm-ui-file__choose,
+.wpcpm-ui-choices.wpcpm-ui-field > .wpcpm-ui-ticks {
+	border-color: var( --wpcpm-f-red );
+}
+
+:is( .wpcpm-frame, .wpcpm-dashboard, .wpcpm-wrap ) :is( [type="checkbox"], [type="radio"], [type="file"] )[aria-invalid="true"]:not( :focus-visible ),
+.wpcpm-ui-choices.wpcpm-ui-field .wpcpm-ui-choice__input:not( :focus-visible ) {
+	outline: 1px solid var( --wpcpm-f-red );
+	outline-offset: -1px;
+}
+
+.wpcpm-ui-file .wpcpm-ui-file__input[aria-invalid="true"]:not( :focus-visible ) {
+	outline-offset: 3px;
+}
+
+.wpcpm-field__problem {
+	color: var( --wpcpm-f-red );
+}
+
+/* ---------- A refused field: to here ---------- */
+
+/* ---------- What a finger presses: from here ---------- */
+
+/* On a phone, and wherever the pointer is a finger, what is pressed answers at 44px of height at least, 8px from the
+   next one. It looks as it did: the room is taken around the control, in its `::after`, so no row grows; the heavier
+   rule of a row whose button is the whole row still wins. Controls that stand in lines stand further apart, so the room
+   of one does not reach the next. A tick takes the room as padding, its words being the target. One rule for every
+   page, the older classes of the Sponsor Dashboard and the calls included: a page adds none of its own. */
+
+@media (max-width: 782px), (pointer: coarse) {
+	:where( .wpcpm-btn, .wpcpm-button, .wpcpm-link-button, .wpcpm-ui-back > *, .wpcpm-ui-filter__item, .wpcpm-ui-paging__step, .wpcpm-ui-paging__size, .wpcpm-ui-chosen__item, .wpcpm-ui-pick-bar__opener, .wpcpm-tools__code, .wpcpm-call__cancel-button, .wpcpm-sessions__new-toggle, .wpcpm-sessions__note-toggle, .wpcpm-sessions__edit-toggle, .wpcpm-sevent__change-toggle, .wpcpm-report__toggle, .wpcpm-report__image-remove, .wpcpm-rating__step, .wpcpm-note__delete-button, .wpcpm-need-help-note__delete-button, .wpcpm-handbook__send-link, .wpcpm-tutor__earlier, .wpcpm-tutor__cancel, .wpcpm-tutor__forget, .wpcpm-tutor__forget-all, .wpcpm-tutor__memory-summary, .wpcpm-guide__fold-button, .wpcpm-guide__fold-toggle, .wpcpm-language__current, .wpcpm-hc__icon, .wpcpm-hc__primary ) {
+		position: relative;
+	}
+
+	:where( .wpcpm-btn, .wpcpm-button, .wpcpm-link-button, .wpcpm-ui-filter__item, .wpcpm-ui-paging__step, .wpcpm-ui-paging__size, .wpcpm-ui-chosen__item, .wpcpm-tools__code, .wpcpm-call__cancel-button, .wpcpm-sessions__new-toggle, .wpcpm-sessions__note-toggle, .wpcpm-sessions__edit-toggle, .wpcpm-report__toggle, .wpcpm-report__image-remove, .wpcpm-rating__step, .wpcpm-note__delete-button, .wpcpm-need-help-note__delete-button, .wpcpm-handbook__send-link, .wpcpm-tutor__earlier, .wpcpm-tutor__cancel, .wpcpm-tutor__forget, .wpcpm-tutor__forget-all, .wpcpm-tutor__memory-summary, .wpcpm-guide__fold-button, .wpcpm-guide__fold-toggle, .wpcpm-hc__icon, .wpcpm-hc__primary, .wpcpm-hc__clear )::after,
+	:where( .wpcpm-sevent__change-toggle, .wpcpm-language__current )::before {
+		content: "";
+		inset-block: min( 0px, calc( ( 100% - 44px ) / 2 ) );
+		inset-inline: 0;
+		position: absolute;
+	}
+
+	/* These two open a form over their own room, which would close it again at a press on its first field. */
+	.wpcpm-frame.wpcpm-frame .wpcpm-sevent__change[open] > .wpcpm-sevent__change-toggle,
+	.wpcpm-frame.wpcpm-frame .wpcpm-sessions__note[open] > .wpcpm-sessions__note-toggle {
+		margin-block-end: 12px;
+	}
+
+	.wpcpm-ui-filter,
+	.wpcpm-ui-paging,
+	.wpcpm-ui-paging__steps,
+	.wpcpm-ui-paging__sizes,
+	.wpcpm-ui-chosen,
+	.wpcpm-ui-chosen__items {
+		column-gap: 8px;
+		row-gap: 20px;
+	}
+
+	.wpcpm-ui-chosen {
+		margin-top: 16px;
+	}
+
+	/* The gaps of single pages: the frame named twice, to outweigh the page's own rule for the same gap. */
+	.wpcpm-ui-pick-bar__buttons,
+	.wpcpm-frame.wpcpm-frame .wpcpm-slots__list {
+		row-gap: 12px;
+	}
+
+	.wpcpm-frame.wpcpm-frame .wpcpm-slots__list {
+		column-gap: 8px;
+	}
+
+	.wpcpm-frame.wpcpm-frame .wpcpm-offer__actions,
+	.wpcpm-frame.wpcpm-frame .wpcpm-offer__body {
+		row-gap: 18px;
+	}
+
+	.wpcpm-ui-list__line:has( .wpcpm-tools__code ) {
+		row-gap: 12px;
+	}
+
+	/* A code to copy and the button beside it, which wraps under a long one. */
+	.wpcpm-frame.wpcpm-frame .wpcpm-tools__code {
+		margin-block-end: 10px;
+		margin-inline-end: 8px;
+	}
+
+	/* The Administrator Dashboard's quiet link lends its room to the lines around it, but not to the head's button. */
+	.wpcpm-frame .wpcpm-administrator.wpcpm-administrator .wpcpm-ui-head-row:has( ~ .wpcpm-head__actions ) > .wpcpm-ui-viewing {
+		margin-bottom: -4px;
+	}
+
+	.wpcpm-frame.wpcpm-frame .wpcpm-offer__edit,
+	.wpcpm-frame.wpcpm-frame .wpcpm-sevent__own .wpcpm-sevent__cancel,
+	.wpcpm-frame.wpcpm-frame .wpcpm-agenda__text .wpcpm-call__cancel {
+		margin-top: 20px;
+	}
+
+	.wpcpm-frame.wpcpm-frame .wpcpm-agenda__text .wpcpm-sessions__edit {
+		margin-top: 28px;
+	}
+
+	.wpcpm-ui-choice {
+		padding-block: 12px;
+	}
+
+	.wpcpm-ui-ticks__line {
+		min-height: 44px;
+	}
+
+	/* The languages to read the page in, one under the other in a list that opens. */
+	.wpcpm-language .wpcpm-language__choice {
+		min-height: 44px;
+	}
+
+	/* wp-admin's own ticks: the Settings tabs, the roles of the second factor among them. */
+	.wpcpm-wrap label:not( .wpcpm-ui-choice ):not( .wpcpm-ui-pick ):has( > [type="checkbox"], > [type="radio"] ) {
+		align-items: center;
+		display: inline-flex;
+		gap: 8px;
+		margin-bottom: 8px;
+		min-height: 44px;
+	}
+}
+
+/* ---------- What a finger presses: to here ---------- */

@@ -161,9 +161,9 @@
 }
 
 .wpcpm-updates__date {
+	color: var( --wpcpm-f-muted );
 	display: block;
 	font-size: 0.85em;
-	opacity: 0.72;
 }
 
 /* Programs, past and current, as the owner's sketch draws them (14 Dec 2026): the name, the state, the dates and
@@ -563,9 +563,8 @@
 /* --------------------------------------------------------------------------
    The one-to-five scales
 
-   Radios, laid out as a row with both ends named. Wrapping is allowed rather
-   than scrolling: on a narrow screen the labels fall onto their own line, which
-   is legible - a scrolling scale hides the end somebody is looking for.
+   Radios, laid out as a row with both ends named. On a phone the two names
+   stand on a line of their own under the row, see the end of this block.
    -------------------------------------------------------------------------- */
 .wpcpm-rating {
 	align-items: center;
@@ -579,7 +578,6 @@
 
 .wpcpm-rating__end {
 	font-size: 0.85em;
-	opacity: 0.7;
 }
 
 /* **A fixed column for the low end, so every scale starts at the same x.** The label is part of
@@ -636,6 +634,11 @@
 	stroke-width: 1.5;
 }
 
+/* A refused scale: the stars' own outline is its edge. */
+.wpcpm-rating[aria-invalid="true"] .wpcpm-rating__star {
+	stroke: var( --wpcpm-f-red );
+}
+
 .wpcpm-rating__step:has( input:checked ) .wpcpm-rating__star,
 .wpcpm-rating__step:has( ~ .wpcpm-rating__step input:checked ) .wpcpm-rating__star {
 	fill: currentColor;
@@ -669,6 +672,30 @@
 
 .wpcpm-report--readonly .wpcpm-rating__step {
 	cursor: default;
+}
+
+/* On a phone the two words leave the line to the stars: five on one line, the word for one under the first and the word
+   for five under the last. */
+@media (max-width: 600px) {
+	.wpcpm-rating {
+		display: grid;
+		gap: 4px var( --wpcpm-scale-gap, 0.5rem );
+		grid-template-columns: repeat( 5, minmax( 0, var( --wpcpm-scale-step, 3rem ) ) );
+	}
+
+	.wpcpm-rating__end {
+		grid-row: 2;
+	}
+
+	.wpcpm-rating__end--low {
+		grid-column: 1 / span 2;
+		text-align: start;
+	}
+
+	.wpcpm-rating__end--high {
+		grid-column: 3 / -1;
+		text-align: end;
+	}
 }
 
 /* Movable modules (1.95.11). Under the two reference columns the page is four blocks - the

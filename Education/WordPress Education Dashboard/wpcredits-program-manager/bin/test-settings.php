@@ -51,7 +51,7 @@ function esc_html__( $s, $d = null ) { return esc_html( $s ); }
 function wp_style_is( $h, $l = 'enqueued' ) { return isset( $GLOBALS['styles'][ $h ] ); }
 function wp_register_style( $h, $src = '', $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = array( $src, $deps ); return true; }
 function wp_enqueue_style( $h, $src = '', $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = array( $src, $deps ); }
-function wp_enqueue_script( ...$a ) {}
+function wp_enqueue_script( ...$a ) { $GLOBALS['scripts_asked'][] = $a[0]; }
 function wp_script_is( $h, $l = 'enqueued' ) { return true; }
 function esc_html_e( $s, $d = null ) { echo esc_html( $s ); }
 function esc_attr( $s ) { return esc_html( $s ); }
@@ -7070,6 +7070,7 @@ ck( 'every cell is escaped: a name, a password\'s name and an ability\'s stored 
 ck( 'the table sits alone in a scrolling box that is a tab stop and a region named by the heading, and no other table of the tab sits outside a box but the form tables',
     array( $calls['has_box'] ?? null, scroll_boxes( $calls_tab, 'wpcpm-settings__scroll' )['boxes'], scroll_boxes( $calls_tab, 'wpcpm-settings__scroll' )['loose'] ),
     array( true, array( array( 'box' => 'div.wpcpm-settings__scroll', 'tabindex' => '0', 'role' => 'region', 'alone' => true, 'name' => 'Latest calls' ) ), array( 'form-table', 'form-table' ) ) );
+ck( 'and the parts\' script comes with the box: it fades the edge while there is more to the right', in_array( 'wpcpm-parts', $GLOBALS['scripts_asked'] ?? array(), true ), true );
 ck( 'and the sentence that says where to see more follows the table',
     $calls['notes'] ?? null,
     array( 'See more with wp wpcredits mcp_log.' ) );

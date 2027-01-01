@@ -274,7 +274,7 @@ window.wpcpmMeasure = function ( onlyOpened, ignore ) {
  *
  * Edges: each block that starts its row (no sibling beside it at its start side) against the container's content
  * edge (left, or right in a right-to-left case); then every legend's first line against the first label or option
- * of its fieldset; then every label's, legend's and option's wrapped lines against its first line. Only offsets
+ * of its fieldset, or the fold of boxes that holds it; then every label's, legend's and option's wrapped lines against its first line. Only offsets
  * over 0.5px are listed; zeroEdges counts the rest.
  */
 window.wpcpmCensus = function ( onlyOpened, ignore ) {
@@ -483,7 +483,8 @@ window.wpcpmCensus = function ( onlyOpened, ignore ) {
 				}
 			} );
 		} );
-		// A legend's first line against its fieldset's first label or option.
+		// A legend's first line against its fieldset's first label or option, or the closed fold that holds the options: the
+		// fold is the control then, and its boxes stand inside its edge as a field's words do.
 		main.querySelectorAll( 'legend' ).forEach( function ( lg ) {
 			if ( off( lg ) || lg.closest( NOT_CONTAINER ) ) { return; }
 			var fs = lg.parentElement;
@@ -491,7 +492,7 @@ window.wpcpmCensus = function ( onlyOpened, ignore ) {
 			var ls = lines( lg );
 			if ( ! first || ! ls.length ) { return; }
 			var rtl = 'rtl' === getComputedStyle( fs ).direction;
-			var fr = rect( first );
+			var fr = rect( first.closest( '.wpcpm-ui-ticks' ) || first );
 			edge( { c: 'field set', k: 'legend', at: round( rtl ? fr.right - ls[ 0 ].right : ls[ 0 ].left - fr.left ), words: words( lg.textContent ), of: first.matches( '.wpcpm-ui-choice' ) ? 'first option' : 'first label' } );
 		} );
 		// A label's wrapped lines against its first line.

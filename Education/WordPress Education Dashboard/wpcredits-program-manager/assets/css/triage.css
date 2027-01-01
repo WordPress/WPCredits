@@ -457,6 +457,58 @@
 	gap: 6px;
 }
 
+/* The opened card's table stands in a box of its own, so its outer cells keep their room from the box's edge, which the
+   parts take away from a table in a card. */
+.wpcpm-ui-fold__body .wpcpm-mentee__table .wpcpm-ui-table tr > :first-child {
+	padding-inline-start: 12px;
+}
+
+.wpcpm-ui-fold__body .wpcpm-mentee__table .wpcpm-ui-table tr > :last-child {
+	padding-inline-end: 12px;
+}
+
+/* On a phone a student's row holds what a mentor looks for there: the face and the name, the call, Add a note, and a
+   question that waits. The school, the team, the step, the hours and the end are in the opened card; the two its table
+   holds nowhere else have a row that only a phone draws. The button's words stand in line with the call, and the room
+   over and under them is the button's own, so the row's foot gives back 8px of it. */
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee__summary {
+		align-items: start;
+		display: grid;
+		gap: 0 12px;
+		grid-template-columns: 44px minmax( 0, 1fr ) 20px;
+		padding: 12px 16px;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-ui-fold__second {
+		display: grid;
+		gap: 2px;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee__summary :is( .wpcpm-roster__school, .wpcpm-roster__cell:not( .wpcpm-roster__cell--call ) ) {
+		display: none;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-question-tag {
+		justify-self: start;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action {
+		margin-block: -2px -8px;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action:empty {
+		display: none;
+	}
+}
+
+/* As heavy as it is, because the parts lay a narrow table's rows out again up to 800px (`.wpcpm-ui-table tr`). */
+@container wpcpm-main ( min-width: 480px ) {
+	.wpcpm-ui-table.wpcpm-ui-table tr.wpcpm-mentee__fact {
+		display: none;
+	}
+}
+
 /* Keep the parts' in-card heading rhythm (24px above, 8px below) over any old heading rule. */
 .wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes > .wpcpm-ui-h {
 	margin: var( --wpcpm-f-apart ) 0 8px;

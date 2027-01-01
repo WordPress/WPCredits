@@ -2201,6 +2201,8 @@ class WPCPM_Settings_Screen {
 				$labels[ $name ] = (string) $definition['label'];
 			}
 
+			// The parts' script fades the edge while there is more to the right.
+			WPCPM_UI::enqueue_script();
 			printf( '<div class="wpcpm-settings__scroll" tabindex="0" role="region" aria-labelledby="%s"><table class="widefat striped"><thead><tr>', esc_attr( $title ) );
 
 			foreach ( array(

@@ -685,7 +685,9 @@ final class WPCPM_UI {
 	 *                    A group also takes hint (the question's help, muted under the legend), group_problem (its refusal
 	 *                    sentence, under its options; the fieldset is then a field's wrapper too, for the refusal's look),
 	 *                    both named by the fieldset's `aria-describedby` (the sentence first), and columns (true: the options
-	 *                    in a grid of columns, a long list such as the application's languages). With none of them (or each
+	 *                    in a grid of columns, a long list such as the application's languages), and fold (true: that grid
+	 *                    in a closed fold, ticks_open(), with the refusal over it instead; a string: the same, and the words of
+	 *                    its line while none is ticked, for a list that may stay empty). With none of them (or each
 	 *                    '' or false), and for a checkbox alone, it prints as before (Institution Dashboard, Task 19).
 	 * @return string Escaped markup.
 	 */
@@ -708,6 +710,7 @@ final class WPCPM_UI {
 		$word = self::need_word( $need );
 
 		$items = '';
+		$named = array();
 		foreach ( $options as $value => $option ) {
 			$value  = (string) $value;
 			$words  = is_array( $option ) ? (string) ( $option['label'] ?? '' ) : (string) $option;
@@ -720,7 +723,8 @@ final class WPCPM_UI {
 			$ticked = in_array( $value, $checked, true );
 			$locked = is_array( $option ) && ! empty( $option['locked'] );
 			if ( $ticked ) {
-				$attrs .= ' checked';
+				$attrs  .= ' checked';
+				$named[] = $words;
 			}
 			if ( $locked ) {
 				$attrs .= ' disabled';
@@ -764,12 +768,52 @@ final class WPCPM_UI {
 			$described[] = $base . '-hint';
 		}
 
+		$fold    = $columns && ! empty( $args['fold'] );
+		$problem = WPCPM_Form_Errors::problem( $base, $refused );
+		$items   = $columns ? '<div class="wpcpm-ui-choices__grid">' . $items . '</div>' : $items;
+		if ( $fold ) {
+			$open  = '' !== $problem;
+			$items = self::ticks_open( $named, $open, '', is_string( $args['fold'] ) ? $args['fold'] : '' ) . $items . self::ticks_close();
+		}
+
 		return '<fieldset class="wpcpm-ui-choices' . ( $columns ? ' wpcpm-ui-choices--columns' : '' ) . ( '' !== trim( $refused ) ? ' wpcpm-ui-field' : '' ) . '"'
 			. ( array() !== $described ? ' aria-describedby="' . esc_attr( implode( ' ', $described ) ) . '"' : '' ) . '>'
 			. ( '' !== $legend ? '<legend class="wpcpm-ui-choices__legend">' . esc_html( $legend ) . self::need_gap( $word ) . '</legend>' : '' )
 			. ( '' !== $hint ? '<p class="wpcpm-ui-field__hint" id="' . esc_attr( $base . '-hint' ) . '">' . esc_html( $hint ) . '</p>' : '' )
-			. ( $columns ? '<div class="wpcpm-ui-choices__grid">' . $items . '</div>' : $items )
-			. WPCPM_Form_Errors::problem( $base, $refused ) . '</fieldset>';
+			. ( $fold ? $problem . $items : $items . $problem ) . '</fieldset>';
+	}
+
+	/**
+	 * Open the fold a long list of boxes stands in, its line saying what is ticked: "English, Polish", or "Choose at least
+	 * one". The boxes are in the page whatever a browser runs, so they are reached and sent with no script; with it,
+	 * assets/js/forms.js writes the line again at each tick. A refused list is drawn open, and its sentence goes before the
+	 * fold, where it is read with the fold closed too. The public forms draw theirs here as well: application.css holds
+	 * their look.
+	 *
+	 * @param string[] $ticked The words of what is ticked, in the list's order.
+	 * @param bool     $open   Whether it is drawn open.
+	 * @param string   $id     The question's id, where no fieldset names the line: it is then named by the question's
+	 *                         label, `<id>-label`, and its own words. '' where one does.
+	 * @param string   $none   The line's words while none is ticked, for a list that may stay empty. '' asks for a choice.
+	 * @return string Escaped markup; ticks_close() ends it.
+	 */
+	public static function ticks_open( array $ticked, bool $open = false, string $id = '', string $none = '' ): string {
+		$none   = '' !== $none ? $none : __( 'Choose at least one', 'wpcredits-program-manager' );
+		$ticked = array_diff( array_map( 'trim', $ticked ), array( '' ) );
+
+		return '<details class="wpcpm-ui-ticks" data-wpcpm-ticks="' . esc_attr( $none ) . '"' . ( $open ? ' open' : '' ) . '>'
+			. '<summary class="wpcpm-ui-ticks__line"' . ( '' !== $id ? ' aria-labelledby="' . esc_attr( $id . '-label ' . $id . '-ticks' ) . '"' : '' ) . '>'
+			. '<span class="wpcpm-ui-ticks__words"' . ( '' !== $id ? ' id="' . esc_attr( $id . '-ticks' ) . '"' : '' ) . ' data-wpcpm-ticks-words>' . esc_html( array() !== $ticked ? implode( ', ', $ticked ) : $none ) . '</span>'
+			. '<span class="wpcpm-ui-ticks__chev" aria-hidden="true">' . WPCPM_Icons::ui( 'chevron', 20 ) . '</span></summary><div class="wpcpm-ui-ticks__boxes">';
+	}
+
+	/**
+	 * Close the fold ticks_open() opened.
+	 *
+	 * @return string
+	 */
+	public static function ticks_close(): string {
+		return '</div></details>';
 	}
 
 	/**

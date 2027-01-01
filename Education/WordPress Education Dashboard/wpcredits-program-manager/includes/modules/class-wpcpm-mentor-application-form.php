@@ -13,6 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 // this class with a handful of others, and `require_once` is idempotent by real path.
 require_once dirname( __DIR__ ) . '/class-wpcpm-form-stash.php';
 require_once dirname( __DIR__ ) . '/class-wpcpm-form-errors.php';
+// The fold the long list of languages stands in, here and on the institution's form, and its chevron. A suite may bring
+// its own icons.
+if ( ! class_exists( 'WPCPM_Icons', false ) ) {
+	require_once dirname( __DIR__ ) . '/class-wpcpm-icons.php';
+}
+require_once dirname( __DIR__ ) . '/class-wpcpm-ui.php';
 
 /**
  * The form at /become-a-mentor/, and everything that guards it (design of 16 October 2026, section 4).
@@ -1348,8 +1354,12 @@ final class WPCPM_Mentor_Application_Form {
 		$invalid     = '' !== $problem ? ' aria-invalid="true"' : '';
 		$describedby = empty( $says ) ? '' : ' aria-describedby="' . esc_attr( implode( ' ', $says ) ) . '"';
 		$wrapper     = $multiple || $combo ? 'div' : 'p';
+		// The two long lists stand in a closed fold (WPCPM_UI::ticks_open()), so the question's id is on the whole of it: the
+		// summary's link lands on the question, the sentence under it and the fold's line, not on a box inside.
+		$fold        = in_array( $type, array( 'languages', 'teams' ), true );
+		$said        = '' !== $problem ? sprintf( '<span class="wpcpm-field__problem" id="%1$s-problem">%2$s</span>', esc_attr( $id ), esc_html( self::problem_text( $problem ) ) ) : '';
 
-		printf( '<%1$s class="wpcpm-field wpcpm-field--%2$s%3$s">', esc_attr( $wrapper ), esc_attr( $type ), '' !== $problem ? ' has-problem' : '' );
+		printf( '<%1$s class="wpcpm-field wpcpm-field--%2$s%3$s"%4$s>', esc_attr( $wrapper ), esc_attr( $type ), '' !== $problem ? ' has-problem' : '', $fold ? ' id="' . esc_attr( $id ) . '"' : '' );
 
 		if ( in_array( $type, array( 'consent', 'statement' ), true ) ) {
 			// The heading, then the box with its words: the declaration's two links are the only
@@ -1386,8 +1396,12 @@ final class WPCPM_Mentor_Application_Form {
 				: array_combine( 'languages' === $type ? self::languages() : self::teams(), 'languages' === $type ? self::languages() : self::teams() );
 			$picked  = (array) $value;
 
-			// The group carries the question's id, so the summary's link to it lands on its boxes.
-			printf( '<span class="wpcpm-field__choices" id="%1$s" role="group" aria-labelledby="%1$s-label"%2$s>', esc_attr( $id ), $describedby ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from the escaped id above.
+			if ( $fold ) {
+				echo $said . WPCPM_UI::ticks_open( array_intersect( $choices, array_map( 'strval', $picked ) ), '' !== $problem, $id, empty( $spec['required'] ) ? __( 'None ticked', 'wpcredits-program-manager' ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and by the shared part.
+			}
+
+			// The group carries the question's id, so the summary's link to it lands on its boxes, but in the fold.
+			printf( '<span class="wpcpm-field__choices"%1$s role="group" aria-labelledby="%2$s-label"%3$s>', $fold ? '' : ' id="' . esc_attr( $id ) . '"', esc_attr( $id ), $describedby ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from the escaped id above.
 
 			foreach ( $choices as $choice => $label ) {
 				printf(
@@ -1400,7 +1414,7 @@ final class WPCPM_Mentor_Application_Form {
 				);
 			}
 
-			echo '</span>';
+			echo '</span>' . ( $fold ? WPCPM_UI::ticks_close() : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static closing markup.
 		} elseif ( $combo ) {
 			$schools = 'institution' === $type;
 			WPCPM_Dashboards::render_combo(
@@ -1477,9 +1491,8 @@ final class WPCPM_Mentor_Application_Form {
 			printf( '<span class="wpcpm-field__hint" id="%1$s-help">%2$s</span>', esc_attr( $id ), esc_html( $spec['help'] ) );
 		}
 
-		if ( '' !== $problem ) {
-			printf( '<span class="wpcpm-field__problem" id="%1$s-problem">%2$s</span>', esc_attr( $id ), esc_html( self::problem_text( $problem ) ) );
-		}
+		// Under the answer, but over a fold, where it is read with the fold closed too.
+		echo $fold ? '' : $said; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 
 		printf( '</%s>', esc_attr( $wrapper ) );
 	}

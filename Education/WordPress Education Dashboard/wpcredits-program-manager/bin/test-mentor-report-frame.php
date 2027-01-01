@@ -176,7 +176,7 @@ class WPCPM_Return {
 }
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student/'; }
-	public static function step_of( $student, $status ) { $GLOBALS['step_asks'][ $student->ID ] = $status; return $GLOBALS['steps'][ $student->ID ] ?? array(); }
+	public static function step_of( $student, $status ) { $GLOBALS['step_asks'][ $student->ID ] = $status; $GLOBALS['step_reads'][] = $student->ID; return $GLOBALS['steps'][ $student->ID ] ?? array(); }
 	public static function is_student( $id ) { return isset( $GLOBALS['users'][ $id ] ) && in_array( WPCPM_Roles::ROLE_STUDENT, $GLOBALS['users'][ $id ]->roles, true ); }
 	public static function card_gate( $gate, $id = null ) { return self::is_student( $id ); }
 }
@@ -572,15 +572,24 @@ keep( 'Mentor Report Card in the frame: My students', $students );
 
 // The concepts' Step column, the student's steps as dots, once the site keeps the record: each row reads its student's
 // report, a local read then, and before the switch it would be one Airtable request a student, so the column waits.
-$GLOBALS['site']      = true;
-$GLOBALS['step_asks'] = array();
-$GLOBALS['steps']     = array( 1 => array( 'names' => array( 'Onboarding', 'Project', 'Wrap-up', 'Graduate' ), 'current' => 1, 'next' => 'Example contribution' ) );
-$with_steps           = page( 100, array( 'wpcpm_view' => 'students' ) );
+$GLOBALS['site']       = true;
+$GLOBALS['step_asks']  = array();
+$GLOBALS['step_reads'] = array();
+$GLOBALS['steps']      = array( 1 => array( 'names' => array( 'Onboarding', 'Project', 'Wrap-up', 'Graduate' ), 'current' => 1, 'next' => 'Example contribution' ) );
+$with_steps            = page( 100, array( 'wpcpm_view' => 'students' ) );
 ck( 'with the site keeping the record the head names Step between Team and Hours', 1 === preg_match( '#<div class="wpcpm-roster__head wpcpm-roster__head--steps" aria-hidden="true"><span>Student</span><span>Team</span><span>Step</span><span>Hours</span>#', $with_steps ) );
 ck( 'each row is a shared fold with the dots after Team, and a student with no steps an empty cell',
 	array( substr_count( $with_steps, '<summary class="wpcpm-mentee__summary wpcpm-ui-fold__head">' ) >= 2, 1 === preg_match( '#<span class="wpcpm-roster__label">Team</span>.*?</span></span><span class="wpcpm-roster__cell"><span class="wpcpm-roster__label">Step</span><span class="wpcpm-roster__value">' . preg_quote( WPCPM_Report_Card_Frame::steps( array( 'Onboarding', 'Project', 'Wrap-up', 'Graduate' ), 1 ), '#' ) . '#s', $with_steps ), has( $with_steps, '<span class="wpcpm-roster__cell" data-wpcpm-empty><span class="wpcpm-roster__label">Step</span>' ) ),
 	array( true, true, true ) );
 ck( 'the steps are asked of each student with an account', array_keys( $GLOBALS['step_asks'] ), array( 1, 2 ) );
+// On a phone the row holds the name, the call and Add a note: the row's other facts are in the opened card, and the step,
+// which the card's table did not hold, has a row there that only a phone draws.
+preg_match_all( '#<tr role="row" class="wpcpm-mentee__fact">((?:(?!</tr>).)*>Step</th>.*?)</tr>#s', $with_steps, $card_steps );
+ck( 'the opened card holds the step for a phone, after Program, for the student who has one',
+	array( count( $card_steps[1] ), has( $card_steps[1][0] ?? '', WPCPM_Report_Card_Frame::steps( array( 'Onboarding', 'Project', 'Wrap-up', 'Graduate' ), 1 ) ), 1 === preg_match( '#data-label="Program">.*?</tr><tr role="row" class="wpcpm-mentee__fact"><th[^>]*>Step<#s', $with_steps ) ),
+	array( 1, true, true ) );
+ck( 'the step is read once a student for both places', $GLOBALS['step_reads'], array( 1, 2 ) );
+ck( 'the call\'s cell says what it is, for the sheet, and no other cell does', array( substr_count( $with_steps, 'class="wpcpm-roster__cell wpcpm-roster__cell--call"><span class="wpcpm-roster__label">Last call<' ) >= 2, substr_count( $with_steps, 'wpcpm-roster__cell--call' ) === preg_match_all( '#wpcpm-roster__cell--call"><span class="wpcpm-roster__label">(?:Next|Last) call<#', $with_steps ) ), array( true, true ) );
 keep( 'Mentor Report Card in the frame: My students with the Step column', $with_steps );
 $GLOBALS['site']      = false;
 $GLOBALS['step_asks'] = array();
@@ -779,6 +788,11 @@ ck( 'no em or en dash in the class', preg_match( '/\x{2013}|\x{2014}/u', $src ),
 // My students' table in the frame: a date kept whole never runs past its column, and a name takes its column (the
 // theme's roster holds a name at 160px, or a fixed 150px under 1180px).
 $roster_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/triage.css' );
+ck( 'on a phone the sheet leaves the call alone of the row\'s facts, and a row of the card that holds one of them is a phone\'s', array(
+	1 === preg_match( '/@container wpcpm-main \( max-width: 479\.98px \) \{[^@]*:is\( \.wpcpm-roster__school, \.wpcpm-roster__cell:not\( \.wpcpm-roster__cell--call \) \) \{\s*display: none;/', $roster_css ),
+	// As heavy as it is: parts.css lays a narrow table's rows out again up to 800px (`.wpcpm-ui-table tr`).
+	1 === preg_match( '/@container wpcpm-main \( min-width: 480px \) \{\s*\.wpcpm-ui-table\.wpcpm-ui-table tr\.wpcpm-mentee__fact \{\s*display: none;\s*\}\s*\}/', $roster_css ),
+), array( true, true ) );
 ck( 'the table keeps Team at 96px, Last call at 120px, Ends at 84px and the action at 88px at least', false !== strpos( $roster_css, 'minmax( 96px, 1fr ) minmax( 0, 1.3fr ) minmax( 120px, 1.2fr ) minmax( 84px, 0.9fr ) minmax( 88px, 1fr )' ), true );
 // triage.css is enqueued while the view renders, so WordPress prints it in the footer, after dashboard-frame.css: a
 // tie on the group's margin goes to triage.css there, so the room under the head is set here with more weight.

@@ -325,7 +325,7 @@ foreach ( WPCPM_Settings_Cards::GROUPS as $group => $cards ) {
 	foreach ( guide_links( page( $group ) ) as $set => $links ) {
 		$anchor = WPCPM_Guide_Jobs::JOBS[ 'settings-' . $group ]['anchor'] ?? 'none';
 
-		if ( array( array( 'https://example.test/?page_id=' . $guide_page . '#' . $anchor, 'More in the guide: ' . WPCPM_Settings_Cards::titles()[ $set ] ) ) !== $links ) {
+		if ( array( array( 'https://example.test/?page_id=' . $guide_page . '#' . $anchor, 'How to do this: ' . WPCPM_Settings_Cards::titles()[ $set ] ) ) !== $links ) {
 			$wrong[ $set ] = $links;
 		}
 	}

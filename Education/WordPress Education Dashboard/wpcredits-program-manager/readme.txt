@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.167
+Stable tag: 1.123.168
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,23 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.168 =
+
+The pages are easier to press, read and find your way in on a phone.
+
+* On a phone buttons, tabs, filters, page numbers and boxes to tick are at least 44 pixels high and stand apart from the next. So are the fields of the public forms.
+* A mentor's student is one short row on a phone: the name, the call and **Add a note**. The rest is in the opened card.
+* The five stars of a feedback form stand on one line on a phone, with the words under the first and the last.
+* The long lists of languages and contribution areas are closed, and their line says what is ticked: on the mentor and the institution form, in a school's details and in a mentor's record.
+* On the public forms a field to type in is as large as the text around it, so a phone no longer zooms in on it.
+* A field that was refused has a red edge as well as the red words, on every form.
+* A chart or a table that goes on to the right fades at that edge until its end is reached.
+* Tabs that need two lines share them evenly. On the narrowest phones nothing stands past the edge of the screen.
+* **How to do this** is the same blue, underlined link everywhere, in **Settings** too. Dates, empty lines and **Delete** are no longer pale.
+* The hours in a mentor's **Availability** look like the other fields of the form.
+* A school's language that the site's list lacks stays on its record when the school changes another detail.
+* Read from right to left, the public forms no longer scroll far to the side.
 
 = 1.123.167 =
 

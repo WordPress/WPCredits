@@ -38,7 +38,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 | None | **Security, mail, advanced** | Opens the three groups of settings that are in wp-admin. |
 
-Most cards have a **How to do this** link, which opens the right task in this guide.
+Most cards, and the pages of **Settings**, have a **How to do this** link, which opens the right task in this guide.
 
 When another Administrator has the same student, mentor or school open, a line at the top of the page says who. It does not lock the page: agree with them who saves.
 
@@ -255,7 +255,7 @@ The school is not emailed.
 ### Correct a school's details and its tracks
 
 1. Open the school's page and choose **Your institution**.
-2. Press **Correct these**, make the change and press **Save the details**.
+2. Press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them.
 3. For the tracks, press **Change the tracks**, tick the ones the school offers and press **Save tracks**.
 
 The school is not emailed.
@@ -584,7 +584,7 @@ The site deletes spam after 30 days, and declined or lapsed applications after a
 ### Change a mentor's details
 
 1. On the Administrator Dashboard, choose **All mentors** and press the name. Press **All** to include inactive mentors.
-2. Open **Change the details**, make the change and press **Save the details**.
+2. Open **Change the details**, make the change and press **Save the details**. The lists of languages and expertise open when you press the line that names them.
 
 To see what the mentor sees, press **Open the Mentor Report Card** on the same page.
 

@@ -1200,6 +1200,23 @@ ck( 'choices(): a group\'s hint under its legend and its refusal under its optio
 	'<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--columns wpcpm-ui-field" aria-describedby="lang-problem lang-hint"><legend class="wpcpm-ui-choices__legend">Languages &lt;b&gt; <span class="wpcpm-ui-field__need">Required</span></legend><p class="wpcpm-ui-field__hint" id="lang-hint">Tick &quot;every&quot; one.</p><div class="wpcpm-ui-choices__grid"><label class="wpcpm-ui-choice" for="lang-en"><input type="checkbox" class="wpcpm-ui-choice__input" id="lang-en" name="lang[]" value="en"><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="lang-en-words">English</span></span></label><label class="wpcpm-ui-choice" for="lang-pl"><input type="checkbox" class="wpcpm-ui-choice__input" id="lang-pl" name="lang[]" value="pl" checked><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="lang-pl-words">Polish &amp; more</span></span></label></div><p class="wpcpm-field__problem" id="lang-problem">Fill &lt;this&gt; in.</p></fieldset>',
 	'<fieldset class="wpcpm-ui-choices" aria-describedby="tr-hint"><legend class="wpcpm-ui-choices__legend">Tracks</legend><p class="wpcpm-ui-field__hint" id="tr-hint">A hint.</p><label class="wpcpm-ui-choice" for="tr-a"><input type="checkbox" class="wpcpm-ui-choice__input" id="tr-a" name="tr[]" value="a"><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="tr-a-words">A</span></span></label></fieldset>',
 ) );
+// A long list in a closed fold (1 January 2027): its line says what is ticked, in the list's order, or asks for a choice.
+// The boxes are in the page, so they are reached and sent with no script. Refused, the fold is open and the sentence
+// stands over it, where it is read with the fold closed too.
+$ticks_args = array( 'id' => 'lang', 'legend' => 'Languages', 'name' => 'lang[]', 'options' => array( 'en' => 'English', 'pl' => 'Polish & more' ), 'checked' => array( 'pl', 'en' ), 'hint' => 'A hint.', 'columns' => true, 'fold' => true );
+$ticks      = WPCPM_UI::choices( $ticks_args );
+$ticks_free = WPCPM_UI::choices( array_merge( $ticks_args, array( 'checked' => array(), 'fold' => 'None ticked' ) ) );
+ck( 'choices: a list that may stay empty says so in its fold\'s line, in the words given', array( false !== strpos( $ticks_free, 'data-wpcpm-ticks="None ticked"' ), false !== strpos( $ticks_free, 'data-wpcpm-ticks-words>None ticked</span>' ), false === strpos( $ticks_free, 'Choose at least one' ) ), array( true, true, true ) );
+$ticks_none = WPCPM_UI::choices( array_merge( $ticks_args, array( 'checked' => array(), 'group_problem' => 'Tick one.' ) ) );
+ck( 'choices( fold ): the boxes of a long list in a closed fold whose line says what is ticked', array(
+	1 === preg_match( '#</legend><p class="wpcpm-ui-field__hint" id="lang-hint">A hint\.</p><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line"><span class="wpcpm-ui-ticks__words" data-wpcpm-ticks-words>English, Polish &amp; more</span><span class="wpcpm-ui-ticks__chev" aria-hidden="true"><svg.*?</svg></span></summary><div class="wpcpm-ui-ticks__boxes"><div class="wpcpm-ui-choices__grid"><label #s', $ticks ),
+	1 === preg_match( '#</label></div></div></details></fieldset>$#', $ticks ),
+	substr_count( $ticks, ' checked>' ),
+), array( true, true, 2 ) );
+ck( '  with nothing ticked the line asks for a choice, and a refused list is open, its sentence over the fold', array(
+	1 === preg_match( '#</p><p class="wpcpm-field__problem" id="lang-problem">Tick one\.</p><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open><summary class="wpcpm-ui-ticks__line"><span class="wpcpm-ui-ticks__words" data-wpcpm-ticks-words>Choose at least one</span>#', $ticks_none ),
+	substr_count( $ticks_none, 'id="lang-problem"' ),
+), array( true, 1 ) );
 ck( 'choices(): a hint, a group refusal and columns are a group\'s alone: a checkbox alone prints as before', array(
 	md5( WPCPM_UI::choices( array( 'id' => 'x', 'name' => 'x', 'options' => array( '1' => 'One' ), 'need' => 'required', 'hint' => 'H', 'group_problem' => 'P', 'columns' => true ) ) ),
 ), array( '285eca76d9a7d3394ca9ced9bcfde144' ) );

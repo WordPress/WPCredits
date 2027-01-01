@@ -233,7 +233,7 @@ final class WPCPM_Settings_Cards {
 	 * @return string Escaped markup.
 	 */
 	private static function lead_html( $set ) {
-		$link = WPCPM_Guide_Jobs::link( 'settings-' . self::group_of( $set ), self::titles()[ $set ], __( 'More in the guide', 'wpcredits-program-manager' ) );
+		$link = WPCPM_Guide_Jobs::link( 'settings-' . self::group_of( $set ), self::titles()[ $set ] );
 
 		return esc_html( self::lead( $set ) ) . ( '' === $link ? '' : ' ' . $link );
 	}

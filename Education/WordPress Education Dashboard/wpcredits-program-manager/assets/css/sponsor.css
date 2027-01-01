@@ -92,6 +92,8 @@
 .wpcpm-sponsor__field .wpcpm-student__note { max-width: 32em; margin-top: 0.25em; }
 .wpcpm-sponsor__choices { border: 0; padding: 0; margin: 0 0 1em; }
 .wpcpm-sponsor__choices label { display: block; margin: 0 0 6px; }
+/* Two options are two things to press, so 8px apart. */
+.wpcpm-sponsor__choices label:has( + label ) { margin-bottom: 8px; }
 /* A group's note under its options as a block of its own, the last option's 6px under it, as a hint stands under
    its options in the parts; inline, it stood on the line box of the fieldset's text, 5.4px under it. */
 .wpcpm-sponsor__choices > .wpcpm-student__note { display: block; margin-top: 0; }
@@ -237,7 +239,7 @@
 .wpcpm-offers__cols { align-items: start; display: grid; gap: 0 2em; grid-template-columns: minmax( 0, 1fr ) minmax( 0, 1fr ); }
 .wpcpm-offer { border: 1px solid var( --wpcpm-border ); border-radius: var( --wpcpm-radius ); margin: 0 0 0.75em; padding: 0.8em 1em; }
 .wpcpm-offer__summary { cursor: pointer; font-weight: 600; }
-.wpcpm-offer__summary .wpcpm-offer__title { display: inline; font-size: 1em; margin: 0; }
+.wpcpm-offer__summary .wpcpm-offer__title { display: inline; font-size: 1em; margin: 0; overflow-wrap: break-word; }
 .wpcpm-offer__counts, .wpcpm-offer__warning { display: block; font-weight: 400; margin: 0.35em 0 0; }
 .wpcpm-offer__body { border-top: 1px solid var( --wpcpm-border ); margin-top: 0.75em; padding-top: 0.75em; }
 .wpcpm-offers__col--list .wpcpm-offer + .wpcpm-sponsor__subheading { margin-top: 1.5em; }

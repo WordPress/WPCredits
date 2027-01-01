@@ -264,7 +264,16 @@ foreach ( array(
 ck( '!important appears once', substr_count( $raw, '!important' ), 1 );
 ck( 'the one !important is the hidden attribute', 1 === preg_match( '/\.wpcpm-ui-on \[hidden\]\s*\{\s*display:\s*none !important;\s*\}/', $raw ), true );
 
-$moved = array_keys( $old_rules );
+// Phones and looks, point 1: what a finger presses, one rule for every page, so it alone names the older controls of the
+// pages that are not on the parts, and the button where the parts are off.
+$finger_at    = strpos( $raw, '@media (max-width: 782px), (pointer: coarse) {' );
+$finger_block = false === $finger_at ? '' : substr( $raw, $finger_at, (int) strpos( $raw, "\n}", $finger_at ) - $finger_at );
+$finger       = array_column( rules_of( (string) substr( $finger_block, (int) strpos( $finger_block, '{' ) + 1 ) ), 0 );
+
+// Point 4: a refused field, one rule for every form of the dashboards and wp-admin.
+$refused = array_values( array_filter( array_column( $parts, 0 ), static function ( $sel ) { return false !== strpos( $sel, '[aria-invalid="true"]' ) || '.wpcpm-field__problem' === $sel; } ) );
+
+$moved = array_merge( array_keys( $old_rules ), $finger );
 $bad_element = array();
 $bad_scope   = array();
 foreach ( $parts as $r ) {
@@ -277,13 +286,17 @@ foreach ( $parts as $r ) {
 	}
 	$ok = in_array( $sel, $moved, true )
 		|| false !== strpos( $sel, '.wpcpm-ui-' )
+		// How to do this: one look on every page, the pages off the parts included (phones and looks, point 3).
+		|| 1 === preg_match( '/^(\.wpcpm-wrap )?\.wpcpm-job-link(:hover|:focus-visible)?$/', $sel )
+		// A refused field: one red edge and one red sentence, the older forms included (point 4).
+		|| in_array( $sel, $refused, true )
 		|| 0 === strpos( $sel, '.wpcpm-ui-on ' );
 	if ( ! $ok ) {
 		$bad_scope[] = $sel;
 	}
 }
 ck( 'no selector starts with or is an element name', $bad_element, array() );
-ck( 'every selector names a wpcpm-ui- class, is a moved frame selector or is under .wpcpm-ui-on', $bad_scope, array() );
+ck( 'every selector names a wpcpm-ui- class, is a moved frame selector, is under .wpcpm-ui-on, or is the one look of How to do this or of a refused field', $bad_scope, array() );
 
 // Any rule that names the frame's .wpcpm-btn or .wpcpm-status starts with .wpcpm-ui-on, unless it is one of the
 // selectors Task 3 moved in unchanged: a new look of an old shared class never reaches a surface that is off.
@@ -294,6 +307,40 @@ foreach ( $parts as $r ) {
 	}
 }
 ck( 'every selector naming .wpcpm-btn or .wpcpm-status starts with .wpcpm-ui-on, but the ones Task 3 moved in', $unscoped, array() );
+
+// What a finger presses (phones and looks, point 1). Every kind of control the brief names, 44px and no more than that, at
+// no weight, so the heavier rule of a row that is one button still wins; on a narrow window and wherever a finger points.
+// bin/test-ui-layout.php reads the targets off the drawn pages.
+$finger_reach = array_values( array_filter( $finger, static function ( $sel ) { return 1 === preg_match( '/^:where\( .* \)::(before|after)$/', $sel ); } ) );
+ck( 'what a finger presses: one block, on a narrow window and wherever the pointer is a finger', array( '' !== $finger_block, substr_count( $raw, '(pointer: coarse)' ) ), array( true, 1 ) );
+ck( '  it takes 44px in the space around the control and moves nothing; only a tick of wp-admin, a line of the list of languages and the line of a fold of boxes have the height itself', array( substr_count( $finger_block, 'inset-block: min( 0px, calc( ( 100% - 44px ) / 2 ) );' ), substr_count( $finger_block, 'min-height' ) ), array( 1, 3 ) );
+ck( '  buttons, filters, pages, sizes, choices made and the older controls are in it', array_values( array_filter( array( 'wpcpm-btn', 'wpcpm-button', 'wpcpm-ui-filter__item', 'wpcpm-ui-paging__step', 'wpcpm-ui-paging__size', 'wpcpm-ui-chosen__item', 'wpcpm-report__image-remove', 'wpcpm-call__cancel-button', 'wpcpm-sessions__edit-toggle', 'wpcpm-sevent__change-toggle', 'wpcpm-tools__code' ), static function ( $c ) use ( $finger_reach ) { return 1 !== preg_match( '/\.' . $c . '(?![\w-])/', implode( ' ', $finger_reach ) ); } ) ), array() );
+$left_out = array_values( array_filter( array( 'note__delete-button', 'need-help-note__delete-button', 'handbook__send-link', 'tutor__earlier', 'tutor__cancel', 'tutor__forget', 'tutor__forget-all', 'tutor__memory-summary', 'guide__fold-button', 'guide__fold-toggle', 'language__current', 'hc__icon', 'hc__primary', 'hc__clear' ), static function ( $name ) use ( $finger_block ) { return 1 !== preg_match( '/\.wpcpm-' . $name . '\b[^{}]*\)::(?:after|before)/', $finger_block ); } ) );
+ck( '  and it reaches what no kept page of bin/test-ui-layout.php shows: Delete on a note, the handbook, the AI Mentor, the guide, the languages, the Help Center', $left_out, array() );
+ck( '  a tick takes it as padding: 12px, 20px of words, 12px', 1 === preg_match( '/\.wpcpm-ui-choice \{\s*padding-block: 12px;\s*\}/', $finger_block ), true );
+ck( '  a tick of wp-admin, the roles of the second factor among them, is 44px high and 8px over the next', 1 === preg_match( '/\.wpcpm-wrap label[^{]*:has\( > \[type="checkbox"\], > \[type="radio"\] \) \{[^}]*margin-bottom: 8px;\s*min-height: 44px;/', $finger_block ), true );
+ck( '  the two that open a form over their own room stand 12px over its first field while it is open', 1 === preg_match( '/\.wpcpm-frame\.wpcpm-frame \.wpcpm-sevent__change\[open\] > \.wpcpm-sevent__change-toggle,\s*\.wpcpm-frame\.wpcpm-frame \.wpcpm-sessions__note\[open\] > \.wpcpm-sessions__note-toggle \{\s*margin-block-end: 12px;\s*\}/', $finger_block ), true );
+ck( '  and no page has a rule of its own for it', array_values( array_filter( array_map( 'basename', glob( __DIR__ . '/../assets/css/*.css' ) ), static function ( $file ) { return 'parts.css' !== $file && false !== strpos( (string) file_get_contents( __DIR__ . '/../assets/css/' . $file ), '(pointer: coarse)' ) && 'application.css' !== $file; } ) ), array() );
+
+// A refused field (point 4): a red edge, heavy enough for the heaviest box rule of a page, and red words.
+// bin/test-ui-layout.php reads both off the drawn pages.
+ck( 'a refused field: its edge is red on every form, wp-admin included, a tick and a file box by a line the focus ring replaces, and its words are red', array(
+	1 === preg_match( '/:is\( \.wpcpm-frame, \.wpcpm-dashboard, \.wpcpm-wrap \) (\[aria-invalid="true"\]){4},[^{}]*\{\s*border-color: var\( --wpcpm-f-red \);\s*\}/', $raw ),
+	1 === preg_match( '/\[aria-invalid="true"\]:not\( :focus-visible \),\s*\.wpcpm-ui-choices\.wpcpm-ui-field \.wpcpm-ui-choice__input:not\( :focus-visible \) \{\s*outline: 1px solid var\( --wpcpm-f-red \);/', $raw ),
+	1 === preg_match( '/\n\.wpcpm-field__problem \{\s*color: var\( --wpcpm-f-red \);\s*\}/', $raw ),
+), array( true, true, true ) );
+
+// What goes on to the right in a box of its own (point 5). bin/test-ui-layout.php scrolls the boxes and reads the edge.
+ck( 'a chart or a table that goes on to the right fades over its last 48px, the other way where the page reads from right to left, never while the keyboard is on it or on anything in it, and not on paper', array(
+	1 === preg_match( '/\n@media screen \{\s*\.wpcpm-ui-more:not\( :focus-visible \):not\( :has\( :focus-visible \) \) \{[^}]*\n\s*mask-image: linear-gradient\( to right, #000 calc\( 100% - 48px \), transparent \);\s*\}/', $raw ),
+	1 === preg_match( '/\n\s\[dir="rtl"\] \.wpcpm-ui-more:not\( :focus-visible \):not\( :has\( :focus-visible \) \) \{[^}]*\n\s*mask-image: linear-gradient\( to left, #000 calc\( 100% - 48px \), transparent \);\s*\}\s*\}/', $raw ),
+), array( true, true ) );
+
+// Two or three tabs: each as narrow as its longest word at the least, and on the next line where that does not fit.
+ck( 'two or three tabs take a second line once their longest words do not fit on one', array(
+	1 === preg_match( '/\n\.wpcpm-ui-pages > ul:not\( :has\( > :nth-child\( 4 \) \) \) \{\s*display: flex;\s*flex-wrap: wrap;/', $raw ),
+	1 === preg_match( '/\n\.wpcpm-ui-pages > ul:not\( :has\( > :nth-child\( 4 \) \) \) > li \{\s*flex: 1 1 auto;\s*max-width: max-content;\s*width: min-content;\s*\}/', $raw ),
+), array( true, true ) );
 
 // ---- Task 4: the button, the tag, the chip, the heading, the intro and the action row ----
 $sel_decls = function ( $selector ) use ( $parts ) {
@@ -475,21 +522,22 @@ ck( 'every rule setting the box\'s border, padding, height or radius has two cla
 $pr = '.wpcpm-ui-field .wpcpm-field__problem';
 ck( 'the refusal: red words, 14px/20px, 6px above', array( $has( $pr, 'color: var( --wpcpm-f-red )' ), $has( $pr, 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( $pr, 'margin: var( --wpcpm-f-tie ) 0 0' ) ), array( true, true, true ) );
 // No selector names a legacy wpcpm class but the frame, the wrap, the dashboard, the button and the tag the
-// sheet takes over with the tag's own icon, and the refusal paragraph, which only the field's wrapper may name.
+// sheet takes over with the tag's own icon, the refusal paragraph, which only the field's wrapper may name, and How to
+// do this, which has one look on every page (phones and looks, point 3).
 $legacy = array();
 foreach ( $parts as $r ) {
-	if ( $pr === $r[0] ) {
+	if ( $pr === $r[0] || '.wpcpm-field__problem' === $r[0] || in_array( $r[0], $finger, true ) ) {
 		continue;
 	}
 	if ( preg_match_all( '/\.(wpcpm-(?!ui-)[\w-]*)/', $r[0], $mm ) ) {
 		foreach ( $mm[1] as $c ) {
-			if ( ! in_array( $c, array( 'wpcpm-frame', 'wpcpm-wrap', 'wpcpm-dashboard' ), true ) && 1 !== preg_match( '/^wpcpm-(btn|status)(--[\w-]+)?$/', $c ) && 1 !== preg_match( '/^wpcpm-status__icon(--[\w-]+)?$/', $c ) ) {
+			if ( ! in_array( $c, array( 'wpcpm-frame', 'wpcpm-wrap', 'wpcpm-dashboard', 'wpcpm-job-link' ), true ) && 1 !== preg_match( '/^wpcpm-(btn|status)(--[\w-]+)?$/', $c ) && 1 !== preg_match( '/^wpcpm-status__icon(--[\w-]+)?$/', $c ) ) {
 				$legacy[] = $r[0];
 			}
 		}
 	}
 }
-ck( 'the only legacy class the sheet names outside the frame\'s own is the refusal paragraph, inside the field\'s wrapper', $legacy, array() );
+ck( 'the only legacy classes the sheet names outside the frame\'s own are How to do this and the refusal paragraph', $legacy, array() );
 
 // ---- Task 6: the folds, the item header, the table and the list row (design 2.3, 2.7, 2.8, 2.10) ----
 // The rules inside one media query, by its text, read from the raw sheet.
@@ -552,7 +600,7 @@ ck( 'design 2.3: the cue is the secondary button, 84px wide at least', array( $h
 ck( 'design 2.3: hovering the head gives the cue the secondary hover', array( $has( '.wpcpm-ui-fold__head:hover .wpcpm-ui-fold__cue', 'background: var( --wpcpm-f-primary-hover )' ), $has( '.wpcpm-ui-fold__head:hover .wpcpm-ui-fold__cue', 'color: #ffffff' ) ), array( true, true ) );
 ck( 'design 2.3: open, the cue is not shown and keeps its place', $has( '.wpcpm-ui-fold[open] > .wpcpm-ui-fold__head .wpcpm-ui-fold__cue', 'visibility: hidden' ), true );
 ck( 'design 2.3: the help slot is 104px, right-aligned, kept when empty', array( $has( '.wpcpm-ui-fold__help-slot', 'width: 104px' ), $has( '.wpcpm-ui-fold__help-slot', 'flex: none' ), $has( '.wpcpm-ui-fold__help', 'width: 104px' ), $has( '.wpcpm-ui-fold__help', 'text-align: end' ) ), array( true, true, true, true ) );
-ck( 'design 2.3: the help link is 400 14px/20px muted, underlined in #e4e4e4 3px under the words, Blueberry on hover', array( $has( '.wpcpm-ui-fold__help', 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-fold__help', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-fold__help', 'text-decoration-color: var( --wpcpm-f-line-card )' ), $has( '.wpcpm-ui-fold__help', 'text-underline-offset: 3px' ), $has( '.wpcpm-ui-fold__help:hover', 'color: var( --wpcpm-f-brand )' ) ), array( true, true, true, true, true ) );
+ck( 'design 2.3: the help link is 400 14px/20px Blueberry, underlined in its own colour 3px under the words, Deep Blueberry on hover', array( $has( '.wpcpm-ui-fold__help', 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-fold__help', 'color: var( --wpcpm-f-brand )' ), $has( '.wpcpm-ui-fold__help', 'text-decoration-color: currentColor' ), $has( '.wpcpm-ui-fold__help', 'text-underline-offset: 3px' ), $has( '.wpcpm-ui-fold__help:hover', 'color: var( --wpcpm-f-primary-hover )' ) ), array( true, true, true, true, true ) );
 ck( 'design 2.3: the chevron is 20px square, #40464d, a 150ms turn', array( $has( '.wpcpm-ui-fold__chev', 'width: 20px' ), $has( '.wpcpm-ui-fold__chev', 'height: 20px' ), $has( '.wpcpm-ui-fold__chev', 'color: var( --wpcpm-f-ink-2 )' ), $has( '.wpcpm-ui-fold__chev', 'transition: transform 150ms' ) ), array( true, true, true, true ) );
 ck( 'design 2.3: the chevron points up while open', $has( '.wpcpm-ui-fold[open] > .wpcpm-ui-fold__head .wpcpm-ui-fold__chev', 'transform: rotate( 180deg )' ), true );
 ck( 'design 2.3: no turn under prefers-reduced-motion', $in( $media( '(prefers-reduced-motion: reduce)' ), '.wpcpm-ui-fold__chev', 'transition: none' ), true );
@@ -705,10 +753,14 @@ $t17_wide_t  = $t17_map( $t17_cq, true );
 // 25 Dec 2026: the one query from 480px with no upper bound is the table with a joining cell's, counted apart (its
 // rules are checked with the cascade's, further down). 30 Dec 2026: so is the one under 480px, a phone's row (at the end).
 ck( 'design 2.7: one container query, on the frame\'s main area by its name, below 880px (spelled as every other container query in the plugin), holding only rules of the wide table; and one below 936px for a wide table that needs that much (Task 18d)', array(
-	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 936px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 479.98px ) {' ),
+	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 936px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 479.98px ) {' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 319.98px ) {' ),
 	1 === preg_match( '/\.wpcpm-frame__main\s*\{[^}]*container:\s*wpcpm-main\s*\/\s*inline-size/', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $t17_cq ), static function ( $sel ) { return 0 !== strpos( $sel, '.wpcpm-ui-table--wide' ); } ) ),
 ), array( 1, true, array() ) );
+ck( 'on a page 320px wide a list to choose from ends with its block and a tag longer than its line wraps, so nothing stands past the edge (bin/test-ui-layout.php draws it)', array(
+	1 === preg_match( '/@container wpcpm-main \( max-width: 319\.98px \) \{\s*\.wpcpm-ui-field \.wpcpm-ui-field__control--select,\s*\.wpcpm-ui-viewing \.wpcpm-ui-viewing__box \{\s*max-width: 100%;\s*\}\s*\.wpcpm-ui-on \.wpcpm-status \{[^}]*max-width: 100%;\s*white-space: normal;/', $raw ),
+	1 === preg_match( '/\.wpcpm-head__copy \{[^}]*grid-template-columns: minmax\( 0, 1fr \);/', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ),
+), array( true, true ) );
 // 1 Jan 2027: the one from 936px is the line under a value that stays one line while the widest tables are tables.
 ck( 'a cell\'s second line that stays one line asks for 200px whatever it holds, ends in an ellipsis, and only from 936px, where the widest tables are tables; under it, it wraps as any other', array(
 	1 === preg_match( '/@container wpcpm-main \( min-width: 936px \) \{\s*\.wpcpm-ui-cell__sub--one \{\s*contain: inline-size;\s*contain-intrinsic-inline-size: 200px;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;\s*\}\s*\}/', $raw ),
@@ -845,15 +897,15 @@ ck( 'nothing of the card is placed absolutely and the help link outweighs the 22
 // Task V1, ruling 2: nothing is printed after the fold, so no rule names an action there (builder's call 21's is gone).
 ck( 'V1 ruling 2: no rule names an action after the fold', array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) { return false !== strpos( $sel, 'wpcpm-ui-fold__action' ); } ) ), array() );
 // Follow-up round, item 2: the help link's box is laid over the summary's slot, so it lets presses through and
-// only the link takes them; the link takes the parts' quiet look (design 2.3) where it kept the theme's colour.
+// only the link takes them; the link takes the parts' own look (design 2.3; phones and looks, point 3) where it kept the theme's colour.
 ck( 'the help link\'s paragraph lets presses through to the head and only its link takes them', array( $has( '.wpcpm-ui-fold__help', 'pointer-events: none' ), $has( '.wpcpm-ui-fold__help > *', 'pointer-events: auto' ) ), array( true, true ) );
-ck( 'design 2.3: the help link itself is 400 14px/20px muted, underlined in #e4e4e4 3px under the words, Blueberry on hover', array(
-	$has( '.wpcpm-ui-fold__help > *', 'color: var( --wpcpm-f-muted )' ),
+ck( 'design 2.3: the help link itself is 400 14px/20px Blueberry, underlined in its own colour 3px under the words, Deep Blueberry on hover', array(
+	$has( '.wpcpm-ui-fold__help > *', 'color: var( --wpcpm-f-brand )' ),
 	$has( '.wpcpm-ui-fold__help > *', 'font: 400 14px/20px var( --wpcpm-f-sans )' ),
 	$has( '.wpcpm-ui-fold__help > *', 'text-decoration: underline' ),
-	$has( '.wpcpm-ui-fold__help > *', 'text-decoration-color: var( --wpcpm-f-line-card )' ),
+	$has( '.wpcpm-ui-fold__help > *', 'text-decoration-color: currentColor' ),
 	$has( '.wpcpm-ui-fold__help > *', 'text-underline-offset: 3px' ),
-	$has( '.wpcpm-ui-fold__help > :hover', 'color: var( --wpcpm-f-brand )' ),
+	$has( '.wpcpm-ui-fold__help > :hover', 'color: var( --wpcpm-f-primary-hover )' ),
 ), array( true, true, true, true, true, true ) );
 ck( 'the help link\'s copy in the body is hidden at desktop widths, and the block after it takes no room above', array( $has( '.wpcpm-ui-fold__help--phone', 'display: none' ), $has( '.wpcpm-ui-fold__help--phone + *', 'margin-top: 0' ) ), array( true, true ) );
 $m6 = $media( '(max-width: 600px)' );
@@ -980,6 +1032,7 @@ foreach ( array(
 	'.wpcpm-ui-choices__legend'                     => array( 'color: var( --wpcpm-f-ink )', 'font: 600 14px/20px var( --wpcpm-f-sans )', 'margin: 0 0 var( --wpcpm-f-tie )', 'padding: 0' ),
 	'.wpcpm-ui-choice'                              => array( 'align-items: flex-start', 'box-sizing: border-box', 'display: flex', 'font: 400 14px/20px var( --wpcpm-f-sans )', 'gap: 8px', 'margin: 0', 'min-height: 24px', 'padding: 2px 0' ),
 	'.wpcpm-ui-choice + .wpcpm-ui-choice'           => array( 'margin-top: 8px' ),
+	'.wpcpm-ui-fold__body > .wpcpm-ui-choices--alone + [type="hidden"] + .wpcpm-ui-choices--alone' => array( 'margin-top: 8px' ),
 	'.wpcpm-ui-choice .wpcpm-ui-choice__input'      => array( 'flex: none', 'height: 16px', 'margin: 2px 0 0', 'width: 16px' ),
 	'.wpcpm-ui-choice__text'                        => array( 'display: block', 'min-width: 0' ),
 	'.wpcpm-ui-choice__hint'                        => array( 'color: var( --wpcpm-f-muted )', 'display: block' ),
@@ -993,8 +1046,8 @@ foreach ( array(
 		ck( "Task 13d: $sel { $d }", $has( $sel, $d ), true );
 	}
 }
-ck( 'Task 13d: the choice and logo rules name only wpcpm-ui- classes: no element, no :has()', array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) {
-	return ( false !== strpos( $sel, 'wpcpm-ui-choice' ) || false !== strpos( $sel, 'wpcpm-ui-logo' ) ) && ( false !== strpos( $sel, ':has(' ) || 1 === preg_match( '/(^|[\s>+~])(input|label|img|figure|figcaption|fieldset|legend)\b/', $sel ) );
+ck( 'Task 13d: the choice and logo rules name only wpcpm-ui- classes: no element, no :has(), but what a finger presses', array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) use ( $finger ) {
+	return ! in_array( $sel, $finger, true ) && ( false !== strpos( $sel, 'wpcpm-ui-choice' ) || false !== strpos( $sel, 'wpcpm-ui-logo' ) ) && ( false !== strpos( $sel, ':has(' ) || 1 === preg_match( '/(^|[\s>+~])(input|label|img|figure|figcaption|fieldset|legend)\b/', $sel ) );
 } ) ), array() );
 
 // UI shared parts, Task 16 fix round 1: a cell's second line (design 2.7) and a list row's media box (design 2.8).
@@ -1078,31 +1131,17 @@ ck( 'V1 ruling 1: phone: the tag in any card head\'s end group keeps its width, 
 	$in( $m6, '.wpcpm-ui-on .wpcpm-ui-fold__end > .wpcpm-status', 'justify-self: start' ),
 	array_values( array_unique( $sel_decls( '.wpcpm-ui-on .wpcpm-ui-fold__end > .wpcpm-status' ) ) ),
 ), array( true, array( 'justify-self: start' ) ) );
-// Ruling 3: the help link carries the part's class; the part's rule outweighs the old sheet's one-class
-// `.wpcpm-job-link` (and its hover) by weight, so the sheet order no longer decides. In the head: 400 14px/20px,
-// muted, a 1px #e4e4e4 underline 3px under the words, Blueberry on hover, the focus ring. Inside the open card on a
-// phone (the body's first line): Blueberry, the underline its own colour, as the approved 390 pictures draw it.
-$hl = '.wpcpm-ui-fold__help .wpcpm-ui-fold__help-link';
-ck( 'V1 ruling 3: the help link in the head: muted 400 14px/20px, underlined 1px in #e4e4e4 3px under the words, on one line; Blueberry on hover; the focus ring', array(
-	$sel_decls( $hl ),
-	$sel_decls( $hl . ':hover' ),
-	$sel_decls( $hl . ':focus-visible' ),
-), array(
-	array( 'color: var( --wpcpm-f-muted )', 'font: 400 14px/20px var( --wpcpm-f-sans )', 'text-decoration: underline', 'text-decoration-color: var( --wpcpm-f-line-card )', 'text-decoration-thickness: 1px', 'text-underline-offset: 3px', 'white-space: nowrap' ),
-	array( 'color: var( --wpcpm-f-brand )' ),
-	array( 'outline: 2px solid var( --wpcpm-f-brand )', 'outline-offset: 2px' ),
-) );
-ck( 'V1 ruling 3: the part\'s rules outweigh the old sheet\'s .wpcpm-job-link and its hover, whichever sheet loads last', array(
-	$weight( $hl ) > $weight( '.wpcpm-job-link' ),
-	$weight( $hl . ':hover' ) > $weight( '.wpcpm-job-link:hover' ),
-	$weight( $hl . ':focus-visible' ) > $weight( '.wpcpm-job-link:focus-visible' ),
-), array( true, true, true ) );
-$hlp = '.wpcpm-ui-fold__help--phone .wpcpm-ui-fold__help-link';
-ck( 'V1 ruling 3: the phone copy inside the open card is Blueberry, underlined in its own colour, Deep Blueberry on hover; it ties the head\'s rule and comes after it', array(
-	$sel_decls( $hlp ),
-	$sel_decls( $hlp . ':hover' ),
-	$weight( $hlp ) === $weight( $hl ) && $at[ $hlp ] > $at[ $hl ],
-), array( array( 'color: var( --wpcpm-f-brand )', 'text-decoration-color: currentColor' ), array( 'color: var( --wpcpm-f-primary-hover )' ), true ) );
+// Ruling 3, as the phones-and-looks release made it (point 3): How to do this is one link with one look on every page,
+// in a card's head, in an open card, at the end of a page's sentence, in Settings and in wp-admin: the link's Blueberry,
+// underlined in its own colour, on one line. One rule says it, for the bare link and, where the card's head needs the
+// weight against a theme's own links, for the part's class; no other sheet of the plugin has a word about it.
+$hl    = '.wpcpm-ui-fold__help .wpcpm-ui-fold__help-link';
+$looks = array( 'color: var( --wpcpm-f-brand )', 'font: 400 14px/20px var( --wpcpm-f-sans )', 'text-decoration: underline', 'text-decoration-color: currentColor', 'text-decoration-thickness: 1px', 'text-underline-offset: 3px', 'white-space: nowrap' );
+foreach ( array( '.wpcpm-job-link', $hl ) as $one ) {
+	ck( "How to do this, $one: Blueberry, 400 14px/20px, underlined 1px in its own colour 3px under the words, on one line; Deep Blueberry on hover; the focus ring", array( $sel_decls( $one ), $sel_decls( $one . ':hover' ), $sel_decls( $one . ':focus-visible' ) ), array( $looks, array( 'color: var( --wpcpm-f-primary-hover )' ), array( 'outline: 2px solid var( --wpcpm-f-brand )', 'outline-offset: 2px' ) ) );
+}
+ck( '  it is one rule: nothing else in the sheet names the link but the size of wp-admin\'s words, and the phone\'s copy in an open card has no look of its own', array_values( array_unique( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) { return 1 === preg_match( '/wpcpm-job-link|fold__help-link/', $sel ); } ) ) ), array( '.wpcpm-job-link', $hl, '.wpcpm-job-link:hover', $hl . ':hover', '.wpcpm-job-link:focus-visible', $hl . ':focus-visible', '.wpcpm-wrap .wpcpm-job-link' ) );
+ck( '  and no other sheet of the plugin dresses it', array_values( array_filter( array_map( 'basename', glob( __DIR__ . '/../assets/css/*.css' ) ), static function ( $file ) { return 'parts.css' !== $file && 1 === preg_match( '/\.wpcpm-job-link(?!-)/', (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( __DIR__ . '/../assets/css/' . $file ) ) ); } ) ), array() );
 // Ruling 7: an in-card heading sits 8px over what it names: the heading's own 8px under it, and the block after a
 // heading takes none of its own above (where a card's body sets 16px between blocks).
 ck( 'V1 ruling 7: the heading keeps 8px under it, and the block after a heading takes no room above, outweighing the body\'s 16px between blocks', array(
@@ -2008,6 +2047,32 @@ foreach ( array( '879.98px' => '--wide', '935.98px' => '--wide-936' ) as $sorts_
 		$in( $sorts_cq, '.wpcpm-ui-sort-by' . $sorts_wide, 'display: contents' ),
 	), array( true, true, true ) );
 }
+
+// Phones and looks, point 8: a long list of boxes in a closed fold, on the dashboards and, the same look by the public
+// forms' own tokens, on the forms that load none of these sheets.
+$ticks_app = rules_of( (string) file_get_contents( __DIR__ . '/../assets/css/application.css' ) );
+ck( 'the fold of a long list of boxes looks as a field does: its edge, its corner, its 40px, its words free to wrap', array(
+	$has( '.wpcpm-ui-ticks', 'border: 1px solid var( --wpcpm-f-control )' ),
+	$has( '.wpcpm-ui-ticks', 'border-radius: 2px' ),
+	$has( '.wpcpm-ui-ticks', 'max-width: 640px' ),
+	$has( '.wpcpm-ui-ticks__line', 'min-height: 38px' ),
+	$has( '.wpcpm-ui-ticks__line', 'font: 400 14px/20px var( --wpcpm-f-sans )' ),
+	$has( '.wpcpm-ui-ticks__words', 'overflow-wrap: break-word' ),
+), array( true, true, true, true, true, true ) );
+ck( '  and as the answers around it on a public form', array(
+	$in( $ticks_app, '.wpcpm-application .wpcpm-ui-ticks', 'border: 1px solid var( --wpcpm-control-border )' ),
+	$in( $ticks_app, '.wpcpm-application .wpcpm-ui-ticks', 'border-radius: var( --wpcpm-radius )' ),
+	$in( $ticks_app, '.wpcpm-application .wpcpm-ui-ticks__words', 'overflow-wrap: break-word' ),
+	$in( $ticks_app, ':where( .wpcpm-application .wpcpm-ui-ticks__line:focus-visible )', 'outline: 2px solid currentColor' ),
+	1 === preg_match( '#\.wpcpm-application \.wpcpm-ui-ticks__line,\s*\.wpcpm-application \.wpcpm-field :is\( input:not\( \[type="checkbox"\], \[type="radio"\], \[type="file"\] \), select \) \{\s*min-height: 44px;#', (string) file_get_contents( __DIR__ . '/../assets/css/application.css' ) ),
+), array( true, true, true, true, true ) );
+ck( '  refused, its edge is red on both, and its arrow turns with no motion for who asks for none', array(
+	$has( '.wpcpm-ui-choices.wpcpm-ui-field > .wpcpm-ui-ticks', 'border-color: var( --wpcpm-f-red )' ),
+	$has( '.wpcpm-ui-choices.wpcpm-ui-field > .wpcpm-ui-ticks', 'margin-top: var( --wpcpm-f-tie )' ),
+	$in( $ticks_app, '.wpcpm-application .has-problem > .wpcpm-ui-ticks', 'border-color: var( --wpcpm-refused )' ),
+	1 === preg_match( '/@media \(prefers-reduced-motion: reduce\) \{\s*\.wpcpm-ui-ticks__chev \{\s*transition: none;/', $raw ),
+	1 === preg_match( '/@media \( prefers-reduced-motion: reduce \) \{\s*\.wpcpm-application \.wpcpm-ui-ticks__chev \{\s*transition: none;/', (string) file_get_contents( __DIR__ . '/../assets/css/application.css' ) ),
+), array( true, true, true, true, true ) );
 
 echo "\n" . ( $fail ? "$fail of $checks checks failed" : "all $checks checks passed" ) . "\n";
 exit( $fail ? 1 : 0 );

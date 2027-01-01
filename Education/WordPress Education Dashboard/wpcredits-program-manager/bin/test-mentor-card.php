@@ -1231,9 +1231,9 @@ function kv_rows( $html ) {
 
 /** One inner fold of a drawing: its second piece and its body; null when there is none of that title. */
 function fold_of( $html, $title ) {
-	$found = preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">' . preg_quote( $title, '#' ) . '</span>(?:<span class="wpcpm-ui-fold__second">([^<]*)</span>)?</span>.*?</summary><div class="wpcpm-ui-fold__body">(.*?)</div></details>#s', $html, $m );
+	$found = preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">' . preg_quote( $title, '#' ) . '</span>(?:<span class="wpcpm-ui-fold__second">([^<]*)</span>)?</span>.*?</summary><div class="wpcpm-ui-fold__body">((?:[^<]++|<(?!/?details\b)|<details\b.*?</details>)*+)</details>#s', $html, $m );
 
-	return $found ? array( 'open' => '' !== $m[1], 'second' => $m[2], 'body' => $m[3] ) : null;
+	return $found ? array( 'open' => '' !== $m[1], 'second' => $m[2], 'body' => (string) preg_replace( '#</div>$#', '', $m[3] ) ) : null;
 }
 
 /** The rows of a list: the name, its link, the tag's words and class, and the facts as words. */
@@ -1387,7 +1387,7 @@ $site = draw( $m1 );
 /** A drawing without what is there only while the site keeps the record: the row Invitation sent, the folds that post and the Decide area with the line under it. */
 function without_change( $html ) {
 	$html = (string) preg_replace( '#<tr role="row"><th[^>]*>Invitation sent</th>.*?</tr>#s', '', $html );
-	$html = (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the details</span>.*?</details>#s', '', $html );
+	$html = (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Change the details</span>(?:[^<]++|<(?!/?details\b)|<details\b.*?</details>)*+</details>#s', '', $html );
 	$html = (string) preg_replace( '#<li class="wpcpm-ui-folds__item"><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Notes</span>.*?</details></li>#s', '', $html );
 	$html = (string) preg_replace( '#<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Make inactive asks .*?</p>#s', '', $html );
 	$area = decide_of( $html );
@@ -1913,6 +1913,12 @@ $langs = checked_names( $site_now, 'languages' );
 // The site's list holds 39 languages since 1.123.117 (Greek), so 40 with the record's own name.
 ck( 'the languages: the list of the site, and the name the record holds that the list lacks, last and checked; Docs is offered and not checked', array( count( $langs ), end( $langs ), ticked( $site_now, 'expertise' ), in_array( array( 'Docs', false ), checked_names( $site_now, 'expertise' ), true ) ), array( 40, array( 'Română', true ), array( 'Core', 'Polyglots' ), true ) );
 ck( 'the legends and the columns of the two groups, the hours field and the two lone boxes', array( substr_count( $site_now, 'wpcpm-ui-choices--columns' ), false !== strpos( $site_now, '<legend class="wpcpm-ui-choices__legend">Languages</legend>' ), false !== strpos( $site_now, '<legend class="wpcpm-ui-choices__legend">Expertise</legend>' ), 1 === preg_match( '#<input[^>]*type="number"[^>]*id="wpcpm-mrec-hours-' . $m1 . '"[^>]*min="1"[^>]*max="40"[^>]*step="1"|<input[^>]*id="wpcpm-mrec-hours-' . $m1 . '"[^>]*type="number"[^>]*min="1"[^>]*max="40"[^>]*step="1"|<input[^>]*type="number"[^>]*max="40"[^>]*min="1"[^>]*id="wpcpm-mrec-hours-' . $m1 . '"#', $site_now ), false !== strpos( $site_now, 'Available hours per week' ), false !== strpos( $site_now, '>Sponsored</span>' ), false !== strpos( $site_now, 'List this mentor as looking for a sponsor' ) ), array( 2, true, true, true, true, true, true ) );
+// --- the two long lists stand in closed folds, as the languages do on the forms (1.123.168)
+ck( 'the languages and the expertise each stand in a closed fold whose line names what is ticked', array(
+	substr_count( $site_now, '<details class="wpcpm-ui-ticks" data-wpcpm-ticks="None ticked">' ),
+	false !== strpos( $site_now, 'data-wpcpm-ticks-words>English, Română</span>' ),
+	false !== strpos( $site_now, 'data-wpcpm-ticks-words>Core, Polyglots</span>' ),
+), array( 2, true, true ) );
 ck( 'the ids of the fields end in the mentor\'s key', array( 'country', 'languages', 'expertise', 'hours', 'sponsored', 'sponsor', 'sponsor-list' ) === array_values( array_filter( array( 'country', 'languages', 'expertise', 'hours', 'sponsored', 'sponsor', 'sponsor-list' ), static function ( $f ) use ( $site_now, $m1 ) { return false !== strpos( $site_now, 'id="wpcpm-mrec-' . $f . '-' . $m1 ); } ) ), true );
 ck( 'the country is a combo with "Not recorded" first and the find and none words', array( 1 === preg_match( '#<select[^>]*name="country"[^>]*><option value="">Not recorded</option><option value="Poland">Poland</option><option value="Romania" selected=\'selected\'>Romania</option></select>#', $site_now ), false !== strpos( $site_now, 'placeholder="Type to find a country"' ), false !== strpos( $site_now, 'data-wpcpm-none="No country has that name."' ) ), array( true, true, true ) );
 ck( 'the sponsor is a combo: "No sponsor" first, then the approved sponsors A to Z, the chosen one selected', array( 1 === preg_match( '#<select[^>]*name="sponsor"[^>]*><option value="">No sponsor</option><option value="spoSITE0000000002">Druga Firma</option><option value="spoSITE0000000001" selected=\'selected\'>Firma Przykład</option></select>#', $site_now ), false !== strpos( $site_now, 'placeholder="Type to find a sponsor"' ), false !== strpos( $site_now, 'data-wpcpm-none="No sponsor has that name."' ) ), array( true, true, true ) );

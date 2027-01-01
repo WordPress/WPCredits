@@ -244,6 +244,22 @@ class WPCPM_Institution_Details {
 	}
 
 	/**
+	 * The boxes of a detail that is ticked from a list: the application's own, and then each name on record that the list
+	 * lacks, as a mentor's record draws its languages. Without them a save of another detail would take the name off the
+	 * record with nothing said.
+	 *
+	 * @param string     $key     The detail's key.
+	 * @param array|null $current What is on record, from `current()`.
+	 * @return string[]
+	 */
+	public static function choices( $key, ?array $current = null ) {
+		$questions = WPCPM_Institution_Application::fields();
+		$offered   = (array) $questions[ self::question( $key ) ]['choices'];
+
+		return array_merge( $offered, array_values( array_diff( self::tidy( 'choices', isset( $current[ $key ] ) ? $current[ $key ] : array() ), $offered ) ) );
+	}
+
+	/**
 	 * Clean what one group's form posted, by the application form's rules.
 	 *
 	 * Each answer goes through `WPCPM_Institution_Application::clean()` for the question it is, and
@@ -284,6 +300,12 @@ class WPCPM_Institution_Details {
 				$problems[ $row['question'] ] = $clean['problem'];
 
 				continue;
+			}
+
+			// A name on record that the list lacks has its box on the form (`choices()`): while it is ticked, it stays.
+			if ( 'choices' === $type ) {
+				$held           = array_diff( self::choices( $key, $current ), (array) $questions[ $row['question'] ]['choices'] );
+				$clean['value'] = array_merge( $clean['value'], array_values( array_intersect( $held, self::tidy( $type, isset( $raw[ $key ] ) ? $raw[ $key ] : array() ) ) ) );
 			}
 
 			$values[ $row['question'] ] = $clean['value'];

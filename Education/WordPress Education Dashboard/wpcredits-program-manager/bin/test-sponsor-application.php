@@ -1117,6 +1117,17 @@ ck( 'and with the tiers not announced the form draws neither the question nor it
 // theme's own ring for a summary wins, the WPCredits theme's brand ring among them, at (0,1,0); with
 // no such theme the plugin's own still shows. No rule gives the summary a ring with weight.
 $application_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/application.css' );
+// Read from right to left, a box moved off the left edge makes the page as wide as its distance.
+ck( 'the box against robots is off the edge the page starts at, in both directions of reading', array(
+	scroll_css_decls( $application_css, '.wpcpm-application__confirm' )['inset-inline-start'] ?? '',
+	isset( scroll_css_decls( $application_css, '.wpcpm-application__confirm' )['left'] ),
+), array( '-9999px', false ) );
+ck( 'the arrow of the country and the institution has its room from right to left too', array(
+	1 === preg_match( '/\.wpcpm-application \.wpcpm-field \.wpcpm-dashboard__switcher-input\.wpcpm-dashboard__switcher-input \{\s*padding-inline-end: 34px;\s*\}/', $application_css ),
+	1 === preg_match( '/\[dir="rtl"\] \.wpcpm-application \.wpcpm-dashboard__switcher-input \{\s*background-position: left 8px center;\s*\}/', $application_css ),
+), array( true, true ) );
+ck( 'a file to choose is 44px high on a phone, as every other answer', 1 === preg_match( '/\.wpcpm-application \.wpcpm-field \[type="file"\] \{\s*box-sizing: border-box;\s*min-height: 44px;\s*padding-block: 11px;\s*\}/', $application_css ), true );
+ck( 'a file that has to be chosen again has the line of a refused one, whatever the question around it says', 1 === preg_match( '/\.wpcpm-field \[type="file"\]\[aria-invalid="true"\]:not\( :focus-visible \) \{\s*outline: 1px solid var\( --wpcpm-refused \);\s*outline-offset: 3px;/', $application_css ), true );
 // The review's fix pass: the group's wrapper (FORM-03) must not change how the six choices look. They were the
 // field's own labels, drawn by `.wpcpm-field > label`, which outweighs `.wpcpm-field__check`; inside the group that
 // rule no longer reaches them, so it names the group's labels too, with the same declarations and more weight still.

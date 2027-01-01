@@ -1256,10 +1256,11 @@ ck( 'the page is a text box that takes an address, as Website is, of 200 charact
 ), array( true, true ) );
 
 // The languages, drawn as the mentor form draws its own: a group of boxes the heading names and
-// the hint describes, in columns, every box posting under the question's name as a list.
-preg_match( '#<div class="wpcpm-field wpcpm-field--choices wpcpm-field--columns"><span class="wpcpm-field__label" id="' . $speaks_id . '-label">In which languages do your students study\? <span class="wpcpm-field__required">Required</span></span><span class="wpcpm-field__choices" id="' . $speaks_id . '" role="group" aria-labelledby="' . $speaks_id . '-label" aria-describedby="' . $speaks_id . '-help">(.*?)</span><span class="wpcpm-field__hint" id="' . $speaks_id . '-help">Tick every language your students study in\.</span></div>#', $form, $speaks );
+// the hint describes, in columns, every box posting under the question's name as a list, in a closed
+// fold whose line says what is ticked. The fold is the browser's own, so it opens with no script.
+preg_match( '#<div class="wpcpm-field wpcpm-field--choices wpcpm-field--columns" id="' . $speaks_id . '"><span class="wpcpm-field__label" id="' . $speaks_id . '-label">In which languages do your students study\? <span class="wpcpm-field__required">Required</span></span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line" aria-labelledby="' . $speaks_id . '-label ' . $speaks_id . '-ticks"><span class="wpcpm-ui-ticks__words" id="' . $speaks_id . '-ticks" data-wpcpm-ticks-words>Choose at least one</span>.*?</summary><div class="wpcpm-ui-ticks__boxes"><span class="wpcpm-field__choices" role="group" aria-labelledby="' . $speaks_id . '-label" aria-describedby="' . $speaks_id . '-help">(.*?)</span></div></details><span class="wpcpm-field__hint" id="' . $speaks_id . '-help">Tick every language your students study in\.</span></div>#', $form, $speaks );
 preg_match_all( '#<label class="wpcpm-field__check"><input type="checkbox" name="wpcpm_application\[' . WPCPM_Institution_Application::form_key( 'student_languages' ) . '\]\[\]" value="([^"]*)" /> <span>([^<]*)</span></label>#', $speaks[1] ?? '', $boxes );
-ck( 'the languages are a group of boxes in columns, under a heading with the mark, the hint describing them', isset( $speaks[1] ), true );
+ck( 'the languages are a group of boxes in columns, in a closed fold, under a heading with the mark, the hint describing them', isset( $speaks[1] ), true );
 ck( 'one box for each language the mentor form offers, in its order, each named as it is valued', array( $boxes[1], $boxes[2] ), array( $languages, $languages ) );
 ck( 'and no box carries the attribute, none of them being the whole answer', preg_match( '#name="wpcpm_application\[' . WPCPM_Institution_Application::form_key( 'student_languages' ) . '\]\[\]"[^>]*required="required"#', $form ), 0 );
 ck( 'the internship boxes are not drawn in columns', false !== strpos( $form, '<div class="wpcpm-field wpcpm-field--choices"><span class="wpcpm-field__label" id="wpcpm-application-' . WPCPM_Institution_Application::form_key( 'How do your internships or practices typically work?' ) . '-label">' ), true );
@@ -1293,6 +1294,23 @@ ck( 'a hint is muted by its ink, so the link inside it keeps its own color at fu
 	1 === preg_match( '#\n\.wpcpm-application \{[^}]*\n\t--wpcpm-ink-muted: color-mix\( in srgb, currentColor 65%, transparent \);#', $application_css ),
 	1 === preg_match( '#@supports not [^{]*\{\s*\.wpcpm-application \{[^}]*\n\t\t--wpcpm-ink-muted: inherit;#', $application_css ),
 ), array( true, 0, true, true ) );
+// A field to type in takes the page's own size: the browser's is 13px, 30px high, and a phone zooms in on it.
+ck( 'a field to type in has the page\'s type, and the fold of a long list is as wide as one of them', array(
+	1 === preg_match( '#\.wpcpm-application \.wpcpm-field :is\( input:not\( \[type="checkbox"\], \[type="radio"\], \[type="file"\] \), select, textarea \) \{\s*font: inherit;#', $application_css ),
+	1 === preg_match( '#\n\.wpcpm-application \.wpcpm-ui-ticks \{[^}]*\n\tmax-width: min\( 100%, max\( 22em, calc\( \( 100% - 1\.25em \) / 2 \) \) \);#', $application_css ),
+), array( true, true ) );
+// Phones and looks, point 4: a refused answer has a red edge as well as the sentence under it, which is red too.
+ck( 'a refused answer: red words, a red edge, and a red line around a tick until the focus ring takes its place', array(
+	1 === preg_match( '#\n\.wpcpm-application \{[^}]*\n\t--wpcpm-refused: \#cc1818;#', $application_css ),
+	1 === preg_match( '#\n\.wpcpm-field__problem \{\s*color: var\( --wpcpm-refused \);#', $application_css ),
+	1 === preg_match( '#\.wpcpm-field\.has-problem textarea \{\s*border-color: var\( --wpcpm-refused \);#', $application_css ),
+	1 === preg_match( '#\.wpcpm-field\.has-problem :is\( \[type="checkbox"\], \[type="radio"\], \[type="file"\] \):not\( :focus-visible \) \{\s*outline: 1px solid var\( --wpcpm-refused \);#', $application_css ),
+), array( true, true, true, true ) );
+// Phones and looks, point 1: the public forms load none of the dashboards' sheets, so the room a finger gets is said here too.
+ck( 'on a phone a choice, the button and the levels\' line are 44px high, a choice 8px over the next', array(
+	1 === preg_match( '#@media \(max-width: 782px\), \(pointer: coarse\) \{\s*\.wpcpm-application \.wpcpm-field \.wpcpm-field__check \{[^}]*margin-bottom: 8px;\s*min-height: 44px;#', $application_css ),
+	1 === preg_match( '#\.wpcpm-application \.wpcpm-button,\s*\.wpcpm-application \.wpcpm-field__levels > summary \{[^}]*min-height: 44px;#', $application_css ),
+), array( true, true ) );
 ck( 'the stylesheet, the submit guard and the script of the country field are enqueued', $GLOBALS['enqueued'], array( 'wpcpm-institution-application', 'wpcpm-forms', WPCPM_Dashboards::SWITCHER_SCRIPT ) );
 ck( 'the form is guarded against a second press', false !== strpos( $form, 'data-wpcpm-once' ), true );
 
@@ -2062,10 +2080,11 @@ ck( 'no language ticked is refused, and nothing is stored', array( $silent['outc
 follow( $silent['url'] );
 $again = WPCPM_Institution_Application::render();
 
-ck( 'and the form handed back says Fill this in. under the boxes, which the problem describes as well as the hint', array(
+ck( 'and the form handed back says Fill this in. over the open fold, whose boxes the problem describes as well as the hint', array(
 	false !== strpos( $again, 'role="group" aria-labelledby="' . $speaks_id . '-label" aria-describedby="' . $speaks_id . '-help ' . $speaks_id . '-problem">' ),
-	false !== strpos( $again, '<span class="wpcpm-field__problem" id="' . $speaks_id . '-problem">Fill this in.</span>' ),
-), array( true, true ) );
+	false !== strpos( $again, '<span class="wpcpm-field__problem" id="' . $speaks_id . '-problem">Fill this in.</span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open>' ),
+	false !== strpos( $again, '<a href="#' . $speaks_id . '">' ) && 1 === substr_count( $again, 'id="' . $speaks_id . '"' ),
+), array( true, true, true ) );
 
 reset_world();
 $unknown = submit( answers( array( $speaks_key => array( 'Klingon', 'Elvish' ) ) ) );
@@ -2155,7 +2174,8 @@ ck( 'a form handed back for another answer keeps the role, the languages ticked,
 	false !== strpos( $again, 'value="Signer Example"' ),
 	false !== strpos( $again, 'value="Dean of the Faculty of Engineering"' ),
 	false !== strpos( $again, 'value="https://example.edu/credits"' ),
-), array( true, 2, 0, true, true, true ) );
+	1 === preg_match( '#data-wpcpm-ticks="Choose at least one"><summary [^>]*><span [^>]*>English, Spanish</span>#', $again ),
+), array( true, 2, 0, true, true, true, true ) );
 
 echo "\n-- duplicates are flagged and never merged ----------------------------\n";
 

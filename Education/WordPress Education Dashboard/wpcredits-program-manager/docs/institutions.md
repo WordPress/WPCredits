@@ -111,7 +111,7 @@ You get an email with the answer. If the agreement comes back with a note, corre
 ### Change your institution's details
 
 1. Open **Your institution** and find **Your institution's details**.
-2. For the contact person, the person who signs, or the language, press **Correct these**, make the change and press **Save the details**.
+2. For the contact person, the person who signs, or the language, press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them.
 3. For the name, website, city, country or contact's email, press **Ask to correct these**, then **Send to an Administrator**.
 
 An Administrator checks the second kind and emails you the answer.

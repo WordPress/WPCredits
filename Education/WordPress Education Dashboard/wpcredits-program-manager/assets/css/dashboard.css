@@ -680,16 +680,18 @@
 	padding: 0.1em 0.55em;
 }
 
+/* The quiet lines of the notes and the questions are the muted gray in full, never a color at part strength: the theme's
+   own gray, drawn at 72% on top, came to 3.06 to 1. */
 .wpcpm-notes__empty {
+	color: var( --wpcpm-f-muted );
 	margin: 0 0 1em;
-	opacity: 0.72;
 }
 
 /* Shown in place of the add-note form once mentoring has finished. */
 .wpcpm-notes__closed {
+	color: var( --wpcpm-f-muted );
 	font-style: italic;
 	margin: 0;
-	opacity: 0.72;
 }
 
 .wpcpm-notes__message {
@@ -718,9 +720,9 @@
 }
 
 .wpcpm-note__meta {
+	color: var( --wpcpm-f-muted );
 	font-size: 0.82em;
 	margin-bottom: 0.35em;
-	opacity: 0.72;
 }
 
 .wpcpm-note__author::before {
@@ -742,17 +744,16 @@
 .wpcpm-note__delete-button {
 	background: none;
 	border: 0;
-	color: inherit;
+	color: var( --wpcpm-f-red );
 	cursor: pointer;
 	font-size: 0.82em;
-	opacity: 0.7;
 	padding: 0;
 	text-decoration: underline;
 }
 
 .wpcpm-note__delete-button:hover,
 .wpcpm-note__delete-button:focus {
-	opacity: 1;
+	text-decoration-thickness: 2px;
 }
 
 /* The questions students sent from Need help?, above the notes: a list of their own, with none of the
@@ -795,8 +796,8 @@
 
 .wpcpm-question__date,
 .wpcpm-question__state {
+	color: var( --wpcpm-f-muted );
 	font-size: 0.82em;
-	opacity: 0.72;
 }
 
 .wpcpm-question__text {
@@ -817,9 +818,9 @@
 	overflow-wrap: anywhere;
 }
 
+/* An answered question stands on the gray ground, and its line says when it was answered. */
 .wpcpm-question--answered {
 	background: var( --wpcpm-surface );
-	opacity: 0.72;
 }
 
 /* Mark as answered: one small secondary button, drawn here because the dashboard's stylesheet does not
@@ -849,9 +850,9 @@
 }
 
 .wpcpm-need-help-note__meta {
+	color: var( --wpcpm-f-muted );
 	font-size: 0.82em;
 	margin-bottom: 0.35em;
-	opacity: 0.72;
 }
 
 .wpcpm-need-help-note__label {
@@ -877,17 +878,16 @@
 .wpcpm-need-help-note__delete-button {
 	background: none;
 	border: 0;
-	color: inherit;
+	color: var( --wpcpm-f-red );
 	cursor: pointer;
 	font-size: 0.82em;
-	opacity: 0.7;
 	padding: 0;
 	text-decoration: underline;
 }
 
 .wpcpm-need-help-note__delete-button:hover,
 .wpcpm-need-help-note__delete-button:focus {
-	opacity: 1;
+	text-decoration-thickness: 2px;
 }
 
 .wpcpm-notes__form {
@@ -1153,7 +1153,7 @@
    selection takes the whole of it however many lines it is drawn on. */
 .wpcpm-tools__code {
 	background: var( --wpcpm-surface );
-	border: 1px solid var( --wpcpm-border );
+	border: 1px solid var( --wpcpm-f-control );
 	border-radius: 6px;
 	cursor: pointer;
 	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

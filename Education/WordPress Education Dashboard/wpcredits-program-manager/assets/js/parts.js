@@ -51,6 +51,10 @@
  * and opens a folded group that holds one; where the page draws only some of the rows the link is followed, with the
  * bar's fields as they are, and the server draws them all. Its Clear takes every tick off.
  *
+ * A chart or a table that goes on to the right in a box of its own (`data-wpcpm-scrolls`, and wp-admin's two) carries
+ * the class `wpcpm-ui-more` while there is more to the right, and the sheet fades its edge; at its end, and where the
+ * whole of it fits, it does not.
+ *
  * A panel is only an element carrying `data-wpcpm-panel` or the class `wpcpm-ui-list__form`; an opener is
  * a control outside every panel, with `aria-expanded`, whose `aria-controls` names a panel of its own area.
  * So nothing is ever done across two areas, and a widget inside a panel (the type-and-pick box) or a toggle
@@ -66,6 +70,7 @@
 	var PANEL = '[data-wpcpm-panel], .wpcpm-ui-list__form';
 	var FILE = '.wpcpm-ui-file';
 	var PICKS = 'form[data-wpcpm-pick-submits]';
+	var SCROLLS = '[data-wpcpm-scrolls], .wpcpm-settings__scroll, .wpcpm-duplicates__scroll';
 	// How long after a pick a further pick sends nothing, in ms: longer than a double press, shorter than a reader's wait.
 	var PICK_AGAIN = 4000;
 	// The submit this script is posting itself, so its own submit event is let through.
@@ -460,6 +465,29 @@
 		}
 	}
 
+	/**
+	 * Say that a box goes on to the right, while it does.
+	 *
+	 * @param {Element} box A box that scrolls sideways.
+	 */
+	function moreOf( box ) {
+		var said = function () {
+			// Read from right to left, the distance scrolled counts down from 0.
+			box.classList.toggle( 'wpcpm-ui-more', box.scrollWidth - box.clientWidth - Math.abs( box.scrollLeft ) > 1 );
+		};
+
+		box.addEventListener( 'scroll', said, { passive: true } );
+		window.addEventListener( 'resize', said );
+
+		// A box in a closed fold has no width until the fold opens.
+		if ( 'ResizeObserver' in window ) {
+			new ResizeObserver( said ).observe( box );
+		}
+
+		said();
+		box.wpcpmPartsMore = true;
+	}
+
 	// One area that fails does not stop the others; it is marked folded only once its work is done, so a
 	// later call can try it again. A file box is drawn once.
 	function start() {
@@ -507,6 +535,18 @@
 
 			try {
 				pickBar( bar );
+			} catch ( error ) {
+				report( error );
+			}
+		} );
+
+		each( document.querySelectorAll( SCROLLS ), function ( box ) {
+			if ( box.wpcpmPartsMore ) {
+				return;
+			}
+
+			try {
+				moreOf( box );
 			} catch ( error ) {
 				report( error );
 			}

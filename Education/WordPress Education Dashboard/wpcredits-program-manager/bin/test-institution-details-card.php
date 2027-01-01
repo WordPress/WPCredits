@@ -650,9 +650,9 @@ function rows( $html ) {
 	foreach ( $m as $row ) { $out[ html_entity_decode( $row[1], ENT_QUOTES ) ] = plain( $row[2] ); }
 	return $out;
 }
-/** One form's disclosure, by group: `now` or `checked`; '' when it is not drawn. */
+/** One form's disclosure, by group: `now` or `checked`; '' when it is not drawn. A fold inside it (the languages') is part of it. */
 function disclosure( $html, $group ) {
-	return 1 === preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: open)? id="wpcpm-details-' . $group . '">.*?</details>#s', $html, $m ) ? $m[0] : '';
+	return 1 === preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: open)? id="wpcpm-details-' . $group . '">(?:[^<]++|<(?!/?details\b)|<details\b.*?</details>)*+</details>#s', $html, $m ) ? $m[0] : '';
 }
 /** Whether a disclosure is drawn open. */
 function is_open( $disclosure ) { return 1 === preg_match( '#^<details [^>]*\bopen\b#', $disclosure ); }
@@ -1180,6 +1180,19 @@ fresh();
 post_as( 7, 'now', array( 'wpcpm_details_contact_role' => '', 'wpcpm_details_student_languages' => array( 'French', 'Klingon' ) ) );
 ck( 'a language the application does not offer is not kept with the typing', $GLOBALS['umeta'][7]['wpcpm_flash']['typed:details:' . A . ':now']['typed']['student_languages'] ?? null, array( 'French' ) );
 
+// A language on record that the site's list lacks has its box too, ticked, as on a mentor's record: a save of another
+// detail keeps it, and unticking it takes it off.
+fresh();
+$GLOBALS['records'][ A ]['student_languages'] = array( 'English', 'Klingon' );
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'a language on record that the list lacks is on the form, ticked, and in the line of the fold', array( ticked( $form ), has( $form, 'data-wpcpm-ticks-words>English, Klingon<' ) ), array( array( 'English', 'Klingon' ), true ) );
+post_as( 7, 'now', array( 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => ticked( $form ) ) );
+ck( 'and a save of another detail keeps it', array( $GLOBALS['records'][ A ]['contact_role'], $GLOBALS['records'][ A ]['student_languages'] ), array( 'Dean of Studies', array( 'English', 'Klingon' ) ) );
+post_as( 7, 'now', array( 'wpcpm_details_contact_role' => '', 'wpcpm_details_student_languages' => array( 'Klingon' ) ) );
+ck( 'a refused save keeps its tick', ticked( disclosure( draw( 7 ), 'now' ) ), array( 'Klingon' ) );
+post_as( 7, 'now', array( 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => array( 'English' ) ) );
+ck( 'unticked it leaves the record, and the form with it', array( $GLOBALS['records'][ A ]['student_languages'], has( draw( 7 ), 'Klingon' ) ), array( array( 'English' ), false ) );
+
 fresh();
 $out = post_as( 7, 'now', array(), A, array( 'wpcpm_details_student_languages' => array() ) );
 ck( 'the languages are required: none ticked is refused', array( $out, has( disclosure( draw( 7 ), 'now' ), 'id="wpcpm-details-student_languages-problem"' ), $GLOBALS['patched'], $GLOBALS['mail'] ), array( fold_back( 'now' ), true, array(), array() ) );
@@ -1243,6 +1256,7 @@ ck( 'a school that unticks its last language is told to tick one, in those words
 
 bare_school();
 $form = disclosure( draw( 7 ), 'now' );
+ck( 'with no language on record the answer may stay empty, so the line of the fold asks for none', array( has( $form, 'data-wpcpm-ticks-words>None ticked<' ), has( $form, 'Choose at least one' ) ), array( true, false ) );
 ck( 'Required is said of an answer the program holds, not of one that may stay empty', array( has( $form, 'should contact <span class="wpcpm-ui-field__need">Required</span>' ), substr_count( $form, '>Required</span>' ) ), array( true, 1 ) );
 
 echo "\n=== Review Focus 4: Airtable refuses a contact person's save ===\n";
@@ -2404,8 +2418,8 @@ ck( 'the first form asks the application\'s questions, with their labels, their 
 	has( $t19_now, '<label class="wpcpm-ui-field__label" for="wpcpm-details-signer_name">Who will sign the agreement for the institution?</label>' ),
 	has( $t19_now, 'id="wpcpm-details-credits_page" name="wpcpm_details_credits_page" maxlength="200" inputmode="url" aria-describedby="wpcpm-details-credits_page-hint" value="https://ejemplo.edu/credits">' ),
 ), array( true, true, true, true ) );
-ck( 'the languages are a choice group of the application\'s list, in columns, its legend the question, its help tied to the group', array(
-	has( $t19_now, '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--columns" aria-describedby="wpcpm-details-student_languages-hint"><legend class="wpcpm-ui-choices__legend">In which languages do your students study? <span class="wpcpm-ui-field__need">Required</span></legend><p class="wpcpm-ui-field__hint" id="wpcpm-details-student_languages-hint">Tick every language your students study in.</p><div class="wpcpm-ui-choices__grid">' ),
+ck( 'the languages are a choice group of the application\'s list, in columns, in a closed fold whose line names the ticked ones, its legend the question, its help tied to the group', array(
+	has( $t19_now, '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--columns" aria-describedby="wpcpm-details-student_languages-hint"><legend class="wpcpm-ui-choices__legend">In which languages do your students study? <span class="wpcpm-ui-field__need">Required</span></legend><p class="wpcpm-ui-field__hint" id="wpcpm-details-student_languages-hint">Tick every language your students study in.</p><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line"><span class="wpcpm-ui-ticks__words" data-wpcpm-ticks-words>English, Spanish</span>' ),
 	substr_count( $t19_now, 'name="wpcpm_details_student_languages[]"' ),
 	has( $t19_now, '<input type="checkbox" class="wpcpm-ui-choice__input" id="wpcpm-details-student_languages-Spanish" name="wpcpm_details_student_languages[]" value="Spanish" checked>' ),
 ), array( true, count( WPCPM_Mentor_Application_Form::languages() ), true ) );
@@ -2448,9 +2462,9 @@ ck( 'each refused box says why under it, tied to it (aria-invalid, then its sent
 	has( $t19_ref2, '<div class="wpcpm-ui-field wpcpm-ui-field--combo"><label class="wpcpm-ui-field__label" id="wpcpm-details-country-label" for="wpcpm-details-country">Country <span class="wpcpm-ui-field__need">Required</span></label> <select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" name="wpcpm_details_country" id="wpcpm-details-country" autocomplete="off" aria-required="true" aria-invalid="true" aria-describedby="wpcpm-details-country-problem">' ),
 	has( $t19_ref2, '<p class="wpcpm-field__problem" id="wpcpm-details-country-problem">Choose one of the options offered.</p></div>' ),
 ), array( true, true, true, true ) );
-ck( 'a refused group of languages says why under its options, named by the group', array(
+ck( 'a refused group of languages is open under its sentence, which the group is described by', array(
 	has( $t19_ref1, '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--columns wpcpm-ui-field" aria-describedby="wpcpm-details-student_languages-problem wpcpm-details-student_languages-hint">' ),
-	1 === preg_match( '#</div><p class="wpcpm-field__problem" id="wpcpm-details-student_languages-problem">[^<]+</p></fieldset>#', $t19_ref1 ),
+	1 === preg_match( '#</p><p class="wpcpm-field__problem" id="wpcpm-details-student_languages-problem">[^<]+</p><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open>#', $t19_ref1 ),
 ), array( true, true ) );
 $t19_msg = WPCPM_Institution_Details_Card::messages();
 // Gate B round 2, F2: a refusal is said at the form it refused, the open fold's first block, directly over the form; a
@@ -2576,7 +2590,8 @@ ck( 'an Administrator\'s Assigned Administrator: the one row, then Change who fo
 $t19_facts = array();
 foreach ( $t19_states as $t19_name => $t19_state ) {
 	// The hint under the tracks' boxes says since 1.123.162 which tracks are seen (checked above), so its old words are put back.
-	if ( md5( serialize( t19_words( t19_mask( str_replace( 'they see every track that is open to all schools, and the one that is ticked.', 'they see every track.', $t19_new[ $t19_name ] ) ) ) ) ) !== $t19_old_pins['words'][ $t19_name ] ) {
+	// A list of languages with none ticked says so in its fold's line (checked above), words the old card had nowhere.
+	if ( md5( serialize( t19_words( t19_mask( str_replace( 'they see every track that is open to all schools, and the one that is ticked.', 'they see every track.', str_replace( ' data-wpcpm-ticks-words>Choose at least one<', '><', $t19_new[ $t19_name ] ) ) ) ) ) ) !== $t19_old_pins['words'][ $t19_name ] ) {
 		$t19_facts[] = $t19_name;
 	}
 }

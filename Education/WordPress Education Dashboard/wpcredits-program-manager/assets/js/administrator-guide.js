@@ -15,14 +15,21 @@
 	'use strict';
 
 	// A table or a workflow picture too wide for the guide's column scrolls inside its box, and a box that scrolls
-	// has to be reachable from the keyboard: it is a stop, named for a screen reader, only while it scrolls.
+	// has to be reachable from the keyboard: it is a stop, named for a screen reader, only while it scrolls. Its edge
+	// fades while there is more to the right (`wpcpm-ui-more`, parts.css).
 	var guide = document.querySelector( '.wpcpm-guide' );
 	var label = guide ? guide.getAttribute( 'data-wpcpm-table-label' ) : '';
 	var picture = window.wpcpmGuideStrings ? window.wpcpmGuideStrings.picture : '';
 	var wide = Array.prototype.slice.call( document.querySelectorAll( '.wpcpm-guide__body .wp-block-table, .wpcpm-guide__body .wpcpm-guide-picture' ) );
 
+	function more( box ) {
+		box.classList.toggle( 'wpcpm-ui-more', box.scrollWidth - box.clientWidth - Math.abs( box.scrollLeft ) > 1 );
+	}
+
 	function scrollers() {
 		wide.forEach( function ( box ) {
+			more( box );
+
 			if ( box.scrollWidth > box.clientWidth + 1 ) {
 				box.setAttribute( 'tabindex', '0' );
 				box.setAttribute( 'role', 'region' );
@@ -38,6 +45,18 @@
 	if ( wide.length ) {
 		scrollers();
 		window.addEventListener( 'resize', scrollers );
+
+		// A table in a closed part has no width until the part opens.
+		var sizes = 'ResizeObserver' in window ? new ResizeObserver( scrollers ) : null;
+		wide.forEach( function ( box ) {
+			if ( sizes ) {
+				sizes.observe( box );
+			}
+
+			box.addEventListener( 'scroll', function () {
+				more( box );
+			}, { passive: true } );
+		} );
 	}
 
 	var strings = window.wpcpmGuideStrings || null;

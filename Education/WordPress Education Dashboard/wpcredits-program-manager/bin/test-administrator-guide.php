@@ -483,6 +483,7 @@ ck( 'and they read as the brief words them', array( $strings[1]['found_one'], $s
 
 // The script, read as source.
 $js  = (string) file_get_contents( __DIR__ . '/../assets/js/administrator-guide.js' );
+ck( 'a table in a closed part is measured again when the part opens, not only when the window changes', array( false !== strpos( $js, "'ResizeObserver' in window" ), false !== strpos( $js, 'new ResizeObserver( scrollers )' ) ), array( true, true ) );
 $css = (string) file_get_contents( __DIR__ . '/../assets/css/administrator-guide.css' );
 $plain_js = preg_replace( '#/\*.*?\*/|(?<![:"\'])//[^\n]*#s', '', $js );
 
@@ -492,6 +493,11 @@ ck( 'the script reads its strings from the page and holds no English of its own'
 ), array( true, false ) );
 
 ck( 'a workflow picture that scrolls on a phone is a stop with a name of its own, as a wide table is', array( false !== strpos( $js, ".wpcpm-guide__body .wp-block-table, .wpcpm-guide__body .wpcpm-guide-picture" ), false !== strpos( $js, "box.classList.contains( 'wpcpm-guide-picture' ) ? picture : label" ) ), array( true, true ) );
+ck( 'and its edge fades while there is more to the right, as a wide table\'s, its caption ending before the fade', array(
+	2 === substr_count( $js, 'more( box );' ),
+	false !== strpos( $js, "classList.toggle( 'wpcpm-ui-more', box.scrollWidth - box.clientWidth - Math.abs( box.scrollLeft ) > 1 )" ),
+	1 === preg_match( '/\.wpcpm-guide-picture figcaption \{\s*box-sizing: border-box;[^}]*padding-inline-end: 48px;/', $css ),
+), array( true, true, true ) );
 
 ck( 'the script checks CSS.highlights before it marks anything', 1 === preg_match( '/CSS\.highlights/', $js ) && 1 === preg_match( '/CSS\s*&&\s*(?:window\.)?CSS\.highlights|window\.CSS\s*&&\s*window\.CSS\.highlights|typeof Highlight/', $js ), true );
 

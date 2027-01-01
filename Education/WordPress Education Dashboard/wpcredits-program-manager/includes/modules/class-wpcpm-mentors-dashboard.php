@@ -2798,6 +2798,9 @@ class WPCPM_Mentors_Dashboard {
 			$said  = WPCPM_Student_Flags::said_for( (int) $student->ID );
 		}
 
+		// The student's step, read once: for the row, and for the opened card, where a phone shows it.
+		$step = self::shows_steps() && $student instanceof WP_User ? self::step_html( $student, $status ) : '';
+
 		// A native <details> rather than a scripted toggle: it collapses without
 		// JavaScript, is keyboard operable and screen-reader announced for free, and
 		// a mentor with sixty students gets a list they can actually scan. Opened by
@@ -2807,7 +2810,7 @@ class WPCPM_Mentors_Dashboard {
 		// "We've already talked" was just pressed for them, for the same reason.
 		if ( self::roster_parts() ) {
 			ob_start();
-			self::render_mentee_summary( $mentee, $student, (int) $mentor_id, true );
+			self::render_mentee_summary( $mentee, $student, (int) $mentor_id, $step, true );
 			$facts = (string) ob_get_clean();
 			$fold  = WPCPM_UI::inner_open(
 				array(
@@ -2821,7 +2824,7 @@ class WPCPM_Mentors_Dashboard {
 		} else {
 			printf( '<details class="wpcpm-mentee__disclosure"%s>', ( 1 === (int) $total || $focused || $said ) ? ' open' : '' );
 			echo '<summary class="wpcpm-mentee__summary' . ( self::shows_steps() ? ' wpcpm-mentee__summary--steps' : '' ) . '">';
-			self::render_mentee_summary( $mentee, $student, (int) $mentor_id );
+			self::render_mentee_summary( $mentee, $student, (int) $mentor_id, $step );
 			echo '</summary>';
 		}
 
@@ -2839,6 +2842,7 @@ class WPCPM_Mentors_Dashboard {
 		// one they took, which the Hours row's question and target follow too.
 		$course = WPCPM_Program::course_status( $status, $student instanceof WP_User ? $student->ID : 0 );
 		$named  = '' !== $course ? $course : $status;
+		$asked  = isset( WPCPM_Student_Report_Form::fields( WPCPM_Program::track( $named ) )['Hours'] );
 
 		$access = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People::access_of( $record ) : $get( 'accessibility' );
 
@@ -2859,15 +2863,24 @@ class WPCPM_Mentors_Dashboard {
 			// The program as people say it, linked to the course it runs on. The Airtable status
 			// stays the storage value and is never shown.
 			WPCPM_Program::program_field( $status, $student instanceof WP_User ? $student->ID : 0 ),
+			// On a phone the closed row holds the name, the call and Add a note, and its other facts are in this table. The
+			// two it did not hold, the step and the hours of a track that asks none, are rows that only a phone draws.
+			self::roster_parts() && '' !== $step ? array(
+				'label' => __( 'Step', 'wpcredits-program-manager' ),
+				'value' => $step,
+				'html'  => $step,
+				'class' => 'wpcpm-mentee__fact',
+			) : null,
 			// Drawn only when the form of the track the Program row names asks an Hours question,
 			// the test the student's own hours box makes: on a track that asks none, nobody can log
 			// hours for the student, and "Not set" there would be a gap nobody could ever fill.
-			isset( WPCPM_Student_Report_Form::fields( WPCPM_Program::track( $named ) )['Hours'] ) ? array(
+			$asked || ( self::roster_parts() && '' !== self::logged_count( $mentee, $student ) ) ? array(
 				'label' => __( 'Hours', 'wpcredits-program-manager' ),
 				// What the student has logged, against their track's target where it has one, in
 				// the words the Institution Dashboard prints. Blank is a gap like any other here,
 				// never a zero: nobody has logged for this student yet.
 				'value' => self::logged_hours( $mentee, $student, $named ),
+				'class' => $asked ? '' : 'wpcpm-mentee__fact',
 			) : null,
 			array(
 				'label' => __( 'Internship duration', 'wpcredits-program-manager' ),
@@ -3037,9 +3050,10 @@ class WPCPM_Mentors_Dashboard {
 	 * @param array        $mentee   Stored student row.
 	 * @param WP_User|null $student  Linked account, when one exists.
 	 * @param int          $mentor_id Mentor whose list is open.
+	 * @param string       $step      The student's step, escaped markup, '' for none.
 	 * @param bool         $facts_only Omit the identity already printed by the fold.
 	 */
-	private static function render_mentee_summary( array $mentee, $student, int $mentor_id, bool $facts_only = false ): void {
+	private static function render_mentee_summary( array $mentee, $student, int $mentor_id, string $step, bool $facts_only = false ): void {
 		$name   = (string) ( $mentee['name'] ?? '' );
 		$status = (string) ( $mentee['status'] ?? '' );
 		$record = (string) ( $mentee['record_id'] ?? '' );
@@ -3079,8 +3093,7 @@ class WPCPM_Mentors_Dashboard {
 		self::render_mentee_cell( __( 'Team', 'wpcredits-program-manager' ), $tags );
 
 		if ( self::shows_steps() ) {
-			$steps = $student instanceof WP_User ? WPCPM_Students_Dashboard::step_of( $student, $status ) : array();
-			self::render_mentee_cell( __( 'Step', 'wpcredits-program-manager' ), array() !== $steps ? WPCPM_Report_Card_Frame::steps( $steps['names'], (int) $steps['current'] ) : '' );
+			self::render_mentee_cell( __( 'Step', 'wpcredits-program-manager' ), $step );
 		}
 
 		$hours  = self::logged_count( $mentee, $student );
@@ -3135,13 +3148,27 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
+	 * A student's step as the row's dots and its name, '' for a student who has none.
+	 *
+	 * @param WP_User $student The student's account.
+	 * @param string  $status  Status of the student's program row.
+	 * @return string Escaped markup.
+	 */
+	private static function step_html( WP_User $student, string $status ): string {
+		$steps = WPCPM_Students_Dashboard::step_of( $student, $status );
+
+		return array() !== $steps ? WPCPM_Report_Card_Frame::steps( $steps['names'], (int) $steps['current'] ) : '';
+	}
+
+	/**
 	 * A labeled value in the closed student row.
 	 *
 	 * @param string $label Label, plain text.
 	 * @param string $html  Escaped value markup.
+	 * @param bool   $call  Whether it is a call, the one fact the row keeps on a phone.
 	 */
-	private static function render_mentee_cell( string $label, string $html ): void {
-		echo '<span class="wpcpm-roster__cell"' . ( '' === $html ? ' data-wpcpm-empty' : '' ) . '><span class="wpcpm-roster__label">' . esc_html( $label ) . '</span><span class="wpcpm-roster__value">' . $html . '</span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every caller supplies escaped markup from the shared parts.
+	private static function render_mentee_cell( string $label, string $html, bool $call = false ): void {
+		echo '<span class="wpcpm-roster__cell' . ( $call && self::roster_parts() ? ' wpcpm-roster__cell--call' : '' ) . '"' . ( '' === $html ? ' data-wpcpm-empty' : '' ) . '><span class="wpcpm-roster__label">' . esc_html( $label ) . '</span><span class="wpcpm-roster__value">' . $html . '</span></span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every caller supplies escaped markup from the shared parts.
 	}
 
 	/**
@@ -3184,11 +3211,11 @@ class WPCPM_Mentors_Dashboard {
 				$when = sprintf( esc_html__( 'Booked %s', 'wpcredits-program-manager' ), $when );
 			}
 
-			self::render_mentee_cell( __( 'Next call', 'wpcredits-program-manager' ), $when );
+			self::render_mentee_cell( __( 'Next call', 'wpcredits-program-manager' ), $when, true );
 		}
 
 		if ( null !== $last || null === $next ) {
-			self::render_mentee_cell( __( 'Last call', 'wpcredits-program-manager' ), self::last_call_words( $last, $now ) );
+			self::render_mentee_cell( __( 'Last call', 'wpcredits-program-manager' ), self::last_call_words( $last, $now ), true );
 		}
 
 		if ( $shared ) {
@@ -3535,7 +3562,7 @@ class WPCPM_Mentors_Dashboard {
 			} else {
 				$html = WPCPM_UI::breakable( $value );
 			}
-			echo WPCPM_UI::row_open() . WPCPM_UI::cell( array( 'header' => true ), esc_html( $label ) ) . WPCPM_UI::cell( array( 'label' => $label ), $html, $empty ? 'empty' : '' ) . WPCPM_UI::row_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared parts escape labels; values are escaped above.
+			echo WPCPM_UI::row_open( array( 'class' => (string) ( $field['class'] ?? '' ) ) ) . WPCPM_UI::cell( array( 'header' => true ), esc_html( $label ) ) . WPCPM_UI::cell( array( 'label' => $label ), $html, $empty ? 'empty' : '' ) . WPCPM_UI::row_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared parts escape labels; values are escaped above.
 			return;
 		}
 

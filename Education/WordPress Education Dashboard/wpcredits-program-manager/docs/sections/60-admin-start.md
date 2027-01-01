@@ -32,7 +32,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | None | **Settings** | Open or close a form, choose who is emailed, and set how the program runs. Its last page, **Site checks**, shows how the site's own tasks went. |
 | None | **Security, mail, advanced** | Opens the three groups of settings that are in wp-admin. |
 
-Most cards have a **How to do this** link, which opens the right task in this guide.
+Most cards, and the pages of **Settings**, have a **How to do this** link, which opens the right task in this guide.
 
 When another Administrator has the same student, mentor or school open, a line at the top of the page says who. It does not lock the page: agree with them who saves.
 

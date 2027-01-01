@@ -707,8 +707,11 @@
 		display: none;
 	}
 
+	/* Its words end before the picture's faded edge (parts.css, `.wpcpm-ui-more`). */
 	.wpcpm-frame .wpcpm-guide-picture figcaption {
+		box-sizing: border-box;
 		inset-inline-start: 0;
+		padding-inline-end: 48px;
 		position: sticky;
 		width: fit-content;
 	}

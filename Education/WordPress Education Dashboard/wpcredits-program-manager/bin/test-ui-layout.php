@@ -1416,6 +1416,26 @@ JS;
 	array_shift( $net_launch );
 	$net_refuse = '.refuse' . 'Network(browser)';
 	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (seven scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 7, 0 ) );
+	// Phones and looks: every kept case on a phone of 375 and of 320px (phone.mjs, phone.js).
+	$phone_got = json_decode( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/phone.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' 2>/dev/null' ), true );
+	if ( ! is_array( $phone_got ) ) {
+		echo "skip the suites were not drawn on a phone\n";
+	} else {
+		$phone_faults = static function ( $kind ) use ( $phone_got ) {
+			return array_filter( $phone_got['faults'], static function ( $fault ) use ( $kind ) { return 0 === strpos( (string) $fault, $kind . ' ' ); }, ARRAY_FILTER_USE_KEY );
+		};
+		ck( 'on a phone every kept case was drawn', $phone_got['drawn'], count( $all_cases ) );
+		ck( 'on a phone no tab stands alone on a line of its row', $phone_faults( 'ALONE' ), array() );
+		ck( 'on a phone the five stars stand on one line, the words for one and for five under their stars, not faded', $phone_faults( 'STARS' ), array() );
+		ck( 'a refused control has a red edge and the sentence under it is red, in every kept case', $phone_faults( 'REFUSED' ), array() );
+		ck( 'on a phone a mentor\'s row of a student holds the name, the call and Add a note, and the opened card the rest', $phone_faults( 'ROW' ), array() );
+		ck( 'on a phone of 375 and of 320px nothing stands past the right edge of its page', $phone_faults( 'OUT' ), array() );
+		ck( 'every text stands out from its ground by 4.5 to 1 at least', $phone_faults( 'PALE' ), array() );
+		ck( 'the edge of every control stands out by 3 to 1 at least, a star to choose too', $phone_faults( 'FAINT' ), array() );
+		ck( 'on a phone a chart or a table that goes on to the right fades at its edge, and no longer does at its end', $phone_faults( 'MORE' ), array() );
+		ck( 'on a phone what is pressed answers at 44px of height at least', $phone_faults( 'TARGET' ), array() );
+		ck( 'on a phone two things to press are 8px apart at least', $phone_faults( 'NEAR' ), array() );
+	}
 	$run_lines  = array();
 	$run_status = 0;
 	exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/run.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' --out ' . escapeshellarg( $census_dir . 'result.json' ) . ' --census ' . escapeshellarg( $census_dir . 'census.json' ) . ' 2>&1', $run_lines, $run_status );

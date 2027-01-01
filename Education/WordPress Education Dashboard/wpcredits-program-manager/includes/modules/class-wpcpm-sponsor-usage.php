@@ -177,6 +177,8 @@ final class WPCPM_Sponsor_Usage {
 	 * purpose, so the table wider than it is not a fault (20 Nov 2026).
 	 */
 	private static function scroll_open() {
+		// The parts' script fades the edge while there is more to the right.
+		WPCPM_UI::enqueue_script();
 		printf( '<div class="wpcpm-usage__scroll" tabindex="0" role="region" aria-labelledby="%s" data-wpcpm-scrolls>', esc_attr( WPCPM_Dashboard_Card::title_id( 'wpcpm-sponsor-' . self::CARD ) ) );
 	}
 
