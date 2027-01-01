@@ -41,6 +41,8 @@
 	align-items: center;
 	display: flex;
 	gap: 14px;
+	/* As an item of the row, the text would be as wide as its longest word: at large text on a phone that is too wide. */
+	overflow-wrap: anywhere;
 }
 
 /* The picture holds the owl twice, eyes open and eyes shut: the sheet shows one half. */

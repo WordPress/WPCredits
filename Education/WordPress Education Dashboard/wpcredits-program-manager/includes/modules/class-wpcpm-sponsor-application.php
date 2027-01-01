@@ -24,8 +24,8 @@ require_once dirname( __DIR__ ) . '/class-wpcpm-form-errors.php';
  * 2026, section 9.2, and decision 8: the form on the site replaced the Airtable form in
  * 1.97.0): the Airtable form's eight less the support question, which the tiers cover and which
  * the form stopped asking in 1.123.12, and since 1.113.0 which tier the company is considering,
- * asked only once the program has announced the tiers. The order the checks run in is the
- * design and is the institution form's: the per-actor ceiling, the nonce, the switch, the
+ * asked only once the program has announced the tiers and while the Partners page is public. The
+ * order the checks run in is the design and is the institution form's: the per-actor ceiling, the nonce, the switch, the
  * honeypot, the dwell token, the fields, requiredness, consent and the two logo files in that one
  * pass (1.123.58), content
  * scoring and the site-wide degrade, the duplicate flags, then storage and the two mails. Every
@@ -663,7 +663,7 @@ class WPCPM_Sponsor_Application {
 				// The sentence the question's hint ends with. The question draws its hint itself
 				// (`level_hint()`), naming the Partners page first while it has no levels to open.
 				'help'     => __( 'Not sure yet is a fine answer.', 'wpcredits-program-manager' ),
-				// Asked only once the program has announced the tiers: see is_asked() and clean().
+				// Asked only while the tiers are announced and the Partners page is public: see is_asked() and clean().
 				'live'     => true,
 			),
 			self::COL_LOGO     => array(
@@ -693,7 +693,7 @@ class WPCPM_Sponsor_Application {
 	 *
 	 * A group that asks nothing right now is neither drawn nor counted in the editor's summary
 	 * (`count_in_group()`): since the support question went (1.123.12), the support group's one
-	 * question is the tier question, so until the tiers are announced it has none, and its heading
+	 * question is the tier question, so while the form does not ask it the group has none, and its heading
 	 * must not stand over an empty box. With the tier question it reads right as it is.
 	 *
 	 * @return array<string, string> Group key => heading.
@@ -757,16 +757,17 @@ class WPCPM_Sponsor_Application {
 	/**
 	 * Whether the form asks a question at all right now.
 	 *
-	 * A question marked `live` is asked only once the program has announced the tiers, because
-	 * nothing about the tiers reaches the public before launch. The one reader of that switch for
-	 * the form: `render_form()`, the editor's summary, `clean()` and `add_required()` all ask
-	 * here, so a question the form does not draw is not counted, not stored and not required.
+	 * A question marked `live` is asked only once the program has announced the tiers and everybody
+	 * can read the Partners page, because nothing about the levels, what they cost least of all,
+	 * reaches the public before the page says it. The one reader of both for the form:
+	 * `render_form()`, the editor's summary, `clean()` and `add_required()` all ask here, so a
+	 * question the form does not draw is not counted, not stored and not required.
 	 *
 	 * @param array $spec The question's spec, from `fields()`.
 	 * @return bool
 	 */
 	private static function is_asked( array $spec ) {
-		return empty( $spec['live'] ) || WPCPM_Sponsor_Tiers::live();
+		return empty( $spec['live'] ) || ( WPCPM_Sponsor_Tiers::live() && class_exists( 'WPCPM_Sponsors_Page' ) && WPCPM_Sponsors_Page::is_public() );
 	}
 
 	/**
@@ -801,8 +802,8 @@ class WPCPM_Sponsor_Application {
 			return self::refuse( 'unknown_field' );
 		}
 
-		// Dropped, not refused, while the tiers are not announced: a `live` question is not on the
-		// form then, and a value posted anyway must not fail the whole submission.
+		// Dropped, not refused, while the question is not on the form (see is_asked()): a value
+		// posted anyway, from a form opened before, must not fail the whole submission.
 		if ( ! self::is_asked( $spec ) ) {
 			return self::accept( '' );
 		}
@@ -1245,7 +1246,7 @@ class WPCPM_Sponsor_Application {
 
 		foreach ( self::groups() as $group => $heading ) {
 			// A group that asks nothing right now is not drawn, so no heading stands over an empty
-			// box: the support group, until the tiers are announced (see groups()).
+			// box: the support group, while the level question is not asked (see groups()).
 			if ( self::count_in_group( $group ) < 1 ) {
 				continue;
 			}
@@ -1262,8 +1263,7 @@ class WPCPM_Sponsor_Application {
 					continue;
 				}
 
-				// Nothing about the tiers reaches the public before launch: a question marked
-				// `live` is drawn only once the program has announced them.
+				// Nothing about the levels reaches the public before the Partners page does: see is_asked().
 				if ( ! self::is_asked( $spec ) ) {
 					continue;
 				}
@@ -1301,6 +1301,11 @@ class WPCPM_Sponsor_Application {
 		$sentences = array();
 
 		foreach ( self::fields() as $column => $spec ) {
+			// A question that left the form since the answer was refused is nothing to go back to.
+			if ( ! self::is_asked( $spec ) ) {
+				continue;
+			}
+
 			$fields[ $column ] = array(
 				'id'    => self::field_id( $column ),
 				'label' => (string) $spec['label'],

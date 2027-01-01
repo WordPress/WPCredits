@@ -112,6 +112,7 @@ if ( ! class_exists( 'WP_Post' ) ) {
 		public $ID = 0;
 		public $post_type = 'post';
 		public $post_status = 'draft';
+		public $post_password = '';
 		public $post_title = '';
 		public $post_name = '';
 		public $post_author = 0;

@@ -719,7 +719,8 @@ class WPCPM_Settings_Screen {
 			$became = 'not-ticked';
 
 			if ( ! empty( $_POST[ self::PUBLISH_PARTNERS ] ) ) {
-				$became = WPCPM_Sponsors_Page::publish() ? 'published' : ( empty( $saved['sponsor_tiers_live'] ) ? 'tiers-off' : 'failed' );
+				$why    = WPCPM_Sponsors_Page::is_limited() ? 'limited' : 'failed';
+				$became = WPCPM_Sponsors_Page::publish() ? 'published' : ( empty( $saved['sponsor_tiers_live'] ) ? 'tiers-off' : $why );
 			}
 
 			WPCPM_Flash::set( self::PUBLISH_PARTNERS, $became );

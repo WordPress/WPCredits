@@ -731,6 +731,13 @@ parse_str( (string) ( $way['query'] ?? '' ), $asked );
 ck( '  and the checker\'s link comes back to that card, open, on the page the link names', array( $asked[ WPCPM_Settings_View::ARG_PAGE ] ?? '', preg_match( '#<(?!details)[^>]* id="' . preg_quote( (string) ( $way['fragment'] ?? '-' ), '#' ) . '"#', page( 'mentors' ) ), 'wpcpm-settings-mentor-check' === ( $way['fragment'] ?? '' ) ), array( 'mentors', 1, true ) );
 
 echo "=== The sponsor tiers and the Partners page ===\n";
+/** Who may read a page, as its Program access box says: everybody, unless a check gives the page another level. */
+class WPCPM_Content_Access {
+	public static function get_level( $post ) {
+		return $GLOBALS['access'][ $post instanceof WP_Post ? $post->ID : (int) $post ] ?? 'public';
+	}
+}
+
 /** The Partners page, there with a status, or not there at all. */
 function partners_page( $status ) {
 	$GLOBALS['posts'] = array();
@@ -815,8 +822,29 @@ ck( 'with the box ticked it publishes the page and touches no setting', array( p
 ck( 'and its card says so; public, it has no box and no Save: the state, a link, and how to hide it', tiers_and_page(), array(
 	array(),
 	array( array( 'success', 'The Partners page is public now.' ) ),
-	array( 'state' => 'Public', 'says' => 'Visitors can read it.', 'link' => 'See the page' ) + NO_BOX + array( 'line' => 'To hide it, set it to Draft in the WordPress editor, or turn off "Use the sponsor tiers" under Sponsor tiers, which hides the rest of the tiers too.' ),
+	array( 'state' => 'Public', 'says' => 'Visitors can read it.', 'link' => 'See the page' ) + NO_BOX + array( 'line' => 'To hide it, set it to Draft in the WordPress editor, or turn off "Use the sponsor tiers" under Sponsor tiers, which hides the rest of the tiers too. The sponsor application then does not ask for a level.' ),
 ) );
+$GLOBALS['access'] = array( WPCPM_Sponsors_Page::page_id() => 'administrator' );
+ck( 'published, but limited by its Program access, it is not public, and the card says why and where to change it, with nothing to press', partners_card( card( page( 'sponsors' ), 'partners-page' ) ),
+	array( 'state' => NOT_PUBLIC, 'says' => 'It is published, but not everybody can read it: it has a password, or its Program access is limited.', 'link' => '' ) + NO_BOX + array( 'line' => 'Change that in the WordPress editor. Until then the sponsor application does not ask for a level.' ) );
+$limited = array();
+foreach ( array( 'draft', 'pending', 'future' ) as $state ) {
+	foreach ( array( 'password', 'access' ) as $how ) {
+		partners_page( $state );
+		$GLOBALS['access']                         = array();
+		$before_it_was                             = page( 'sponsors' );
+		$at                                        = WPCPM_Sponsors_Page::page_id();
+		$GLOBALS['access']                         = 'access' === $how ? array( $at => 'administrator' ) : array();
+		$GLOBALS['posts'][ $at ]->post_password    = 'password' === $how ? 'example' : '';
+		$card                                      = partners_card( card( page( 'sponsors' ), 'partners-page' ) );
+		press( 'partners-page', array( PUBLISH_NOW => '1' ), $before_it_was );
+		$limited[ $state . ', ' . $how ]           = array( $card['says'], $card['box'], $card['save'], partners_status(), said( card( page( 'sponsors' ), 'partners-page' ) ) );
+	}
+}
+ck( 'not published yet, and limited: no box, since publishing it would show it to nobody; a press of a page drawn before publishes nothing, and says why', array_unique( array_map( 'serialize', array_map( static function ( $one ) { unset( $one[3] ); return $one; }, $limited ) ) ), array( 'draft, password' => serialize( array( 0 => 'Visitors cannot read it, and could not if it were published: it has a password, or its Program access is limited.', 1 => '', 2 => 0, 4 => array( array( 'warning', 'The Partners page was not published: it has a password, or its Program access is limited, so visitors could not read it.' ) ) ) ) ) );
+ck( '  and the page keeps the status it had', array_column( $limited, 3 ), array( 'draft', 'draft', 'pending', 'pending', 'future', 'future' ) );
+partners_page( 'publish' );
+$GLOBALS['access'] = array();
 ck( 'the words WordPress editor lead there', substr_count( card( page( 'sponsors' ), 'partners-page' ), '<a href="https://example.test/wp-admin/post.php?post=' . WPCPM_Sponsors_Page::page_id() . '&#038;action=edit">WordPress editor</a>' ), 1 );
 ck( 'and the words Sponsor tiers to that card, which is closed', substr_count( card( page( 'sponsors' ), 'partners-page' ), '<a href="' . esc_url( WPCPM_Settings_View::card_url( 'sponsor-tiers' ) ) . '">Sponsor tiers</a>' ), 1 );
 

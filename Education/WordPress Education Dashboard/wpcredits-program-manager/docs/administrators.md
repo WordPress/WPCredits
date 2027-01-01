@@ -788,9 +788,9 @@ The sponsor is not emailed. If you only corrected a wrong date, press **Not a re
 
 1. On the Administrator Dashboard, choose **Settings**, then **Sponsors**. The card **Partners page** says if visitors can read the page.
 2. Press **Look at it before you publish it** and read the page.
-3. Tick **Publish the Partners page now** and press **Save**. Visitors can read it at once.
+3. Tick **Publish the Partners page now** and press **Save**. Visitors can read it at once. The sponsor application then also asks which level a company is considering, and shows what each level includes.
 
-To hide it, press **WordPress editor** on the same card and set the page to **Draft**.
+To hide it, press **WordPress editor** on the same card and set the page to **Draft**. While visitors cannot read the page, the form does not ask for a level and shows no amounts.
 
 **If it goes wrong:** No box to tick? Open the card **Sponsor tiers** first, tick **Use the sponsor tiers** and press its **Save**.
 

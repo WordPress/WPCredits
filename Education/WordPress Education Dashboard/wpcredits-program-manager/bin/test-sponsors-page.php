@@ -29,7 +29,8 @@
  * - publish(): the one way the plugin makes the page public, from whatever status it has, and only
  *   while the switch is on (1.123.144: a page held back by hand was published by the switch).
  *   Turned off with the page in the trash, it makes no page: there is nothing to take back.
- *   page_url() is '' unless the page is published.
+ *   page_url() is '' unless the page is published, and is_public() is false for that and for a
+ *   page behind a password or with limited Program access.
  * - keep_draft(): while the switch is off, a save of the page to any status but the trash lands as
  *   a draft, a restore from the trash straight to publish included, and another page's save is
  *   never touched; once the switch is on, a publish lands.
@@ -103,6 +104,7 @@ class WP_Post implements ArrayAccess {
 	public $post_name    = '';
 	public $post_author  = 0;
 	public $post_content = '';
+	public $post_password = '';
 	public $post_parent  = 0;
 	public $post_date    = '';
 	public $post_date_gmt = '0000-00-00 00:00:00';
@@ -357,6 +359,13 @@ class WPCPM_Sponsor_Application {
 	}
 }
 
+/** Who may read a page, as its Program access box says: everybody, unless a check gives the page another level. */
+class WPCPM_Content_Access {
+	public static function get_level( $post ) {
+		return $GLOBALS['access'][ $post instanceof WP_Post ? $post->ID : (int) $post ] ?? 'public';
+	}
+}
+
 require_once __DIR__ . '/stubs/posts.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tiers.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-page.php';
@@ -466,6 +475,30 @@ echo "=== The switch ===\n";
 // Each save of the settings below is written first and followed second, the order update_option()
 // keeps: the option's update action, which follow_switch() is, fires after the value is stored.
 ck( 'page_url() is empty while the page is a draft', $P::page_url(), '' );
+// Who else may say what the page says asks is_public(): a page everybody can read, whatever made it so.
+$read_by_all = array();
+foreach ( array( 'draft', 'pending', 'private', 'future', 'trash', 'publish' ) as $status ) {
+	$GLOBALS['posts'][ $id ]['post_status'] = $status;
+	$read_by_all[ $status ]                 = $P::is_public();
+}
+$GLOBALS['posts'][ $id ]['post_password'] = 'example';
+$read_by_all['publish, with a password']  = $P::is_public();
+$GLOBALS['posts'][ $id ]['post_password'] = '';
+$GLOBALS['access'][ $id ]                 = 'administrator';
+$read_by_all['publish, for some']         = $P::is_public();
+$published_for_some                       = $GLOBALS['settings'];
+$GLOBALS['settings']                      = array( 'sponsor_tiers_live' => true );
+$read_by_all['what publish() answers']    = $P::publish();
+$GLOBALS['posts'][ $id ]['post_status']   = 'draft';
+$read_by_all['nor does it publish it']    = $P::publish() || 'draft' !== $P::status();
+$GLOBALS['settings']                      = $published_for_some;
+$GLOBALS['access']                        = array();
+$GLOBALS['posts'][ $id ]['post_status']   = 'draft';
+$kept_option                               = $GLOBALS['opts']['wpcpm_sponsors_page_id'];
+unset( $GLOBALS['opts']['wpcpm_sponsors_page_id'] );
+$read_by_all['no page'] = $P::is_public();
+$GLOBALS['opts']['wpcpm_sponsors_page_id'] = $kept_option;
+ck( 'is_public() is true for a published page without a password whose Program access is everybody, and for nothing else; publish() answers the same', array_keys( array_filter( $read_by_all ) ), array( 'publish' ) );
 $GLOBALS['settings'] = array( 'sponsor_tiers_live' => true );
 $P::follow_switch( array( 'sponsor_tiers_live' => false ), array( 'sponsor_tiers_live' => true ) );
 ck( 'the switch turned on leaves the page as it is, a draft', array( $GLOBALS['posts'][ $id ]['post_status'], $P::page_url() ), array( 'draft', '' ) );

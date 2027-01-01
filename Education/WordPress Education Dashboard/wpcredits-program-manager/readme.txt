@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.172
+Stable tag: 1.123.173
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.173 =
+
+The sponsor application says nothing of the levels while the Partners page is not public.
+
+* The question about the level, and what each level includes, show only while everybody can read the Partners page. Once it is published they come back by themselves.
+* The card **Partners page** under **Settings**, **Sponsors** says what publishing and hiding the page do to the application. A page with a password or limited **Program access** cannot be published there, and the card says why.
+* An application sent without the question is taken as not answered. Applications already sent keep their answer.
+* A long word beside the owl stays inside its box at very large text on a phone.
 
 = 1.123.172 =
 

@@ -1353,7 +1353,7 @@ final class WPCPM_Settings_Cards {
 	 * @return bool
 	 */
 	private static function can_publish( array $settings ) {
-		return class_exists( 'WPCPM_Sponsors_Page' ) && ! empty( $settings['sponsor_tiers_live'] ) && 'publish' !== WPCPM_Sponsors_Page::status();
+		return class_exists( 'WPCPM_Sponsors_Page' ) && ! empty( $settings['sponsor_tiers_live'] ) && 'publish' !== WPCPM_Sponsors_Page::status() && ! WPCPM_Sponsors_Page::is_limited();
 	}
 
 	/**
@@ -1369,8 +1369,10 @@ final class WPCPM_Settings_Cards {
 
 		$status = WPCPM_Sponsors_Page::status();
 		$live   = ! empty( $settings['sponsor_tiers_live'] );
-		$public = $live && 'publish' === $status;
-		$states = array(
+		$public = $live && WPCPM_Sponsors_Page::is_public();
+		// Published or not, what the page itself is set to keeps visitors out.
+		$limited = $live && WPCPM_Sponsors_Page::is_limited();
+		$states  = array(
 			''        => __( 'There is no Partners page yet. The site makes it when you publish it.', 'wpcredits-program-manager' ),
 			'publish' => $public ? __( 'Visitors can read it.', 'wpcredits-program-manager' ) : __( 'Visitors cannot read it.', 'wpcredits-program-manager' ),
 			'draft'   => __( 'Visitors cannot read it. It is a draft.', 'wpcredits-program-manager' ),
@@ -1378,22 +1380,37 @@ final class WPCPM_Settings_Cards {
 			'private' => __( 'Visitors cannot read it. It is private.', 'wpcredits-program-manager' ),
 			'future'  => __( 'Visitors cannot read it yet. It is scheduled, and becomes public on the day it is set to.', 'wpcredits-program-manager' ),
 		);
-		$tag    = $public ? WPCPM_UI::tag( __( 'Public', 'wpcredits-program-manager' ), 'green' ) : WPCPM_UI::tag( __( 'Not public', 'wpcredits-program-manager' ) );
-		$says   = isset( $states[ $status ] ) ? $states[ $status ] : __( 'Visitors cannot read it.', 'wpcredits-program-manager' );
+		$tag     = $public ? WPCPM_UI::tag( __( 'Public', 'wpcredits-program-manager' ), 'green' ) : WPCPM_UI::tag( __( 'Not public', 'wpcredits-program-manager' ) );
+		$says    = isset( $states[ $status ] ) ? $states[ $status ] : __( 'Visitors cannot read it.', 'wpcredits-program-manager' );
 		// That card is closed: the link opens it.
-		$tiers = '<a href="' . esc_url( WPCPM_Settings_View::card_url( 'sponsor-tiers' ) ) . '">' . esc_html( self::titles()['sponsor-tiers'] ) . '</a>';
+		$tiers  = '<a href="' . esc_url( WPCPM_Settings_View::card_url( 'sponsor-tiers' ) ) . '">' . esc_html( self::titles()['sponsor-tiers'] ) . '</a>';
+		$editor = '<a href="' . esc_url( admin_url( 'post.php?post=' . WPCPM_Sponsors_Page::page_id() . '&action=edit' ) ) . '">' . esc_html__( 'WordPress editor', 'wpcredits-program-manager' ) . '</a>';
+
+		if ( $limited ) {
+			$says = 'publish' === $status
+				? __( 'It is published, but not everybody can read it: it has a password, or its Program access is limited.', 'wpcredits-program-manager' )
+				: __( 'Visitors cannot read it, and could not if it were published: it has a password, or its Program access is limited.', 'wpcredits-program-manager' );
+		}
 
 		echo WPCPM_UI::intro( '', '', '', $tag . ' ' . esc_html( $says ), 'wpcpm-settings__state' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here and in WPCPM_UI.
 
 		if ( $public ) {
 			self::page_line( WPCPM_Sponsors_Page::page_url(), '', __( 'Partners page', 'wpcredits-program-manager' ) );
 
-			$editor = '<a href="' . esc_url( admin_url( 'post.php?post=' . WPCPM_Sponsors_Page::page_id() . '&action=edit' ) ) . '">' . esc_html__( 'WordPress editor', 'wpcredits-program-manager' ) . '</a>';
-
 			/* translators: 1: a link with the words WordPress editor, 2: a link with the name of the card Sponsor tiers. */
-			$hide = sprintf( esc_html__( 'To hide it, set it to Draft in the %1$s, or turn off "Use the sponsor tiers" under %2$s, which hides the rest of the tiers too.', 'wpcredits-program-manager' ), $editor, $tiers );
+			$hide = sprintf( esc_html__( 'To hide it, set it to Draft in the %1$s, or turn off "Use the sponsor tiers" under %2$s, which hides the rest of the tiers too. The sponsor application then does not ask for a level.', 'wpcredits-program-manager' ), $editor, $tiers );
 
 			echo WPCPM_UI::intro( '', 'muted', '', $hide ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+
+			return;
+		}
+
+		// Nothing to publish: what keeps visitors out is set on the page, in the editor.
+		if ( $limited ) {
+			/* translators: %s: a link with the words WordPress editor. */
+			$open = sprintf( esc_html__( 'Change that in the %s. Until then the sponsor application does not ask for a level.', 'wpcredits-program-manager' ), $editor );
+
+			echo WPCPM_UI::intro( '', 'muted', '', $open ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 
 			return;
 		}
@@ -1418,7 +1435,7 @@ final class WPCPM_Settings_Cards {
 		self::box(
 			WPCPM_Settings_Screen::PUBLISH_PARTNERS,
 			__( 'Publish the Partners page now', 'wpcredits-program-manager' ),
-			__( 'When you save, anybody can read it. No other Save publishes it.', 'wpcredits-program-manager' ),
+			__( 'When you save, anybody can read it, and the sponsor application asks for a level and shows what each includes. No other Save publishes it.', 'wpcredits-program-manager' ),
 			array()
 		);
 	}
@@ -1450,6 +1467,8 @@ final class WPCPM_Settings_Cards {
 				return array( array( 'info', __( 'The Partners page is a draft again, so visitors cannot read it.', 'wpcredits-program-manager' ), '' ) );
 			case 'tiers-off':
 				return array( array( 'warning', __( 'The Partners page was not made public: it can be public only while "Use the sponsor tiers" is ticked.', 'wpcredits-program-manager' ), '' ) );
+			case 'limited':
+				return array( array( 'warning', __( 'The Partners page was not published: it has a password, or its Program access is limited, so visitors could not read it.', 'wpcredits-program-manager' ), '' ) );
 			case 'failed':
 				return array( array( 'error', __( 'The Partners page could not be made public. Save again, or publish it in the WordPress editor, under Pages.', 'wpcredits-program-manager' ), $box ) );
 		}

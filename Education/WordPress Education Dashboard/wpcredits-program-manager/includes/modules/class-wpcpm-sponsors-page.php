@@ -268,7 +268,8 @@ final class WPCPM_Sponsors_Page {
 
 		$page_id = self::ensure_page();
 
-		if ( ! $page_id ) {
+		// Published, a page with a password or limited Program access would still be read by nobody it is meant for.
+		if ( ! $page_id || self::is_limited() ) {
 			return false;
 		}
 
@@ -299,6 +300,32 @@ final class WPCPM_Sponsors_Page {
 		$result = wp_update_post( $post, true );
 
 		return ! is_wp_error( $result ) && get_post_status( $page_id ) === $status;
+	}
+
+	/**
+	 * Whether everybody can read the page: it is published, behind no password, and its Program access is not limited.
+	 *
+	 * What the page says of the levels is content, decided on the page. Whatever else would say it to a visitor asks here
+	 * first, so nothing says it while the page does not.
+	 *
+	 * @return bool
+	 */
+	public static function is_public() {
+		$page = self::page_id() ? get_post( self::page_id() ) : null;
+
+		return $page instanceof WP_Post && 'publish' === $page->post_status && ! self::is_limited();
+	}
+
+	/**
+	 * Whether the page, published or not, is set to be read by some only: behind a password, or with limited Program access.
+	 *
+	 * @return bool
+	 */
+	public static function is_limited() {
+		$page = self::page_id() ? get_post( self::page_id() ) : null;
+
+		return $page instanceof WP_Post
+			&& ( '' !== (string) $page->post_password || ( class_exists( 'WPCPM_Content_Access' ) && 'public' !== WPCPM_Content_Access::get_level( $page ) ) );
 	}
 
 	/**

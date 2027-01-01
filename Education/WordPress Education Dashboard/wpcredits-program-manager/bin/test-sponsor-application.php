@@ -102,8 +102,15 @@ class WP_Error {
 	public function get_error_code() { return $this->code; }
 	public function get_error_message() { return $this->message; }
 }
+/** Who may read a page, as its Program access box says: everybody, unless a check gives the page another level. */
+class WPCPM_Content_Access {
+	public static function get_level( $post ) {
+		return $GLOBALS['access'][ $post instanceof WP_Post ? $post->ID : (int) $post ] ?? 'public';
+	}
+}
+
 class WP_Post {
-	public $ID = 0, $post_type = '', $post_status = '', $post_author = 0, $post_title = '', $post_name = '', $post_date = '', $post_modified_gmt = '';
+	public $ID = 0, $post_type = '', $post_status = '', $post_password = '', $post_author = 0, $post_title = '', $post_name = '', $post_date = '', $post_modified_gmt = '';
 }
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
@@ -428,6 +435,34 @@ function ck( $label, $actual, $expected ) {
 		echo "       expected: " . var_export( $expected, true ) . "\n";
 		echo "       actual:   " . var_export( $actual, true ) . "\n";
 	}
+}
+
+/**
+ * The tiers announced, and the Partners page in a state: the level question is asked only while both say so.
+ *
+ * @param string|null $page     The page's status, or null for no page at all.
+ * @param string      $password The page's password, or '' for none.
+ * @param string      $access   Who may read it, as its Program access box says.
+ */
+function tiers_on( $page = 'publish', $password = '', $access = 'public' ) {
+	$GLOBALS['settings']['sponsor_tiers_live'] = true;
+	$GLOBALS['access']                         = array( 44 => $access );
+
+	if ( null === $page ) {
+		unset( $GLOBALS['posts'][44], $GLOBALS['permalinks'][44], $GLOBALS['opts'][ WPCPM_Sponsors_Page::OPT_PAGE ] );
+		return;
+	}
+
+	$partners                = new WP_Post();
+	$partners->ID            = 44;
+	$partners->post_type     = 'page';
+	$partners->post_status   = $page;
+	$partners->post_title    = 'Partners';
+	$partners->post_password = $password;
+
+	$GLOBALS['posts'][44]      = $partners;
+	$GLOBALS['permalinks'][44] = 'https://example.test/partners/';
+	$GLOBALS['opts'][ WPCPM_Sponsors_Page::OPT_PAGE ] = 44;
 }
 
 /**
@@ -863,7 +898,7 @@ ck( 'the logo hint asks for a horizontal logo about twice as wide as it is tall,
 
 reset_world();
 $tier_off = WPCPM_Sponsor_Application::render();
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 $tier_on  = WPCPM_Sponsor_Application::render();
 ck( 'the question is drawn only once the switch is on: off, the form names no tier and draws nothing under its key', array(
 	strpos( $tier_off, 'Which level are you considering?' ),
@@ -907,12 +942,12 @@ ck( 'the logo question names a group that holds its two file inputs', array(
 	1 === preg_match( '#<span class="wpcpm-field__label" id="' . $logo_id . '">Company logo</span><div role="group" aria-labelledby="' . $logo_id . '">(<p class="wpcpm-field__file">.*?</p><p class="wpcpm-field__file">.*?</p>)</div>#', $tier_on, $logo_group ),
 	isset( $logo_group[1] ) ? substr_count( $logo_group[1], 'type="file"' ) : 0,
 ), array( true, 2 ) );
-// This world hooks no levels and has no Partners page, so the hint is its last sentence alone.
-ck( 'with the help under the radios, where every other question prints its own', false !== strpos( $support, '<span class="wpcpm-field__hint" id="wpcpm-sponsor-application-' . $tier_key . '-help">Not sure yet is a fine answer.</span>' ), true );
+// This world hooks no levels, so the hint names the Partners page before its last sentence.
+ck( 'with the help under the radios, where every other question prints its own', false !== strpos( $support, '<span class="wpcpm-field__hint" id="wpcpm-sponsor-application-' . $tier_key . '-help">What each level includes is on <a href="https://example.test/partners/#levels"' ) && false !== strpos( $support, '</a>. Not sure yet is a fine answer.</span>' ), true );
 
 $GLOBALS['settings']['sponsor_tiers_live'] = false;
 $dropped = WPCPM_Sponsor_Application::clean( 'Tier considered', 'backer' );
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 $tier_cleaned = array();
 foreach ( array( 'backer', 'unsure', 'gold', 'Backer', '' ) as $raw ) {
 	$one                  = WPCPM_Sponsor_Application::clean( 'Tier considered', $raw );
@@ -924,7 +959,9 @@ ck( 'on, a tier or not sure yet is kept as its key, one the ladder does not have
 $tier_seen = array();
 foreach ( array( 'off, backer posted' => array( false, 'backer' ), 'on, backer posted' => array( true, 'backer' ), 'on, nothing posted' => array( true, null ) ) as $case => $given ) {
 	reset_world();
-	$GLOBALS['settings']['sponsor_tiers_live'] = $given[0];
+	if ( $given[0] ) {
+		tiers_on();
+	}
 	$outcome            = submit( answers( null === $given[1] ? array() : array( 'Tier considered' => $given[1] ) ) )['outcome'];
 	$row_now            = only_row();
 	$fields_now         = $row_now instanceof WP_Post ? (array) get_post_meta( $row_now->ID, WPCPM_Sponsor_Application::META_FIELDS, true ) : array();
@@ -933,13 +970,13 @@ foreach ( array( 'off, backer posted' => array( false, 'backer' ), 'on, backer p
 ck( 'every submission goes through, the question being optional, and stores the answer: empty while the switch is off whatever was posted, the key once it is on, empty for no answer', $tier_seen, array( 'off, backer posted' => array( 'sent', '' ), 'on, backer posted' => array( 'sent', 'backer' ), 'on, nothing posted' => array( 'sent', '' ) ) );
 
 reset_world();
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 $gold = submit( answers( array( 'Tier considered' => 'gold' ) ) );
 ck( 'on, a tier the question does not offer sends the form back with the problem on the question and stores nothing', array( $gold['outcome'], isset( $gold['stash']['problems']['Tier considered'] ) ? $gold['stash']['problems']['Tier considered'] : null, count( stored() ) ), array( 'again', 'bad_choice', 0 ) );
 follow( $gold['url'] );
 ck( 'and the question says to choose one of the options offered', false !== strpos( WPCPM_Sponsor_Application::render(), '<span class="wpcpm-field__problem" id="wpcpm-sponsor-application-' . $tier_key . '-problem">Choose one of the options offered.</span>' ), true );
 reset_world();
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 $tier_back = submit( answers( array( 'Company Name' => '', 'Tier considered' => 'champion' ) ) );
 follow( $tier_back['url'] );
 ck( 'a form sent back for another answer comes back with the tier still chosen', array( $tier_back['outcome'], false !== strpos( WPCPM_Sponsor_Application::render(), 'name="' . $tier_name . '" value="champion" checked="checked"' ) ), array( 'again', true ) );
@@ -971,19 +1008,7 @@ function partner_levels() {
  */
 function level_question( $levels, $page = 'publish' ) {
 	reset_world();
-	$GLOBALS['settings']['sponsor_tiers_live'] = true;
-
-	if ( null !== $page ) {
-		$partners              = new WP_Post();
-		$partners->ID          = 44;
-		$partners->post_type   = 'page';
-		$partners->post_status = $page;
-		$partners->post_title  = 'Partners';
-
-		$GLOBALS['posts'][44]      = $partners;
-		$GLOBALS['permalinks'][44] = 'https://example.test/partners/';
-		$GLOBALS['opts'][ WPCPM_Sponsors_Page::OPT_PAGE ] = 44;
-	}
+	tiers_on( $page );
 
 	if ( null !== $levels ) {
 		$GLOBALS['filtered']['wpcpm_partner_levels'] = static function ( $value ) use ( $levels ) {
@@ -1085,22 +1110,69 @@ ck( 'the levels\' two link sentences are whole strings, each under a translators
 	substr_count( $form_source, "'Not sure yet is a fine answer.'" ),
 ), array( true, true, false, false, 1 ) );
 
-// While the Partners page has no address, a draft or no page at all, neither link is drawn: the
-// section keeps its levels without its last line, and the hint is its last sentence alone.
-$unpublished = array();
-foreach ( array( 'a draft' => 'draft', 'no page' => null ) as $case => $status ) {
-	$with    = level_question( partner_levels(), $status );
-	$without = level_question( null, $status );
-	$unpublished[ $case ] = array(
-		substr_count( $with . $without, '<a ' ),
-		substr_count( $with, '<li class="wpcpm-field__level">' ),
-		strpos( $with, 'wpcpm-field__levels-compare' ),
-		false !== strpos( $with, '</ul></li></ul></details>' . $tier_hint . 'Not sure yet is a fine answer.</span>' ),
-		strpos( $without, '<details' ),
-		false !== strpos( $without, $tier_hint . 'Not sure yet is a fine answer.</span>' ),
-	);
+echo "\n-- nothing of the levels while the Partners page is not public (1.123.173) ------\n";
+
+// What a level costs is the Partners page's to say. While nobody can read that page, the public form says nothing of it
+// either: no question, no level, no amount, no link, not even in its source. Published, everything is back by itself.
+$page_states = array(
+	'published'               => array( 'publish', '' ),
+	'waiting for review'      => array( 'pending', '' ),
+	'a draft'                 => array( 'draft', '' ),
+	'private'                 => array( 'private', '' ),
+	'scheduled'               => array( 'future', '' ),
+	'behind a password'       => array( 'publish', 'example' ),
+	'for Administrators'      => array( 'publish', '', 'administrator' ),
+	'for students and mentors' => array( 'publish', '', 'students_mentors' ),
+	'in the trash'            => array( 'trash', '' ),
+	'no page'                 => array( null, '' ),
+	'published again'         => array( 'publish', '' ),
+);
+$says_of_levels = '/Which level are you considering|What each level includes|Not sure yet|Example level|Example item|a year|Nothing to pay|partners\/|#levels|' . preg_quote( $tier_name, '/' ) . '/';
+$page_seen      = array();
+$numbers        = array( $GLOBALS['next_id'] + 8, $GLOBALS['clock'] + 8 * 60, $GLOBALS['password'] + 4 );
+$page_sent      = array();
+$page_expect    = array();
+$sent_expect    = array();
+foreach ( $page_states as $case => $state ) {
+	$public = 0 === strpos( $case, 'published' );
+	reset_world();
+	$GLOBALS['filtered']['wpcpm_partner_levels'] = static function () {
+		return partner_levels();
+	};
+	tiers_on( $state[0], $state[1], $state[2] ?? 'public' );
+	$form_now             = WPCPM_Sponsor_Application::render();
+	$page_seen[ $case ]   = array( substr_count( $form_now, 'type="radio"' ), substr_count( $form_now, 'class="wpcpm-field__level"' ), substr_count( $form_now, '<fieldset' ), strpos( $form_now, 'How you would like to support the program' ) !== false, 1 === preg_match( $says_of_levels, $form_now ) );
+	$page_expect[ $case ] = $public ? array( 6, 5, 6, true, true ) : array( 0, 0, 5, false, false );
+
+	// A form opened while the page was public and sent after: taken, and the level it posts is not kept. One a mischievous
+	// form makes up is no reason to refuse either, since the question is not on the form.
+	foreach ( array( 'backer', 'gold', null ) as $posted ) {
+		reset_world();
+		tiers_on( $state[0], $state[1], $state[2] ?? 'public' );
+		$outcome = submit( answers( null === $posted ? array() : array( 'Tier considered' => $posted ) ) )['outcome'];
+		$row     = only_row();
+		$kept    = $row instanceof WP_Post ? (array) get_post_meta( $row->ID, WPCPM_Sponsor_Application::META_FIELDS, true ) : null;
+		$page_sent[ $case ][ (string) $posted ] = array( $outcome, null === $kept ? 'nothing stored' : ( $kept['Tier considered'] ?? 'no key' ) );
+	}
+	$good                 = $page_sent['published']['']['0'] ?? '';
+	$sent_expect[ $case ] = $public ? array( 'backer' => array( $good, 'backer' ), 'gold' => array( $page_sent['published']['gold'][0], 'nothing stored' ), '' => array( $good, '' ) ) : array( 'backer' => array( $good, '' ), 'gold' => array( $good, '' ), '' => array( $good, '' ) );
 }
-ck( 'with the Partners page unpublished or missing, no link at all: the section keeps its five levels without its last line, and either way the hint is its last sentence', $unpublished, array_fill_keys( array( 'a draft', 'no page' ), array( 0, 5, false, true, false, true ) ) );
+ck( 'the form asks for a level, and says what the levels are, only while the Partners page is published for everybody', $page_seen, $page_expect );
+ck( 'an application without the question is taken as not answered; a level posted by a form opened before is dropped, never a reason to refuse', $page_sent, $sent_expect );
+
+// Sent back while the page was public, and drawn again once it is hidden: the error summary no longer names the question.
+reset_world();
+tiers_on();
+$sent_back = submit( answers( array( 'Tier considered' => 'gold' ) ) );
+follow( $sent_back['url'] );
+$while_public = WPCPM_Sponsor_Application::render();
+tiers_on( 'pending' );
+follow( $sent_back['url'] );
+ck( 'an answer refused while the page was public leaves no word of the question once the page is hidden', array( false !== strpos( $while_public, 'Which level are you considering' ), strpos( WPCPM_Sponsor_Application::render(), 'Which level are you considering' ) ), array( true, false ) );
+
+// The drawings recorded further down hold record numbers and times: those go on as after the checks that stood here
+// before, which made eight records, one a minute, and four random names.
+list( $GLOBALS['next_id'], $GLOBALS['clock'], $GLOBALS['password'] ) = $numbers;
 
 // The question, and so the section, is asked only while the tiers are announced, as before.
 reset_world();
@@ -1432,13 +1504,17 @@ ck( 'a website of words is sent back with its own reason, the typing kept and dr
 // since the question a stranger answered is not one the form asks any more.
 foreach ( array( 'with the tiers not announced' => false, 'with the tiers announced' => true ) as $case => $live ) {
 	reset_world();
-	$GLOBALS['settings']['sponsor_tiers_live'] = $live;
+	if ( $live ) {
+		tiers_on();
+	}
 	$without      = submit( answers() );
 	$without_row  = only_row();
 	$without_kept = $without_row instanceof WP_Post ? (array) get_post_meta( $without_row->ID, WPCPM_Sponsor_Application::META_FIELDS, true ) : array();
 	$without_was  = $without_row instanceof WP_Post ? get_post_meta( $without_row->ID, WPCPM_Sponsor_Application::META_STATE, true ) : null;
 	reset_world();
-	$GLOBALS['settings']['sponsor_tiers_live'] = $live;
+	if ( $live ) {
+		tiers_on();
+	}
 	$stale      = submit( answers( array( 'Sponsorship options' => 'Sponsor mentors + tools/services' ) ) );
 	$stale_row  = only_row();
 	$stale_kept = $stale_row instanceof WP_Post ? (array) get_post_meta( $stale_row->ID, WPCPM_Sponsor_Application::META_FIELDS, true ) : array();
@@ -1926,7 +2002,7 @@ ck( 'the editor is shown no form and no token, the groups the form draws and how
 // and, the support question gone (1.123.12), it lists the support group only then: a group the form
 // does not draw is not one the summary names with "0 questions".
 $support_line = '<li><strong>How you would like to support the program</strong> ';
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 $preview_on = WPCPM_Sponsor_Application::render();
 ck( 'the support group is in the summary only once the switch is on, with its one question (1.113.0, 1.123.12)', array( strpos( $preview, 'How you would like to support the program' ), strpos( $preview, '0 questions' ), false !== strpos( $preview_on, $support_line . '1 question</li>' ), substr_count( $preview_on, '<li>' ) ), array( false, false, true, 6 ) );
 
@@ -2646,7 +2722,7 @@ echo "\n-- the tier answer, where a manager reads it (1.113.0) -----------------
 // everywhere, the way no answer does.
 reset_world();
 as_manager();
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 $tier_rows = array(
 	'Backer Co' => seed_application( array( 'Company Name' => 'Backer Co', 'Tier considered' => 'backer' ) ),
 	'Unsure Co' => seed_application( array( 'Company Name' => 'Unsure Co', 'Contact Email' => 'administrator+unsure@example.test', 'Tier considered' => 'unsure' ) ),
@@ -2695,6 +2771,8 @@ $expect_cells = array( 'Backer Co' => 'Backer', 'Unsure Co' => 'Not sure yet', '
 ck( 'the queue\'s facts carry the answer as its key and its label, and two empty strings for none or for one the question does not offer', $tier_facts(), $expect_facts );
 ck( 'the queue row says it on one line straight after the contact line, not sure yet as a sentence of its own, and a row with no answer says nothing', $tier_lines(), $expect_lines );
 ck( 'the answers table prints the label and never the key, and no answer for none or for one the question does not offer', $tier_cells(), $expect_cells );
+tiers_on( 'pending' );
+ck( 'and all three read the same once the Partners page is hidden: an application already sent keeps its answer', array( $tier_facts(), $tier_lines(), $tier_cells() ), array( $expect_facts, $expect_lines, $expect_cells ) );
 $GLOBALS['settings']['sponsor_tiers_live'] = false;
 ck( 'and all three read the same with the switch off: a manager reads the record whatever the switch says', array( $tier_facts(), $tier_lines(), $tier_cells() ), array( $expect_facts, $expect_lines, $expect_cells ) );
 
@@ -2759,7 +2837,7 @@ ck( 'the older answer stands where the form asked it: after the contact address,
 	strpos( $older_html, '<code class="wpcpm-inst-record">Contact Email</code>' ) < strpos( $older_html, $older_th ),
 	strpos( $older_html, $older_th ) < strpos( $older_html, '<code class="wpcpm-inst-record">Tier considered</code>' ),
 ), array( true, true ) );
-$GLOBALS['settings']['sponsor_tiers_live'] = true;
+tiers_on();
 ck( 'and it reads the same with the tiers announced: a manager reads the record whatever the switch says', $older_read(), $older_expect );
 $older_facts = array();
 foreach ( WPCPM_Sponsor_Application::queue_facts() as $fact ) {

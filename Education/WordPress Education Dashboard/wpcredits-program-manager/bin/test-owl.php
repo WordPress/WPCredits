@@ -59,12 +59,45 @@ ck( 'the picture is there, two owls wide, and holds no motion, script or address
 	array( true, 0 ) );
 
 $act = 1 === preg_match( '/animation:\s*([^;]+);/', rule( $moving, $seat ), $found ) ? $found[1] : '';
-preg_match_all( '/(\d+(?:\.\d+)?)s\b/', $act, $times );
 
-ck( 'it moves only for a reader who did not ask for less movement',
-	array( '' !== $act, false !== strpos( rule( $still, $seat ), 'animation' ) ), array( true, false ) );
-ck( 'its act is over within five seconds and does not begin again: what keeps moving beside a text needs a way to stop it',
-	array( array() !== $times[1] && max( array_map( 'floatval', $times[1] ) ) <= 5.0, strpos( $act, 'infinite' ) ), array( true, false ) );
+/**
+ * When each part of the act is over, in seconds after the chat opens: its delay, and its length as often as it runs.
+ *
+ * @param string $act The animation as the sheet declares it.
+ * @return array<string, float> Name => seconds; INF for one that never ends.
+ */
+function ends( $act ) {
+	$ends = array();
+	foreach ( array_filter( array_map( 'trim', explode( ',', $act ) ) ) as $one ) {
+		preg_match_all( '/(?<![\w.-])(\d+(?:\.\d+)?)s(?![\w-])/', $one, $seconds );
+		$runs          = preg_match( '/(?<![\w.-])(\d+(?:\.\d+)?)(?![\w.-])/', $one, $times ) ? (float) $times[1] : 1.0;
+		$name          = strtok( $one, ' ' );
+		$ends[ $name ] = false !== strpos( $one, 'infinite' ) ? INF : (float) ( $seconds[1][0] ?? 0 ) * $runs + (float) ( $seconds[1][1] ?? 0 );
+	}
+	return $ends;
+}
+
+ck( 'the sum is right: a delay is added, a second run counts, an endless one never ends',
+	ends( 'a 4s ease 0.4s 1, b 4s step-end 2, c 2s linear 4s, d 1s infinite' ), array( 'a' => 4.4, 'b' => 8.0, 'c' => 6.0, 'd' => INF ) );
+
+$ends  = ends( $act );
+$drawn = array();
+foreach ( array_keys( $ends ) as $name ) {
+	$drawn[ $name ] = false !== strpos( $css, "@keyframes $name {" );
+}
+
+ck( 'it moves only for a reader who did not ask for less movement: a blink and a tilt, each drawn in the sheet',
+	array( $drawn, false !== strpos( rule( $still, $seat ), 'animation' ) ), array( array( 'wpcpm-owl-blink' => true, 'wpcpm-owl-tilt' => true ), false ) );
+ck( 'its act is over within five seconds of the chat opening: what keeps moving beside a text needs a way to stop it',
+	array() !== $ends && max( $ends ) <= 5.0, true );
+ck( 'the blink shows the half of the picture with the eyes shut, which is there',
+	array( substr_count( $css, 'background-position: 100% 0;' ), substr_count( $svg, '<use href="#owl"' ), substr_count( $svg, '<use href="#owl" x="64"/>' ), 1 === preg_match( '/<path d="M84 [^"]*M102 [^"]*" fill="none"/', $svg ) ),
+	array( 1, 2, 1, true ) );
+
+$line = rule( $still, '.wpcpm-tutor__intro, .wpcpm-greeting' );
+ck( 'the owl and the line stand side by side, the owl never squeezed, and a long word at large text stays in the line\'s box',
+	array( false !== strpos( $line, 'display: flex;' ), false !== strpos( $line, 'overflow-wrap: anywhere;' ), 1 === preg_match( '/flex: 0 0 auto;.*width: 44px;/s', rule( $still, $seat ) ) ),
+	array( true, true, true ) );
 ck( 'while it reads for an answer its seat beside the first line is empty, and the line stays where it is',
 	trim( rule( $still, '.wpcpm-tutor:has( .wpcpm-waiting ) .wpcpm-tutor__intro::before' ) ), 'visibility: hidden;' );
 
