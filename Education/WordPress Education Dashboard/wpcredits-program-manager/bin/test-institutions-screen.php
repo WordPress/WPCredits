@@ -4017,6 +4017,13 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['agreement_notify'] = 'not-an-addre
 $GLOBALS['mail'] = array();
 ck( 'junk in the setting sends nothing and does not fall back to every manager', array( WPCPM_Institutions::notify_managers( 'agreement-landed', $build ), $GLOBALS['mail'] ), array( 0, array() ) );
 
+// Who it would write to is one answer, which the Monday email of applications asks too, for any of the lists.
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['mentor_notify'] = 'max@example.test, , stranger@example.org,stranger@example.org';
+ck( 'recipients() is who a list names, each once, as an account where the address is one\'s, and every manager for an empty list', array( array_map( function ( $one ) { return is_object( $one ) ? $one->ID : $one; }, WPCPM_Institutions::recipients( 'mentor_notify' ) ), array_map( function ( $one ) { return $one->ID; }, WPCPM_Institutions::recipients( 'sponsor_notify' ) ) ), array( array( 2, 'stranger@example.org' ), array( 1, 2 ) ) );
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['mentor_notify'] = ' , ';
+ck( 'a list of commas alone names nobody', WPCPM_Institutions::recipients( 'mentor_notify' ), array() );
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['mentor_notify'] );
+
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['agreement_notify'] = '';
 ck( 'a builder that is not callable sends nothing', WPCPM_Institutions::notify_managers( 'agreement-landed', 'nope' ), 0 );
 
@@ -4318,25 +4325,38 @@ ck( 'the queue is one list, oldest first, of applications, agreements and mentor
 	array( $request_names[0], 'Mentor request', true ),
 	array( 'Universidad Example', 'Application', true ),
 	array( $request_names[1], 'Mentor request', false ),
-	array( 'Universidad EXAMPLE', 'Application', true ),
+	array( 'Universidad EXAMPLE', 'Application', false ),
 	array( $record_name, 'Signed agreement', true ),
 	array( 'Escola Nova', 'Application', false ),
 ) );
 ck( 'the card counts what is waiting', preg_match( '#<h2 id="wpcpm-queue">Waiting for review <span class="wpcpm-count">6</span></h2>#', $html ), 1 );
-// Overdue is `agreement_review_days` for an application and an agreement, which the fixture leaves
-// at the shipped 3, and the request's own fourteen days for a request, which `facts()` answers.
-ck( 'and the four that have waited past their own kind\'s days carry is-overdue, the seven-day request not among them', substr_count( $html, 'wpcpm-queue-item is-overdue' ), 4 );
-ck( 'the list says what it holds, where each is decided, and both thresholds', false !== strpos( $html, '<p class="description">Applications from institutions, signed agreements and requests from institutions, in one list, oldest first: they are one queue and a person works it from the top. Each is decided on the Administrator Dashboard, and each row links to its place there. An application or a signed agreement is marked overdue once it has waited longer than 3 days. A request from an institution is marked overdue once it has waited longer than 14 days.</p>' ), true );
+// Overdue is `application_remind_days` for an application and `agreement_review_days` for an agreement, which the
+// fixture leaves at the shipped 7 and 3, and the request's own fourteen days for a request, which `facts()` answers.
+ck( 'and the three that have waited past their own kind\'s days carry is-overdue, the seven-day request and the application of five days not among them', substr_count( $html, 'wpcpm-queue-item is-overdue' ), 3 );
+ck( 'the list says what it holds, where each is decided, and the three thresholds', false !== strpos( $html, '<p class="description">Applications from institutions, signed agreements and requests from institutions, in one list, oldest first: they are one queue and a person works it from the top. Each is decided on the Administrator Dashboard, and each row links to its place there. An application is marked overdue once it has waited longer than 7 days. A signed agreement is marked overdue once it has waited longer than 3 days. A request from an institution is marked overdue once it has waited longer than 14 days.</p>' ), true );
 ck( 'and an empty one says all three kinds appear on it', false !== strpos( $tabs['queue'], 'Nothing is waiting. New applications, uploaded agreements and requests from institutions appear here.' ), true );
 
 // The setting runs from one day, and a count is a plural like any other.
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['agreement_review_days'] = 1;
-$one_day = render_screen();
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['agreement_review_days'] = 3;
-ck( 'and a threshold of one day says one day', array(
-	false !== strpos( $one_day, 'An application or a signed agreement is marked overdue once it has waited longer than 1 day.' ),
-	strpos( $one_day, '1 days' ),
-), array( true, false ) );
+// Each number marks its own kind: one of them at one day leaves the other kind as it was.
+$late_rows = static function ( array $numbers ) {
+	$kept = $GLOBALS['opts'];
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array_merge( (array) $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ], $numbers );
+	$drawn           = render_screen();
+	$GLOBALS['opts'] = $kept;
+	$late            = array();
+	foreach ( queue_items( $drawn ) as $item ) {
+		if ( $item[2] ) { $late[ $item[1] ] = ( $late[ $item[1] ] ?? 0 ) + 1; }
+	}
+	return array( $late, $drawn );
+};
+list( $late_one_app, $one_day_app )             = $late_rows( array( 'application_remind_days' => 1, 'agreement_review_days' => 60 ) );
+list( $late_one_agreement, $one_day_agreement ) = $late_rows( array( 'application_remind_days' => 60, 'agreement_review_days' => 1 ) );
+ck( 'the days of applications mark applications alone, and those of agreements agreements alone', array( $late_one_app, $late_one_agreement ), array( array( 'Mentor request' => 1, 'Application' => 3 ), array( 'Mentor request' => 1, 'Signed agreement' => 1 ) ) );
+ck( 'and a threshold of one day says one day, each in its own sentence', array(
+	false !== strpos( $one_day_app, 'An application is marked overdue once it has waited longer than 1 day. A signed agreement is marked overdue once it has waited longer than 60 days.' ),
+	false !== strpos( $one_day_agreement, 'An application is marked overdue once it has waited longer than 60 days. A signed agreement is marked overdue once it has waited longer than 1 day.' ),
+	strpos( $one_day_app . $one_day_agreement, '1 days' ),
+), array( true, true, false ) );
 
 // A request row's own facts, under its age and its country: who the mentor is wanted for and who
 // asked, then the note when one is stored. That is the closing note, empty while a request is

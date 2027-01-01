@@ -212,6 +212,14 @@ final class WPCPM_Mentor_Application {
 	 */
 	const EVENT_INVITE_UNQUEUED = 'invitation not queued';
 
+	/**
+	 * The two emails that remind a selected applicant of the mentors' course (`WPCPM_Mentor_Reminders`): the first, and
+	 * the one before the application closes. Written by the site; the row stays selected. Neither is a decision, nor
+	 * counted by the feed.
+	 */
+	const EVENT_REMINDED         = 'reminded of the course';
+	const EVENT_REMINDED_CLOSING = 'reminded before closing';
+
 	/** The daily run: the lapse clock, then retention. */
 	const CRON_DAILY = 'wpcpm_mentor_applications_daily';
 
@@ -229,6 +237,9 @@ final class WPCPM_Mentor_Application {
 
 	/** The fewest days a selected row has before it lapses, whatever the setting says. */
 	const LAPSE_FLOOR = 14;
+
+	/** How many days after its closing day an application closes when no look could tell whether the course shows. */
+	const UNREAD_DAYS = 2;
 
 	/**
 	 * Hooks: the post type, the daily run, and its place on the clock, put back on every load where
@@ -261,7 +272,8 @@ final class WPCPM_Mentor_Application {
 	 * The daily run: lapse first, so a row that lapses tonight starts its retention days tonight; then
 	 * settle the activations whose Mentors row was linked meanwhile or whose account is gone, while
 	 * the activation's class is loaded, so a settled row neither reads as refused nor is kept for
-	 * ever (1.122.33); then retention.
+	 * ever (1.122.33); then retention; and the reminders of the course last, so a row that lapsed
+	 * tonight gets none. The daily check lapses once more when it is over, on what it has just found.
 	 */
 	public static function daily() {
 		self::lapse();
@@ -271,6 +283,10 @@ final class WPCPM_Mentor_Application {
 		}
 
 		self::purge();
+
+		if ( class_exists( 'WPCPM_Mentor_Reminders' ) ) {
+			WPCPM_Mentor_Reminders::run();
+		}
 	}
 
 	/**
@@ -415,20 +431,37 @@ final class WPCPM_Mentor_Application {
 	 * @param int    $actor   Who did it; 0 for the applicant or the clock.
 	 * @param string $note    What they wrote, or ''.
 	 * @param int    $at      When, a Unix time; 0 for now.
+	 * @param int    $closes  The closing day an email gave the applicant, a Unix time (`day_given()`); 0 for none.
 	 */
-	public static function add_event( $post_id, $event, $actor = 0, $note = '', $at = 0 ) {
-		add_post_meta(
-			(int) $post_id,
-			self::META_EVENT,
-			wp_slash(
-				array(
-					'event' => sanitize_text_field( (string) $event ),
-					'at'    => (int) $at > 0 ? (int) $at : time(),
-					'actor' => absint( $actor ),
-					'note'  => sanitize_textarea_field( (string) $note ),
-				)
-			)
+	public static function add_event( $post_id, $event, $actor = 0, $note = '', $at = 0, $closes = 0 ) {
+		$row = array(
+			'event' => sanitize_text_field( (string) $event ),
+			'at'    => (int) $at > 0 ? (int) $at : time(),
+			'actor' => absint( $actor ),
+			'note'  => sanitize_textarea_field( (string) $note ),
 		);
+
+		if ( $closes > 0 ) {
+			$row['closes'] = (int) $closes;
+		}
+
+		add_post_meta( (int) $post_id, self::META_EVENT, wp_slash( $row ) );
+	}
+
+	/**
+	 * Take a row back out of an application's history: one written before an email went, so a request that dies never
+	 * sends it twice, when the email then did not go.
+	 *
+	 * @param int    $post_id The application.
+	 * @param string $event   The row's event.
+	 * @param int    $at      The row's time.
+	 */
+	public static function take_back_event( $post_id, $event, $at ) {
+		foreach ( (array) get_post_meta( (int) $post_id, self::META_EVENT, false ) as $row ) {
+			if ( is_array( $row ) && isset( $row['event'], $row['at'] ) && (string) $event === (string) $row['event'] && (int) $at === (int) $row['at'] ) {
+				delete_post_meta( (int) $post_id, self::META_EVENT, wp_slash( $row ) );
+			}
+		}
 	}
 
 	/**
@@ -680,22 +713,36 @@ final class WPCPM_Mentor_Application {
 	 * and changes no state of the application: whether the course shows is the checker's to read, and
 	 * the activation is the step that makes a mentor of it.
 	 *
+	 * A look that could not read the profile does not take the place of one that found the course: it does not say that
+	 * the course is gone, and the application would close on it. In place of one that did not find the course, it keeps
+	 * when that was (`missing_at()`).
+	 *
 	 * @param int    $post_id The application.
 	 * @param string $state   The state the profile check answered.
 	 * @param string $message Its message, or ''.
+	 * @param int    $at      When, a Unix time; 0 for now.
 	 */
-	public static function note_check( $post_id, $state, $message ) {
-		update_post_meta(
-			(int) $post_id,
-			self::META_CHECKED,
-			wp_slash(
-				array(
-					'at'      => time(),
-					'state'   => sanitize_text_field( (string) $state ),
-					'message' => sanitize_text_field( (string) $message ),
-				)
-			)
+	public static function note_check( $post_id, $state, $message, $at = 0 ) {
+		$post = get_post( (int) $post_id );
+		$look = array(
+			'at'      => (int) $at > 0 ? (int) $at : time(),
+			'state'   => sanitize_text_field( (string) $state ),
+			'message' => sanitize_text_field( (string) $message ),
 		);
+
+		if ( $post instanceof WP_Post && ! in_array( $state, array( 'completed', 'not_completed' ), true ) ) {
+			if ( self::course_shows( $post ) ) {
+				return;
+			}
+
+			$missing = self::missing_at( $post );
+
+			if ( $missing > 0 ) {
+				$look['missing'] = $missing;
+			}
+		}
+
+		update_post_meta( (int) $post_id, self::META_CHECKED, wp_slash( $look ) );
 	}
 
 	/**
@@ -717,6 +764,33 @@ final class WPCPM_Mentor_Application {
 			'state'   => (string) $kept['state'],
 			'message' => isset( $kept['message'] ) ? (string) $kept['message'] : '',
 		);
+	}
+
+	/**
+	 * When a look last read the applicant's profile and did not find the course. Later ones may have failed to read it.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return int A Unix time, or 0 for never, or while the course shows.
+	 */
+	private static function missing_at( WP_Post $post ): int {
+		$look = self::last_check( $post );
+
+		if ( array() === $look || 'not_completed' === $look['state'] ) {
+			return $look['at'] ?? 0;
+		}
+
+		return (int) ( get_post_meta( (int) $post->ID, self::META_CHECKED, true )['missing'] ?? 0 );
+	}
+
+	/**
+	 * Whether the last look found the course on the applicant's profile. Such an application waits for somebody to make
+	 * the applicant a mentor, and never closes by itself.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return bool
+	 */
+	public static function course_shows( WP_Post $post ): bool {
+		return 'completed' === ( self::last_check( $post )['state'] ?? '' );
 	}
 
 	/**
@@ -1152,8 +1226,10 @@ final class WPCPM_Mentor_Application {
 	 */
 
 	/**
-	 * Move every selected row whose last selection is older than the days set to `lapsed`, with a
+	 * Move every selected row whose closing day has come, and whose course has not shown, to `lapsed`, with a
 	 * dated note by the site (design, section 6). Two weeks at least, whatever the setting holds.
+	 *
+	 * It asks WordPress.org nothing: it goes by the last look of the Mentor Status Checker (`closing_note()`).
 	 *
 	 * A row that is due is lapsed under its lock (1.122.33), and read again once the lock is held: a
 	 * row whose lock another request holds is being made a mentor, so it is left tonight, and one an
@@ -1164,11 +1240,10 @@ final class WPCPM_Mentor_Application {
 	 */
 	public static function lapse( $now = 0 ) {
 		$now    = $now > 0 ? (int) $now : time();
-		$days   = max( self::LAPSE_FLOOR, (int) WPCPM_Settings::get_value( 'mentor_lapse_days', 90 ) );
 		$lapsed = 0;
 
 		foreach ( self::listed( array( self::STATE_SELECTED ) ) as $post ) {
-			if ( 0 === self::selected_due( $post, $now, $days ) ) {
+			if ( '' === self::closing_note( $post, $now ) ) {
 				continue;
 			}
 
@@ -1182,19 +1257,10 @@ final class WPCPM_Mentor_Application {
 			try {
 				self::forget_cached( (int) $post->ID );
 
-				$selected = self::STATE_SELECTED === self::state_of( $post ) ? self::selected_due( $post, $now, $days ) : 0;
+				$note = self::STATE_SELECTED === self::state_of( $post ) ? self::closing_note( $post, $now ) : '';
 
-				if ( $selected > 0 ) {
-					$note = sprintf(
-						/* translators: 1: the day the applicant was selected, 2: how many days the course had. */
-						__( 'Selected on %1$s, and the mentors\' course had not shown %2$s days later.', 'wpcredits-program-manager' ),
-						wp_date( 'Y-m-d', $selected ),
-						number_format_i18n( $days )
-					);
-
-					if ( self::decide( (int) $post->ID, self::STATE_LAPSED, self::EVENT_LAPSED, 0, $note, $now ) ) {
-						++$lapsed;
-					}
+				if ( '' !== $note && self::decide( (int) $post->ID, self::STATE_LAPSED, self::EVENT_LAPSED, 0, $note, $now ) ) {
+					++$lapsed;
 				}
 			} finally {
 				WPCPM_Lock::release( $lock, $token );
@@ -1242,21 +1308,111 @@ final class WPCPM_Mentor_Application {
 	}
 
 	/**
-	 * When a selected row was last selected, if the clock has run out on it.
+	 * How many days a selected application has for the course, never fewer than the floor.
+	 *
+	 * @return int
+	 */
+	public static function lapse_days(): int {
+		return max( self::LAPSE_FLOOR, (int) WPCPM_Settings::get_value( 'mentor_lapse_days', 90 ) );
+	}
+
+	/**
+	 * The latest closing day an email has given the applicant, as the rows of the history keep it.
 	 *
 	 * @param WP_Post $post The application.
-	 * @param int     $now  A Unix time.
-	 * @param int     $days The days a selected row has.
-	 * @return int The time of its last selection when it is due to lapse, or 0 when it is not.
+	 * @return int A Unix time, or 0 while no email gave one.
 	 */
-	private static function selected_due( WP_Post $post, $now, $days ) {
-		$from = self::lapse_from( $post );
+	private static function day_given( WP_Post $post ): int {
+		$given = 0;
 
-		if ( $from <= 0 || $from > $now - $days * DAY_IN_SECONDS ) {
+		foreach ( (array) get_post_meta( (int) $post->ID, self::META_EVENT, false ) as $row ) {
+			$given = max( $given, is_array( $row ) ? (int) ( $row['closes'] ?? 0 ) : 0 );
+		}
+
+		return $given;
+	}
+
+	/**
+	 * When a selected application closes unless the course shows by then. It closes on that day of the site's calendar,
+	 * whatever the hour, so the day a page or an email names is the day it happens (`closing_note()`). The setting's days
+	 * from its start, and never before the day an email gave the applicant: fewer days set later do not take that back.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return int A Unix time, or 0 while no day closes it: its days have not started (`lapse_from()`), or its course shows
+	 *             (`course_shows()`).
+	 */
+	public static function closes_at( WP_Post $post ): int {
+		$from = self::course_shows( $post ) ? 0 : (int) self::lapse_from( $post );
+
+		return $from > 0 ? max( $from + self::lapse_days() * DAY_IN_SECONDS, self::day_given( $post ) ) : 0;
+	}
+
+	/**
+	 * The last day a selected application closes on once its closing day is over, for the pages to name: no look could
+	 * tell whether the course shows, and it waits for one a little longer (`closing_note()`).
+	 *
+	 * @param WP_Post $post The application.
+	 * @return int A Unix time of that day, today when it is over too, or 0 while the closing day is not over.
+	 */
+	public static function closes_by( WP_Post $post ): int {
+		$closes = self::closes_at( $post );
+		$last   = $closes > 0 ? self::site_day( $closes ) + self::UNREAD_DAYS : 0;
+		$today  = self::site_day();
+
+		if ( 0 === $last || $today <= $last - self::UNREAD_DAYS ) {
 			return 0;
 		}
 
-		return max( 1, self::selected_at( $post ) );
+		$by = $closes + ( max( $last, $today ) - self::site_day( $closes ) ) * DAY_IN_SECONDS;
+
+		// Where the clocks change in between, the same hour may fall just past midnight, on the day beside it.
+		return $by + ( max( $last, $today ) - self::site_day( $by ) ) * HOUR_IN_SECONDS;
+	}
+
+	/**
+	 * The day of the site's calendar a moment falls on, as a number: two of them are as many days apart as they differ.
+	 *
+	 * @param int|null $at A Unix time, or null for now.
+	 * @return int
+	 */
+	public static function site_day( ?int $at = null ): int {
+		return intdiv( (int) strtotime( wp_date( 'Y-m-d', $at ) . ' 00:00:00 UTC' ), DAY_IN_SECONDS );
+	}
+
+	/**
+	 * What the history says of a selected row that closes now, or '' while it stays open.
+	 *
+	 * On its closing day or later, it closes when a look made since that day began read the profile and did not find the
+	 * course (`missing_at()`): somebody who completed it the evening before is found by the look of the day, never closed
+	 * on an older one. Where no look could tell (the daily check is off or frozen, the profile cannot be read, or there is
+	 * none), it closes `UNREAD_DAYS` after that day, and the history says so.
+	 *
+	 * @param WP_Post $post The application.
+	 * @param int     $now  A Unix time.
+	 * @return string
+	 */
+	private static function closing_note( WP_Post $post, int $now ): string {
+		$closes = self::closes_at( $post );
+		$past   = self::site_day( $now ) - self::site_day( $closes );
+
+		if ( $closes <= 0 || $past < 0 ) {
+			return '';
+		}
+
+		$missing  = self::missing_at( $post );
+		$selected = wp_date( 'Y-m-d', self::selected_at( $post ) );
+
+		if ( $missing > 0 && self::site_day( $missing ) >= self::site_day( $closes ) ) {
+			/* translators: 1: the day the applicant was selected, 2: the day the profile was last read. */
+			return sprintf( __( 'Selected on %1$s, and the mentors\' course had not shown by %2$s.', 'wpcredits-program-manager' ), $selected, wp_date( 'Y-m-d', $missing ) );
+		}
+
+		return $past < self::UNREAD_DAYS ? '' : sprintf(
+			/* translators: 1: the day the applicant was selected, 2: the day the application was to close. */
+			__( 'Selected on %1$s. It was to close on %2$s, and the profile was not read on that day or since.', 'wpcredits-program-manager' ),
+			$selected,
+			wp_date( 'Y-m-d', $closes )
+		);
 	}
 
 	/**
@@ -1387,7 +1543,7 @@ final class WPCPM_Mentor_Application {
 	 * `EVENT_ALREADY_MENTOR` (an applicant who was a mentor already is filed as one, and was not made
 	 * one, so is no activation), not `EVENT_AIRTABLE_WRITTEN`, `EVENT_AIRTABLE_REFUSED` or
 	 * `EVENT_AIRTABLE_SETTLED` (what became of the Mentors row, which settling closes without a
-	 * write from here), not `EVENT_INVITE_UNQUEUED`, not the acknowledgements, and not the confirming of an
+	 * write from here), not `EVENT_INVITE_UNQUEUED`, not the two reminders, not the acknowledgements, and not the confirming of an
 	 * address, a question, a second opinion or a reopening.
 	 *
 	 * @param WP_Post $post The row.

@@ -14,7 +14,8 @@
 2. Open the list. Its heading says who gets the emails now.
 3. Untick **Every Administrator**.
 4. Tick the Administrators to email, and type anybody else under **Other addresses**.
-5. Press **Save**.
+5. To change when the site reminds them, type the days under **Remind about agreements after (days)** or **Remind about applications after (days)**.
+6. Press **Save**.
 
 A student registration has no list. It goes to the school's own Administrator, or, if it has none, to the one of its country or region. If there is neither, every Administrator gets it.
 
@@ -259,10 +260,12 @@ When something here needs a look, a line under **Keep an eye on** on **Overview*
 
 An account under **Locked accounts** opens again by itself the next day.
 
-Two of the tasks, and what they do:
+Some of the rows, and what they say:
 
 | Task | What it does |
 | --- | --- |
+| **AI provider** | Says if the service that writes the answers of **Need help?** answers. If it does not, press **Open** beside it. With none set up, it needs a look only while **AI Mentor is on** is ticked |
+| **Daily mentor check** | Every day: looks for the finished course on applicants' profiles. It needs a look when the last run failed, when most profiles could not be read, or when none ended well for 36 hours. **Started, not ended yet** means wait |
 | **Institutions check** | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
 | **Outcome figures** | Every Monday: counts the three figures on the homepage |
 

@@ -498,6 +498,12 @@ function set_providers( array $providers ) {
 	delete_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
 }
 
+/** The check of the model as it is kept, less when it was made (bin/test-ai-call.php). */
+function check_kept() {
+	$kept = get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+	return is_array( $kept ) ? array_diff_key( $kept, array( 'at' => 1 ) ) : $kept;
+}
+
 /** The lookups recorded, by the method that made each. */
 function lookups_by( $method ) {
 	return count( array_filter( $GLOBALS['ai_lookups'], static function ( $lookup ) use ( $method ) { return $method === $lookup[0]; } ) );
@@ -1140,7 +1146,7 @@ ck( 'with a provider that offers it, it is ready, the model is the setting, and 
     array( WPCPM_Handbook_Answer::provider_ready(), WPCPM_Handbook_Answer::model(), WPCPM_Handbook_Answer::provider_label() ),
     array( true, $model, 'Google' ) );
 ck( 'the check is kept for twelve hours, keyed by the model\'s name, and holds which provider offers it and nothing of the key',
-    array( $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null, get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ), false !== strpos( serialize( get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), 'test-key-value' ) ),
+    array( $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null, check_kept(), false !== strpos( serialize( get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), 'test-key-value' ) ),
     array( 12 * HOUR_IN_SECONDS, array( 'model' => $model, 'provider' => 'google', 'state' => 'ready', 'status' => 0 ), false ) );
 
 $lookups = $GLOBALS['ai_lookups'];
@@ -1252,7 +1258,7 @@ script();
 $revoked = asked( $question, 15 );
 
 ck( 'a question finds the key refused: the refused sentence, never "cannot write answers yet", nothing sent and nothing counted',
-    array( $revoked['text'], count( $revoked['sources'] ), $GLOBALS['ai_prompts'], get_transient( WPCPM_Handbook_Answer::person_key( 15 ) ), get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ),
+    array( $revoked['text'], count( $revoked['sources'] ), $GLOBALS['ai_prompts'], get_transient( WPCPM_Handbook_Answer::person_key( 15 ) ), check_kept() ),
     array( $refused, 3, array(), false, array( 'model' => $model, 'provider' => '', 'state' => 'refused', 'status' => 401 ) ) );
 
 $GLOBALS['ai_lookups'] = array();
@@ -1280,7 +1286,7 @@ foreach ( array(
 	$GLOBALS['ai_lookups'] = array();
 	script();
 	$no_status = asked( $question, 15 );
-	$stored    = get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+	$stored    = check_kept();
 	$kept_for  = $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null;
 	$looked    = count( $GLOBALS['ai_lookups'] );
 

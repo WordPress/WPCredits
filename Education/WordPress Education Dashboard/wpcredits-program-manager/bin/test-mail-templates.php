@@ -395,9 +395,12 @@ ck(
 		'event-canceled-for',
 		'mentor-application-received',
 		'mentor-selected',
+		'mentor-course-reminder',
+		'mentor-closing-reminder',
 		'mentor-more-information',
 		'mentor-declined',
 		'mentor-application-notice',
+		'applications-waiting-weekly',
 		'student-registration-received',
 		'student-registration-account',
 		'student-registration-already',
@@ -459,7 +462,8 @@ $fingerprint = static function ( array $entries ) {
 // And the invitation's link is marked for the body alone, since the mail log keeps subjects (the review of the departments build).
 // The Monday email of follow-ups due says Partnerships where it said Talks, in its last line, its trigger and what its
 // placeholders mean; with those words put back it is as before.
-$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return 'enrollments' !== $entry['module']; } ), array( 'student-registration-confirm' => true ) ) );
+// And the two reminders of the mentors' course are new in the Mentor applications area, and are read word for word below, as is the Monday email of applications, an area of its own.
+$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return ! in_array( $entry['module'], array( 'enrollments', 'all-applications' ), true ); } ), array( 'student-registration-confirm' => true, 'mentor-course-reminder' => true, 'mentor-closing-reminder' => true ) ) );
 // Three sentences name the page an institution's application, or its people, are on, where they named the Institutions
 // screen, which left wp-admin in 1.123.139; with those words put back every template is as before.
 $others_139 = array(
@@ -737,9 +741,14 @@ $shape = array(
 	// more information names nobody and has no placeholder, as its automation had none.
 	'mentor-application-received'   => array( "\n", array( 'verify_link' ), array( 'verify_link', 'applicant_email' ) ),
 	'mentor-selected'               => array( "\n", array( 'course_link' ), array( 'applicant_name', 'course_link' ) ),
+	// The two reminders of the course need its link, and the one before the application closes its day too.
+	'mentor-course-reminder'        => array( "\n", array( 'course_link' ), array( 'applicant_name', 'course_link' ) ),
+	'mentor-closing-reminder'       => array( "\n", array( 'course_link', 'closes_on' ), array( 'applicant_name', 'course_link' ) ),
 	'mentor-more-information'       => array( "\n", array(), array() ),
 	'mentor-declined'               => array( "\n", array(), array( 'applicant_name' ) ),
 	'mentor-application-notice'     => array( "\n", array(), array( 'applicant_name', 'profile_link' ) ),
+	// The applications of every kind (1.123.169): the list needed, in the body alone, since it holds the applicants' names.
+	'applications-waiting-weekly'   => array( "\r\n", array( 'applications' ), array( 'applications' ) ),
 	// The Student registrations (1.123.54): the student's name in the body alone, and the sign-in and
 	// password reset links each needed in the account email, whose point they are.
 	'student-registration-received' => array( "\n", array(), array( 'student_name' ) ),
@@ -1507,6 +1516,53 @@ ck(
 	'the selection asks for a reply when the course is done and names the program\'s address on a line of its own, which no contact address leaves out, so the paragraph reads whole either way',
 	array( false !== strpos( $with_contact['body'], "When you finish the course, please reply to this email to let us know.\nYou can also write to programs@example.test.\n\nOnce we receive your message" ), false !== strpos( $no_contact['body'], "When you finish the course, please reply to this email to let us know.\n\nOnce we receive your message" ), false !== strpos( $no_contact['body'], 'You can also write to' ) ),
 	array( true, true, false )
+);
+// The two reminders of the mentors' course: the owner's texts of 1 January 2027, word for word.
+$reminder_values = array(
+	'applicant_name'  => 'Casey Example',
+	'course_name'     => 'WordPress Credits Mentor\'s Course',
+	'course_link'     => 'https://example.test/mentors-course/?invite=EXAMPLE-NOT-A-REAL-CODE',
+	'closes_on'       => 'March 28, 2027',
+	'program_contact' => 'programs@example.test',
+);
+$first_reminder  = WPCPM_Mail_Templates::render( 'mentor-course-reminder', $reminder_values );
+$second_reminder = WPCPM_Mail_Templates::render( 'mentor-closing-reminder', $reminder_values );
+ck(
+	'the first reminder of the course is the text the owner agreed to, word for word',
+	array( $first_reminder['subject'], $first_reminder['body'] ),
+	array(
+		'WordPress Credits Program - Your mentors\' course',
+		"Hi Casey Example,\n\nYou were selected as a mentor for the WordPress Credits Program. The next step is the WordPress Credits Mentor's Course. It does not show on your WordPress.org profile yet.\n\nOpen the course: https://example.test/mentors-course/?invite=EXAMPLE-NOT-A-REAL-CODE\n\nIf you have finished it, reply to this email and we will check.\n\nIf you can no longer mentor, reply and tell us, and we will close your application. Otherwise it stays open until March 28, 2027.\n\nYou can also write to programs@example.test.",
+	)
+);
+ck(
+	'and so is the second, which names the day the application closes',
+	array( $second_reminder['subject'], $second_reminder['body'] ),
+	array(
+		'WordPress Credits Program - Your mentor application closes soon',
+		"Hi Casey Example,\n\nYour application to mentor in the WordPress Credits Program closes on March 28, 2027. The WordPress Credits Mentor's Course does not show on your WordPress.org profile yet.\n\nTo keep your place, finish the course before that day: https://example.test/mentors-course/?invite=EXAMPLE-NOT-A-REAL-CODE\n\nIf you have finished it, or if something is in the way, reply to this email.\n\nIf you do not have the time now, you do not need to do anything. You can apply again later.\n\nYou can also write to programs@example.test.",
+	)
+);
+ck(
+	'with no contact address set, each leaves its last line out and the rest stands',
+	array_map(
+		static function ( $id ) use ( $reminder_values ) {
+			return WPCPM_Mail_Templates::render( $id, array_merge( $reminder_values, array( 'program_contact' => '' ) ) )['body'];
+		},
+		array( 'mentor-course-reminder', 'mentor-closing-reminder' )
+	),
+	array(
+		str_replace( "\n\nYou can also write to programs@example.test.", '', $first_reminder['body'] ),
+		str_replace( "\n\nYou can also write to programs@example.test.", '', $second_reminder['body'] ),
+	)
+);
+ck(
+	'the day it closes is a placeholder of those two alone, and its example is a day written out in the site\'s format',
+	array(
+		array_keys( array_filter( WPCPM_Mail_Templates::all(), static function ( $email ) { return isset( $email['placeholders']['closes_on'] ); } ) ),
+		WPCPM_Mail_Templates::example_values( 'mentor-closing-reminder' )['closes_on'],
+	),
+	array( array( 'mentor-course-reminder', 'mentor-closing-reminder' ), wp_date( 'F j, Y', ( new DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+14 days' )->getTimestamp() ) )
 );
 ck(
 	'a sponsor\'s uploaded agreement links the agreements that wait, as its email does, and a sponsor application the application itself: on the Sponsors screen until that screen has moved',

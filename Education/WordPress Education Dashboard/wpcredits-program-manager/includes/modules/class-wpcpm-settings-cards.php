@@ -184,7 +184,7 @@ final class WPCPM_Settings_Cards {
 	private static function lead( $set ) {
 		$leads = array(
 			'public-forms'          => __( 'Which forms on the site people outside the program can send. A closed form says on its page that it is closed.', 'wpcredits-program-manager' ),
-			'who-is-emailed'        => __( 'Who gets an email when something new arrives.', 'wpcredits-program-manager' ),
+			'who-is-emailed'        => __( 'Who gets an email when something new arrives, and after how many days the site reminds them.', 'wpcredits-program-manager' ),
 			'student-mentor-emails' => __( 'Which emails the site sends to them by itself.', 'wpcredits-program-manager' ),
 			'mail-contact'          => __( 'The address every email names for questions, in its signature and footer.', 'wpcredits-program-manager' ),
 			'students-on-program'   => __( 'Which statuses make a student current, which make a student past, and what happens to the account of a student who leaves.', 'wpcredits-program-manager' ),
@@ -194,7 +194,7 @@ final class WPCPM_Settings_Cards {
 			'mentors-on-program'    => __( 'Where a mentor lands after logging in, whether mentors are asked for their hours, how many students one mentor takes, and what happens when a mentor stops.', 'wpcredits-program-manager' ),
 			'areas'                 => __( 'Which Administrator a new institution goes to: its country\'s first, then its region\'s.', 'wpcredits-program-manager' ),
 			'school-accounts'       => __( 'What an institution\'s people can do here, and what happens when it leaves.', 'wpcredits-program-manager' ),
-			'agreements-reports'    => __( 'When an agreement is overdue, and when semester reports are drafted.', 'wpcredits-program-manager' ),
+			'agreements-reports'    => __( 'Where the agreement\'s wording is, and when semester reports are drafted.', 'wpcredits-program-manager' ),
 			'sponsor-accounts'      => __( 'What a sponsor\'s people see and keep, and the limits for logos and codes.', 'wpcredits-program-manager' ),
 			'sponsor-tools'         => __( 'Where the sponsors\' live offers are shown, each with its claim button.', 'wpcredits-program-manager' ),
 			'sponsor-tiers'         => __( 'Whether the sponsor tiers count, and from which day.', 'wpcredits-program-manager' ),
@@ -716,7 +716,7 @@ final class WPCPM_Settings_Cards {
 	}
 
 	/**
-	 * Who is emailed: the five lists.
+	 * Who is emailed: the five lists, then the days after which the site reminds them, of agreements and of applications.
 	 *
 	 * @param array $settings Current settings.
 	 */
@@ -750,6 +750,23 @@ final class WPCPM_Settings_Cards {
 			self::people( $name, $list[0], $list[1], isset( $settings[ $name ] ) ? (string) $settings[ $name ] : '' );
 		}
 
+		echo '</div><div class="wpcpm-settings__columns wpcpm-settings__columns--two">';
+		self::number(
+			'agreement_review_days',
+			__( 'Remind about agreements after (days)', 'wpcredits-program-manager' ),
+			__( 'From 1 to 60. A reminder goes out every day while a signed agreement waits longer. Institutions and sponsors are told this number of working days.', 'wpcredits-program-manager' ),
+			1,
+			60,
+			(int) $settings['agreement_review_days']
+		);
+		self::number(
+			'application_remind_days',
+			__( 'Remind about applications after (days)', 'wpcredits-program-manager' ),
+			__( 'From 1 to 60. Monday\'s email names those that waited longer. Each goes to the list of its kind, or only to the institution\'s own Administrator if it has one.', 'wpcredits-program-manager' ),
+			1,
+			60,
+			(int) $settings['application_remind_days']
+		);
 		echo '</div>';
 	}
 
@@ -1000,7 +1017,8 @@ final class WPCPM_Settings_Cards {
 	}
 
 	/**
-	 * Mentor applications: what a selected applicant is sent, when they become a mentor and when they lapse.
+	 * Mentor applications: what a selected applicant is sent, when they become a mentor, when they lapse, and whether they
+	 * are reminded of the course before that.
 	 *
 	 * @param array $settings Current settings.
 	 */
@@ -1021,12 +1039,24 @@ final class WPCPM_Settings_Cards {
 		);
 		self::number(
 			'mentor_lapse_days',
-			__( 'Days before a selected application lapses', 'wpcredits-program-manager' ),
-			__( 'From 14 to 365. An applicant who has not completed the course by then moves to Lapsed, and can be selected again.', 'wpcredits-program-manager' ),
+			__( 'Days before a selected application closes', 'wpcredits-program-manager' ),
+			__( 'From 14 to 365. An applicant who has not completed the course by then moves to Closed, and can be selected again. Never before the day an email gave them.', 'wpcredits-program-manager' ),
 			14,
 			365,
 			isset( $settings['mentor_lapse_days'] ) ? (int) $settings['mentor_lapse_days'] : 90
 		);
+		echo '</div><div class="wpcpm-settings__form">';
+		self::box(
+			'mentor_course_reminders',
+			__( 'Email a reminder to selected applicants who have not completed the course', 'wpcredits-program-manager' ),
+			__( 'Two emails at most: one after 14 of the days set above, and one when 14 are left. If fewer than 42 are set, only the second. At most 20 go out in a day.', 'wpcredits-program-manager' ),
+			$settings
+		);
+
+		if ( class_exists( 'WPCPM_Mentor_Reminders' ) ) {
+			printf( '<p class="wpcpm-settings__page">%s</p>', esc_html( WPCPM_Mentor_Reminders::sentence() ) );
+		}
+
 		echo '</div>';
 	}
 
@@ -1120,20 +1150,12 @@ final class WPCPM_Settings_Cards {
 	}
 
 	/**
-	 * Agreements and reports: the days an agreement may wait, where its wording is, and the reports' drafting.
+	 * Agreements and reports: where the agreement's wording is, and the reports' drafting.
 	 *
 	 * @param array $settings Current settings.
 	 */
 	private static function agreements_reports( array $settings ) {
 		echo '<div class="wpcpm-settings__columns wpcpm-settings__columns--two">';
-		self::number(
-			'agreement_review_days',
-			__( 'Days for review', 'wpcredits-program-manager' ),
-			__( 'From 1 to 60. A signed agreement or an application that waits longer is marked overdue, and a reminder about the agreement goes out every night.', 'wpcredits-program-manager' ),
-			1,
-			60,
-			(int) $settings['agreement_review_days']
-		);
 		self::text(
 			'agreement_doc_url',
 			__( 'The agreement\'s wording', 'wpcredits-program-manager' ),

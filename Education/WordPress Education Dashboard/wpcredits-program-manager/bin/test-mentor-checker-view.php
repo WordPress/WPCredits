@@ -312,7 +312,7 @@ ck( 'nobody selected: a check still ends, and says there was nobody to check', a
 start_over();
 selected_ones( array( 'Ann' => 'completed', 'Bo' => 'not_completed' ) );
 Runner::run_cron();
-ck( 'the daily check goes by all the site kept, as before', array_column( WPCPM_Mentor_Checker_Profile::$read, 1 ), array( true, true ) );
+ck( 'the daily check reads again each applicant who had not completed the course, as a check a person starts does', array_column( WPCPM_Mentor_Checker_Profile::$read, 1 ), array( WPCPM_Mentor_Checker_Profile::KEPT_COMPLETED, WPCPM_Mentor_Checker_Profile::KEPT_COMPLETED ) );
 ck( '  and the page says that it was the daily check', 1 === preg_match( '#The daily check of \w+ \d+, \d{4}[^.]*, 2 hours ago: 2 people checked, 1 ready, 1 not ready, 0 could not be read\.#', plain( seen() ) ), true );
 a_check();
 seen();

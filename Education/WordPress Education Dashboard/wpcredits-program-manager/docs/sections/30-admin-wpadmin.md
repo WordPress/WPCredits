@@ -11,7 +11,7 @@ You decide things on the Administrator Dashboard. In wp-admin, `WPCredits Progra
 | Due | The follow-up date is today or earlier. A closed lead is never due, nor is a school at **Confirmed**, **Student**, **Not Moving Forward** or **SPAM** |
 | Pipeline | The schools at the stages ticked in [[The Advanced tab]] |
 | Held | Kept for an Administrator to look at. Nothing was refused |
-| Lapsed | A selected mentor applicant whose course did not show in time |
+| Closed | A selected mentor applicant whose course did not show in time, or who withdrew |
 | Test | Made for trying things out, and left out of every count |
 | Landing page | The page an account sees after signing in |
 
@@ -61,7 +61,7 @@ Step by step: [[Invite students]], [[Review a registration]], [[Answer a student
 | What | Rule |
 | --- | --- |
 | The list | Opens with those that need you. **All** has every one, except spam |
-| **Course pending** | The line over the list says if the site makes mentors by itself. **Let the daily check make mentors** does that, in [[Settings: mentors]] |
+| **Course pending** | The line over the list says if the site makes mentors by itself. **Let the daily check make mentors** does that, in [[Settings: mentors]]. Each row says when the application closes and when the applicant was last reminded. If the course shows on the profile, the row names no closing day: the application waits until the applicant is made a mentor |
 | **Second opinion**, **Withdraw** | Need a note of 10 to 2,000 characters |
 | An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then press **Send invite** on their page under **Mentors** |
 | *The invitation could not be queued* | They are a mentor, but no email went out. Press **Send invite** on their page under **Mentors** |
@@ -99,7 +99,7 @@ Everything about schools is on the Administrator Dashboard.
 
 | Page | Good to know |
 | --- | --- |
-| **Overview** | Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
+| **Overview** | Each card lists the oldest 50. An agreement is overdue after 3 days, a request after 14. An application that waits longer than 7 days is in the email on Monday, and an institution's is marked overdue |
 | **Accounts** | One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |

@@ -609,7 +609,7 @@ final class WPCPM_Mentor_Applications_View {
 			self::SECOND   => __( 'No application waits for a second opinion.', 'wpcredits-program-manager' ),
 			self::COURSE   => __( 'Nobody is waiting for the course.', 'wpcredits-program-manager' ),
 			self::MADE     => __( 'No application has made a mentor yet.', 'wpcredits-program-manager' ),
-			self::LAPSED   => __( 'No application has lapsed.', 'wpcredits-program-manager' ),
+			self::LAPSED   => __( 'No application has closed.', 'wpcredits-program-manager' ),
 			self::DECLINED => __( 'No application was declined.', 'wpcredits-program-manager' ),
 			self::SPAM     => __( 'No application was taken for spam.', 'wpcredits-program-manager' ),
 		);
@@ -631,7 +631,7 @@ final class WPCPM_Mentor_Applications_View {
 			WPCPM_Mentor_Application::STATE_SECOND   => array( __( 'Second opinion', 'wpcredits-program-manager' ), 'amber' ),
 			WPCPM_Mentor_Application::STATE_SELECTED => array( __( 'Course pending', 'wpcredits-program-manager' ), 'blue' ),
 			WPCPM_Mentor_Application::STATE_ACTIVE   => array( __( 'Made a mentor', 'wpcredits-program-manager' ), 'green' ),
-			WPCPM_Mentor_Application::STATE_LAPSED   => array( __( 'Lapsed', 'wpcredits-program-manager' ), '' ),
+			WPCPM_Mentor_Application::STATE_LAPSED   => array( __( 'Closed', 'wpcredits-program-manager' ), '' ),
 			WPCPM_Mentor_Application::STATE_DECLINED => array( __( 'Declined', 'wpcredits-program-manager' ), '' ),
 			WPCPM_Mentor_Application::STATE_SPAM     => array( __( 'Spam', 'wpcredits-program-manager' ), '' ),
 		);
@@ -673,19 +673,44 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
-	 * The two days of a course that is pending, in as few words as a row of a long list has room for; the application's
-	 * own page has the whole sentence.
+	 * The days of a course that is pending, in as few words as a row of a long list has room for; the application's own
+	 * page has the whole sentence. One whose days have not started, or whose course shows, has no day it closes, and the
+	 * row names none.
 	 *
 	 * @param array $row A row of `read()`.
 	 * @return string
 	 */
 	private static function course_days( array $row ): string {
-		return sprintf(
-			/* translators: 1: the day the applicant was selected, 2: the day the application lapses. */
-			__( 'Selected %1$s, lapses %2$s', 'wpcredits-program-manager' ),
-			WPCPM_Dates::day( WPCPM_Mentor_Application::last_at( $row['id'], WPCPM_Mentor_Application::EVENT_SELECTED ) ),
-			WPCPM_Dates::day( WPCPM_Mentor_Application_Queue::lapse_day( $row['post'] ) )
-		);
+		$selected = WPCPM_Dates::day( WPCPM_Mentor_Application::last_at( $row['id'], WPCPM_Mentor_Application::EVENT_SELECTED ) );
+		$closes   = WPCPM_Mentor_Application::closes_at( $row['post'] );
+
+		if ( 0 === $closes ) {
+			/* translators: %s: the day the applicant was selected. */
+			return sprintf( __( 'Selected %s', 'wpcredits-program-manager' ), $selected );
+		}
+
+		$by = WPCPM_Mentor_Application::closes_by( $row['post'] );
+
+		if ( $by > 0 ) {
+			/* translators: 1: the day the applicant was selected, 2: the last day the application closes on, its closing day being over. */
+			return sprintf( __( 'Selected %1$s, closes by %2$s', 'wpcredits-program-manager' ), $selected, WPCPM_Dates::day( $by ) );
+		}
+
+		/* translators: 1: the day the applicant was selected, 2: the day the application closes. */
+		return sprintf( __( 'Selected %1$s, closes %2$s', 'wpcredits-program-manager' ), $selected, WPCPM_Dates::day( $closes ) );
+	}
+
+	/**
+	 * When somebody whose course is pending was last reminded of it, since their last selection.
+	 *
+	 * @param array $row A row of `read()`.
+	 * @return string '' while nobody was.
+	 */
+	private static function reminded( array $row ): string {
+		$at = WPCPM_Mentor_Reminders::reminded_at( $row['post'] );
+
+		/* translators: %s: the day of the last reminder email. */
+		return $at > 0 ? sprintf( __( 'Reminded %s', 'wpcredits-program-manager' ), WPCPM_Dates::day( $at ) ) : '';
 	}
 
 	/**
@@ -726,8 +751,8 @@ final class WPCPM_Mentor_Applications_View {
 			$lines = array_merge( $lines, array_column( self::marks( $row ), 0 ) );
 		} elseif ( self::COURSE === $row['set'] ) {
 			$course  = WPCPM_Mentor_Application_Queue::course_lines( $row['post'] );
-			$check   = WPCPM_Mentor_Application::last_check( $row['post'] );
-			$lines[] = 'completed' === ( $check['state'] ?? '' ) ? $course['check'] : '';
+			$lines[] = self::reminded( $row );
+			$lines[] = WPCPM_Mentor_Application::course_shows( $row['post'] ) ? $course['check'] : '';
 			$lines[] = $course['problem'] ?? '';
 		}
 
@@ -789,7 +814,7 @@ final class WPCPM_Mentor_Applications_View {
 			self::COURSE   => __( 'Course pending', 'wpcredits-program-manager' ),
 			self::ALL      => __( 'All', 'wpcredits-program-manager' ),
 			self::MADE     => __( 'Made a mentor', 'wpcredits-program-manager' ),
-			self::LAPSED   => __( 'Lapsed', 'wpcredits-program-manager' ),
+			self::LAPSED   => __( 'Closed', 'wpcredits-program-manager' ),
 			self::DECLINED => __( 'Declined', 'wpcredits-program-manager' ),
 			self::SPAM     => __( 'Spam', 'wpcredits-program-manager' ),
 		);
@@ -1367,7 +1392,7 @@ final class WPCPM_Mentor_Applications_View {
 				'button' => sprintf( __( 'Make %s a mentor', 'wpcredits-program-manager' ), $row['name'] ),
 			),
 			'withdraw' => array(
-				'says'   => __( 'For an applicant who wrote that they are not going on. The application moves to Lapsed, and nothing is sent.', 'wpcredits-program-manager' ),
+				'says'   => __( 'For an applicant who wrote that they are not going on. The application moves to Closed, and nothing is sent.', 'wpcredits-program-manager' ),
 				'button' => __( 'Withdraw the application', 'wpcredits-program-manager' ),
 			),
 		);
@@ -1449,6 +1474,10 @@ final class WPCPM_Mentor_Applications_View {
 					? __( 'Select for the course, Ask for more information and Decline email the applicant. Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.', 'wpcredits-program-manager' )
 					: __( 'Second opinion and Mark as spam send nothing. The site asks you to confirm each one first.', 'wpcredits-program-manager' );
 			case self::COURSE:
+				if ( WPCPM_Mentor_Activation::enabled() && WPCPM_Mentor_Application::course_shows( $row['post'] ) ) {
+					return __( 'The course shows on the applicant\'s WordPress.org profile. Press The course is completed to make them a mentor.', 'wpcredits-program-manager' );
+				}
+
 				return WPCPM_Mentor_Activation::enabled() ? __( 'The site looks for the course on the applicant\'s WordPress.org profile every day, and makes them a mentor when it shows. Press The course is completed if you know already.', 'wpcredits-program-manager' ) : '';
 			case self::LAPSED:
 			case self::DECLINED:

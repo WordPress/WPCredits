@@ -9931,6 +9931,12 @@ $exact = array_column( of_group( export_all( 'zdzblo@example.org' )['items'], $a
 
 ck( 'an application whose stored hash is one the database finds but is not the address\'s own hash is not the person\'s', $exact, array( $apps_all . '-901', $apps_all . '-902' ) );
 
+// An application whose days ran out is closed, in its state and in its history, whatever the store calls it.
+wpcpm_test_lists_world();
+wpcpm_test_application( 905, 'lapsed', array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.org' ), '2026-12-02 07:00:00', array( array( 'event' => 'lapsed', 'at' => (int) strtotime( '2026-12-20 07:00:00 UTC' ), 'actor' => 0, 'note' => '' ) ), 'MAPP-2026-0905' );
+$shut = export_all( 'zdzblo@example.org' )['items'];
+ck( 'an application whose days ran out says Closed for its state and closed in its history', array( lines( item_of( $shut, $apps_all . '-905' ) )[2] ?? '', lines( item_of( $shut, $hist_all . '-905-1' ) ) ), array( 'State: Closed', array( 'Reference: MAPP-2026-0905', 'When: 2026-12-20 07:00 UTC', 'What: closed' ) ) );
+
 // The three events about the mentor's record, stored in the words of the old base, are said in the review queue's words.
 wpcpm_test_lists_world();
 $whats_of = static function ( $state ) use ( $hist_all ) {

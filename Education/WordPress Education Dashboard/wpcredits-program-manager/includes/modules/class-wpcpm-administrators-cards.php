@@ -2971,7 +2971,8 @@ final class WPCPM_Administrators_Cards {
 	/**
 	 * The syncs, the outcome figures' weekly read among them, whether Automatic sync is on, the private
 	 * storage probe, the latest email and the last day's failures from the email log (and whether the
-	 * log's table is there yet), and the invitation run.
+	 * log's table is there yet), the invitation run, and the AI provider and the daily mentor check
+	 * (`WPCPM_Site_Checks`).
 	 *
 	 * @return array
 	 */
@@ -3049,6 +3050,7 @@ final class WPCPM_Administrators_Cards {
 				'run'    => WPCPM_Mail::run(),
 				'queued' => (int) WPCPM_Mail::queued(),
 			),
+			'checks'    => class_exists( 'WPCPM_Site_Checks' ) ? WPCPM_Site_Checks::read() : array(),
 		);
 	}
 
@@ -5166,7 +5168,8 @@ final class WPCPM_Administrators_Cards {
 	 * sync at all no table is drawn, where today drew one with no row.
 	 *
 	 * Once the site keeps the institutions' record the row of their check runs it, and stops it while it goes, and the
-	 * storage test has the last row, with what it found and its own Run now (`run_form()`, 1.123.139).
+	 * storage test has a row under them, with what it found and its own Run now (`run_form()`, 1.123.139). The AI provider
+	 * and the daily mentor check have the last two (`WPCPM_Site_Checks`).
 	 *
 	 * @param array[]   $syncs  `health()`'s `syncs`.
 	 * @param WP_User[] $locked Accounts the roster's refusal ceiling locked today.
@@ -5181,7 +5184,9 @@ final class WPCPM_Administrators_Cards {
 				'header' => $header,
 			);
 		};
-		$sync   = $column( 'sync', self::site_keeps_all() ? __( 'Task', 'wpcredits-program-manager' ) : __( 'Sync', 'wpcredits-program-manager' ), 'text', 'row' );
+		$checks = empty( $health['checks'] ) ? array() : WPCPM_Site_Checks::rows( (array) $health['checks'] );
+		// With the two checks in the table not every row is a sync, whoever keeps the records.
+		$sync   = $column( 'sync', self::site_keeps_all() || array() !== $checks ? __( 'Task', 'wpcredits-program-manager' ) : __( 'Sync', 'wpcredits-program-manager' ), 'text', 'row' );
 		$state  = $column( 'state', __( 'State', 'wpcredits-program-manager' ), 'text' );
 		$last   = $column( 'last', __( 'Last run', 'wpcredits-program-manager' ), 'date' );
 		$next   = $column( 'next', __( 'Next run', 'wpcredits-program-manager' ), 'date' );
@@ -5194,14 +5199,14 @@ final class WPCPM_Administrators_Cards {
 		$probe  = isset( $health['probe'] ) ? (array) $health['probe'] : array();
 
 		if ( ! empty( $syncs ) ) {
-			// By the rules about 814px as a table (two dates with their times at about 214px each, a token at least 164px,
-			// the sync, the state and Open): more than a main area of 800px holds, so it stacks under 880px (Task 18f,
-			// fix round 3).
+			// Two dates with their times at about 214px each, a token at least 164px, the sync, the state and Open: with the
+			// words of the two checks at fault about 891px, measured, more than a main area of 880px holds, so it stacks
+			// under 936px.
 			$out = WPCPM_UI::table_open(
 				array( $sync, $state, $last, $next, $error, $action ),
 				array(
 					'labelledby' => self::title_id( 'health' ),
-					'wide'       => true,
+					'wide'       => 936,
 				)
 			);
 
@@ -5254,6 +5259,36 @@ final class WPCPM_Administrators_Cards {
 					. WPCPM_UI::cell( $next, esc_html( $unset ), 'empty' )
 					. WPCPM_UI::cell( $error, esc_html( (string) ( $probe['error'] ?? '' ) ) )
 					. WPCPM_UI::cell( $action, self::run_form( WPCPM_Institutions::ACTION_PROBE, __( 'Run now', 'wpcredits-program-manager' ), __( 'Testing', 'wpcredits-program-manager' ), $name ) )
+					. WPCPM_UI::row_close();
+			}
+
+			foreach ( $checks as $check ) {
+				$ran = 0 === $check['last'] ? '' : esc_html( self::when_whole( $check['last'] ) );
+
+				if ( $check['ok'] > 0 ) {
+					/* translators: %s: a date and time. */
+					$ran .= WPCPM_UI::cell_sub( sprintf( __( 'The last that ended well: %s', 'wpcredits-program-manager' ), self::when_whole( $check['ok'] ) ) );
+				}
+
+				$out .= WPCPM_UI::row_open()
+					. WPCPM_UI::cell( $sync, esc_html( $check['name'] ) . ( '' === $check['sub'] ? '' : WPCPM_UI::cell_sub( $check['sub'] ) ) )
+					. WPCPM_UI::cell( $state, $check['state'] )
+					// Not on record is not never: the cell is empty.
+					. WPCPM_UI::cell( $last, $ran )
+					. WPCPM_UI::cell( $next, esc_html( 0 === $check['next'] ? $unset : self::when_whole( $check['next'] ) ), 0 === $check['next'] ? 'empty' : '' )
+					. WPCPM_UI::cell( $error, esc_html( $check['error'] ) )
+					. WPCPM_UI::cell(
+						$action,
+						WPCPM_UI::button(
+							array(
+								'label'   => __( 'Open', 'wpcredits-program-manager' ),
+								'kind'    => 'quiet',
+								'href'    => $check['href'],
+								'context' => $check['name'],
+								'side'    => 'front',
+							)
+						)
+					)
 					. WPCPM_UI::row_close();
 			}
 
@@ -5817,32 +5852,35 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * What of the site's own work needs a look, as `health()` read it: the scheduled tasks, whether the check on who is
-	 * online is missing, and whether the storage test failed. The card's row counts it (`health_row()`), and Overview's
+	 * What of the site's own work needs a look, as `health()` read it: the scheduled tasks, the daily mentor check among
+	 * them, whether the AI provider does not answer, whether the check on who is online is missing, and whether the
+	 * storage test failed. The card's row counts it (`health_row()`), and Overview's
 	 * line says it (`WPCPM_Overview_Lines`), so the two cannot disagree. Automatic sync is on when `health()` did not say,
 	 * as the setting is by default.
 	 *
 	 * @param array $health What `health()` returned.
-	 * @return array{tasks: int, state: string, failed: bool, online: bool, storage: bool} How many tasks, the phrase that
-	 *               says so, whether the last run of one of them failed, whether the online list is off, and whether
-	 *               stored agreements can be downloaded.
+	 * @return array{tasks: int, state: string, failed: bool, provider: bool, online: bool, storage: bool} How many tasks,
+	 *               the phrase that says so, whether the last run of one of them failed, whether the AI provider does not
+	 *               answer, whether the online list is off, and whether stored agreements can be downloaded.
 	 */
 	public static function health_look( array $health ): array {
 		$syncs  = isset( $health['syncs'] ) ? (array) $health['syncs'] : array();
-		$row    = self::syncs_row( $syncs, ! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] ) );
-		$failed = isset( $syncs['outcome_figures'] ) && 'failed' === self::figures_look();
+		$checks = empty( $health['checks'] ) ? array() : WPCPM_Site_Checks::looks( (array) $health['checks'] );
+		$row    = self::syncs_row( $syncs, ! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] ), ! empty( $checks['mentors'] ) );
+		$failed = ! empty( $checks['failed'] ) || ( isset( $syncs['outcome_figures'] ) && 'failed' === self::figures_look() );
 
 		foreach ( self::syncs_in_sight( $syncs ) as $key => $sync ) {
 			$failed = $failed || ( 'outcome_figures' !== $key && is_array( $sync ) && '' !== trim( (string) ( $sync['progress']['error'] ?? '' ) ) );
 		}
 
 		return array(
-			'tasks'   => $row['count'],
-			'state'   => $row['state'],
-			'failed'  => $failed,
-			'online'  => '' !== WPCPM_Presence::health_line(),
+			'tasks'    => $row['count'],
+			'state'    => $row['state'],
+			'failed'   => $failed,
+			'provider' => ! empty( $checks['provider'] ),
+			'online'   => '' !== WPCPM_Presence::health_line(),
 			// Whether the test can be run on this card (`runs`) is no part of it: a failure holds wherever it is run.
-			'storage' => ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ),
+			'storage'  => ! empty( $health['probe']['time'] ) && 'served' === ( $health['probe']['verdict'] ?? '' ),
 		);
 	}
 
@@ -5860,7 +5898,8 @@ final class WPCPM_Administrators_Cards {
 	 * The Syncs and health card's row, from `health_look()`: the badge's number and the phrase, which the syncs tile counts
 	 * too. A failed storage test is one more to look at, and a red tag says it on the row: stored agreements can be
 	 * downloaded until the web host blocks the folder. A missing check on who is online is one more too, in an amber tag,
-	 * since what it switches off is not open to anybody. A row holds one tag, and the storage test's comes first.
+	 * since what it switches off is not open to anybody, and so is an AI provider that does not answer. A row holds one tag:
+	 * the storage test's comes first, then the online list's.
 	 *
 	 * @param array $health What `health()` returned.
 	 * @return array{count: int, state: string, tag: array|null} As `syncs_row()` answers, with the row's tag.
@@ -5868,6 +5907,13 @@ final class WPCPM_Administrators_Cards {
 	private static function health_row( array $health ) {
 		$look = self::health_look( $health );
 		$tag  = null;
+
+		if ( $look['provider'] ) {
+			$tag = array(
+				'words' => __( 'AI not answering', 'wpcredits-program-manager' ),
+				'tone'  => 'amber',
+			);
+		}
 
 		if ( $look['online'] ) {
 			$tag = array(
@@ -5884,7 +5930,7 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		return array(
-			'count' => $look['tasks'] + (int) $look['online'] + (int) $look['storage'],
+			'count' => $look['tasks'] + (int) $look['provider'] + (int) $look['online'] + (int) $look['storage'],
 			'state' => $look['state'],
 			'tag'   => $tag,
 		);
@@ -5909,11 +5955,16 @@ final class WPCPM_Administrators_Cards {
 	 * The rule for an audience's sync is `sync_needs_look()`, which Claude access (1.123.30) asks for each
 	 * sync too.
 	 *
-	 * @param array $syncs `health()`'s `syncs`, each with `last` and `progress`.
-	 * @param bool  $auto  Whether Automatic sync is on.
+	 * The daily mentor check is one more that needs a look when `WPCPM_Site_Checks` says so. It is a scheduled task and no
+	 * sync, so beside a sync that needs one the row counts scheduled tasks; and it may be late with no error, so the row
+	 * never says then that the tasks it counts report one.
+	 *
+	 * @param array $syncs   `health()`'s `syncs`, each with `last` and `progress`.
+	 * @param bool  $auto    Whether Automatic sync is on.
+	 * @param bool  $mentors Whether the daily mentor check needs a look.
 	 * @return array{count: int, state: string} The badge's number and the row's phrase.
 	 */
-	private static function syncs_row( array $syncs, $auto ) {
+	private static function syncs_row( array $syncs, $auto, bool $mentors = false ) {
 		$look    = 0;
 		$figures = '';
 
@@ -5929,14 +5980,23 @@ final class WPCPM_Administrators_Cards {
 			}
 		}
 
-		$count = $look + ( '' === $figures ? 0 : 1 );
+		$count = $look + ( '' === $figures ? 0 : 1 ) + (int) $mentors;
 
-		if ( empty( $syncs ) ) {
+		if ( empty( $syncs ) && ! $mentors ) {
 			$state = '';
-		} elseif ( 0 === $look && '' !== $figures ) {
+		} elseif ( 0 === $look && '' !== $figures && ! $mentors ) {
 			$state = self::figures_phrase( $figures, $auto );
 		} elseif ( self::site_keeps_all() ) {
-			$state = self::tasks_phrase( $count, (bool) $auto, '' !== $figures );
+			$state = self::tasks_phrase( $count, (bool) $auto, '' !== $figures || $mentors );
+		} elseif ( $mentors ) {
+			$state = sprintf(
+				$auto
+					/* translators: %s: how many scheduled tasks need a look: the syncs that do, and the daily mentor check. */
+					? _n( '%s scheduled task needs a look', '%s scheduled tasks need a look', $count, 'wpcredits-program-manager' )
+					/* translators: %s: how many scheduled tasks need a look while Automatic sync is off: the syncs that do, and the daily mentor check. */
+					: _n( 'Automatic sync is off; %s scheduled task needs a look', 'Automatic sync is off; %s scheduled tasks need a look', $count, 'wpcredits-program-manager' ),
+				number_format_i18n( $count )
+			);
 		} elseif ( ! $auto ) {
 			if ( 0 === $count ) {
 				$state = __( 'Automatic sync is off', 'wpcredits-program-manager' );
@@ -5979,7 +6039,8 @@ final class WPCPM_Administrators_Cards {
 	 *
 	 * @param int  $count   How many need a look.
 	 * @param bool $auto    Whether the check runs by itself.
-	 * @param bool $figures Whether the outcome figures' read is one of them.
+	 * @param bool $figures Whether one of them may need a look with no error: the outcome figures' read, or the daily
+	 *                      mentor check.
 	 * @return string
 	 */
 	private static function tasks_phrase( $count, $auto, $figures ) {

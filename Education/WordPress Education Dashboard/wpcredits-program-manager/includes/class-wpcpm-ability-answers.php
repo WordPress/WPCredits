@@ -3579,7 +3579,7 @@ class WPCPM_Ability_Answers {
 						'type'        => 'string',
 						'enum'        => array( 'open', 'selected', 'lapsed' ),
 						'default'     => 'open',
-						'description' => __( 'Which applications to list: `open` (the default) for those in the queue, new, held, asked for more information or waiting for a second opinion; `selected` for those waiting for the course; `lapsed` for those that lapsed. An application filed as spam, declined or already made a mentor is never listed.', 'wpcredits-program-manager' ),
+						'description' => __( 'Which applications to list: `open` (the default) for those in the queue, new, held, asked for more information or waiting for a second opinion; `selected` for those waiting for the course; `lapsed` for those that closed. An application filed as spam, declined or already made a mentor is never listed.', 'wpcredits-program-manager' ),
 					),
 					'limit' => array(
 						'type'        => 'integer',
@@ -4468,14 +4468,14 @@ class WPCPM_Ability_Answers {
 						'type' => 'string',
 						'enum' => array( 'new', 'held', 'info', 'second', 'selected', 'lapsed' ),
 					),
-					__( 'The application\'s state: `new`, `held` (the form\'s checks held it for a person to read first), `info` (more information was asked for), `second` (a second opinion is wanted), `selected` (waiting for the course) or `lapsed`.', 'wpcredits-program-manager' )
+					__( 'The application\'s state: `new`, `held` (the form\'s checks held it for a person to read first), `info` (more information was asked for), `second` (a second opinion is wanted), `selected` (waiting for the course) or `lapsed` (closed).', 'wpcredits-program-manager' )
 				),
 				'days_in_state'  => self::described(
 					array(
 						'type'    => array( 'integer', 'null' ),
 						'minimum' => 0,
 					),
-					__( 'Whole days since the application entered its state, counted from the history\'s row for the move into the state: for a new one, since it arrived or was put back in the queue; for one asked for more information or a second opinion, since that was asked; for a selected one, since it was selected; for a lapsed one, since it lapsed or was withdrawn. Null when the site holds no time for it.', 'wpcredits-program-manager' )
+					__( 'Whole days since the application entered its state, counted from the history\'s row for the move into the state: for a new one, since it arrived or was put back in the queue; for one asked for more information or a second opinion, since that was asked; for a selected one, since it was selected; for a closed one, since it closed or was withdrawn. Null when the site holds no time for it.', 'wpcredits-program-manager' )
 				),
 				'country'        => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The country the applicant chose from the form\'s list; null when none was chosen, when what the application holds is not on the form\'s list, and while the site\'s list of countries has not been synced.', 'wpcredits-program-manager' ) ),
 				'languages'      => array(
@@ -4516,7 +4516,7 @@ class WPCPM_Ability_Answers {
 					array(
 						'open'     => self::integer( __( 'How many applications are open (new, held, asked for more information or waiting for a second opinion), the number the Administrator Dashboard prints.', 'wpcredits-program-manager' ) ),
 						'selected' => self::integer( __( 'How many applications are selected and waiting for the course.', 'wpcredits-program-manager' ) ),
-						'lapsed'   => self::integer( __( 'How many applications have lapsed.', 'wpcredits-program-manager' ) ),
+						'lapsed'   => self::integer( __( 'How many applications have closed.', 'wpcredits-program-manager' ) ),
 					),
 					null,
 					__( 'How many applications are in each state asked about, whichever one is listed.', 'wpcredits-program-manager' )

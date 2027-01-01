@@ -51,6 +51,15 @@ class WPCPM_Mentor_Checker_Runner {
 	const AGAIN_HOOK  = 'wpcpm_checker_daily_again';
 	const AGAIN_AFTER = 10 * MINUTE_IN_SECONDS;
 
+	/** The record of the daily runs alone, for Site checks (`daily()`): a person's own check never writes it. */
+	const DAILY_KEY = 'wpcpm_checker_daily';
+
+	/**
+	 * The longest a run can take: its queue is gone after `QUEUE_TTL`, and it has as long again for the batch it was at,
+	 * 25 people at most and less than `LOCK_TTL` for each, and for the views after it.
+	 */
+	const LONGEST = 2 * self::QUEUE_TTL;
+
 	/** What started a run, kept with it: the daily check, or a person on the checker's page. Any other start keeps ''. */
 	const BY_DAILY  = 'daily';
 	const BY_PERSON = 'person';
@@ -445,6 +454,11 @@ class WPCPM_Mentor_Checker_Runner {
 			return new WP_Error( 'wpcpm_checker_running', __( 'Nothing was started: a check is running already. Open the Mentor Status Checker again to see how far it is.', 'wpcredits-program-manager' ) );
 		}
 
+		if ( self::BY_DAILY === $by ) {
+			// This one has the lock, so one that began before and has no end is dead, whatever its age.
+			self::note_daily( array( 'started' => time() ) + self::closed( self::daily(), time() ) );
+		}
+
 		$found = $this->get_mentors_to_check();
 
 		if ( is_wp_error( $found ) ) {
@@ -595,7 +609,9 @@ class WPCPM_Mentor_Checker_Runner {
 	 * Check a single mentor, optionally promoting them, or, for an application of this site, optionally
 	 * making a mentor of them.
 	 *
-	 * An application's look is kept on it whatever the answer (`WPCPM_Mentor_Application::note_check()`).
+	 * An application's look is kept on it whatever the answer (`WPCPM_Mentor_Application::note_check()`), and the
+	 * application closes on it, so what the site kept of an applicant's profile is used only where the course is there:
+	 * an answer of yesterday kept under today's date would close somebody who completed the course in between.
 	 * Where the course shows and the check applies, the application is made a mentor through
 	 * `WPCPM_Mentor_Activation::activate()`; while Make mentors from applications is off it is `eligible`
 	 * all the same, and says it waits for the switch.
@@ -607,8 +623,8 @@ class WPCPM_Mentor_Checker_Runner {
 	 * @return array Result row.
 	 */
 	public function check_mentor( array $mentor, $apply = false, $use_cache = true ) {
-		$result      = $this->checker->check( $mentor['profile'], $use_cache );
 		$application = isset( $mentor['application'] ) ? (int) $mentor['application'] : 0;
+		$result      = $this->checker->check( $mentor['profile'], $application > 0 && true === $use_cache ? WPCPM_Mentor_Checker_Profile::KEPT_COMPLETED : $use_cache );
 
 		if ( $application > 0 ) {
 			WPCPM_Mentor_Application::note_check( $application, $result['state'], $result['message'] );
@@ -878,6 +894,10 @@ class WPCPM_Mentor_Checker_Runner {
 		$run['is_partial'] = false;
 
 		update_option( self::RESULT_KEY, $run, false );
+
+		if ( self::BY_DAILY === ( $run['by'] ?? '' ) ) {
+			self::note_daily( array( 'read' => time() ) );
+		}
 	}
 
 	/**
@@ -1138,6 +1158,10 @@ class WPCPM_Mentor_Checker_Runner {
 
 		if ( ! empty( $settings['cron_enabled'] ) ) {
 			self::schedule();
+
+			if ( 0 === self::daily()['since'] ) {
+				self::note_daily( array( 'since' => time() ) );
+			}
 		}
 	}
 
@@ -1156,11 +1180,16 @@ class WPCPM_Mentor_Checker_Runner {
 
 	/**
 	 * Take the daily event off the clock, and with it a try that waits: when the check is switched off, when the plugin
-	 * is deactivated, and on uninstall.
+	 * is deactivated, and on uninstall. The time the daily runs are kept from goes with them, so the days without the
+	 * check are never counted as days on which none ended well.
 	 */
 	public static function unschedule() {
 		wp_clear_scheduled_hook( self::CRON_HOOK );
 		wp_clear_scheduled_hook( self::AGAIN_HOOK );
+
+		if ( self::daily()['since'] > 0 ) {
+			self::note_daily( array( 'since' => 0 ) );
+		}
 	}
 
 	/**
@@ -1172,6 +1201,109 @@ class WPCPM_Mentor_Checker_Runner {
 		$times = array_filter( array( (int) wp_next_scheduled( self::CRON_HOOK ), (int) wp_next_scheduled( self::AGAIN_HOOK ) ) );
 
 		return array() === $times ? 0 : min( $times );
+	}
+
+	/**
+	 * What is kept of the daily runs, and of them alone: `get_last_run()` holds the last check of any kind, so a check a
+	 * person starts would hide a daily one that failed.
+	 *
+	 * @return array{since: int, started: int, read: int, ok: int, failed: int, why: string} From when they are kept, which a
+	 *               switch off and on begins again; when the last one began, and when one last had read everybody; when the
+	 *               last one ended well and when the last one failed, 0 for none on record; and why that one failed
+	 *               (`why_failed()`, `closed()`), or ''. One that began after both has not ended yet.
+	 */
+	public static function daily(): array {
+		$kept = get_option( self::DAILY_KEY, array() );
+		$kept = is_array( $kept ) ? $kept : array();
+
+		return self::closed(
+			array(
+				'since'   => (int) ( $kept['since'] ?? 0 ),
+				'started' => (int) ( $kept['started'] ?? 0 ),
+				'read'    => (int) ( $kept['read'] ?? 0 ),
+				'ok'      => (int) ( $kept['ok'] ?? 0 ),
+				'failed'  => (int) ( $kept['failed'] ?? 0 ),
+				'why'     => (string) ( $kept['why'] ?? '' ),
+			),
+			time() - self::LONGEST
+		);
+	}
+
+	/**
+	 * The record with a dead run told as one that failed, when it began. A fatal error, the time limit or a server that
+	 * stopped ends a run without a word, so its start with no end is all that is left of it.
+	 *
+	 * @param array $daily  `daily()`'s keys.
+	 * @param int   $before A run that began before this time and has no end is dead.
+	 * @return array The same keys.
+	 */
+	private static function closed( array $daily, int $before ): array {
+		if ( $daily['started'] >= $before || $daily['started'] <= max( $daily['ok'], $daily['failed'] ) ) {
+			return $daily;
+		}
+
+		$daily['failed'] = $daily['started'];
+		$daily['why']    = $daily['read'] >= $daily['started'] ? 'error' : 'stopped';
+
+		return $daily;
+	}
+
+	/**
+	 * Change something in the record of the daily runs. It is read on every request (`register_cron()`), so it is loaded
+	 * with the other options.
+	 *
+	 * @param array $changed Keys of `daily()` and their new values.
+	 */
+	private static function note_daily( array $changed ) {
+		update_option( self::DAILY_KEY, array_merge( self::daily(), $changed ), true );
+	}
+
+	/**
+	 * Why a daily run failed, as a word that holds no address and no name: what a service answers may hold either, and
+	 * `WPCPM_Site_Checks` has a sentence for each word.
+	 *
+	 * A run that could read nobody's profile, or fewer than half of them, ends as one that found nobody, and is a failure
+	 * all the same. Otherwise the ones it could not read are under Could not be read on the checker's page, and the run
+	 * ended well. So did one that took everybody else's answer from an Administrator's check of the same day.
+	 *
+	 * @param array|WP_Error $result What `run_all()` answered.
+	 * @return string `profiles`, `most`, `mentors` or `stopped`; '' for a run that ended well. `closed()` adds `error`, for
+	 *                one that died after it had read everybody.
+	 */
+	private static function why_failed( $result ): string {
+		if ( is_wp_error( $result ) ) {
+			// The one other error is that of the list of mentors kept elsewhere, with nobody else to check
+			// (`get_mentors_to_check()`).
+			return 'wpcpm_checker_queue_missing' === $result->get_error_code() ? 'stopped' : 'mentors';
+		}
+
+		if ( '' !== (string) $result['airtable_error'] ) {
+			return 'mentors';
+		}
+
+		$asked  = 0;
+		$silent = 0;
+
+		foreach ( $result['rows'] as $row ) {
+			if ( 'no_username' === $row['state'] ) {
+				continue;
+			}
+
+			// An answer kept from an earlier check was read too: only an answer is ever kept
+			// (`WPCPM_Mentor_Checker_Profile::check()`).
+			++$asked;
+
+			// No page of it at all: one whose history is too long to read to its end was answered.
+			if ( 'error' === $row['state'] && 0 === (int) $row['pages'] ) {
+				++$silent;
+			}
+		}
+
+		if ( 2 * $silent <= $asked ) {
+			return '';
+		}
+
+		return $silent === $asked ? 'profiles' : 'most';
 	}
 
 	/**
@@ -1208,6 +1340,9 @@ class WPCPM_Mentor_Checker_Runner {
 	 *
 	 * Refused because another check runs, it books one more try and fires neither action: the day's check is late, not
 	 * failed. A try that meets another check books the next, so the check of the day is made once the other one is over.
+	 *
+	 * Once the check is over it closes the applications that are due, each by its own look, so one that is due closes on
+	 * the day its page and its emails name, and not with the daily run of the day after.
 	 */
 	public static function run_cron() {
 		if ( self::frozen() ) {
@@ -1229,6 +1364,19 @@ class WPCPM_Mentor_Checker_Runner {
 			wp_schedule_single_event( time() + self::AGAIN_AFTER, self::AGAIN_HOOK );
 			return;
 		}
+
+		$why = self::why_failed( $result );
+
+		self::note_daily(
+			'' === $why
+				? array( 'ok' => time() )
+				: array(
+					'failed' => time(),
+					'why'    => $why,
+				)
+		);
+
+		WPCPM_Mentor_Application::lapse();
 
 		if ( is_wp_error( $result ) ) {
 			/**

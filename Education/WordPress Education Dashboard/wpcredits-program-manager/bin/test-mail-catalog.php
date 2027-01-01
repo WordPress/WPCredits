@@ -95,7 +95,7 @@ WPCPM_Mail_Catalog::emails();
 WPCPM_Mail_Catalog::label( 'enrollment-registered' );
 ck( 'and keeps its list for the request: reading it again asks the tracks nothing more', WPCPM_Tracks::$reads['live'], $live_reads );
 
-ck( 'the catalog names the plugin\'s 75 emails: the 42 contexts it sent before 1.122.19, the institution invitation for an agreement on file, the test of the signature and footer, the 19 Mentor calls emails of their own since 1.122.21, the 4 Institutions and 2 Sponsors emails of their own since 1.122.22, the institution\'s invitation with no sender named, its own since 1.122.23, and the 5 Mentor applications emails since 1.122.31; with the 2 Sponsors emails of a term\'s end, the 27 Sponsor events emails and, since 1.123.18, the Sponsors email of an offer returned with a note, and the 5 Institutions emails about the details of a school of Institutions release 2, and the 1 that tells an Administrator an institution is assigned to them, and, since Institutions release 1, the 2 invitations of a tutor, and, since 1.123.54, the 3 Student registrations emails, and, since 1.123.60, the 3 Quiet students emails, and, since 1.123.64, the 2 Student interests emails, and the mentor\'s email about a new student, and, since Institutions release 2, the Monday email of follow-ups due, and, since 1.123.103, the mentor\'s email of a student\'s question from Need help?, and the Enrollments area\'s 5 emails about a student\'s enrollment and its welcome for each live track, 2 here, and the email that asks a student to confirm the address of a registration, 132', count( array_filter( $emails, function ( $e ) { return ! in_array( $e['module'], array( 'wordpress', 'two-factor' ), true ); } ) ), 132 );
+ck( 'the catalog names the plugin\'s 75 emails: the 42 contexts it sent before 1.122.19, the institution invitation for an agreement on file, the test of the signature and footer, the 19 Mentor calls emails of their own since 1.122.21, the 4 Institutions and 2 Sponsors emails of their own since 1.122.22, the institution\'s invitation with no sender named, its own since 1.122.23, and the 5 Mentor applications emails since 1.122.31; with the 2 Sponsors emails of a term\'s end, the 27 Sponsor events emails and, since 1.123.18, the Sponsors email of an offer returned with a note, and the 5 Institutions emails about the details of a school of Institutions release 2, and the 1 that tells an Administrator an institution is assigned to them, and, since Institutions release 1, the 2 invitations of a tutor, and, since 1.123.54, the 3 Student registrations emails, and, since 1.123.60, the 3 Quiet students emails, and, since 1.123.64, the 2 Student interests emails, and the mentor\'s email about a new student, and, since Institutions release 2, the Monday email of follow-ups due, and, since 1.123.103, the mentor\'s email of a student\'s question from Need help?, and the Enrollments area\'s 5 emails about a student\'s enrollment and its welcome for each live track, 2 here, and the email that asks a student to confirm the address of a registration, and, since 1.123.169, the 2 reminders of the mentors\' course and the Monday email of applications that wait too long, 135', count( array_filter( $emails, function ( $e ) { return ! in_array( $e['module'], array( 'wordpress', 'two-factor' ), true ); } ) ), 135 );
 ck( 'and reads the same list twice in a request', WPCPM_Mail_Catalog::emails() === $emails, true );
 
 $bad = array();
@@ -291,7 +291,7 @@ ck( 'the last member leaving an institution is named, as the Administrators\' em
 // the other two forms' are: a preview names no dashboard for them, and the Log lists them as an
 // applicant's.
 ck(
-	'the Mentor applications area names its five emails, each with who receives it',
+	'the Mentor applications area names its seven emails, each with who receives it',
 	array_map(
 		function ( $e ) {
 			return $e['label'] . ' / ' . $e['audience'];
@@ -306,6 +306,8 @@ ck(
 	array(
 		'mentor-application-received' => 'Mentor application received, to the applicant / applicant',
 		'mentor-selected'             => 'Selected to mentor: the mentors\' course / applicant',
+		'mentor-course-reminder'      => 'Reminder of the mentors\' course, to a selected applicant / applicant',
+		'mentor-closing-reminder'     => 'Mentor application closes soon, to a selected applicant / applicant',
 		'mentor-more-information'     => 'More information asked of a mentor applicant / applicant',
 		'mentor-declined'             => 'Mentor application declined / applicant',
 		'mentor-application-notice'   => 'New mentor application, to Administrators / administrator',
@@ -423,8 +425,9 @@ ck(
 // Every other area is as it was: the catalog with the Enrollments area left out is, entry for entry and
 // in its order, the catalog as it stood before the area came (its var_export(), taken on that code).
 // The email that asks a student to confirm the address of a registration came after that recording, so
-// it is left out of it too.
-$others = array_filter( $emails, function ( $e, $id ) { return 'enrollments' !== $e['module'] && 'student-registration-confirm' !== $id; }, ARRAY_FILTER_USE_BOTH );
+// it is left out of it too, and so are the two reminders of the mentors' course and the Monday email of
+// applications, an area of its own.
+$others = array_filter( $emails, function ( $e, $id ) { return ! in_array( $e['module'], array( 'enrollments', 'all-applications' ), true ) && ! in_array( $id, array( 'student-registration-confirm', 'mentor-course-reminder', 'mentor-closing-reminder' ), true ); }, ARRAY_FILTER_USE_BOTH );
 ck( 'every email of every other area keeps its id, its place, its name, its area and its audience', array( count( $others ), md5( var_export( $others, true ) ) ), array( 144, '64c3e2b94437b5dcd4f0d1bbbd9c0ebc' ) );
 
 // The catalog is loaded alone by many suites, with neither the tracks nor the program map: read so, in
@@ -504,7 +507,7 @@ ck(
 	array( 'enrollments', true, true )
 );
 
-ck( 'the areas are the ones the Log lists, in its order, the Sponsor events after the Sponsors, the Mentor applications after them, the Student registrations after those, the Enrollments after them, the Student interests after those (1.123.64), the Quiet students after them and Need help? (1.123.103) after those', array_values( WPCPM_Mail_Catalog::modules() ), array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Enrollments', 'Student interests', 'Quiet students', 'Need help?', 'WordPress', 'Two Factor', 'Other' ) );
+ck( 'the areas are the ones the Log lists, in its order, the Sponsor events after the Sponsors, the Mentor applications after them, the applications of every kind after those (1.123.169), the Student registrations, the Enrollments after them, the Student interests after those (1.123.64), the Quiet students after them and Need help? (1.123.103) after those', array_values( WPCPM_Mail_Catalog::modules() ), array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'All applications', 'Student registrations', 'Enrollments', 'Student interests', 'Quiet students', 'Need help?', 'WordPress', 'Two Factor', 'Other' ) );
 
 // Every context the plugin hands the mail layer, read from the source: a literal, or a constant the
 // same file declares, as the second argument of send(), send_to() and mail_members(), the first of
@@ -537,7 +540,7 @@ foreach ( array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '
 $missing = array_values( array_diff( array_keys( $contexts ), array_keys( $emails ) ) );
 sort( $missing );
 ck( 'every context the source passes to the mail layer is in the catalog', $missing, array() );
-ck( 'and the scan found all 46 of them (it is not reading nothing), the mentor\'s "Student assigned" email among them since its sender landed, the mentor application form\'s two among them since 1.122.31, the offer returned with a note since 1.123.18, the three Quiet students emails since 1.123.60 and the student interest form\'s two since 1.123.64, the assignment\'s since Institutions off Airtable release 1, the Monday email of follow-ups due since release 2, the mentor\'s email of a student\'s question since 1.123.103, the email that asks a student to confirm the address of a registration; the institution\'s invitation is set from a choice between two ids since 1.122.23, and read from the registry\'s files below', count( $contexts ), 47 );
+ck( 'and the scan found all 46 of them (it is not reading nothing), the mentor\'s "Student assigned" email among them since its sender landed, the mentor application form\'s two among them since 1.122.31, the offer returned with a note since 1.123.18, the three Quiet students emails since 1.123.60 and the student interest form\'s two since 1.123.64, the assignment\'s since Institutions off Airtable release 1, the Monday email of follow-ups due since release 2, the mentor\'s email of a student\'s question since 1.123.103, the email that asks a student to confirm the address of a registration, the Monday email of applications that wait too long since 1.123.169; the institution\'s invitation is set from a choice between two ids since 1.122.23, and read from the registry\'s files below', count( $contexts ), 48 );
 
 // The template registry's ids, read from its definition files as each file writes them: one at the
 // start of each line of the array the file returns. An invitation is named by its template's id,

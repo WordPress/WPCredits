@@ -700,6 +700,8 @@ $named_options = array(
 	'wpcpm_report_pictures_unnamed',       // WPCPM_Report_Pictures::OPT_UNNAMED: the screenshot files no record names.
 	'wpcpm_student_checklist_on_since',    // WPCPM_Student_Checklist::OPT_ON_SINCE.
 	'wpcpm_mentor_hours_asked',            // WPCPM_Mentor_Hours::OPT_ASKED: the months mentors were asked for their hours.
+	'wpcpm_mentor_reminders_sent',         // WPCPM_Mentor_Reminders::OPT_SENT: how many reminders of the mentors' course went on the last day.
+	'wpcpm_mentor_reminders_lock',         // WPCPM_Mentor_Reminders::LOCK: a run that died holding it.
 	'wpcpm_start_here_page_id',            // WPCPM_Start_Pages::OPT_START.
 	'wpcpm_team_matcher_page_id',          // WPCPM_Start_Pages::OPT_MATCHER.
 	'wpcpm_airtable_backoff',              // WPCPM_Airtable::BACKOFF_OPTION.
@@ -803,6 +805,9 @@ $GLOBALS['opts']['wpcpm_institution_copy_lock']                       = (string)
 // The Monday email of follow-ups due (Institutions release 2): the week it last went and a run's lock.
 $GLOBALS['opts']['wpcpm_institution_talks_week']                      = '2026-48';
 $GLOBALS['opts']['wpcpm_institution_talks_lock']                      = (string) ( time() + 600 );
+// The Monday email of applications that wait too long (1.123.169): the week that is done and a run's lock.
+$GLOBALS['opts']['wpcpm_applications_week']                           = '2027-01-04';
+$GLOBALS['opts']['wpcpm_applications_weekly_lock']                    = (string) ( time() + 600 );
 $GLOBALS['opts']['wpcpm_institution_copy_lock_recSEED0000000001']     = (string) ( time() + 120 );
 // The lock a lead is promoted under (Institutions release 2), left by a request that died holding it.
 $GLOBALS['opts']['wpcpm_lead_lock_41']                                 = (string) ( time() + 60 );
@@ -820,6 +825,7 @@ $GLOBALS['opts']['wpcpm_agreement_index_owed_lock'] = (string) ( time() + 5 );
 $GLOBALS['opts']['wpcpm_checker_slack_pending_recSEED0000000003'] = array( 'record_id' => 'recSEED0000000003' );
 $GLOBALS['opts']['wpcpm_checker_slack_pending_recSEED0000000004'] = array( 'record_id' => 'recSEED0000000004' );
 $GLOBALS['opts']['wpcpm_checker_slack_last']                     = array( 'time' => 1, 'ok' => true, 'count' => 1, 'error' => '' );
+$GLOBALS['opts']['wpcpm_checker_daily']                          = array( 'since' => 1, 'ok' => 2, 'failed' => 3, 'why' => 'profiles' );
 
 // What the Track Builder keeps outside its posts (SURFACES-7): the lock a publish run holds while
 // it creates columns, which a run killed halfway leaves behind for good; the claim a request holds
@@ -1087,9 +1093,9 @@ $program_event = a_post( 'wpcpm_sponsor_event', 'private', array( '_wpcpm_sevent
 $GLOBALS['opts']['wpcpm_sevent_lock_spoAAAA0000000001'] = time() - HOUR_IN_SECONDS;
 $GLOBALS['opts']['wpcpm_sevent_lock_program']           = time() - HOUR_IN_SECONDS;
 
-// The cron schedule: the seventeen hooks the file clears itself, the Claude access log's daily sweep
+// The cron schedule: the eighteen hooks the file clears itself, the Claude access log's daily sweep
 // among them (1.123.30), the Airtable copy's hourly retry and the Monday email of follow-ups due (Institutions release 2), every hook the modules and the tools clear, and one of core's.
-$file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily', 'wpcpm_enrollments_daily', 'wpcpm_enrollments_rebuild' );
+$file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily', 'wpcpm_applications_weekly', 'wpcpm_enrollments_daily', 'wpcpm_enrollments_rebuild' );
 // The old sponsors sync's two hooks stay on the list: a site that upgrades holds them until the
 // move onto the site completes, and the Sponsors module's uninstall clears them through the names
 // the migration keeps (1.111.0).
@@ -1337,7 +1343,7 @@ ck( 'a sponsor account gives back the posting capabilities its membership grante
 
 echo "\n=== The cron hooks ===\n";
 
-ck( 'the seventeen hooks the file clears itself are cleared, the outcome figures\' weekly event and its retry, the Claude access log\'s daily sweep, the Airtable copy\'s hourly retry, the Monday email of follow-ups due and the enrollments\' daily run with the rebuild it books among them', array_values( array_intersect( $file_hooks, scheduled() ) ), array() );
+ck( 'the eighteen hooks the file clears itself are cleared, the outcome figures\' weekly event and its retry, the Claude access log\'s daily sweep, the Airtable copy\'s hourly retry, the Monday email of follow-ups due and the enrollments\' daily run with the rebuild it books among them', array_values( array_intersect( $file_hooks, scheduled() ) ), array() );
 ck( 'and so is every hook the modules and the tools clear', array_values( array_intersect( $other_hooks, scheduled() ) ), array() );
 ck( 'and so are the two single events scheduled with an ID, whatever it is', array_values( array_intersect( $single_hooks, scheduled() ) ), array() );
 ck( 'and so is the catch-up event of one person\'s views, whatever key it carries (People release 2)', in_array( 'wpcpm_people_views_catchup', scheduled(), true ), false );
@@ -1359,6 +1365,8 @@ ck( 'so does the lock a patch of the institutions index left behind, and the ext
 ck( 'and so does the list of test institutions the sync remembers beside the index', get_option( 'wpcpm_test_institutions', 'gone' ), 'gone' );
 ck( 'and the list of copies Airtable has not taken, with the copy\'s locks', array( get_option( 'wpcpm_institution_copy_pending', 'gone' ), get_option( 'wpcpm_institution_copy_lock', 'gone' ), get_option( 'wpcpm_institution_copy_lock_recSEED0000000001', 'gone' ) ), array( 'gone', 'gone', 'gone' ) );
 ck( 'and the Monday email\'s week and the lock a run left', array( get_option( 'wpcpm_institution_talks_week', 'gone' ), get_option( 'wpcpm_institution_talks_lock', 'gone' ) ), array( 'gone', 'gone' ) );
+ck( 'and the record of the daily mentor check', get_option( 'wpcpm_checker_daily', 'gone' ), 'gone' );
+ck( 'and the Monday email of applications\' week and lock', array( get_option( 'wpcpm_applications_week', 'gone' ), get_option( 'wpcpm_applications_weekly_lock', 'gone' ) ), array( 'gone', 'gone' ) );
 ck( 'and the index changes the agreement path owes, with their list\'s lock', array( get_option( 'wpcpm_agreement_index_owed', 'gone' ), get_option( 'wpcpm_agreement_index_owed_lock', 'gone' ) ), array( 'gone', 'gone' ) );
 ck( 'a lock an application left behind goes with the rest, and the two account keys of an activation', array( get_option( 'wpcpm_mapp_lock_501', 'gone' ), array_intersect_key( $GLOBALS['umeta'][ $mentor ], array_flip( array( 'wpcpm_mentor_row_pending', 'wpcpm_mentor_activated_at' ) ) ) ), array( 'gone', array() ) );
 ck( 'a lock a student registration left behind goes with the rest, and so does the hourly run\'s', array( get_option( 'wpcpm_sreg_lock_x', 'gone' ), get_option( 'wpcpm_sreg_lock_run', 'gone' ), get_option( 'wpcpm_sreg_lock_restore_501', 'gone' ) ), array( 'gone', 'gone', 'gone' ) );
@@ -1551,6 +1559,9 @@ $names = array(
 	'WPCPM_Institution_Talks_Weekly::CRON_DAILY'   => 'wpcpm_institution_talks_daily',
 	'WPCPM_Institution_Talks_Weekly::OPT_WEEK'     => 'wpcpm_institution_talks_week',
 	'WPCPM_Institution_Talks_Weekly::LOCK'         => 'wpcpm_institution_talks_lock',
+	'WPCPM_Applications_Weekly::CRON'               => 'wpcpm_applications_weekly',
+	'WPCPM_Applications_Weekly::OPT_WEEK'           => 'wpcpm_applications_week',
+	'WPCPM_Applications_Weekly::LOCK'               => 'wpcpm_applications_weekly_lock',
 	'WPCPM_Ceiling::CRON_SWEEP'                     => 'wpcpm_ceiling_sweep',
 	'WPCPM_MCP::CRON_SWEEP'                         => 'wpcpm_mcp_log_sweep',
 	'WPCPM_Institutions::CRON_PURGE'                => 'wpcpm_purge_applications',
@@ -1591,6 +1602,7 @@ $names = array(
 	'WPCPM_Manager_Booking::META'                   => 'wpcpm_booking_url',
 	'WPCPM_Mentor_Checker_Runner::CRON_HOOK'        => 'wpcpm_checker_weekly_check',
 	'WPCPM_Mentor_Checker_Runner::AGAIN_HOOK'       => 'wpcpm_checker_daily_again',
+	'WPCPM_Mentor_Checker_Runner::DAILY_KEY'        => 'wpcpm_checker_daily',
 	'WPCPM_Mentor_Checker_Slack::RETRY_HOOK'        => 'wpcpm_checker_slack_retry',
 	'WPCPM_Duplicates_Scan::CRON_SCAN'              => 'wpcpm_duplicates_scan',
 	'WPCPM_Duplicates_Scan::CRON_TICK'              => 'wpcpm_duplicates_tick',
@@ -1626,6 +1638,8 @@ $names = array(
 	'WPCPM_Report_Pictures::OPT_UNNAMED'            => 'wpcpm_report_pictures_unnamed',
 	'WPCPM_Student_Checklist::OPT_ON_SINCE'         => 'wpcpm_student_checklist_on_since',
 	'WPCPM_Mentor_Hours::OPT_ASKED'                 => 'wpcpm_mentor_hours_asked',
+	'WPCPM_Mentor_Reminders::OPT_SENT'              => 'wpcpm_mentor_reminders_sent',
+	'WPCPM_Mentor_Reminders::LOCK'                  => 'wpcpm_mentor_reminders_lock',
 	'WPCPM_Start_Pages::OPT_START'                  => 'wpcpm_start_here_page_id',
 	'WPCPM_Start_Pages::OPT_MATCHER'                => 'wpcpm_team_matcher_page_id',
 	'WPCPM_Student_Flags::META_REMINDED'            => 'wpcpm_student_reminded',
@@ -1667,6 +1681,12 @@ ck( 'module_uninstall_removes_checklist_data: the module\'s clean-up removes the
 	isset( $GLOBALS['umeta'][ $student ]['wpcpm_checklist_ticks'] ),
 ), array( false, false, false, false ) );
 ck( 'module_uninstall_removes_activity_records: the module\'s clean-up removes the report save, the Airtable edit, the talked stamp with who pressed it, and the reminder, with a graduate\'s yes to the Student Impact page, and the account\'s own row stays', $GLOBALS['umeta'][ $student ], array( 'nickname' => 'student-one' ) );
+
+// The Mentors module's own clean-up takes what the reminders of the mentors' course keep.
+$GLOBALS['opts']['wpcpm_mentor_reminders_sent'] = array( 'day' => '2026-12-17', 'sent' => 3 ); // WPCPM_Mentor_Reminders::OPT_SENT.
+$GLOBALS['opts']['wpcpm_mentor_reminders_lock'] = '1792000030';                                 // WPCPM_Mentor_Reminders::LOCK.
+( new WPCPM_Mentors() )->uninstall();
+ck( 'the Mentors module\'s clean-up removes the count and the lock of the reminders', array( isset( $GLOBALS['opts']['wpcpm_mentor_reminders_sent'] ), isset( $GLOBALS['opts']['wpcpm_mentor_reminders_lock'] ) ), array( false, false ) );
 
 // The Learn copies have no constant: the class builds each name where it reads and writes it.
 $learn = (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-wpcpm-learn.php' );

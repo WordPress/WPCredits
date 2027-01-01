@@ -206,6 +206,11 @@ if ( ! function_exists( 'date_i18n' ) ) {
 	function date_i18n( $format, $timestamp = false ) { return gmdate( $format, false === $timestamp ? time() : (int) $timestamp ); }
 }
 function wp_date( $format, $timestamp = null, $timezone = null ) {
+	// A zone that changes its clocks, where a suite names one; else the same hours from UTC all year.
+	if ( ! empty( $GLOBALS['site_zone'] ) ) {
+		return ( new DateTimeImmutable( '@' . ( null === $timestamp ? (int) $GLOBALS['now'] : (int) $timestamp ) ) )->setTimezone( new DateTimeZone( $GLOBALS['site_zone'] ) )->format( $format );
+	}
+
 	return gmdate( $format, ( null === $timestamp ? (int) $GLOBALS['now'] : (int) $timestamp ) + (int) $GLOBALS['site_offset'] );
 }
 function current_time( $type, $gmt = false ) {
@@ -424,6 +429,10 @@ function wp_cache_delete( $key, $group = '' ) {
 	if ( isset( $GLOBALS['events'] ) && is_array( $GLOBALS['events'] ) ) {
 		$GLOBALS['events'][] = 'drop ' . $group . ' ' . $key;
 	}
+	// Where a suite keeps what another request wrote apart from this request's copy, the copy is renewed here alone.
+	if ( isset( $GLOBALS['copy_dropped'] ) ) {
+		call_user_func( $GLOBALS['copy_dropped'], $key, $group );
+	}
 	return true;
 }
 
@@ -431,7 +440,7 @@ function wp_cache_delete( $key, $group = '' ) {
 // no cache, so it holds no mark and keeps none; bin/test-mail.php models the mark.
 if ( ! function_exists( 'wp_cache_get' ) ) {
 	function wp_cache_get( $key, $group = '' ) {
-		return false;
+		return 'alloptions' === $key && isset( $GLOBALS['loaded_options'] ) ? $GLOBALS['loaded_options'] : false;
 	}
 }
 if ( ! function_exists( 'wp_cache_set' ) ) {
@@ -556,6 +565,15 @@ function update_post_meta( $id, $key, $value ) {
 	return true;
 }
 function delete_post_meta( $id, $key, $value = '' ) {
+	// As core's: given a value, the rows that hold it, unslashed first; given none, every row of the key.
+	if ( '' !== $value && null !== $value && false !== $value ) {
+		$value = stripslashes_deep( $value );
+		$rows  = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
+		$left  = array_values( array_filter( $rows, static function ( $row ) use ( $value ) { return serialize( $row ) !== serialize( $value ); } ) );
+		if ( count( $left ) === count( $rows ) ) { return false; }
+		$GLOBALS['pmeta'][ (int) $id ][ $key ] = $left;
+		return true;
+	}
 	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
 	return true;
 }

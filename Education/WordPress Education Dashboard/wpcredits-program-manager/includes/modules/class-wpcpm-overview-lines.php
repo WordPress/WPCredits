@@ -231,8 +231,8 @@ final class WPCPM_Overview_Lines {
 
 	/**
 	 * What is wrong with the site's own work: a task that needs a look, in the words of the card, an account the site
-	 * locked today, the list of who is online that is off, and a storage test that failed. One line for all of it, since
-	 * one card holds it all.
+	 * locked today, an AI provider that does not answer, the list of who is online that is off, and a storage test that
+	 * failed. One line for all of it, since one card holds it all.
 	 *
 	 * @param array $health What `WPCPM_Administrators_Cards::health()` returned.
 	 * @param array $locked The accounts locked today.
@@ -261,6 +261,14 @@ final class WPCPM_Overview_Lines {
 				/* translators: %s: a number of accounts. */
 				_n( '%s institution account is locked until tomorrow.', '%s institution accounts are locked until tomorrow.', $shut, 'wpcredits-program-manager' ),
 				number_format_i18n( $shut )
+			);
+		}
+
+		if ( ! empty( $look['provider'] ) ) {
+			$words[] = __( 'No AI provider answers, so Need help? gives no written answers.', 'wpcredits-program-manager' );
+			$tag     = array(
+				'words' => __( 'AI not answering', 'wpcredits-program-manager' ),
+				'tone'  => 'amber',
 			);
 		}
 

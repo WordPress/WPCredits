@@ -205,7 +205,7 @@ final class WPCPM_Mentor_Application_Queue {
 			),
 			'lapsed'   => array(
 				'states' => array( WPCPM_Mentor_Application::STATE_LAPSED ),
-				'label'  => __( 'Lapsed', 'wpcredits-program-manager' ),
+				'label'  => __( 'Closed', 'wpcredits-program-manager' ),
 			),
 		);
 	}
@@ -602,6 +602,8 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_ACKNOWLEDGED,
 			WPCPM_Mentor_Application::EVENT_LINK_RESENT,
 			WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED,
+			WPCPM_Mentor_Application::EVENT_REMINDED,
+			WPCPM_Mentor_Application::EVENT_REMINDED_CLOSING,
 		);
 		$last    = null;
 
@@ -614,7 +616,9 @@ final class WPCPM_Mentor_Application_Queue {
 		$words = self::event_words();
 		$by    = is_array( $last ) && $last['actor'] > 0 ? get_userdata( $last['actor'] ) : null;
 		$name  = $by instanceof WP_User ? $by->display_name : __( 'An Administrator', 'wpcredits-program-manager' );
-		$what  = is_array( $last ) ? ( isset( $words[ $last['event'] ] ) ? $words[ $last['event'] ] : $last['event'] ) : WPCPM_Mentor_Application::state_of( $row );
+		$state = WPCPM_Mentor_Application::state_of( $row );
+		$state = WPCPM_Mentor_Application::STATE_LAPSED === $state ? $words[ WPCPM_Mentor_Application::EVENT_LAPSED ] : $state;
+		$what  = is_array( $last ) ? ( isset( $words[ $last['event'] ] ) ? $words[ $last['event'] ] : $last['event'] ) : $state;
 		$when  = is_array( $last ) ? wp_date( get_option( 'date_format', 'F j, Y' ) . ' ' . get_option( 'time_format', 'g:i a' ), $last['at'] ) : '';
 
 		if ( '' === $when ) {
@@ -1350,7 +1354,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-second'         => array( 'success', __( 'The application is marked for a second opinion, with your note for a colleague. Nothing was sent to the applicant.', 'wpcredits-program-manager' ) ),
 			'mapp-declined'       => array( 'success', __( 'The application is declined, and the decline email is sent. Your note stays on this site.', 'wpcredits-program-manager' ) ),
 			'mapp-spam'           => array( 'success', __( 'The application is marked as spam. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
-			'mapp-withdrawn'      => array( 'success', __( 'The application is withdrawn and listed under Lapsed, with your note. Nothing was sent to the applicant, and Select is offered there if they come back.', 'wpcredits-program-manager' ) ),
+			'mapp-withdrawn'      => array( 'success', __( 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Select is offered there if they come back.', 'wpcredits-program-manager' ) ),
 			'mapp-reopened'       => array( 'success', __( 'The application is back under Needs you. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
 			'mapp-link-sent'      => array( 'success', __( 'Sent: the acknowledgement went again, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
 			'mapp-confirmed'      => array( 'warning', __( 'The address is already confirmed, so nothing was sent.', 'wpcredits-program-manager' ) ),
@@ -1367,7 +1371,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-decided'        => array( 'warning', __( '%1$s already decided this application: %2$s, on %3$s. Nothing was sent.', 'wpcredits-program-manager' ) ),
 			'mapp-unknown'        => array( 'error', __( 'There is no mentor application with that ID.', 'wpcredits-program-manager' ) ),
 			'mapp-state'          => array( 'error', __( 'That application is not in a state this decision applies to. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
-			'mapp-unconfirmed'    => array( 'error', __( 'Nothing was sent. The applicant has not confirmed the address with the link in the acknowledgement, and a decision that emails them waits until they have. If they never do, Mark as spam closes the application without writing to anyone.', 'wpcredits-program-manager' ) ),
+			'mapp-unconfirmed'    => array( 'error', __( 'Nothing was sent. The applicant has not confirmed the address with the link in the acknowledgement, and a decision that emails them waits until they have. If they never do, press Mark as spam: nothing is sent to anyone.', 'wpcredits-program-manager' ) ),
 			'mapp-no-email'       => array( 'error', __( 'Nothing was sent. That application holds no address an email can go to.', 'wpcredits-program-manager' ) ),
 			'mapp-no-course-link' => array( 'error', __( 'Nothing was sent. The selection email gives the mentors\' course invitation link, and none is set. Add it in Settings, under Mentor applications, then select the applicant again.', 'wpcredits-program-manager' ) ),
 			'mapp-not-sent'       => array( 'error', __( 'The email could not be handed off, so the application was left as it was. The Email log, under Emails on the Administrator Dashboard, says what happened to it.', 'wpcredits-program-manager' ) ),
@@ -1651,11 +1655,31 @@ final class WPCPM_Mentor_Application_Queue {
 		$format = (string) get_option( 'date_format', 'F j, Y' );
 
 		if ( WPCPM_Mentor_Application::STATE_SELECTED === $state ) {
+			$selected = wp_date( $format, WPCPM_Mentor_Application::last_at( (int) $post->ID, WPCPM_Mentor_Application::EVENT_SELECTED ) );
+			$closes   = WPCPM_Mentor_Application::closes_at( $post );
+
+			if ( 0 === $closes ) {
+				/* translators: %s: the day the applicant was selected. */
+				return sprintf( __( 'Selected on %s.', 'wpcredits-program-manager' ), $selected );
+			}
+
+			$by = WPCPM_Mentor_Application::closes_by( $post );
+
+			if ( $by > 0 ) {
+				return sprintf(
+					/* translators: 1: the day the applicant was selected, 2: the day the application was to close, 3: the last day it closes on. */
+					__( 'Selected on %1$s. Its time ended on %2$s. It closes by %3$s if the course has not shown by then.', 'wpcredits-program-manager' ),
+					$selected,
+					wp_date( $format, $closes ),
+					wp_date( $format, $by )
+				);
+			}
+
 			return sprintf(
-				/* translators: 1: the day the applicant was selected, 2: the day the application lapses. */
-				__( 'Selected on %1$s. It lapses from %2$s if the course has not shown by then.', 'wpcredits-program-manager' ),
-				wp_date( $format, WPCPM_Mentor_Application::last_at( (int) $post->ID, WPCPM_Mentor_Application::EVENT_SELECTED ) ),
-				wp_date( $format, self::lapse_day( $post ) )
+				/* translators: 1: the day the applicant was selected, 2: the day the application closes. */
+				__( 'Selected on %1$s. It closes on %2$s if the course has not shown by then.', 'wpcredits-program-manager' ),
+				$selected,
+				wp_date( $format, $closes )
 			);
 		}
 
@@ -1679,8 +1703,8 @@ final class WPCPM_Mentor_Application_Queue {
 
 		if ( WPCPM_Mentor_Application::STATE_LAPSED === $state ) {
 			return sprintf(
-				/* translators: %s: the day the application lapsed. */
-				__( 'Lapsed on %s.', 'wpcredits-program-manager' ),
+				/* translators: %s: the day the application closed. */
+				__( 'Closed on %s.', 'wpcredits-program-manager' ),
 				wp_date( $format, WPCPM_Mentor_Application::decided_at( $post ) )
 			);
 		}
@@ -1709,20 +1733,6 @@ final class WPCPM_Mentor_Application_Queue {
 			human_time_diff( $arrived, time() ),
 			wp_date( $format, $arrived )
 		);
-	}
-
-	/**
-	 * The day a selected application lapses unless the course shows on the profile by then.
-	 *
-	 * @param WP_Post $post The application.
-	 * @return int A Unix time.
-	 */
-	public static function lapse_day( WP_Post $post ): int {
-		$days = max( WPCPM_Mentor_Application::LAPSE_FLOOR, (int) WPCPM_Settings::get_value( 'mentor_lapse_days', 90 ) );
-		$from = WPCPM_Mentor_Application::lapse_from( $post );
-		$from = $from > 0 ? $from : (int) WPCPM_Mentor_Application::last_at( (int) $post->ID, WPCPM_Mentor_Application::EVENT_SELECTED );
-
-		return $from + $days * DAY_IN_SECONDS;
 	}
 
 	/**
@@ -2362,7 +2372,9 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_REOPENED_ACKNOWLEDGED => __( 'put back in the queue, acknowledgement sent', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ACKNOWLEDGED   => __( 'sent the acknowledgement', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_LINK_RESENT    => __( 'sent the confirmation link again', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Application::EVENT_LAPSED         => __( 'lapsed', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_REMINDED       => __( 'sent the reminder of the course', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_REMINDED_CLOSING => __( 'sent the email that the application closes soon', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_LAPSED         => __( 'closed', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ACTIVATED      => __( 'made a mentor', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED => __( 'the invitation could not be queued', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ALREADY_MENTOR => __( 'filed as already a mentor', 'wpcredits-program-manager' ),
@@ -2510,7 +2522,7 @@ final class WPCPM_Mentor_Application_Queue {
 				'refused' => self::refusal( $post, 'withdraw' ),
 				'confirm' => sprintf(
 					/* translators: %s: the applicant's name. */
-					__( 'Withdraw %s? The application moves to Lapsed and nothing is sent.', 'wpcredits-program-manager' ),
+					__( 'Withdraw %s? The application moves to Closed and nothing is sent.', 'wpcredits-program-manager' ),
 					$name
 				),
 			);

@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.168
+ * Version:           1.123.169
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.168' );
+define( 'WPCPM_VERSION', '1.123.169' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -154,6 +154,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-queue.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-feed.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-reminders.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-figures-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-grad-snapshots.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
@@ -296,6 +297,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-logo.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-agreement.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-agreement-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-application.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-applications-weekly.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-approval.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-posts.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-dashboard.php';
@@ -306,6 +308,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-record-vie
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-record-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-offers-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-resources-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-site-checks.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline-view.php';
@@ -534,6 +537,9 @@ function wpcpm_bootstrap() {
 	// The outcome figures' weekly read (1.122.24), booted here rather than by a module: the figures
 	// belong to the program, and the homepage reads them whichever modules a site runs.
 	WPCPM_Outcome_Figures::init();
+	// The Monday email of applications that wait too long (1.123.169), booted here rather than by a module: it names
+	// institutions, mentors and sponsors together.
+	WPCPM_Applications_Weekly::init();
 	// The category and the four abilities Claude can ask (1.123.30), registered only while the Claude
 	// access switch is on, WordPress has the Abilities API and the MCP Adapter plugin is active.
 	WPCPM_Abilities::init();
@@ -602,6 +608,7 @@ function wpcpm_deactivate() {
 	WPCPM_Guide_Sources::deactivate();
 	WPCPM_Mail::deactivate();
 	WPCPM_Outcome_Figures::deactivate();
+	WPCPM_Applications_Weekly::deactivate();
 	WPCPM_MCP::deactivate();
 	// One person's views tried again a minute after their lock refused it (People release 2): a single event per key,
 	// so every one of them is cleared, whatever its key.

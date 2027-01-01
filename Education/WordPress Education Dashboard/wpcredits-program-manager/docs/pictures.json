@@ -62,5 +62,37 @@
     "height": 1568,
     "alt": "After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email \"Semester report drafted\" and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school \"Your semester report is ready\". The school opens Semester reports and presses View or Download PDF.",
     "caption": "How a semester report is made"
+  },
+  "emails-student": {
+    "id": 11859,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-student.png",
+    "width": 2400,
+    "height": 1360,
+    "alt": "Registration: Confirm the address, when the form is sent, and Student registration received, when the address is confirmed. Enrollment: an Administrator presses Enroll the student, and the student gets Invitation: student, with a link to set a password, and Track welcome, with the course and the mentor's name. On the track: emails about calls and sessions, and in some cases Consent for the semester report and the Quiet student reminder. At the end: Certificate on the graduation date, with the mentor in copy, or Not continuing, Dropped out or Withdrawal, with the school and the tutor in copy.",
+    "caption": "The emails a student gets"
+  },
+  "emails-mentor": {
+    "id": 11860,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-mentor.png",
+    "width": 2400,
+    "height": 1360,
+    "alt": "Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Select for the course, and the mentor gets Selected to mentor, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors' course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email.",
+    "caption": "The emails a mentor gets"
+  },
+  "emails-school": {
+    "id": 11861,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-school.png",
+    "width": 2400,
+    "height": 1032,
+    "alt": "Application: Application received, with a link to confirm the address. An Administrator presses Approve, and the school gets Invitation: institution, with a link to set a password, or a question or a refusal instead. Agreement: Agreement received, when the school uploads it, and Agreement accepted, or a note that says what to change. With students: an invitation to each colleague the school adds, a copy when a student does not continue or drops out, the answer to a correction of the school's details, and Semester report approved.",
+    "caption": "The emails a school gets"
+  },
+  "emails-administrators": {
+    "id": 11862,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-administrators.png",
+    "width": 2400,
+    "height": 1360,
+    "alt": "At once: New student registered, to the school's own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted. On Mondays: Quiet students this week and Follow-ups due this week, to the school's own Administrator, and Applications that wait too long, one email about mentors', schools' and sponsors' applications. Where no reader is named, the email goes to the people chosen under Who is emailed.",
+    "caption": "The emails Administrators get"
   }
 }

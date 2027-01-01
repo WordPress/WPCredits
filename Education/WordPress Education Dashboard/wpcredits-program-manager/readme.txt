@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.168
+Stable tag: 1.123.169
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.169 =
+
+The site reminds people of what waits, and Site checks says more.
+
+* On Monday morning one email names every application from an institution, a mentor or a sponsor that has waited longer than seven days. Each goes to the people who are told about a new one.
+* **Who is emailed**, in **Settings**, has two numbers: the days before a reminder about agreements, and the days before one about applications. **Days for review** moved there.
+* The site can remind selected mentors of the mentors' course: after 14 days, and 14 days before their application closes. The switch is in **Settings**, under **Mentors**, and off at first. A line beside it says how many people would get an email in the next daily run.
+* **Course pending** says when an application closes and when the applicant was last reminded. It never closes before the day an email gave, nor while the course shows on the applicant's profile.
+* A mentor application that ran out of days is called **Closed** everywhere. It was **Lapsed** in some places.
+* **Site checks** has two more rows: whether the AI provider answers, and how the daily check of the mentors' course went. **Overview** says when one of them needs a look.
+* The Administrator guide shows in four pictures who is emailed when.
 
 = 1.123.168 =
 

@@ -216,6 +216,8 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 		// the plugin creates does: a page is site content.
 		WPCPM_Mentor_Application::delete_all();
 		delete_option( WPCPM_Mentor_Application_Form::OPT_PAGE );
+		delete_option( WPCPM_Mentor_Reminders::OPT_SENT );
+		delete_option( WPCPM_Mentor_Reminders::LOCK );
 		delete_transient( WPCPM_Mentor_Application_Feed::TRANSIENT );
 		// Prefix-named, so it cannot be swept by listing keys: booking locks left by
 		// requests that died holding one, and the per-student resolved-mentor cache.

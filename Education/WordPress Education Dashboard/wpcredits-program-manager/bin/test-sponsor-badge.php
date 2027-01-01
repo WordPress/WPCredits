@@ -315,6 +315,9 @@ class WPCPM_Outcome_Figures {
 	public static function deactivate() {
 	}
 }
+class WPCPM_Applications_Weekly {
+	public static function deactivate() {}
+}
 class WPCPM_MCP {
 	public static function deactivate() {
 	}

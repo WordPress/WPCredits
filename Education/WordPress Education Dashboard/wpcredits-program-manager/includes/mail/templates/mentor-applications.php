@@ -3,10 +3,13 @@
  * The Mentor applications area's emails, as the template registry ships them (1.122.31).
  *
  * Read by `WPCPM_Mail_Templates::all()`, which adds each email's name, area and audience from the
- * catalog. Four go to the person who applied to mentor through the form on the site, and one to the
+ * catalog. Six go to the person who applied to mentor through the form on the site, and one to the
  * Administrators.
  *
- * The four are the program's Airtable automations' words as they stood on 16 October 2026 (Mentors
+ * Two of the six remind a selected applicant of the course (`WPCPM_Mentor_Reminders`): the owner's texts of
+ * 1 January 2027, word for word. Their one home is this file.
+ *
+ * The other four are the program's Airtable automations' words as they stood on 16 October 2026 (Mentors
  * 1, 2, 5 and 4; design of 16 October 2026, sections 2.1 and 8), kept word for word but for what
  * the site does its own way: the site's signature and footer stand where each automation signed
  * off; the acknowledgement carries the lines the institution acknowledgement has for the link that
@@ -86,6 +89,12 @@ $wpcpm_placeholders = static function () {
 				return '' !== $set ? $set : 'https://example.test/mentors-course/?invite=EXAMPLE-NOT-A-REAL-CODE';
 			},
 			'body_only' => true,
+		),
+		'closes_on'       => array(
+			'means'   => __( 'The day the application closes if the course does not show by then, written out in the language of the email.', 'wpcredits-program-manager' ),
+			'example' => static function () {
+				return WPCPM_Dates::day( ( new DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+14 days' )->getTimestamp() );
+			},
 		),
 		'program_contact' => array(
 			'means'   => __( 'The address in Contact address in emails, which a selected applicant writes to when the course is done. Empty leaves its sentence out.', 'wpcredits-program-manager' ),
@@ -196,6 +205,73 @@ return array(
 			)
 		),
 		'placeholders' => $wpcpm_take( array( 'applicant_name', 'course_name', 'course_link', 'program_contact' ), array( 'course_link' ) ),
+	),
+	'mentor-course-reminder'      => array(
+		'trigger'      => __( 'Once, from 14 days after a selected applicant\'s days for the mentors\' course started, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications.', 'wpcredits-program-manager' ),
+		'subject'      => __( 'WordPress Credits Program - Your mentors\' course', 'wpcredits-program-manager' ),
+		'body'         => $wpcpm_body(
+			array(
+				sprintf(
+					/* translators: %s: the applicant's name, as they typed it. */
+					__( 'Hi %s,', 'wpcredits-program-manager' ),
+					'{applicant_name}'
+				),
+				sprintf(
+					/* translators: %s: the name of the mentors' course. */
+					__( 'You were selected as a mentor for the WordPress Credits Program. The next step is the %s. It does not show on your WordPress.org profile yet.', 'wpcredits-program-manager' ),
+					'{course_name}'
+				),
+				sprintf(
+					/* translators: %s: the mentors' course invitation link. */
+					__( 'Open the course: %s', 'wpcredits-program-manager' ),
+					'{course_link}'
+				),
+				__( 'If you have finished it, reply to this email and we will check.', 'wpcredits-program-manager' ),
+				sprintf(
+					/* translators: %s: the day the application closes. */
+					__( 'If you can no longer mentor, reply and tell us, and we will close your application. Otherwise it stays open until %s.', 'wpcredits-program-manager' ),
+					'{closes_on}'
+				),
+				sprintf(
+					/* translators: %s: the program's contact address. */
+					__( 'You can also write to %s.', 'wpcredits-program-manager' ),
+					'{program_contact}'
+				),
+			)
+		),
+		'placeholders' => $wpcpm_take( array( 'applicant_name', 'course_name', 'course_link', 'closes_on', 'program_contact' ), array( 'course_link' ) ),
+	),
+	'mentor-closing-reminder'     => array(
+		'trigger'      => __( 'Once, from 14 days before a selected applicant\'s application closes, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications.', 'wpcredits-program-manager' ),
+		'subject'      => __( 'WordPress Credits Program - Your mentor application closes soon', 'wpcredits-program-manager' ),
+		'body'         => $wpcpm_body(
+			array(
+				sprintf(
+					/* translators: %s: the applicant's name, as they typed it. */
+					__( 'Hi %s,', 'wpcredits-program-manager' ),
+					'{applicant_name}'
+				),
+				sprintf(
+					/* translators: 1: the day the application closes, 2: the name of the mentors' course. */
+					__( 'Your application to mentor in the WordPress Credits Program closes on %1$s. The %2$s does not show on your WordPress.org profile yet.', 'wpcredits-program-manager' ),
+					'{closes_on}',
+					'{course_name}'
+				),
+				sprintf(
+					/* translators: %s: the mentors' course invitation link. */
+					__( 'To keep your place, finish the course before that day: %s', 'wpcredits-program-manager' ),
+					'{course_link}'
+				),
+				__( 'If you have finished it, or if something is in the way, reply to this email.', 'wpcredits-program-manager' ),
+				__( 'If you do not have the time now, you do not need to do anything. You can apply again later.', 'wpcredits-program-manager' ),
+				sprintf(
+					/* translators: %s: the program's contact address. */
+					__( 'You can also write to %s.', 'wpcredits-program-manager' ),
+					'{program_contact}'
+				),
+			)
+		),
+		'placeholders' => $wpcpm_take( array( 'applicant_name', 'course_name', 'course_link', 'closes_on', 'program_contact' ), array( 'course_link', 'closes_on' ) ),
 	),
 	'mentor-more-information'     => array(
 		'trigger'      => __( 'When an Administrator presses Ask for more information on a mentor application: to the address the application gives.', 'wpcredits-program-manager' ),

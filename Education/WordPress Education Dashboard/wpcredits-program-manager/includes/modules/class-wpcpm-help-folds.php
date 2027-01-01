@@ -74,21 +74,10 @@ final class WPCPM_Help_Folds {
 			WPCPM_Settings_Cards::say( isset( $flash['tone'] ) ? (string) $flash['tone'] : 'info', (string) $flash['message'] );
 		}
 
-		$model  = WPCPM_Handbook_Answer::model();
-		$states = array(
-			/* translators: %s: the model's name. */
-			'ready'       => array( __( 'Yes', 'wpcredits-program-manager' ), 'green', sprintf( __( 'with %s', 'wpcredits-program-manager' ), $model ) ),
-			/* translators: %s: the model's name. */
-			'not_offered' => array( __( 'No', 'wpcredits-program-manager' ), 'red', sprintf( __( 'it does not offer %s', 'wpcredits-program-manager' ), $model ) ),
-			'refused'     => array( __( 'No', 'wpcredits-program-manager' ), 'red', __( 'it refused this site', 'wpcredits-program-manager' ) ),
-			'unreachable' => array( __( 'Not right now', 'wpcredits-program-manager' ), 'amber', '' ),
-			'not_set_up'  => array( __( 'No', 'wpcredits-program-manager' ), 'red', __( 'none is set up', 'wpcredits-program-manager' ) ),
-		);
-		$state  = WPCPM_Handbook_Answer::provider_state();
-		$state  = isset( $states[ $state ] ) ? $states[ $state ] : $states['not_set_up'];
-		$who    = WPCPM_Handbook_Answer::provider_label();
-		$count  = WPCPM_Guide_Index::count();
-		$read   = array_filter( array_map( 'intval', array_column( WPCPM_Guide_Index::sources(), 'indexed_at' ) ) );
+		$state = self::answer_state( WPCPM_Handbook_Answer::provider_state() );
+		$who   = WPCPM_Handbook_Answer::provider_label();
+		$count = WPCPM_Guide_Index::count();
+		$read  = array_filter( array_map( 'intval', array_column( WPCPM_Guide_Index::sources(), 'indexed_at' ) ) );
 
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI and here.
 		echo WPCPM_UI::facts(
@@ -100,7 +89,7 @@ final class WPCPM_Help_Folds {
 				),
 				array(
 					'label' => __( 'Does it answer?', 'wpcredits-program-manager' ),
-					'html'  => WPCPM_UI::tag( $state[0], $state[1] ) . ( '' !== $state[2] ? ' ' . esc_html( $state[2] ) : '' ),
+					'html'  => $state,
 				),
 				array(
 					'label' => __( 'Passages in the index', 'wpcredits-program-manager' ),
@@ -112,6 +101,28 @@ final class WPCPM_Help_Folds {
 			)
 		);
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Whether the AI provider answers, in words: here, and in its row of Site checks (`WPCPM_Site_Checks`).
+	 *
+	 * @param string $state What `WPCPM_Handbook_Answer::provider_state()` said, or `WPCPM_AI_Call::known_state()` where it knew.
+	 * @return string Escaped markup: a tag, and what there is to add to it.
+	 */
+	public static function answer_state( string $state ): string {
+		$model  = WPCPM_Handbook_Answer::model();
+		$states = array(
+			/* translators: %s: the model's name. */
+			'ready'       => array( __( 'Yes', 'wpcredits-program-manager' ), 'green', sprintf( __( 'with %s', 'wpcredits-program-manager' ), $model ) ),
+			/* translators: %s: the model's name. */
+			'not_offered' => array( __( 'No', 'wpcredits-program-manager' ), 'red', sprintf( __( 'it does not offer %s', 'wpcredits-program-manager' ), $model ) ),
+			'refused'     => array( __( 'No', 'wpcredits-program-manager' ), 'red', __( 'it refused this site', 'wpcredits-program-manager' ) ),
+			'unreachable' => array( __( 'Not right now', 'wpcredits-program-manager' ), 'amber', '' ),
+			'not_set_up'  => array( __( 'No', 'wpcredits-program-manager' ), 'red', __( 'none is set up', 'wpcredits-program-manager' ) ),
+		);
+		$said   = $states[ $state ] ?? $states['not_set_up'];
+
+		return WPCPM_UI::tag( $said[0], $said[1] ) . ( '' !== $said[2] ? ' ' . esc_html( $said[2] ) : '' );
 	}
 
 	/**

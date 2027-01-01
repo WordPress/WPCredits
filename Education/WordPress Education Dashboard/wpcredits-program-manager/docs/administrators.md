@@ -572,14 +572,28 @@ Each of them gets an account, if they have none, and an email with their invitat
 
 **If it goes wrong:** Nobody can be selected? If a check is running, wait until it is finished. If none is, tick **Make mentors from applications** in **Settings**, on the page **Mentors**. If somebody stays under **Ready** with *Not made a mentor*, read the reason and what to do beside it.
 
+### Remind applicants of the mentors' course
+
+The site can write to selected applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Mentors**.
+2. Under **Mentor applications**, read how many people would get an email in the next daily run, and on which day.
+3. Tick **Email a reminder to selected applicants who have not completed the course**, and press **Save**.
+
+The site sends 20 a day at most, and the applications that close soonest go first. To change the words, see [Edit an email](#edit-an-email).
+
+Somebody listed under **Could not be read** in the **Mentor Status Checker** gets no reminder, and their application closes two days after its closing day. Check the username on their application, or write to them yourself.
+
+If you lower **Days before a selected application closes**, no application closes before the day an email gave the applicant.
+
 ### Bring back an application
 
-In **Mentor applications**, press **Lapsed**, **Declined** or **Spam**, then the applicant's name.
+In **Mentor applications**, press **Closed**, **Declined** or **Spam**, then the applicant's name.
 
-- Declined or lapsed: press **Select for the course**. The course link goes out again.
+- Declined or closed: press **Select for the course**. The course link goes out again.
 - Spam: press **Put back in the queue**, then decide.
 
-The site deletes spam after 30 days, and declined or lapsed applications after a year.
+The site deletes spam after 30 days, and declined or closed applications after a year.
 
 ### Change a mentor's details
 
@@ -810,7 +824,8 @@ Nobody is emailed.
 2. Open the list. Its heading says who gets the emails now.
 3. Untick **Every Administrator**.
 4. Tick the Administrators to email, and type anybody else under **Other addresses**.
-5. Press **Save**.
+5. To change when the site reminds them, type the days under **Remind about agreements after (days)** or **Remind about applications after (days)**.
+6. Press **Save**.
 
 A student registration has no list. It goes to the school's own Administrator, or, if it has none, to the one of its country or region. If there is neither, every Administrator gets it.
 
@@ -1057,10 +1072,12 @@ When something here needs a look, a line under **Keep an eye on** on **Overview*
 
 An account under **Locked accounts** opens again by itself the next day.
 
-Two of the tasks, and what they do:
+Some of the rows, and what they say:
 
 | Task | What it does |
 | --- | --- |
+| **AI provider** | Says if the service that writes the answers of **Need help?** answers. If it does not, press **Open** beside it. With none set up, it needs a look only while **AI Mentor is on** is ticked |
+| **Daily mentor check** | Every day: looks for the finished course on applicants' profiles. It needs a look when the last run failed, when most profiles could not be read, or when none ended well for 36 hours. **Started, not ended yet** means wait |
 | **Institutions check** | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
 | **Outcome figures** | Every Monday: counts the three figures on the homepage |
 
@@ -1107,7 +1124,7 @@ You decide things on the Administrator Dashboard. In wp-admin, `WPCredits Progra
 | Due | The follow-up date is today or earlier. A closed lead is never due, nor is a school at **Confirmed**, **Student**, **Not Moving Forward** or **SPAM** |
 | Pipeline | The schools at the stages ticked in [The Advanced tab](#the-advanced-tab) |
 | Held | Kept for an Administrator to look at. Nothing was refused |
-| Lapsed | A selected mentor applicant whose course did not show in time |
+| Closed | A selected mentor applicant whose course did not show in time, or who withdrew |
 | Test | Made for trying things out, and left out of every count |
 | Landing page | The page an account sees after signing in |
 
@@ -1157,7 +1174,7 @@ Step by step: [Invite students](#invite-students), [Review a registration](#revi
 | What | Rule |
 | --- | --- |
 | The list | Opens with those that need you. **All** has every one, except spam |
-| **Course pending** | The line over the list says if the site makes mentors by itself. **Let the daily check make mentors** does that, in [Settings: mentors](#settings-mentors) |
+| **Course pending** | The line over the list says if the site makes mentors by itself. **Let the daily check make mentors** does that, in [Settings: mentors](#settings-mentors). Each row says when the application closes and when the applicant was last reminded. If the course shows on the profile, the row names no closing day: the application waits until the applicant is made a mentor |
 | **Second opinion**, **Withdraw** | Need a note of 10 to 2,000 characters |
 | An applicant whose username matches an account, but not the email address | The invitation waits. Check that it is the same person, then press **Send invite** on their page under **Mentors** |
 | *The invitation could not be queued* | They are a mentor, but no email went out. Press **Send invite** on their page under **Mentors** |
@@ -1195,7 +1212,7 @@ Everything about schools is on the Administrator Dashboard.
 
 | Page | Good to know |
 | --- | --- |
-| **Overview** | Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14 |
+| **Overview** | Each card lists the oldest 50. An agreement is overdue after 3 days, a request after 14. An application that waits longer than 7 days is in the email on Monday, and an institution's is marked overdue |
 | **Accounts** | One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
@@ -1269,6 +1286,11 @@ Step by step: [Open or close a public form](#open-or-close-a-public-form).
 
 All five lists start as **Every Administrator**. A list with nobody on it is not saved.
 
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Remind about agreements after (days)** | 3 | A reminder goes out every day while a school's signed agreement waits longer. Schools and sponsors are told this number of working days |
+| **Remind about applications after (days)** | 7 | On Monday morning one email names every application that has waited longer. Each goes to the list of its kind, or only to the institution's own Administrator if it has one |
+
 **Emails to students and mentors**
 
 | Setting | Starts as | Good to know |
@@ -1319,7 +1341,8 @@ Step by step: [Switch quiet-student reminders on or off](#switch-quiet-student-r
 | --- | --- |
 | **Make mentors from applications** | Not ticked |
 | **Mentors' course invitation link** | Empty |
-| **Days before a selected application lapses** | 90 |
+| **Days before a selected application closes** | 90 |
+| **Email a reminder to selected applicants who have not completed the course** | Not ticked |
 
 **Mentors on the program**
 
@@ -1371,7 +1394,6 @@ Step by step: [Make the applicant a mentor](#make-the-applicant-a-mentor), [Brin
 
 | Setting | Starts as |
 | --- | --- |
-| **Days for review** | 3 |
 | **The agreement's wording** | Empty |
 | **Draft each institution's semester report when the semester ends** | Ticked |
 | **Days to wait for the last students** | 45 |
@@ -1814,6 +1836,10 @@ Step by step: [Edit an email](#edit-an-email), [Change the signature, footer or 
 
 The groups are the ones in **Email texts**. There, most names also end with the reader, such as **Call booked, to the mentor**.
 
+![Registration: Confirm the address, when the form is sent, and Student registration received, when the address is confirmed. Enrollment: an Administrator presses Enroll the student, and the student gets Invitation: student, with a link to set a password, and Track welcome, with the course and the mentor's name. On the track: emails about calls and sessions, and in some cases Consent for the semester report and the Quiet student reminder. At the end: Certificate on the graduation date, with the mentor in copy, or Not continuing, Dropped out or Withdrawal, with the school and the tutor in copy.](images/emails-student.png)
+
+*The emails a student gets*
+
 | **To students** | When |
 |---|---|
 | **Invitation: student** | You enroll a new student, you press **Send invite**, or the school presses **Resend invitation** |
@@ -1833,6 +1859,10 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Consent for the semester report** | You press **Ask the students** |
 | **Quiet student reminder** | Once each time they go quiet |
 
+![Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Select for the course, and the mentor gets Selected to mentor, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors' course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email.](images/emails-mentor.png)
+
+*The emails a mentor gets*
+
 | **To mentors** | When |
 |---|---|
 | **Invitation: mentor** | You make them a mentor, or press **Send invite** |
@@ -1845,6 +1875,10 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Group session moved** | You change the time |
 | **Quiet students, to the mentor** | The day the reminders go out |
 | **A student's question** | A student sends it from **Need help?** |
+
+![Application: Application received, with a link to confirm the address. An Administrator presses Approve, and the school gets Invitation: institution, with a link to set a password, or a question or a refusal instead. Agreement: Agreement received, when the school uploads it, and Agreement accepted, or a note that says what to change. With students: an invitation to each colleague the school adds, a copy when a student does not continue or drops out, the answer to a correction of the school's details, and Semester report approved.](images/emails-school.png)
+
+*The emails a school gets*
 
 | **To institution members** | When |
 |---|---|
@@ -1878,6 +1912,10 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 *Administrators* means the people you chose in [Choose who is emailed](#choose-who-is-emailed). *Its Administrator* is the one assigned to the sponsor, or those same people when nobody is.
 
+![At once: New student registered, to the school's own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted. On Mondays: Quiet students this week and Follow-ups due this week, to the school's own Administrator, and Applications that wait too long, one email about mentors', schools' and sponsors' applications. Where no reader is named, the email goes to the people chosen under Who is emailed.](images/emails-administrators.png)
+
+*The emails Administrators get*
+
 | **To Administrators** | Who gets it | When |
 |---|---|---|
 | **New student registered** | The school's own Administrator, or its area's, or all | A registration waits for a decision |
@@ -1887,6 +1925,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **New institution application** | Administrators | It passes the checks and has no assigned Administrator |
 | **Institution assigned** | That Administrator | The site or a colleague assigns them a school |
 | **Institution follow-ups due this week** | Each Administrator with follow-ups due | Mondays at 07:00 UTC |
+| **Applications that wait too long** | Administrators, each about their own kinds | Mondays at 07:00 on the site's clock |
 | **Collaboration Agreement uploaded by an institution** | Administrators | A school uploads its agreement |
 | **Collaboration Agreements from institutions waiting for review** | Administrators | Daily, while an agreement has waited too long |
 | **Collaboration Agreement for an institution could not be generated** | Administrators | The agreement template does not work |
@@ -1920,6 +1959,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Selected to mentor** | You press **Select for the course** |
 | **More information asked of a mentor applicant** | You press **Ask for more information** |
 | **Mentor application declined** | You press **Decline** |
+| **Reminder of the mentors' course** | 14 days after the days for the course started, if it does not show on their profile and the reminders are on |
+| **Mentor application closes soon** | 14 days before the application closes, in the same case |
 | **Confirm the address of a student registration** | A student registers |
 | **Student registration received** | The student confirms the address |
 | **Student registration from an address already registered** | The student registers again while enrolled |

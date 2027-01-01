@@ -4079,6 +4079,7 @@ if ( ! class_exists( 'WPCPM_Settings_View' ) ) {
 	class WPCPM_Settings_View {
 		public static $calls = array();
 		public static function checks_url() { return WPCPM_Administrators_Dashboard::view_url( 'settings' ) . '&wpcpm_settings=checks'; }
+		public static function card_url( $card ) { return WPCPM_Administrators_Dashboard::view_url( 'settings' ) . '#wpcpm-settings-' . $card; }
 		public static function render( array $frame = array() ) {
 			self::$calls[] = array( array_keys( $frame ), is_callable( $frame['messages'] ?? null ), is_callable( $frame['checks'] ?? null ) );
 			echo '<p data-settings-view="1">' . $frame['page_name'] . '</p>';
@@ -9290,7 +9291,7 @@ $wh_on = $wr_on['health full'];
 $wh_hx = $wr_x( $wh_on );
 $wh_open = static function ( $href, $name ) { return '<a class="wpcpm-btn wpcpm-btn--quiet" href="' . $href . '">Open<span class="screen-reader-text"> ' . $name . '</span></a>'; };
 ck( 'Syncs and health on: the syncs are one table through the table part, named by the card\'s title as today\'s scroll box was; the sync, its state, its last and next runs as dates, its last error, then the action for screen readers only', array(
-	has( $wh_on, '<div class="wpcpm-ui-fold__body"><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-4" role="table" aria-labelledby="wpcpm-health-title">' ),
+	has( $wh_on, '<div class="wpcpm-ui-fold__body"><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--wide-936 wpcpm-ui-table--pairs-4" role="table" aria-labelledby="wpcpm-health-title">' ),
 	array_map( static function ( $th ) { return $th->getAttribute( 'class' ) . ' ' . trim( $th->textContent ); }, iterator_to_array( $wh_hx->query( '//table/thead//th' ) ) ),
 	array_map( static function ( $td ) { return $td->getAttribute( 'data-label' ); }, iterator_to_array( $wh_hx->query( '//table/tbody/tr[1]/td' ) ) ),
 ), array( true, array( 'wpcpm-ui-cell--text Sync', 'wpcpm-ui-cell--text State', 'wpcpm-ui-cell--date Last run', 'wpcpm-ui-cell--date Next run', 'wpcpm-ui-cell--token Last error', 'wpcpm-ui-cell--action Action' ), array( 'State', 'Last run', 'Next run', 'Last error', '' ) ) );
@@ -11634,6 +11635,110 @@ ck( 'the real reading of what needs a look: the fixture\'s last run that failed 
 	WPCPM_Administrators_Cards::health_look( array( 'syncs' => array(), 'probe' => array( 'runs' => true, 'time' => 1757000000, 'verdict' => 'served' ) ) )['storage'],
 ), array( array( 'tasks' => 3, 'failed' => true, 'online' => false, 'storage' => false ), 1, false, true ) );
 ck( 'and none of these pages says the name of the page that is gone', array_filter( array( $out_full, $out_checks, $out_ref, $out_watch ), static function ( $html ) { return 1 === preg_match( '/\bWatch\b/', strip_tags( $html ) ); } ), array() );
+
+echo "\n=== Two more site checks: the AI provider and the daily mentor check ===\n";
+
+// What each row says, and when it is at fault, is in bin/test-site-checks.php. Here: where they stand, and what counts.
+if ( ! class_exists( 'WPCPM_Site_Checks' ) ) {
+	class WPCPM_Handbook { public static function is_enabled() { return true; } }
+	class WPCPM_AI_Call {
+		public static $state = 'ready';
+		public static function known_state() { return self::$state; }
+		public static function check() { return array( 'provider' => 'google', 'state' => self::$state, 'status' => 0, 'at' => 1757000000 ); }
+	}
+	class WPCPM_Handbook_Answer { public static function model() { return 'example-model'; } }
+	if ( ! class_exists( 'WPCPM_Tutor' ) ) {
+		class WPCPM_Tutor { public static $on = true; public static function switched_on( $settings = null ) { return self::$on; } }
+	}
+	class WPCPM_Mentor_Checker { public static function config() { return array( 'cron_enabled' => true ); } }
+	class WPCPM_Mentor_Checker_Runner {
+		public static $daily = array();
+		public static function daily() { return self::$daily; }
+		public static function next_daily() { return 1757090000; }
+	}
+	class WPCPM_Mentor_Checker_Cards { public static function page_url() { return 'https://example.test/admin/?wpcpm_view=mentor-status-checker'; } }
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-folds.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-site-checks.php';
+}
+$sc_daily = static function ( $ok, $failed = 0 ) { return array( 'since' => time() - 90 * DAY_IN_SECONDS, 'started' => 0, 'read' => 0, 'ok' => $ok ? time() - $ok * HOUR_IN_SECONDS : 0, 'failed' => $failed ? time() - $failed * HOUR_IN_SECONDS : 0, 'why' => $failed ? 'profiles' : '' ); };
+$sc_fresh = array( 'institutions' => array( 'label' => 'Institutions check', 'last' => time() - 60, 'next' => 0, 'progress' => array(), 'screen' => '', 'runs' => true ) );
+$sc_stale = array( 'institutions' => array( 'progress' => array( 'error' => 'HTTP 503' ) ) + $sc_fresh['institutions'] );
+/** The card as the site is now, from the real health(), its runs and its storage test given. */
+$sc_health = static function ( $provider, array $daily, array $syncs, $auto = true, $storage = 'blocked' ) {
+	WPCPM_AI_Call::$state               = $provider;
+	WPCPM_Mentor_Checker_Runner::$daily = $daily;
+	return array( 'syncs' => $syncs, 'auto_sync' => $auto, 'probe' => array( 'runs' => true, 'time' => time(), 'verdict' => $storage, 'error' => '' ) ) + WPCPM_Administrators_Cards::health();
+};
+$sc_draw = static function ( array $health ) { return capture( static function () use ( $health ) { WPCPM_Administrators_Cards::render_health( $health, array() ); } ); };
+/** The closed card's phrase, its number and its tag. */
+$sc_head = static function ( $html ) {
+	$head = (string) strstr( $html, '</summary>', true );
+	return array(
+		preg_match( '#<span class="wpcpm-sponsor__state">([^<]*)</span>#', $head, $m ) ? $m[1] : '',
+		preg_match( '#wpcpm-status--([a-z]+">[^<]*)<#', $head, $m ) ? str_replace( '">', ': ', $m[1] ) : '',
+	);
+};
+$sc_was = array( $GLOBALS['people_on_site'], $GLOBALS['on_site'], $GLOBALS['opts'] );
+$GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( 'wpcpm_outcome_figures' => 1, 'wpcpm_outcome_figures_run' => 1 ) );
+list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( true, true );
+
+$sc_well = $sc_draw( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) );
+$sc_bad  = $sc_draw( $sc_health( 'refused', $sc_daily( 29, 5 ), $sc_fresh ) );
+$sc_last = static function ( $hours ) { return (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), time() - $hours * HOUR_IN_SECONDS ); };
+$sc_text = static function ( array $cells ) { return array_map( static function ( $cell ) { return preg_replace( '/[\s\x{00A0}]+/u', ' ', $cell ); }, $cells ); };
+ck( 'the two rows stand under the scheduled tasks and the storage test, in the same table', array_keys( $hr_rows( $sc_well ) ), array( 'Institutions check', 'Storage test', 'AI provider Does it answer?', 'Daily mentor check' ) );
+ck( 'each says if it works, when it last ran and runs next, and has its way to where it is looked after', array_map( $sc_text, array_slice( $hr_rows( $sc_well ), 2 ) ), array(
+	'AI provider Does it answer?' => array( 'Yes with example-model', $sc_text( array( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1757000000 ) ) )[0], 'Not scheduled', '', 'Open AI provider' ),
+	'Daily mentor check'          => array( 'Works', $sc_last( 5 ), $sc_text( array( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1757090000 ) ) )[0], '', 'Open Daily mentor check' ),
+) );
+ck( 'and what went wrong, with when the last run that ended well was', array_map( $sc_text, array( $hr_rows( $sc_bad )['AI provider Does it answer?'], $hr_rows( $sc_bad )['Daily mentor check'] ) ), array(
+	array( 'No it refused this site', $sc_text( array( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1757000000 ) ) )[0], 'Not scheduled', '', 'Open AI provider' ),
+	array( 'Needs a look', $sc_last( 5 ) . ' The last that ended well: ' . $sc_last( 29 ), $sc_text( array( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), 1757090000 ) ) )[0], 'No profile on WordPress.org could be read.', 'Open Daily mentor check' ),
+) );
+ck( 'with their words the table needs more than 880px, so it stacks under 936px', 1 === preg_match( '#<table class="[^"]*wpcpm-ui-table--wide-936[ "]#', $sc_bad ), true );
+ck( 'a time that is not on record is an empty cell, which a phone leaves out, never Never', array( $hr_rows( $sc_draw( $sc_health( '', array( 'since' => time(), 'started' => 0, 'read' => 0, 'ok' => 0, 'failed' => 0, 'why' => '' ), $sc_fresh ) ) )['AI provider Does it answer?'][1], $hr_rows( $sc_draw( $sc_health( '', array( 'since' => time(), 'started' => 0, 'read' => 0, 'ok' => 0, 'failed' => 0, 'why' => '' ), $sc_fresh ) ) )['Daily mentor check'][1] ), array( '', '' ) );
+
+$sc_seen = array();
+foreach ( array(
+	'all well'                                          => array( 'ready', $sc_daily( 5 ), $sc_fresh ),
+	'the provider refused'                              => array( 'refused', $sc_daily( 5 ), $sc_fresh ),
+	'no provider set up, the AI Mentor on'              => array( 'not_set_up', $sc_daily( 5 ), $sc_fresh ),
+	'the daily check failed'                            => array( 'ready', $sc_daily( 29, 5 ), $sc_fresh ),
+	'the daily check is late'                           => array( 'ready', $sc_daily( 40 ), $sc_fresh ),
+	'the daily check and the Institutions check failed' => array( 'ready', $sc_daily( 29, 5 ), $sc_stale ),
+	'all four, the storage test too'                    => array( 'refused', $sc_daily( 29, 5 ), $sc_stale, true, 'served' ),
+	'the daily check is late, the automatic one off'    => array( 'ready', $sc_daily( 40 ), $sc_fresh, false ),
+) as $sc_case => $sc_given ) {
+	$sc_this             = $sc_health( ...$sc_given );
+	$sc_look             = WPCPM_Administrators_Cards::health_look( $sc_this );
+	$sc_seen[ $sc_case ] = array_merge( array( WPCPM_Administrators_Cards::counts( array_merge( $data, array( 'health' => $sc_this ) ) )['syncs']['n'] ?? 0, $sc_look['tasks'], $sc_look['provider'], $sc_look['failed'] ), $sc_head( $sc_draw( $sc_this ) ) );
+}
+ck( 'a row that needs a look counts on the card: the daily check as one of the scheduled tasks, in their phrase, and the provider beside them, in an amber tag', $sc_seen, array(
+	'all well'                                          => array( 0, 0, false, false, 'The Institutions check ran in the last six hours', '' ),
+	'the provider refused'                              => array( 1, 0, true, false, 'The Institutions check ran in the last six hours', 'amber: AI not answering' ),
+	'no provider set up, the AI Mentor on'              => array( 1, 0, true, false, 'The Institutions check ran in the last six hours', 'amber: AI not answering' ),
+	'the daily check failed'                            => array( 1, 1, false, true, '1 scheduled task needs a look', '' ),
+	'the daily check is late'                           => array( 1, 1, false, false, '1 scheduled task needs a look', '' ),
+	'the daily check and the Institutions check failed' => array( 2, 2, false, true, '2 scheduled tasks need a look', '' ),
+	'all four, the storage test too'                    => array( 4, 2, true, true, '2 scheduled tasks need a look', 'red: Storage test failed' ),
+	'the daily check is late, the automatic one off'    => array( 1, 1, false, false, 'The automatic check is off; 1 scheduled task needs a look', '' ),
+) );
+
+$sc_before = array();
+list( $GLOBALS['people_on_site'], $GLOBALS['on_site'] ) = array( false, false );
+foreach ( array( 'on' => true, 'off' => false ) as $sc_case => $sc_auto ) {
+	$sc_before[ $sc_case ] = array(
+		WPCPM_Administrators_Cards::health_look( $sc_health( 'ready', $sc_daily( 5 ), $sc_stale, $sc_auto ) )['state'],
+		WPCPM_Administrators_Cards::health_look( $sc_health( 'ready', $sc_daily( 40 ), $sc_stale, $sc_auto ) )['state'],
+		WPCPM_Administrators_Cards::health_look( $sc_health( 'ready', $sc_daily( 40 ), $sc_fresh, $sc_auto ) )['state'],
+	);
+}
+ck( 'on a way back, where syncs run again, a daily check beside them makes them scheduled tasks, since it is no sync', $sc_before, array(
+	'on'  => array( '1 sync needs a look', '2 scheduled tasks need a look', '1 scheduled task needs a look' ),
+	'off' => array( 'Automatic sync is off; 1 sync reports an error', 'Automatic sync is off; 2 scheduled tasks need a look', 'Automatic sync is off; 1 scheduled task needs a look' ),
+) );
+ck( 'and the first column is Task there as well, since neither new row is a sync', array( preg_match( '#<thead role="rowgroup"><tr role="row"><th[^>]*>([^<]*)</th>#', $sc_draw( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) ), $sc_found ), $sc_found[1] ?? null ), array( 1, 'Task' ) );
+list( $GLOBALS['people_on_site'], $GLOBALS['on_site'], $GLOBALS['opts'] ) = $sc_was;
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

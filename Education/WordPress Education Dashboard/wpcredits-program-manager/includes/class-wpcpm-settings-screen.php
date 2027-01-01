@@ -2724,7 +2724,7 @@ class WPCPM_Settings_Screen {
 		);
 
 		WPCPM_Settings_Rows::number_row( 'application_spam_days', __( 'Spam kept for (days)', 'wpcredits-program-manager' ), $settings['application_spam_days'], 1, 365, __( 'An application marked as spam is deleted this many days after it was marked.', 'wpcredits-program-manager' ) );
-		WPCPM_Settings_Rows::number_row( 'application_rejected_days', __( 'Rejected kept for (days)', 'wpcredits-program-manager' ), $settings['application_rejected_days'], 30, 3650, __( 'A rejected, declined or lapsed application is deleted this many days after the decision, and one the checks held, after the last thing that happened to it.', 'wpcredits-program-manager' ) );
+		WPCPM_Settings_Rows::number_row( 'application_rejected_days', __( 'Rejected kept for (days)', 'wpcredits-program-manager' ), $settings['application_rejected_days'], 30, 3650, __( 'A rejected, declined or closed application is deleted this many days after the decision, and one the checks held, after the last thing that happened to it.', 'wpcredits-program-manager' ) );
 		WPCPM_Settings_Rows::number_row( 'application_approved_days', __( 'Approved kept for (days)', 'wpcredits-program-manager' ), $settings['application_approved_days'], 0, 3650, __( '0 keeps approved applications, and the mentor applications of those who became mentors, forever: they are the record of who was let in.', 'wpcredits-program-manager' ) );
 		// One address, not a range: the save keeps one valid address or none, and the forms compare it
 		// with the connecting address as one string (`WPCPM_Form_Guard::client_ip()`).

@@ -352,7 +352,7 @@ ck( 'who else has this school open is asked for, once, and stands under the page
 ck( 'and not for a school that is not in the list, nor on the list of schools', array( wpcpm_test_presence( static function () { return page( array( 'wpcpm_institution' => 'recNOBODY00000000' ) ); } )[0], wpcpm_test_presence( static function () { return page(); } )[0] ), array( array(), array() ) );
 ck( 'nothing left the site', $GLOBALS['remote'], array() );
 
-ck( 'the head ends in the way to the setting it names', substr_count( page(), ' ' . WPCPM_Settings_View::link( 'agreements-reports', 'Change the days for review' ) . '</p>' ), 1 );
+ck( 'the head ends in the way to the setting it names', substr_count( page(), ' ' . WPCPM_Settings_View::link( 'who-is-emailed', 'Change when a reminder goes out' ) . '</p>' ), 1 );
 
 printf( "\n%s (%d checks)\n", $fails ? $fails . ' FAILED' : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

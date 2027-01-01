@@ -230,6 +230,8 @@ class WPCPM_Mentor_Checker_Slack {
  * address reduces to (the last segment of it).
  */
 class WPCPM_Mentor_Checker_Profile {
+	const KEPT_COMPLETED = 'completed';
+
 	public function __construct( $settings = array() ) {}
 
 	public static function normalize_username( $profile ) {

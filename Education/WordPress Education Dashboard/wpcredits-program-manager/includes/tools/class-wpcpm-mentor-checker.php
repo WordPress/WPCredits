@@ -207,13 +207,16 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	}
 
 	/**
-	 * Uninstall: drop stored results, the lock of a check that died, cached profile reads and what the Slack message keeps.
+	 * Uninstall: drop stored results, the record of the daily runs, the lock of a check that died, cached profile reads and
+	 * what the Slack message keeps.
 	 */
 	public function uninstall() {
 		WPCPM_Mentor_Checker_Runner::clear_last_run();
 		delete_option( WPCPM_Mentor_Checker_Runner::LOCK );
 		WPCPM_Mentor_Checker_Profile::flush_cache();
 		WPCPM_Mentor_Checker_Slack::forget();
+		// Before the schedule goes, which would otherwise write in the record that the daily runs stop.
+		delete_option( WPCPM_Mentor_Checker_Runner::DAILY_KEY );
 		WPCPM_Mentor_Checker_Runner::unschedule();
 	}
 

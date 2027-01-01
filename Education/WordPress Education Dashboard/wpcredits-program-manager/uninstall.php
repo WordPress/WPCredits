@@ -176,6 +176,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-application-form.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-application-queue.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-application-feed.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-reminders.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-figures-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-grad-snapshots.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-directory.php';
@@ -322,6 +323,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-agreement.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-agreement-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-application.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-applications-weekly.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-approval.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-posts.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsors-dashboard.php';
@@ -332,6 +334,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-record-form.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-offers-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-resources-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-site-checks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-administrators-cards.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-cohort-timeline.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-cohort-timeline-view.php';
@@ -474,6 +477,9 @@ delete_metadata( 'user', 0, WPCPM_Impact_Consent::META, '', true );
 delete_metadata( 'user', 0, WPCPM_Impact_Consent::META_BEFORE, '', true );
 // The months mentors were asked for their hours. The hours are with the mentors' records.
 delete_option( WPCPM_Mentor_Hours::OPT_ASKED );
+// How many reminders of the mentors' course went on the last day one did, and the run's lock.
+delete_option( WPCPM_Mentor_Reminders::OPT_SENT );
+delete_option( WPCPM_Mentor_Reminders::LOCK );
 // A change to several schools an Administrator was about to make.
 delete_metadata( 'user', 0, WPCPM_Institution_Talks_Bulk::META_DRAFT, '', true );
 // The Start here and Team Matcher pages' IDs. The pages stay: they are content an Administrator may have edited.
@@ -511,6 +517,10 @@ delete_option( WPCPM_Outcome_Figures::RUN_OPTION );
 delete_option( WPCPM_Outcome_Figures::LOCK_OPTION );
 wp_clear_scheduled_hook( WPCPM_Outcome_Figures::HOOK );
 wp_clear_scheduled_hook( WPCPM_Outcome_Figures::RETRY_HOOK );
+// The Monday email of applications that wait too long (1.123.169): the week that is done, a run's lock and the event.
+delete_option( WPCPM_Applications_Weekly::OPT_WEEK );
+delete_option( WPCPM_Applications_Weekly::LOCK );
+wp_clear_scheduled_hook( WPCPM_Applications_Weekly::CRON );
 // The Countries routing map, rebuilt from the base by the next sync or by the button.
 delete_option( WPCPM_Countries::OPT_NAME );
 // The one-time repair of the sponsor accounts an older detach left holding posting

@@ -188,6 +188,9 @@ class WPCPM_Settings {
 			'mentor_notify'                 => '',
 			'mentor_course_link'            => '',
 			'mentor_lapse_days'             => 90,
+			// Whether a selected applicant whose course does not show is reminded of it by email, twice at most
+			// (`WPCPM_Mentor_Reminders`). Off until an Administrator turns it on: on means emails to people.
+			'mentor_course_reminders'       => false,
 
 			// Student registrations (1.123.54): whether students can register through the form on this
 			// site, and the Current Stage of the institutions it offers. Off by default: on means
@@ -303,6 +306,9 @@ class WPCPM_Settings {
 			// write and a document, and ten is more than getting the name right takes.
 			'agreement_generations_per_day' => 10,
 			'agreement_review_days'         => 3,
+			// An application from an institution, a mentor or a sponsor that has waited longer than this is
+			// named in Monday's email (`WPCPM_Applications_Weekly`), and an institution's is then overdue.
+			'application_remind_days'       => 7,
 			'agreement_notify'              => '',
 			// The semester report approval flow (design of 4 September 2026): the daily
 			// drafting job, how long a semester with unfinished rows waits, who hears of a draft.
@@ -442,6 +448,10 @@ class WPCPM_Settings {
 				'agreement_notify',
 				'report_notify',
 				'sponsor_notify',
+				// The first moved here from `agreements-reports` in 1.123.169. Neither name had to change: a number is
+				// written only when a form posts it, so a page from before the move changes neither.
+				'agreement_review_days',
+				'application_remind_days',
 			),
 			'student-mentor-emails'      => array(
 				'send_welcome_email',
@@ -467,6 +477,7 @@ class WPCPM_Settings {
 				'mentor_activation_enabled',
 				'mentor_course_link',
 				'mentor_lapse_days',
+				'mentor_course_reminders',
 			),
 			'mentors-on-program'         => array(
 				'on_inactive',
@@ -505,7 +516,6 @@ class WPCPM_Settings {
 				'institution_on_inactive',
 			),
 			'agreements-reports'         => array(
-				'agreement_review_days',
 				'agreement_doc_url',
 				'report_autodraft',
 				'report_autodraft_grace_days',
@@ -1222,7 +1232,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}
@@ -1289,6 +1299,7 @@ class WPCPM_Settings {
 			'agreement_uploads_per_day'     => array( 1, 50 ),
 			'agreement_generations_per_day' => array( 1, 100 ),
 			'agreement_review_days'         => array( 1, 60 ),
+			'application_remind_days'       => array( 1, 60 ),
 			'agreement_discard_days'        => array( 7, 365 ),
 			'invite_retention_days'         => array( 7, 365 ),
 			// A week's floor keeps a typo from drafting every unfinished semester tonight.

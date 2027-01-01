@@ -58,14 +58,28 @@ Each of them gets an account, if they have none, and an email with their invitat
 
 **If it goes wrong:** Nobody can be selected? If a check is running, wait until it is finished. If none is, tick **Make mentors from applications** in **Settings**, on the page **Mentors**. If somebody stays under **Ready** with *Not made a mentor*, read the reason and what to do beside it.
 
+### Remind applicants of the mentors' course
+
+The site can write to selected applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Mentors**.
+2. Under **Mentor applications**, read how many people would get an email in the next daily run, and on which day.
+3. Tick **Email a reminder to selected applicants who have not completed the course**, and press **Save**.
+
+The site sends 20 a day at most, and the applications that close soonest go first. To change the words, see [[Edit an email]].
+
+Somebody listed under **Could not be read** in the **Mentor Status Checker** gets no reminder, and their application closes two days after its closing day. Check the username on their application, or write to them yourself.
+
+If you lower **Days before a selected application closes**, no application closes before the day an email gave the applicant.
+
 ### Bring back an application
 
-In **Mentor applications**, press **Lapsed**, **Declined** or **Spam**, then the applicant's name.
+In **Mentor applications**, press **Closed**, **Declined** or **Spam**, then the applicant's name.
 
-- Declined or lapsed: press **Select for the course**. The course link goes out again.
+- Declined or closed: press **Select for the course**. The course link goes out again.
 - Spam: press **Put back in the queue**, then decide.
 
-The site deletes spam after 30 days, and declined or lapsed applications after a year.
+The site deletes spam after 30 days, and declined or closed applications after a year.
 
 ### Change a mentor's details
 

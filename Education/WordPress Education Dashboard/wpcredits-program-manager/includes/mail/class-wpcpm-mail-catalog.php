@@ -36,6 +36,7 @@ final class WPCPM_Mail_Catalog {
 	const MODULE_SPONSORS     = 'sponsors';
 	const MODULE_EVENTS       = 'events';
 	const MODULE_MENTOR_APPS  = 'mentor-applications';
+	const MODULE_ALL_APPS     = 'all-applications';
 	const MODULE_STUDENT_REGS = 'student-registrations';
 	const MODULE_ENROLLMENTS  = 'enrollments';
 	const MODULE_STUDENT_INTS = 'student-interests';
@@ -78,6 +79,7 @@ final class WPCPM_Mail_Catalog {
 			self::MODULE_SPONSORS     => __( 'Sponsors', 'wpcredits-program-manager' ),
 			self::MODULE_EVENTS       => __( 'Sponsor events', 'wpcredits-program-manager' ),
 			self::MODULE_MENTOR_APPS  => __( 'Mentor applications', 'wpcredits-program-manager' ),
+			self::MODULE_ALL_APPS     => __( 'All applications', 'wpcredits-program-manager' ),
 			self::MODULE_STUDENT_REGS => __( 'Student registrations', 'wpcredits-program-manager' ),
 			self::MODULE_ENROLLMENTS  => __( 'Enrollments', 'wpcredits-program-manager' ),
 			self::MODULE_STUDENT_INTS => __( 'Student interests', 'wpcredits-program-manager' ),
@@ -268,13 +270,17 @@ final class WPCPM_Mail_Catalog {
 			'event-changed-approved-for'         => array( __( 'Approved event changed for a sponsor by an Administrator, to Administrators', 'wpcredits-program-manager' ), $e, self::TYPE_ADMIN ),
 			'event-canceled-by-sponsor'          => array( __( 'Event canceled by its sponsor, to Administrators', 'wpcredits-program-manager' ), $e, self::TYPE_ADMIN ),
 			'event-canceled-for'                 => array( __( 'Event canceled for a sponsor by an Administrator, to Administrators', 'wpcredits-program-manager' ), $e, self::TYPE_ADMIN ),
-			// Mentor applications (1.122.31): the four emails to the person who applied to mentor, who
-			// has no account, and the Administrators' notice of a new application.
+			// Mentor applications (1.122.31): the six emails to the person who applied to mentor, who
+			// has no account, two of them the reminders of the course, and the Administrators' notice of a new application.
 			'mentor-application-received'        => array( __( 'Mentor application received, to the applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-selected'                    => array( __( 'Selected to mentor: the mentors\' course', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
+			'mentor-course-reminder'             => array( __( 'Reminder of the mentors\' course, to a selected applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
+			'mentor-closing-reminder'            => array( __( 'Mentor application closes soon, to a selected applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-more-information'            => array( __( 'More information asked of a mentor applicant', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-declined'                    => array( __( 'Mentor application declined', 'wpcredits-program-manager' ), $m, self::TYPE_APPLICANT ),
 			'mentor-application-notice'          => array( __( 'New mentor application, to Administrators', 'wpcredits-program-manager' ), $m, self::TYPE_ADMIN ),
+			// The Monday email of applications that wait too long (1.123.169), of every kind, so in an area of its own.
+			'applications-waiting-weekly'        => array( __( 'Applications that wait too long, to Administrators', 'wpcredits-program-manager' ), self::MODULE_ALL_APPS, self::TYPE_ADMIN ),
 			// Student registrations (1.123.54): the three emails to the address a registration gave, which
 			// may have no account (the second goes to one that does, but the form's visitor is still an
 			// applicant for it), and the link that confirms that address, sent once the site keeps the

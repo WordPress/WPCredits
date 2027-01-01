@@ -120,6 +120,9 @@ ck( 'and each call gets a fresh one, never the last call\'s', $first !== $second
 ck( 'the lookup is kept for twelve hours',
     array( $GLOBALS['ttl'][ WPCPM_AI_Call::MODEL_CHECK ] ?? null, get_transient( WPCPM_AI_Call::MODEL_CHECK )['provider'] ),
     array( 12 * HOUR_IN_SECONDS, 'google' ) );
+ck( 'with when it was made, which Site checks tells', abs( (int) ( WPCPM_AI_Call::check()['at'] ?? 0 ) - time() ) < 60, true );
+$GLOBALS['opts'][ 'T_' . WPCPM_AI_Call::MODEL_CHECK ] = array( 'model' => WPCPM_AI_Call::model(), 'provider' => 'google', 'state' => 'ready', 'status' => 0 );
+ck( 'one kept by an older version is read all the same, its time not known', WPCPM_AI_Call::check(), array( 'provider' => 'google', 'state' => 'ready', 'status' => 0, 'at' => 0 ) );
 
 set_providers( array( 'google' => array( 'models' => array( 'another-model' ) ) ) );
 $none = WPCPM_AI_Call::model_object();

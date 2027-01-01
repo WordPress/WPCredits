@@ -467,11 +467,9 @@ class WPCPM_AI_Call {
 	 * The model check for the model the setting names, or null when there is none, or it is not one this
 	 * version wrote.
 	 *
-	 * @return array{provider: string, state: string, status: int}|null The provider that offers the model
-	 *                                                                  ('' for none), what the lookup
-	 *                                                                  found (one of STATES), and the
-	 *                                                                  HTTP status of a lookup that
-	 *                                                                  failed (0 for none).
+	 * @return array{provider: string, state: string, status: int, at: int}|null The provider that offers the
+	 *               model ('' for none), what the lookup found (one of STATES), the HTTP status of a lookup that
+	 *               failed (0 for none), and when it was made (0 for one kept before that was noted).
 	 */
 	public static function check() {
 		$check = get_transient( self::MODEL_CHECK );
@@ -484,6 +482,7 @@ class WPCPM_AI_Call {
 			'provider' => (string) $check['provider'],
 			'state'    => (string) $check['state'],
 			'status'   => isset( $check['status'] ) ? (int) $check['status'] : 0,
+			'at'       => isset( $check['at'] ) ? (int) $check['at'] : 0,
 		);
 	}
 
@@ -506,6 +505,7 @@ class WPCPM_AI_Call {
 				'provider' => $provider,
 				'state'    => $state,
 				'status'   => $status,
+				'at'       => time(),
 			),
 			in_array( $state, array( 'refused', 'unreachable' ), true ) ? self::MODEL_RETRY : 12 * HOUR_IN_SECONDS
 		);

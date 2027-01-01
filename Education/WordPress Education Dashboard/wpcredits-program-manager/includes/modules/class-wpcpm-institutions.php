@@ -1916,30 +1916,39 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			return 0;
 		}
 
-		$sent    = 0;
-		$setting = trim( (string) WPCPM_Settings::get_value( (string) $setting_key, '' ) );
+		$sent = 0;
 
-		if ( '' !== $setting ) {
-			$addresses = array_unique( array_filter( array_map( 'trim', explode( ',', $setting ) ) ) );
-
-			foreach ( $addresses as $address ) {
-				$user = get_user_by( 'email', $address );
-
-				if ( $user instanceof WP_User && $user->exists() ) {
-					$sent += WPCPM_Mail::send( $user, $context, $build ) ? 1 : 0;
-				} else {
-					$sent += WPCPM_Mail::send_to( $address, $context, $build ) ? 1 : 0;
-				}
-			}
-
-			return $sent;
-		}
-
-		foreach ( self::managers() as $manager ) {
-			$sent += WPCPM_Mail::send( $manager, $context, $build ) ? 1 : 0;
+		foreach ( self::recipients( $setting_key ) as $one ) {
+			$handed = $one instanceof WP_User ? WPCPM_Mail::send( $one, $context, $build ) : WPCPM_Mail::send_to( $one, $context, $build );
+			$sent  += $handed ? 1 : 0;
 		}
 
 		return $sent;
+	}
+
+	/**
+	 * Who `notify_managers()` writes to: the addresses a setting names, each as its account where it is one's, or every
+	 * account that manages the program when it names none. The one reading of it, which the Monday email of
+	 * applications (`WPCPM_Applications_Weekly`) asks too, so a reminder goes to the people its first email went to.
+	 *
+	 * @param string $setting_key The settings key naming the recipients.
+	 * @return array<int,WP_User|string> Accounts, and bare addresses as they were typed.
+	 */
+	public static function recipients( $setting_key = 'agreement_notify' ) {
+		$setting = trim( (string) WPCPM_Settings::get_value( (string) $setting_key, '' ) );
+
+		if ( '' === $setting ) {
+			return self::managers();
+		}
+
+		$found = array();
+
+		foreach ( array_unique( array_filter( array_map( 'trim', explode( ',', $setting ) ) ) ) as $address ) {
+			$user    = get_user_by( 'email', $address );
+			$found[] = $user instanceof WP_User && $user->exists() ? $user : $address;
+		}
+
+		return $found;
 	}
 
 	/**
@@ -2488,10 +2497,12 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 *               `actor_name` and `note`.
 	 */
 	private static function queue_rows( $limit ) {
-		$limit   = max( 1, (int) $limit );
-		$now     = time();
-		$overdue = max( 1, (int) WPCPM_Settings::get_value( 'agreement_review_days', 3 ) ) * DAY_IN_SECONDS;
-		$rows    = array();
+		$limit = max( 1, (int) $limit );
+		$now   = time();
+		$rows  = array();
+		// An application and an agreement each have their own number of days.
+		$late_application = max( 1, (int) WPCPM_Settings::get_value( 'application_remind_days', 7 ) ) * DAY_IN_SECONDS;
+		$late_agreement   = max( 1, (int) WPCPM_Settings::get_value( 'agreement_review_days', 3 ) ) * DAY_IN_SECONDS;
 
 		$open_states  = self::open_states();
 		$applications = WPCPM_Institution_Application::applications( $open_states, $limit );
@@ -2521,7 +2532,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				'kind_label'   => __( 'Application', 'wpcredits-program-manager' ),
 				'id'           => (int) $post->ID,
 				'at'           => $at,
-				'overdue'      => ( $now - $at ) > $overdue,
+				'overdue'      => ( $now - $at ) > $late_application,
 				'name'         => '' !== $name ? $name : __( '(no name)', 'wpcredits-program-manager' ),
 				'country_name' => self::country_name( $country, (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY_NAME, true ) ),
 				'contact'      => WPCPM_Institution_Assignment::application_label( (int) $post->ID ),
@@ -2555,7 +2566,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				'kind_label'   => __( 'Signed agreement', 'wpcredits-program-manager' ),
 				'id'           => (int) $post->ID,
 				'at'           => $at,
-				'overdue'      => ( $now - $at ) > $overdue,
+				'overdue'      => ( $now - $at ) > $late_agreement,
 				'name'         => $name,
 				'country_name' => self::country_name( $country, isset( $index['country_name'] ) ? (string) $index['country_name'] : '' ),
 				'contact'      => self::assigned_name( $record ),
@@ -3662,6 +3673,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$queue   = self::queue_rows( self::QUEUE_MAX );
 		$rows    = $queue['rows'];
 		$waiting = (int) $queue['waiting'];
+		$remind  = max( 1, (int) WPCPM_Settings::get_value( 'application_remind_days', 7 ) );
 		$days    = max( 1, (int) WPCPM_Settings::get_value( 'agreement_review_days', 3 ) );
 
 		echo '<div class="wpcpm-card">';
@@ -3674,12 +3686,19 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// Each threshold in a sentence of its own, so each count takes its own plural: the setting
 		// runs from one day.
 		printf(
-			'<p class="description">%1$s %2$s %3$s</p>',
+			'<p class="description">%1$s %2$s %3$s %4$s</p>',
 			esc_html__( 'Applications from institutions, signed agreements and requests from institutions, in one list, oldest first: they are one queue and a person works it from the top. Each is decided on the Administrator Dashboard, and each row links to its place there.', 'wpcredits-program-manager' ),
 			esc_html(
 				sprintf(
-					/* translators: %s: number of days an application or a signed agreement waits before it is overdue. */
-					_n( 'An application or a signed agreement is marked overdue once it has waited longer than %s day.', 'An application or a signed agreement is marked overdue once it has waited longer than %s days.', $days, 'wpcredits-program-manager' ),
+					/* translators: %s: number of days an application waits before it is overdue. */
+					_n( 'An application is marked overdue once it has waited longer than %s day.', 'An application is marked overdue once it has waited longer than %s days.', $remind, 'wpcredits-program-manager' ),
+					number_format_i18n( $remind )
+				)
+			),
+			esc_html(
+				sprintf(
+					/* translators: %s: number of days a signed agreement waits before it is overdue. */
+					_n( 'A signed agreement is marked overdue once it has waited longer than %s day.', 'A signed agreement is marked overdue once it has waited longer than %s days.', $days, 'wpcredits-program-manager' ),
 					number_format_i18n( $days )
 				)
 			),

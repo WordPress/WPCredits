@@ -248,7 +248,7 @@ final class WPCPM_Mentor_Checker_Cards {
 			'checker_cache_ttl',
 			__( 'Keep what a profile said, in seconds', 'wpcredits-program-manager' ),
 			/* translators: %s: the highest number of seconds, which is 30 days. */
-			sprintf( __( 'From 0 to %s, which is 30 days. 0 keeps nothing. A check you start reads again everyone who had not completed the course.', 'wpcredits-program-manager' ), (string) MONTH_IN_SECONDS ),
+			sprintf( __( 'From 0 to %s, which is 30 days. 0 keeps nothing. Every check reads again an applicant who had not completed the course.', 'wpcredits-program-manager' ), (string) MONTH_IN_SECONDS ),
 			0,
 			MONTH_IN_SECONDS,
 			(int) $settings['checker_cache_ttl']

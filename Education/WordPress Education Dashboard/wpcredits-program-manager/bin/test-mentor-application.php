@@ -305,6 +305,11 @@ class WPCPM_Settings {
 	}
 }
 
+/** What the daily check found of an application, and when: now, unless the call says so. */
+function looked( $id, $state = 'not_completed', $at = 0 ) {
+	update_post_meta( $id, WPCPM_Mentor_Application::META_CHECKED, array( 'at' => $at > 0 ? $at : $GLOBALS['now'], 'state' => $state, 'message' => '' ) );
+}
+
 /** One application in a state, its last event that many days before the clock. */
 function aged( $state, $days_ago, $event = '' ) {
 	$id = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
@@ -329,10 +334,12 @@ $GLOBALS['settings'] = array( 'mentor_lapse_days' => 90 );
 $young               = aged( 'selected', 89, 'selected' );
 $old                 = aged( 'selected', 91, 'selected' );
 $open                = aged( 'info', 400, 'information requested' );
+looked( $young );
+looked( $old );
 ck( 'the clock lapses a row selected longer ago than the days set, and only that one', array( WPCPM_Mentor_Application::lapse( $GLOBALS['now'] ), WPCPM_Mentor_Application::state_of( get_post( $young ) ), WPCPM_Mentor_Application::state_of( get_post( $old ) ), WPCPM_Mentor_Application::state_of( get_post( $open ) ) ), array( 1, 'selected', 'lapsed', 'info' ) );
 $lapsed_row = WPCPM_Mentor_Application::events( $old );
 $lapsed_row = end( $lapsed_row );
-ck( 'with a dated note in the history, written by the site', array( $lapsed_row['event'], $lapsed_row['actor'], $lapsed_row['note'] ), array( 'lapsed', 0, 'Selected on ' . wp_date( 'Y-m-d', $GLOBALS['now'] - 91 * DAY_IN_SECONDS ) . ', and the mentors\' course had not shown 90 days later.' ) );
+ck( 'with a dated note in the history, written by the site', array( $lapsed_row['event'], $lapsed_row['actor'], $lapsed_row['note'] ), array( 'lapsed', 0, 'Selected on ' . wp_date( 'Y-m-d', $GLOBALS['now'] - 91 * DAY_IN_SECONDS ) . ', and the mentors\' course had not shown by ' . wp_date( 'Y-m-d', $GLOBALS['now'] ) . '.' ) );
 WPCPM_Mentor_Application::decide( $old, 'selected', 'selected', 7, '', $GLOBALS['now'] );
 ck( 'a row selected again starts its days again', array( WPCPM_Mentor_Application::lapse( $GLOBALS['now'] ), WPCPM_Mentor_Application::state_of( get_post( $old ) ) ), array( 0, 'selected' ) );
 $GLOBALS['pmeta'][ $old ][ WPCPM_Mentor_Application::META_EVENT ][ count( $GLOBALS['pmeta'][ $old ][ WPCPM_Mentor_Application::META_EVENT ] ) - 1 ]['at'] = $GLOBALS['now'] - 91 * DAY_IN_SECONDS;
@@ -384,6 +391,7 @@ preg_match( '/public static function daily\(\) \{(.*?)\n\t\}/s', (string) file_g
 $daily_body = isset( $daily_body[1] ) ? $daily_body[1] : '';
 $daily_at   = array( strpos( $daily_body, 'self::lapse(' ), strpos( $daily_body, 'WPCPM_Mentor_Activation::settle_all(' ), strpos( $daily_body, 'self::purge(' ) );
 ck( 'the daily run lapses, then settles, then purges', array( ! in_array( false, $daily_at, true ), $daily_at[0] < $daily_at[1] && $daily_at[1] < $daily_at[2], false !== strpos( $daily_body, "class_exists( 'WPCPM_Mentor_Activation' )" ) ), array( true, true, true ) );
+ck( 'and reminds of the course last, so one that closed tonight gets no reminder', array( $daily_at[2] < (int) strpos( $daily_body, 'WPCPM_Mentor_Reminders::run(' ), false !== strpos( $daily_body, "class_exists( 'WPCPM_Mentor_Reminders' )" ) ), array( true, true ) );
 
 fresh();
 $GLOBALS['settings'] = array( 'application_spam_days' => 30 );
@@ -599,7 +607,7 @@ ck( 'an application with an empty import key is not dormant: it is listed', answ
 
 list( $made, $one, $two ) = imported_world();
 ck( 'the lapse run leaves 802 and 803 selected, whatever their age: they are 1,000 days past 90', answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( $GLOBALS['now'] ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 0, 'selected', 'selected' ) );
-ck( 'and acts on 801 as it always did: selected on 1 December, it lapses on 2 March', answer_of( function () use ( $made, $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 2, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $made ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 1, 'lapsed', 'selected', 'selected' ) );
+ck( 'and acts on 801 as it always did: selected on 1 December, it closes from 1 March, here with the run of the 2nd', answer_of( function () use ( $made, $one, $two ) { looked( $made, 'not_completed', gmmktime( 6, 0, 0, 3, 2, 2027 ) ); return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 2, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $made ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 1, 'lapsed', 'selected', 'selected' ) );
 
 // Retention reads the same list: a declined application the import brought is kept, one the site made is deleted.
 list( $made, $one, $two ) = imported_world();
@@ -626,7 +634,7 @@ foreach ( array( 90, 14 ) as $days ) {
 	list( $made, $one, $two ) = imported_world( true );
 	$GLOBALS['switched_at']              = gmmktime( 0, 0, 0, 12, 28, 2026 );
 	$GLOBALS['settings']['mentor_lapse_days'] = $days;
-	ck( "the first night, with {$days} days set, lapses neither 802 nor 803 and answers 0 for them", answer_of( function () use ( $made, $one, $two ) { $lapsed = WPCPM_Mentor_Application::lapse( gmmktime( 0, 15, 0, 12, 29, 2026 ) ); return array( $lapsed, WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ), WPCPM_Mentor_Application::state_of( get_post( $made ) ) ); } ), array( 14 === $days ? 1 : 0, 'selected', 'selected', 14 === $days ? 'lapsed' : 'selected' ) );
+	ck( "the first night, with {$days} days set, lapses neither 802 nor 803 and answers 0 for them", answer_of( function () use ( $made, $one, $two ) { foreach ( array( $made, $one, $two ) as $id ) { looked( $id, 'not_completed', gmmktime( 0, 10, 0, 12, 29, 2026 ) ); } $lapsed = WPCPM_Mentor_Application::lapse( gmmktime( 0, 15, 0, 12, 29, 2026 ) ); return array( $lapsed, WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ), WPCPM_Mentor_Application::state_of( get_post( $made ) ) ); } ), array( 14 === $days ? 1 : 0, 'selected', 'selected', 14 === $days ? 'lapsed' : 'selected' ) );
 }
 
 list( $made, $one, $two ) = imported_world( true );
@@ -638,19 +646,19 @@ list( $made, $one, $two ) = imported_world( true );
 $GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
 $before = answer_of( function () use ( $one ) { return WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 27, 2027 ) ) . '/' . WPCPM_Mentor_Application::state_of( get_post( $one ) ); } );
 ck( 'on 27 March 2027, 89 days and ten hours after the switch, 802 is not due', $before, '1/selected' );
-$after = answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 29, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } );
+$after = answer_of( function () use ( $one, $two ) { looked( $one, 'not_completed', gmmktime( 6, 0, 0, 3, 29, 2027 ) ); looked( $two, 'not_completed', gmmktime( 6, 0, 0, 3, 29, 2027 ) ); return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 29, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } );
 ck( 'and on 29 March it lapses, and so does 803', $after, array( 2, 'lapsed', 'lapsed' ) );
 // Found by its event: the application was received on the real day, which may be later than the lapse above.
 $note = array_column( WPCPM_Mentor_Application::events( $one ), 'note', 'event' );
-ck( 'the note names the day the applicant was selected, never the day of the switch', $note[ WPCPM_Mentor_Application::EVENT_LAPSED ] ?? null, 'Selected on 2025-03-01, and the mentors\' course had not shown 90 days later.' );
+ck( 'the note names the day the applicant was selected, never the day of the switch', $note[ WPCPM_Mentor_Application::EVENT_LAPSED ] ?? null, 'Selected on 2025-03-01, and the mentors\' course had not shown by 2027-03-29.' );
 ck( 'the feed then holds only what happened since the switch: the lapse, in March 2027, and no month before December 2026', answer_of( function () use ( $one ) { return counted_months( $one ); } ), array( '2027-03' => array( 'received' => 0, 'selected' => 0, 'activated' => 0, 'declined' => 0, 'lapsed' => 1 ) ) );
 
 list( $made, $one, $two ) = imported_world( true );
 $GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
-answer_of( function () { WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 29, 2027 ) ); } );
+answer_of( function () { WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 31, 2027 ) ); } );
 WPCPM_Mentor_Application::decide( $one, 'selected', 'selected', 0, '', gmmktime( 10, 0, 0, 4, 2, 2027 ) );
 $before_due = answer_of( function () use ( $one ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 6, 30, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ) ); } );
-$on_due     = answer_of( function () use ( $one ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 7, 1, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ) ); } );
+$on_due     = answer_of( function () use ( $one ) { looked( $one, 'not_completed', gmmktime( 6, 0, 0, 7, 1, 2027 ) ); return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 7, 1, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ) ); } );
 ck( 'an imported application that lapsed after the switch and was selected again on 2 April 2027 is not due on 30 June, and lapses on 1 July', array( $before_due, $on_due ), array( array( 0, 'selected' ), array( 1, 'lapsed' ) ) );
 
 list( $made, $one, $two ) = imported_world( true );
@@ -673,6 +681,139 @@ $GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
 WPCPM_Mentor_Application::add_event( $one, 'selected', 7, '', gmmktime( 10, 0, 0, 1, 5, 2027 ) );
 WPCPM_Mentor_Application::forget( get_post( $one ), 0, 7 );
 ck( 'retention keeps the same rule: a deleted imported application leaves in the kept counts only what it counted since the switch', answer_of( function () { return WPCPM_Mentor_Application::kept_counts(); } ), array( '2027-01' => array( 'received' => 0, 'selected' => 1, 'activated' => 0, 'declined' => 0, 'lapsed' => 0 ) ) );
+
+echo "\n=== The day an application closes is the day it is told to close ===\n";
+
+/** Whether an application selected at a moment is closed by a run at another, right after a look; the site's clock is two hours ahead. */
+function closed_by( $selected, $run ) {
+	fresh();
+	$GLOBALS['settings']    = array( 'mentor_lapse_days' => 90 );
+	$GLOBALS['site_offset'] = 2 * HOUR_IN_SECONDS;
+	$id                     = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $id, 'selected', 'selected', 7, '', strtotime( $selected . ' UTC' ) );
+	$closes = WPCPM_Mentor_Application::closes_at( get_post( $id ) );
+	looked( $id, 'not_completed', strtotime( $run . ' UTC' ) );
+
+	return array( wp_date( 'Y-m-d', $closes ), WPCPM_Mentor_Application::lapse( strtotime( $run . ' UTC' ) ) );
+}
+
+ck( 'selected on 3 December late in the evening, it closes on 3 March, with the run of that morning', array( closed_by( '2026-12-03 20:30:00', '2027-03-02 21:59:00' ), closed_by( '2026-12-03 20:30:00', '2027-03-03 06:00:00' ) ), array( array( '2027-03-03', 0 ), array( '2027-03-03', 1 ) ) );
+ck( 'the day is the site\'s: selected at 23:30 UTC on 2 December, which is 3 December there, it is open until the site\'s 3 March begins', array( closed_by( '2026-12-02 23:30:00', '2027-03-02 21:59:00' ), closed_by( '2026-12-02 23:30:00', '2027-03-02 22:00:00' ) ), array( array( '2027-03-03', 0 ), array( '2027-03-03', 1 ) ) );
+
+/**
+ * The days around the closing of an application selected on 3 December 2026, which closes on 3 March 2027; the site's clock
+ * is two hours ahead of UTC.
+ *
+ * @param array $steps Each a moment in the site's time and what came then: `run` for the closing, else what a look found.
+ * @return array The moment of the run that closed it and the note it left, or none.
+ */
+function closed_in( array $steps ) {
+	fresh();
+	$GLOBALS['settings']    = array( 'mentor_lapse_days' => 90 );
+	$GLOBALS['site_offset'] = 2 * HOUR_IN_SECONDS;
+	$id                     = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $id, 'selected', 'selected', 7, '', strtotime( '2026-12-03 10:00:00 UTC' ) );
+
+	foreach ( $steps as list( $when, $what ) ) {
+		$at = strtotime( $when . ':00 UTC' ) - 2 * HOUR_IN_SECONDS;
+
+		if ( 'run' !== $what ) {
+			looked( $id, $what, $at );
+		} elseif ( WPCPM_Mentor_Application::lapse( $at ) > 0 ) {
+			$events = WPCPM_Mentor_Application::events( $id );
+
+			return array( $when, end( $events )['note'] );
+		}
+	}
+
+	return array();
+}
+
+$not_shown = static function ( $day ) { return 'Selected on 2026-12-03, and the mentors\' course had not shown by ' . $day . '.'; };
+$not_read  = 'Selected on 2026-12-03. It was to close on 2027-03-03, and the profile was not read on that day or since.';
+ck( 'the run of its closing day leaves it while the last look is of the day before, and the look of that day lets it close', array(
+	closed_in( array( array( '2027-03-02 06:00', 'not_completed' ), array( '2027-03-03 00:30', 'run' ) ) ),
+	closed_in( array( array( '2027-03-02 06:00', 'not_completed' ), array( '2027-03-03 00:30', 'run' ), array( '2027-03-03 06:00', 'not_completed' ), array( '2027-03-03 06:05', 'run' ) ) ),
+), array( array(), array( '2027-03-03 06:05', $not_shown( '2027-03-03' ) ) ) );
+ck( 'the day begins at midnight on the site\'s clock: a look at 23:59 is of the day before, one at 00:01 is not', array(
+	closed_in( array( array( '2027-03-02 23:59', 'not_completed' ), array( '2027-03-03 00:30', 'run' ) ) ),
+	closed_in( array( array( '2027-03-03 00:01', 'not_completed' ), array( '2027-03-03 00:30', 'run' ) ) ),
+), array( array(), array( '2027-03-03 00:30', $not_shown( '2027-03-03' ) ) ) );
+$runs = array( array( '2027-03-02 22:00', 'run' ), array( '2027-03-03 22:00', 'run' ), array( '2027-03-04 22:00', 'run' ), array( '2027-03-05 00:05', 'run' ) );
+ck( 'with no look since the day began, it closes two days later, and the note says that the profile could not be read: never looked at, last looked at before, or no profile to read', array(
+	closed_in( $runs ),
+	closed_in( array_merge( array( array( '2027-02-20 06:00', 'not_completed' ) ), $runs ) ),
+	closed_in( array_merge( array( array( '2027-02-20 06:00', 'no_username' ) ), $runs ) ),
+), array_fill( 0, 3, array( '2027-03-05 00:05', $not_read ) ) );
+ck( 'looks that could not read it count for none, and the first one that could lets it close', array(
+	closed_in( array( array( '2027-03-03 06:00', 'error' ), $runs[1], array( '2027-03-04 06:00', 'not_found' ), $runs[2], $runs[3] ) ),
+	closed_in( array( array( '2027-03-03 06:00', 'error' ), $runs[1], array( '2027-03-04 06:00', 'not_completed' ), $runs[2], $runs[3] ) ),
+), array( array( '2027-03-05 00:05', $not_read ), array( '2027-03-04 22:00', $not_shown( '2027-03-04' ) ) ) );
+
+ck( 'one whose last look found the course never closes by itself, on no day, and closes when a later look does not find it any more', array(
+	closed_in( array_merge( array( array( '2027-02-20 06:00', 'completed' ) ), $runs, array( array( '2027-06-01 00:30', 'run' ) ) ) ),
+	closed_in( array( array( '2027-03-03 06:00', 'completed' ), array( '2027-03-03 06:05', 'run' ), array( '2027-09-01 00:30', 'run' ) ) ),
+	closed_in( array( array( '2027-02-20 06:00', 'completed' ), $runs[3], array( '2027-03-06 06:00', 'not_completed' ), array( '2027-03-06 06:05', 'run' ) ) ),
+), array( array(), array(), array( '2027-03-06 06:05', $not_shown( '2027-03-06' ) ) ) );
+fresh();
+$shows = aged( 'selected', 100, 'selected' );
+WPCPM_Mentor_Application::note_check( $shows, 'completed', '' );
+$no_day = WPCPM_Mentor_Application::closes_at( get_post( $shows ) );
+$kept   = array();
+foreach ( array( 'error', 'not_found', 'no_username', 'not_completed', 'error' ) as $found ) {
+	WPCPM_Mentor_Application::note_check( $shows, $found, 'A message.' );
+	$kept[] = WPCPM_Mentor_Application::last_check( get_post( $shows ) )['state'];
+}
+ck( 'it has no day it closes, and a later look that could not read the profile does not take back that the course showed, while one that read it does', array( $no_day, $kept ), array( 0, array( 'completed', 'completed', 'completed', 'not_completed', 'error' ) ) );
+
+/** The same days with every look noted as the check notes it, each in place of the one before. */
+function closed_on_looks( array $steps ) {
+	fresh();
+	$GLOBALS['settings']    = array( 'mentor_lapse_days' => 90 );
+	$GLOBALS['site_offset'] = 2 * HOUR_IN_SECONDS;
+	$id                     = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $id, 'selected', 'selected', 7, '', strtotime( '2026-12-03 10:00:00 UTC' ) );
+
+	foreach ( $steps as list( $when, $found ) ) {
+		WPCPM_Mentor_Application::note_check( $id, $found, '', strtotime( $when . ':00 UTC' ) - 2 * HOUR_IN_SECONDS );
+	}
+
+	$closed = WPCPM_Mentor_Application::lapse( strtotime( '2027-03-05 00:05:00 UTC' ) - 2 * HOUR_IN_SECONDS );
+	$events = WPCPM_Mentor_Application::events( $id );
+
+	return array( $closed, $closed > 0 ? end( $events )['note'] : '', WPCPM_Mentor_Application::last_check( get_post( $id ) )['state'] );
+}
+ck( 'a look that could read the profile since the day began counts also when later ones could not, and the note then does not say that none could', array(
+	closed_on_looks( array( array( '2027-03-03 06:00', 'not_completed' ), array( '2027-03-04 06:00', 'error' ), array( '2027-03-04 09:00', 'not_found' ) ) ),
+	closed_on_looks( array( array( '2027-03-02 06:00', 'not_completed' ), array( '2027-03-03 06:00', 'error' ), array( '2027-03-04 06:00', 'error' ) ) ),
+	closed_on_looks( array( array( '2027-03-03 06:00', 'error' ), array( '2027-03-04 06:00', 'completed' ), array( '2027-03-04 09:00', 'error' ) ) ),
+), array( array( 1, $not_shown( '2027-03-03' ), 'not_found' ), array( 1, $not_read, 'error' ), array( 0, '', 'completed' ) ) );
+
+// The last day it closes on, where the clocks change between it and the closing day: in Warsaw on 28 March and 31 October 2027.
+$the_clock            = $GLOBALS['now'];
+$last_days            = array();
+$GLOBALS['site_zone'] = 'Europe/Warsaw';
+foreach ( array( '2026-12-27 00:20 +01:00', '2026-12-27 23:40 +01:00', '2027-08-01 00:20 +02:00', '2027-08-01 23:40 +02:00' ) as $chosen ) {
+	fresh();
+	$GLOBALS['settings'] = array( 'mentor_lapse_days' => 90 );
+	$id                  = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $id, 'selected', 'selected', 7, '', strtotime( $chosen ) );
+	$end                  = WPCPM_Mentor_Application::closes_at( get_post( $id ) );
+	$GLOBALS['now']       = $end + DAY_IN_SECONDS;
+	$last_days[ $chosen ] = array( wp_date( 'Y-m-d', $end ), wp_date( 'Y-m-d', WPCPM_Mentor_Application::closes_by( get_post( $id ) ) ) );
+}
+unset( $GLOBALS['site_zone'] );
+$GLOBALS['now'] = $the_clock;
+ck( 'the last day it closes on is two days after its closing day, at the hours beside midnight when the clocks change too', $last_days, array(
+	'2026-12-27 00:20 +01:00' => array( '2027-03-27', '2027-03-29' ),
+	'2026-12-27 23:40 +01:00' => array( '2027-03-27', '2027-03-29' ),
+	'2027-08-01 00:20 +02:00' => array( '2027-10-30', '2027-11-01' ),
+	'2027-08-01 23:40 +02:00' => array( '2027-10-30', '2027-11-01' ),
+) );
+
+list( $made, $one ) = imported_world( true );
+$GLOBALS['switched_at'] = 0;
+ck( 'an application whose days have not started has no day it closes', array( WPCPM_Mentor_Application::closes_at( get_post( $one ) ), wp_date( 'Y-m-d', WPCPM_Mentor_Application::closes_at( get_post( $made ) ) ) ), array( 0, '2027-03-01' ) );
 
 echo "\n=== Uninstall ===\n";
 

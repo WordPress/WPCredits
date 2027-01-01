@@ -906,14 +906,14 @@ $r = WPCPM_Mentor_Activation::activate( $fa, 0 );
 ck( 'an activation already in hand is refused, and nothing is made', array( $r['outcome'], count( $GLOBALS['users'] ), $GLOBALS['created'], $GLOBALS['queue'], WPCPM_Mentor_Application::state_of( get_post( $fa ) ) ), array( 'busy', 0, array(), array(), 'selected' ) );
 ck( 'and told it is in hand', $r['message'], 'Another request is making this applicant a mentor at this moment, so nothing was done.' );
 ck( 'and the lock another request holds is left to it', lock_row( $fa ), $held );
-ck( 'the lapse clock leaves an application whose activation is in hand', array( WPCPM_Mentor_Application::lapse( time() + 91 * DAY_IN_SECONDS ), WPCPM_Mentor_Application::state_of( get_post( $fa ) ), lock_row( $fa ) ), array( 0, 'selected', $held ) );
+ck( 'the lapse clock leaves an application whose activation is in hand', array( WPCPM_Mentor_Application::lapse( time() + 92 * DAY_IN_SECONDS ), WPCPM_Mentor_Application::state_of( get_post( $fa ) ), lock_row( $fa ) ), array( 0, 'selected', $held ) );
 $GLOBALS['opts'][ WPCPM_Mentor_Application::lock_name( $fa ) ] = (string) ( time() - 1 );
 ck( 'a lock left by a request that died is taken over once it has run out, and let go of after', array( WPCPM_Mentor_Activation::activate( $fa, 0 )['outcome'], lock_row( $fa ) ), array( 'activated', null ) );
 
 fresh();
 $late = selected_app();
 $GLOBALS['events'] = array();
-ck( 'the lapse clock takes the application\'s lock to lapse it, reads it again under the lock, and lets it go', array( WPCPM_Mentor_Application::lapse( time() + 91 * DAY_IN_SECONDS ), WPCPM_Mentor_Application::state_of( get_post( $late ) ), array_slice( $GLOBALS['events'], 0, 2 ), lock_row( $late ) ), array( 1, 'lapsed', array( 'lock insert', 'drop post_meta ' . $late ), null ) );
+ck( 'the lapse clock takes the application\'s lock to lapse it, reads it again under the lock, and lets it go', array( WPCPM_Mentor_Application::lapse( time() + 92 * DAY_IN_SECONDS ), WPCPM_Mentor_Application::state_of( get_post( $late ) ), array_slice( $GLOBALS['events'], 0, 2 ), lock_row( $late ) ), array( 1, 'lapsed', array( 'lock insert', 'drop post_meta ' . $late ), null ) );
 
 fresh();
 $throws                    = selected_app();

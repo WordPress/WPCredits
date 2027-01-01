@@ -1274,18 +1274,52 @@
 <p><strong>If it goes wrong:</strong> Nobody can be selected? If a check is running, wait until it is finished. If none is, tick <strong>Make mentors from applications</strong> in <strong>Settings</strong>, on the page <strong>Mentors</strong>. If somebody stays under <strong>Ready</strong> with <em>Not made a mentor</em>, read the reason and what to do beside it.</p>
 <!-- /wp:paragraph -->
 
+<!-- wp:heading {"level":3,"anchor":"remind-applicants-of-the-mentors-course"} -->
+<h3 class="wp-block-heading" id="remind-applicants-of-the-mentors-course">Remind applicants of the mentors' course</h3>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>The site can write to selected applicants whose course does not show on their profile yet. Each gets two emails at most: one after 14 days, and one 14 days before the application closes.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list {"ordered":true} -->
+<ol class="wp-block-list">
+<!-- wp:list-item -->
+<li>On the Administrator Dashboard, choose <strong>Settings</strong>, then <strong>Mentors</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Under <strong>Mentor applications</strong>, read how many people would get an email in the next daily run, and on which day.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Tick <strong>Email a reminder to selected applicants who have not completed the course</strong>, and press <strong>Save</strong>.</li>
+<!-- /wp:list-item -->
+</ol>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>The site sends 20 a day at most, and the applications that close soonest go first. To change the words, see <a href="#edit-an-email">Edit an email</a>.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Somebody listed under <strong>Could not be read</strong> in the <strong>Mentor Status Checker</strong> gets no reminder, and their application closes two days after its closing day. Check the username on their application, or write to them yourself.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>If you lower <strong>Days before a selected application closes</strong>, no application closes before the day an email gave the applicant.</p>
+<!-- /wp:paragraph -->
+
 <!-- wp:heading {"level":3,"anchor":"bring-back-an-application"} -->
 <h3 class="wp-block-heading" id="bring-back-an-application">Bring back an application</h3>
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>In <strong>Mentor applications</strong>, press <strong>Lapsed</strong>, <strong>Declined</strong> or <strong>Spam</strong>, then the applicant's name.</p>
+<p>In <strong>Mentor applications</strong>, press <strong>Closed</strong>, <strong>Declined</strong> or <strong>Spam</strong>, then the applicant's name.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:list -->
 <ul class="wp-block-list">
 <!-- wp:list-item -->
-<li>Declined or lapsed: press <strong>Select for the course</strong>. The course link goes out again.</li>
+<li>Declined or closed: press <strong>Select for the course</strong>. The course link goes out again.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>Spam: press <strong>Put back in the queue</strong>, then decide.</li>
@@ -1294,7 +1328,7 @@
 <!-- /wp:list -->
 
 <!-- wp:paragraph -->
-<p>The site deletes spam after 30 days, and declined or lapsed applications after a year.</p>
+<p>The site deletes spam after 30 days, and declined or closed applications after a year.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"change-a-mentor-s-details"} -->
@@ -1887,6 +1921,9 @@
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>Tick the Administrators to email, and type anybody else under <strong>Other addresses</strong>.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>To change when the site reminds them, type the days under <strong>Remind about agreements after (days)</strong> or <strong>Remind about applications after (days)</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>Press <strong>Save</strong>.</li>
@@ -2513,11 +2550,11 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p>Two of the tasks, and what they do:</p>
+<p>Some of the rows, and what they say:</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Task</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Institutions check</strong></td><td>Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline</td></tr><tr><td><strong>Outcome figures</strong></td><td>Every Monday: counts the three figures on the homepage</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Task</th><th>What it does</th></tr></thead><tbody><tr><td><strong>AI provider</strong></td><td>Says if the service that writes the answers of <strong>Need help?</strong> answers. If it does not, press <strong>Open</strong> beside it. With none set up, it needs a look only while <strong>AI Mentor is on</strong> is ticked</td></tr><tr><td><strong>Daily mentor check</strong></td><td>Every day: looks for the finished course on applicants' profiles. It needs a look when the last run failed, when most profiles could not be read, or when none ended well for 36 hours. <strong>Started, not ended yet</strong> means wait</td></tr><tr><td><strong>Institutions check</strong></td><td>Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline</td></tr><tr><td><strong>Outcome figures</strong></td><td>Every Monday: counts the three figures on the homepage</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -2613,7 +2650,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Word</th><th>What it means</th></tr></thead><tbody><tr><td>Lead</td><td>A school that has not applied and is not an institution on the site yet</td></tr><tr><td>Stage</td><td>Where the partnership with a school stands</td></tr><tr><td>Due</td><td>The follow-up date is today or earlier. A closed lead is never due, nor is a school at <strong>Confirmed</strong>, <strong>Student</strong>, <strong>Not Moving Forward</strong> or <strong>SPAM</strong></td></tr><tr><td>Pipeline</td><td>The schools at the stages ticked in <a href="#the-advanced-tab">The Advanced tab</a></td></tr><tr><td>Held</td><td>Kept for an Administrator to look at. Nothing was refused</td></tr><tr><td>Lapsed</td><td>A selected mentor applicant whose course did not show in time</td></tr><tr><td>Test</td><td>Made for trying things out, and left out of every count</td></tr><tr><td>Landing page</td><td>The page an account sees after signing in</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Word</th><th>What it means</th></tr></thead><tbody><tr><td>Lead</td><td>A school that has not applied and is not an institution on the site yet</td></tr><tr><td>Stage</td><td>Where the partnership with a school stands</td></tr><tr><td>Due</td><td>The follow-up date is today or earlier. A closed lead is never due, nor is a school at <strong>Confirmed</strong>, <strong>Student</strong>, <strong>Not Moving Forward</strong> or <strong>SPAM</strong></td></tr><tr><td>Pipeline</td><td>The schools at the stages ticked in <a href="#the-advanced-tab">The Advanced tab</a></td></tr><tr><td>Held</td><td>Kept for an Administrator to look at. Nothing was refused</td></tr><tr><td>Closed</td><td>A selected mentor applicant whose course did not show in time, or who withdrew</td></tr><tr><td>Test</td><td>Made for trying things out, and left out of every count</td></tr><tr><td>Landing page</td><td>The page an account sees after signing in</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:heading {"level":3,"anchor":"registrations-mentors-and-public-forms"} -->
@@ -2665,7 +2702,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>What</th><th>Rule</th></tr></thead><tbody><tr><td>The list</td><td>Opens with those that need you. <strong>All</strong> has every one, except spam</td></tr><tr><td><strong>Course pending</strong></td><td>The line over the list says if the site makes mentors by itself. <strong>Let the daily check make mentors</strong> does that, in <a href="#settings-mentors">Settings: mentors</a></td></tr><tr><td><strong>Second opinion</strong>, <strong>Withdraw</strong></td><td>Need a note of 10 to 2,000 characters</td></tr><tr><td>An applicant whose username matches an account, but not the email address</td><td>The invitation waits. Check that it is the same person, then press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td><em>The invitation could not be queued</em></td><td>They are a mentor, but no email went out. Press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td>An applicant who is an Administrator</td><td>Becomes a mentor and gets no invitation</td></tr><tr><td>An applicant whose data was erased</td><td>Cannot be made a mentor. They have to apply again</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>What</th><th>Rule</th></tr></thead><tbody><tr><td>The list</td><td>Opens with those that need you. <strong>All</strong> has every one, except spam</td></tr><tr><td><strong>Course pending</strong></td><td>The line over the list says if the site makes mentors by itself. <strong>Let the daily check make mentors</strong> does that, in <a href="#settings-mentors">Settings: mentors</a>. Each row says when the application closes and when the applicant was last reminded. If the course shows on the profile, the row names no closing day: the application waits until the applicant is made a mentor</td></tr><tr><td><strong>Second opinion</strong>, <strong>Withdraw</strong></td><td>Need a note of 10 to 2,000 characters</td></tr><tr><td>An applicant whose username matches an account, but not the email address</td><td>The invitation waits. Check that it is the same person, then press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td><em>The invitation could not be queued</em></td><td>They are a mentor, but no email went out. Press <strong>Send invite</strong> on their page under <strong>Mentors</strong></td></tr><tr><td>An applicant who is an Administrator</td><td>Becomes a mentor and gets no invitation</td></tr><tr><td>An applicant whose data was erased</td><td>Cannot be made a mentor. They have to apply again</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -2717,7 +2754,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Page</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Overview</strong></td><td>Each card lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14</td></tr><tr><td><strong>Accounts</strong></td><td>One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it</td></tr><tr><td><strong>Semester reports</strong></td><td>The site drafts 10 reports a night. <strong>Ask the students</strong> emails 25 at a time, and nobody twice in 30 days</td></tr><tr><td><strong>Agreements</strong></td><td><strong>Reinstate</strong> is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first</td></tr><tr><td><strong>Settings</strong>, page <strong>Site checks</strong></td><td>Under <strong>Scheduled tasks and health</strong>, the <strong>Storage test</strong> checks that nobody can open an agreement file by its address</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Page</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Overview</strong></td><td>Each card lists the oldest 50. An agreement is overdue after 3 days, a request after 14. An application that waits longer than 7 days is in the email on Monday, and an institution's is marked overdue</td></tr><tr><td><strong>Accounts</strong></td><td>One press creates accounts for about 20 seconds. Press again for the rest. A school with no agreement recorded gets no account, and the message names it</td></tr><tr><td><strong>Semester reports</strong></td><td>The site drafts 10 reports a night. <strong>Ask the students</strong> emails 25 at a time, and nobody twice in 30 days</td></tr><tr><td><strong>Agreements</strong></td><td><strong>Reinstate</strong> is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first</td></tr><tr><td><strong>Settings</strong>, page <strong>Site checks</strong></td><td>Under <strong>Scheduled tasks and health</strong>, the <strong>Storage test</strong> checks that nobody can open an agreement file by its address</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -2840,6 +2877,10 @@
 <p>All five lists start as <strong>Every Administrator</strong>. A list with nobody on it is not saved.</p>
 <!-- /wp:paragraph -->
 
+<!-- wp:table -->
+<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Remind about agreements after (days)</strong></td><td>3</td><td>A reminder goes out every day while a school's signed agreement waits longer. Schools and sponsors are told this number of working days</td></tr><tr><td><strong>Remind about applications after (days)</strong></td><td>7</td><td>On Monday morning one email names every application that has waited longer. Each goes to the list of its kind, or only to the institution's own Administrator if it has one</td></tr></tbody></table></figure>
+<!-- /wp:table -->
+
 <!-- wp:paragraph {"className":"wpcpm-guide-label"} -->
 <p class="wpcpm-guide-label"><strong>Emails to students and mentors</strong></p>
 <!-- /wp:paragraph -->
@@ -2905,7 +2946,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th></tr></thead><tbody><tr><td><strong>Make mentors from applications</strong></td><td>Not ticked</td></tr><tr><td><strong>Mentors' course invitation link</strong></td><td>Empty</td></tr><tr><td><strong>Days before a selected application lapses</strong></td><td>90</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th></tr></thead><tbody><tr><td><strong>Make mentors from applications</strong></td><td>Not ticked</td></tr><tr><td><strong>Mentors' course invitation link</strong></td><td>Empty</td></tr><tr><td><strong>Days before a selected application closes</strong></td><td>90</td></tr><tr><td><strong>Email a reminder to selected applicants who have not completed the course</strong></td><td>Not ticked</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph {"className":"wpcpm-guide-label"} -->
@@ -2983,7 +3024,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th></tr></thead><tbody><tr><td><strong>Days for review</strong></td><td>3</td></tr><tr><td><strong>The agreement's wording</strong></td><td>Empty</td></tr><tr><td><strong>Draft each institution's semester report when the semester ends</strong></td><td>Ticked</td></tr><tr><td><strong>Days to wait for the last students</strong></td><td>45</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Setting</th><th>Starts as</th></tr></thead><tbody><tr><td><strong>The agreement's wording</strong></td><td>Empty</td></tr><tr><td><strong>Draft each institution's semester report when the semester ends</strong></td><td>Ticked</td></tr><tr><td><strong>Days to wait for the last students</strong></td><td>45</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:list -->
@@ -3638,13 +3679,25 @@
 <p>The groups are the ones in <strong>Email texts</strong>. There, most names also end with the reader, such as <strong>Call booked, to the mentor</strong>.</p>
 <!-- /wp:paragraph -->
 
+<!-- wp:image {"lightbox":{"enabled":true},"id":11859,"sizeSlug":"full","linkDestination":"none","className":"wpcpm-guide-picture"} -->
+<figure class="wp-block-image size-full wpcpm-guide-picture"><img src="https://wordpresseducation.org/wp-content/uploads/2027/01/emails-student.png" alt="Registration: Confirm the address, when the form is sent, and Student registration received, when the address is confirmed. Enrollment: an Administrator presses Enroll the student, and the student gets Invitation: student, with a link to set a password, and Track welcome, with the course and the mentor&#039;s name. On the track: emails about calls and sessions, and in some cases Consent for the semester report and the Quiet student reminder. At the end: Certificate on the graduation date, with the mentor in copy, or Not continuing, Dropped out or Withdrawal, with the school and the tutor in copy." class="wp-image-11859" sizes="(max-width: 1100px) 960px, 760px"/><figcaption class="wp-element-caption">The emails a student gets</figcaption></figure>
+<!-- /wp:image -->
+
 <!-- wp:table -->
 <figure class="wp-block-table"><table><thead><tr><th><strong>To students</strong></th><th>When</th></tr></thead><tbody><tr><td><strong>Invitation: student</strong></td><td>You enroll a new student, you press <strong>Send invite</strong>, or the school presses <strong>Resend invitation</strong></td></tr><tr><td><strong>Track welcome:</strong> and the track's name</td><td>They are enrolled and have a mentor</td></tr><tr><td><strong>Not continuing, to the student</strong></td><td>You press <strong>Not continuing</strong>. The school and the tutor get it too</td></tr><tr><td><strong>Dropped out, to the student</strong></td><td>You press <strong>Drop out</strong>, for any reason but <strong>Withdrew</strong>. The school and the tutor get it too</td></tr><tr><td><strong>Withdrawal, to the student</strong></td><td>You press <strong>Drop out</strong>, then <strong>Withdrew</strong>. The school and the tutor get it too</td></tr><tr><td><strong>Certificate, to the student</strong></td><td>The graduation date comes. The mentor gets it too</td></tr><tr><td><strong>Call booked</strong></td><td>They book a call</td></tr><tr><td><strong>Call canceled</strong></td><td>The mentor or you cancel, or they change mentor</td></tr><tr><td><strong>Call reminder</strong></td><td>The day before</td></tr><tr><td><strong>Group session joined</strong></td><td>They join one session</td></tr><tr><td><strong>Session series joined</strong></td><td>They press <strong>Join all</strong></td></tr><tr><td><strong>Group session moved</strong></td><td>The time changes</td></tr><tr><td><strong>Left a group session</strong></td><td>They leave, or you take them off</td></tr><tr><td><strong>Place on a group session released</strong></td><td>They get a new mentor</td></tr><tr><td><strong>Consent for the semester report</strong></td><td>You press <strong>Ask the students</strong></td></tr><tr><td><strong>Quiet student reminder</strong></td><td>Once each time they go quiet</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
+<!-- wp:image {"lightbox":{"enabled":true},"id":11860,"sizeSlug":"full","linkDestination":"none","className":"wpcpm-guide-picture"} -->
+<figure class="wp-block-image size-full wpcpm-guide-picture"><img src="https://wordpresseducation.org/wp-content/uploads/2027/01/emails-mentor.png" alt="Application: Mentor application received, with a link to confirm the address. Then an Administrator presses Select for the course, and the mentor gets Selected to mentor, with the link to the course. In some cases they get a question or a refusal instead. Course: two reminders if the course does not show on their profile, Reminder of the mentors&#039; course after 14 days and Mentor application closes soon 14 days before the application closes. When it shows on their profile, Invitation: mentor, with a link to set a password. With students: Student assigned, emails about calls and sessions, Quiet students, and a copy of the certificate email." class="wp-image-11860" sizes="(max-width: 1100px) 960px, 760px"/><figcaption class="wp-element-caption">The emails a mentor gets</figcaption></figure>
+<!-- /wp:image -->
+
 <!-- wp:table -->
 <figure class="wp-block-table"><table><thead><tr><th><strong>To mentors</strong></th><th>When</th></tr></thead><tbody><tr><td><strong>Invitation: mentor</strong></td><td>You make them a mentor, or press <strong>Send invite</strong></td></tr><tr><td><strong>Student assigned</strong></td><td>You give them a student, unless Settings has this email off</td></tr><tr><td><strong>Call booked</strong></td><td>A student books a call</td></tr><tr><td><strong>Call canceled</strong></td><td>The student or you cancel, or the student changes mentor</td></tr><tr><td><strong>Call reminder</strong></td><td>The day before</td></tr><tr><td><strong>Group session joined</strong></td><td>A student joins one session</td></tr><tr><td><strong>Session series joined</strong></td><td>A student presses <strong>Join all</strong></td></tr><tr><td><strong>Group session moved</strong></td><td>You change the time</td></tr><tr><td><strong>Quiet students, to the mentor</strong></td><td>The day the reminders go out</td></tr><tr><td><strong>A student's question</strong></td><td>A student sends it from <strong>Need help?</strong></td></tr></tbody></table></figure>
 <!-- /wp:table -->
+
+<!-- wp:image {"lightbox":{"enabled":true},"id":11861,"sizeSlug":"full","linkDestination":"none","className":"wpcpm-guide-picture"} -->
+<figure class="wp-block-image size-full wpcpm-guide-picture"><img src="https://wordpresseducation.org/wp-content/uploads/2027/01/emails-school.png" alt="Application: Application received, with a link to confirm the address. An Administrator presses Approve, and the school gets Invitation: institution, with a link to set a password, or a question or a refusal instead. Agreement: Agreement received, when the school uploads it, and Agreement accepted, or a note that says what to change. With students: an invitation to each colleague the school adds, a copy when a student does not continue or drops out, the answer to a correction of the school&#039;s details, and Semester report approved." class="wp-image-11861" sizes="(max-width: 1100px) 960px, 760px"/><figcaption class="wp-element-caption">The emails a school gets</figcaption></figure>
+<!-- /wp:image -->
 
 <!-- wp:table -->
 <figure class="wp-block-table"><table><thead><tr><th><strong>To institution members</strong></th><th>When</th></tr></thead><tbody><tr><td><strong>Invitation: institution</strong></td><td>You approve the school, or press <strong>Send invite</strong></td></tr><tr><td><strong>Invitation to join an institution</strong></td><td>Somebody invites a representative</td></tr><tr><td><strong>Invitation to an institution as a tutor</strong></td><td>Somebody invites a tutor</td></tr><tr><td><strong>Collaboration Agreement received</strong></td><td>They upload the signed agreement</td></tr><tr><td><strong>Collaboration Agreement accepted</strong></td><td>You accept it</td></tr><tr><td><strong>Collaboration Agreement returned with a note</strong></td><td>You return it</td></tr><tr><td><strong>Collaboration Agreement taken out of force</strong></td><td>You revoke it</td></tr><tr><td><strong>Collaboration Agreement back in force</strong></td><td>You reinstate it</td></tr><tr><td><strong>Correction of institution details approved</strong></td><td>You approve the change. Only the person who asked gets it</td></tr><tr><td><strong>Correction of institution details declined</strong></td><td>You decline the change. Only the person who asked gets it</td></tr><tr><td><strong>Semester report approved</strong></td><td>You approve the report</td></tr></tbody></table></figure>
@@ -3658,12 +3711,16 @@
 <p><em>Administrators</em> means the people you chose in <a href="#choose-who-is-emailed">Choose who is emailed</a>. <em>Its Administrator</em> is the one assigned to the sponsor, or those same people when nobody is.</p>
 <!-- /wp:paragraph -->
 
+<!-- wp:image {"lightbox":{"enabled":true},"id":11862,"sizeSlug":"full","linkDestination":"none","className":"wpcpm-guide-picture"} -->
+<figure class="wp-block-image size-full wpcpm-guide-picture"><img src="https://wordpresseducation.org/wp-content/uploads/2027/01/emails-administrators.png" alt="At once: New student registered, to the school&#039;s own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted. On Mondays: Quiet students this week and Follow-ups due this week, to the school&#039;s own Administrator, and Applications that wait too long, one email about mentors&#039;, schools&#039; and sponsors&#039; applications. Where no reader is named, the email goes to the people chosen under Who is emailed." class="wp-image-11862" sizes="(max-width: 1100px) 960px, 760px"/><figcaption class="wp-element-caption">The emails Administrators get</figcaption></figure>
+<!-- /wp:image -->
+
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th><strong>To Administrators</strong></th><th>Who gets it</th><th>When</th></tr></thead><tbody><tr><td><strong>New student registered</strong></td><td>The school's own Administrator, or its area's, or all</td><td>A registration waits for a decision</td></tr><tr><td><strong>New student interest</strong></td><td>Administrators</td><td>The form passes the spam checks</td></tr><tr><td><strong>Quiet students this week</strong></td><td>Each Administrator with quiet students</td><td>Mondays</td></tr><tr><td><strong>New mentor application</strong></td><td>Administrators</td><td>The application passes the checks</td></tr><tr><td><strong>New institution application</strong></td><td>Administrators</td><td>It passes the checks and has no assigned Administrator</td></tr><tr><td><strong>Institution assigned</strong></td><td>That Administrator</td><td>The site or a colleague assigns them a school</td></tr><tr><td><strong>Institution follow-ups due this week</strong></td><td>Each Administrator with follow-ups due</td><td>Mondays at 07:00 UTC</td></tr><tr><td><strong>Collaboration Agreement uploaded by an institution</strong></td><td>Administrators</td><td>A school uploads its agreement</td></tr><tr><td><strong>Collaboration Agreements from institutions waiting for review</strong></td><td>Administrators</td><td>Daily, while an agreement has waited too long</td></tr><tr><td><strong>Collaboration Agreement for an institution could not be generated</strong></td><td>Administrators</td><td>The agreement template does not work</td></tr><tr><td><strong>Institution has no members left</strong></td><td>Administrators</td><td>The last person leaves or is removed</td></tr><tr><td><strong>Institution details corrected</strong></td><td>Administrators</td><td>Somebody saves a school's details</td></tr><tr><td><strong>Institution asks to correct its details</strong></td><td>Administrators</td><td>A school asks for a change you must approve</td></tr><tr><td><strong>Institution withdrew its request to correct its details</strong></td><td>Administrators</td><td>The school takes the request back</td></tr><tr><td><strong>Semester report drafted</strong></td><td>Administrators</td><td>The site drafts a report</td></tr><tr><td><strong>New sponsor application</strong></td><td>Administrators</td><td>The application passes the checks</td></tr><tr><td><strong>Collaboration Agreement received</strong></td><td>Its Administrator</td><td>The sponsor uploads its agreement</td></tr><tr><td><strong>Sponsor interest</strong></td><td>Its Administrator</td><td>The sponsor presses <strong>Talk to your program contact</strong> or <strong>Renew</strong></td></tr><tr><td><strong>Request to sponsor a mentor</strong></td><td>Its Administrator</td><td>The sponsor asks for a mentor</td></tr><tr><td><strong>Problem with a claimed code</strong></td><td>Its Administrator</td><td>Somebody reports a code</td></tr><tr><td><strong>Sponsor term ending</strong></td><td>Its Administrator</td><td>30 days before the term ends</td></tr><tr><td><strong>Sponsor term ended</strong></td><td>Its Administrator</td><td>The term ended before that email went out</td></tr><tr><td><strong>Event planned</strong></td><td>Its Administrator</td><td>The sponsor plans an event, or you do it for them</td></tr><tr><td><strong>Waiting event changed</strong></td><td>Its Administrator</td><td>The sponsor changes it before you approve it, or you do it for them</td></tr><tr><td><strong>Approved event changed</strong></td><td>Its Administrator</td><td>The sponsor changes it, or you do it for them</td></tr><tr><td><strong>Event canceled by its sponsor</strong></td><td>Its Administrator</td><td>The sponsor cancels an event</td></tr><tr><td><strong>Event canceled for a sponsor</strong></td><td>Its Administrator</td><td>You cancel it on the sponsor's Sponsor Dashboard</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th><strong>To Administrators</strong></th><th>Who gets it</th><th>When</th></tr></thead><tbody><tr><td><strong>New student registered</strong></td><td>The school's own Administrator, or its area's, or all</td><td>A registration waits for a decision</td></tr><tr><td><strong>New student interest</strong></td><td>Administrators</td><td>The form passes the spam checks</td></tr><tr><td><strong>Quiet students this week</strong></td><td>Each Administrator with quiet students</td><td>Mondays</td></tr><tr><td><strong>New mentor application</strong></td><td>Administrators</td><td>The application passes the checks</td></tr><tr><td><strong>New institution application</strong></td><td>Administrators</td><td>It passes the checks and has no assigned Administrator</td></tr><tr><td><strong>Institution assigned</strong></td><td>That Administrator</td><td>The site or a colleague assigns them a school</td></tr><tr><td><strong>Institution follow-ups due this week</strong></td><td>Each Administrator with follow-ups due</td><td>Mondays at 07:00 UTC</td></tr><tr><td><strong>Applications that wait too long</strong></td><td>Administrators, each about their own kinds</td><td>Mondays at 07:00 on the site's clock</td></tr><tr><td><strong>Collaboration Agreement uploaded by an institution</strong></td><td>Administrators</td><td>A school uploads its agreement</td></tr><tr><td><strong>Collaboration Agreements from institutions waiting for review</strong></td><td>Administrators</td><td>Daily, while an agreement has waited too long</td></tr><tr><td><strong>Collaboration Agreement for an institution could not be generated</strong></td><td>Administrators</td><td>The agreement template does not work</td></tr><tr><td><strong>Institution has no members left</strong></td><td>Administrators</td><td>The last person leaves or is removed</td></tr><tr><td><strong>Institution details corrected</strong></td><td>Administrators</td><td>Somebody saves a school's details</td></tr><tr><td><strong>Institution asks to correct its details</strong></td><td>Administrators</td><td>A school asks for a change you must approve</td></tr><tr><td><strong>Institution withdrew its request to correct its details</strong></td><td>Administrators</td><td>The school takes the request back</td></tr><tr><td><strong>Semester report drafted</strong></td><td>Administrators</td><td>The site drafts a report</td></tr><tr><td><strong>New sponsor application</strong></td><td>Administrators</td><td>The application passes the checks</td></tr><tr><td><strong>Collaboration Agreement received</strong></td><td>Its Administrator</td><td>The sponsor uploads its agreement</td></tr><tr><td><strong>Sponsor interest</strong></td><td>Its Administrator</td><td>The sponsor presses <strong>Talk to your program contact</strong> or <strong>Renew</strong></td></tr><tr><td><strong>Request to sponsor a mentor</strong></td><td>Its Administrator</td><td>The sponsor asks for a mentor</td></tr><tr><td><strong>Problem with a claimed code</strong></td><td>Its Administrator</td><td>Somebody reports a code</td></tr><tr><td><strong>Sponsor term ending</strong></td><td>Its Administrator</td><td>30 days before the term ends</td></tr><tr><td><strong>Sponsor term ended</strong></td><td>Its Administrator</td><td>The term ended before that email went out</td></tr><tr><td><strong>Event planned</strong></td><td>Its Administrator</td><td>The sponsor plans an event, or you do it for them</td></tr><tr><td><strong>Waiting event changed</strong></td><td>Its Administrator</td><td>The sponsor changes it before you approve it, or you do it for them</td></tr><tr><td><strong>Approved event changed</strong></td><td>Its Administrator</td><td>The sponsor changes it, or you do it for them</td></tr><tr><td><strong>Event canceled by its sponsor</strong></td><td>Its Administrator</td><td>The sponsor cancels an event</td></tr><tr><td><strong>Event canceled for a sponsor</strong></td><td>Its Administrator</td><td>You cancel it on the sponsor's Sponsor Dashboard</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th><strong>To applicants with no account</strong></th><th>When</th></tr></thead><tbody><tr><td><strong>Institution application received</strong></td><td>A school applies</td></tr><tr><td><strong>Question about an institution application</strong></td><td>You press <strong>Ask a question</strong></td></tr><tr><td><strong>Institution application declined</strong></td><td>You press <strong>Reject</strong></td></tr><tr><td><strong>Sponsor application received</strong></td><td>A company applies</td></tr><tr><td><strong>Question about a sponsor application</strong></td><td>You press <strong>Ask a question</strong></td></tr><tr><td><strong>Sponsor application declined</strong></td><td>You press <strong>Reject</strong></td></tr><tr><td><strong>Mentor application received</strong></td><td>They apply to mentor</td></tr><tr><td><strong>Selected to mentor</strong></td><td>You press <strong>Select for the course</strong></td></tr><tr><td><strong>More information asked of a mentor applicant</strong></td><td>You press <strong>Ask for more information</strong></td></tr><tr><td><strong>Mentor application declined</strong></td><td>You press <strong>Decline</strong></td></tr><tr><td><strong>Confirm the address of a student registration</strong></td><td>A student registers</td></tr><tr><td><strong>Student registration received</strong></td><td>The student confirms the address</td></tr><tr><td><strong>Student registration from an address already registered</strong></td><td>The student registers again while enrolled</td></tr><tr><td><strong>Student interest received</strong></td><td>A student sends the interest form</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th><strong>To applicants with no account</strong></th><th>When</th></tr></thead><tbody><tr><td><strong>Institution application received</strong></td><td>A school applies</td></tr><tr><td><strong>Question about an institution application</strong></td><td>You press <strong>Ask a question</strong></td></tr><tr><td><strong>Institution application declined</strong></td><td>You press <strong>Reject</strong></td></tr><tr><td><strong>Sponsor application received</strong></td><td>A company applies</td></tr><tr><td><strong>Question about a sponsor application</strong></td><td>You press <strong>Ask a question</strong></td></tr><tr><td><strong>Sponsor application declined</strong></td><td>You press <strong>Reject</strong></td></tr><tr><td><strong>Mentor application received</strong></td><td>They apply to mentor</td></tr><tr><td><strong>Selected to mentor</strong></td><td>You press <strong>Select for the course</strong></td></tr><tr><td><strong>More information asked of a mentor applicant</strong></td><td>You press <strong>Ask for more information</strong></td></tr><tr><td><strong>Mentor application declined</strong></td><td>You press <strong>Decline</strong></td></tr><tr><td><strong>Reminder of the mentors' course</strong></td><td>14 days after the days for the course started, if it does not show on their profile and the reminders are on</td></tr><tr><td><strong>Mentor application closes soon</strong></td><td>14 days before the application closes, in the same case</td></tr><tr><td><strong>Confirm the address of a student registration</strong></td><td>A student registers</td></tr><tr><td><strong>Student registration received</strong></td><td>The student confirms the address</td></tr><tr><td><strong>Student registration from an address already registered</strong></td><td>The student registers again while enrolled</td></tr><tr><td><strong>Student interest received</strong></td><td>A student sends the interest form</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->

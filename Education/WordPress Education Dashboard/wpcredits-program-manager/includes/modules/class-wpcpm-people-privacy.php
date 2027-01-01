@@ -4885,7 +4885,7 @@ final class WPCPM_People_Privacy {
 			case WPCPM_Mentor_Application::STATE_ACTIVE:
 				return __( 'Activated', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::STATE_LAPSED:
-				return __( 'Lapsed', 'wpcredits-program-manager' );
+				return __( 'Closed', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::STATE_SPAM:
 				return __( 'Spam', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::STATE_DECLINED:
@@ -4896,8 +4896,9 @@ final class WPCPM_People_Privacy {
 	}
 
 	/**
-	 * An event of an application's history as it is kept, but the three about the mentor's record, which are kept under
-	 * the old base's name: those are said as the queue says them once the site keeps the record.
+	 * An event of an application's history as it is kept, but for the one that closes it when its days run out and the
+	 * three about the mentor's record, which are kept under the old base's name: those are said as the queue says them
+	 * once the site keeps the record.
 	 *
 	 * @param string  $event An event of an application's history.
 	 * @param WP_Post $post  The application.
@@ -4905,6 +4906,8 @@ final class WPCPM_People_Privacy {
 	 */
 	private static function application_event( $event, WP_Post $post ): string {
 		switch ( (string) $event ) {
+			case WPCPM_Mentor_Application::EVENT_LAPSED:
+				return __( 'closed', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN:
 				return __( 'wrote the mentor\'s record', 'wpcredits-program-manager' );
 			case WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED:

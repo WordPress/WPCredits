@@ -395,12 +395,16 @@ class WPCPM_Airtable {
  * reduces to (the last segment of the address).
  */
 class WPCPM_Mentor_Checker_Profile {
+	const KEPT_COMPLETED = 'completed';
 	public static $completed  = array();
 	public static $cache_used = null;
 
 	/** What happens on the site while one profile is read, called with the username; and the profiles WordPress.org does not answer for. */
 	public static $during = null;
 	public static $silent = array();
+
+	/** What else the real reader answers with, by username: an answer kept from before, or a page that failed part way. */
+	public static $given = array();
 
 	public function __construct( $settings = array() ) {}
 
@@ -423,7 +427,7 @@ class WPCPM_Mentor_Checker_Profile {
 			return array( 'username' => $username, 'completed' => false, 'state' => 'error', 'message' => 'WordPress.org returned HTTP 503.', 'timestamp' => 0, 'pages' => 0, 'cached' => false );
 		}
 
-		return array(
+		return ( self::$given[ $username ] ?? array() ) + array(
 			'username'  => $username,
 			'completed' => $completed,
 			'state'     => $completed ? 'completed' : 'not_completed',
@@ -508,6 +512,10 @@ class WPCPM_Mentor_Application {
 	}
 
 	public static function note_check( $post_id, $state, $message ) { self::$checked[] = array( (int) $post_id, $state ); }
+
+	/** Each closing of the applications that are due: how many looks were noted before it, and whether a check still ran. */
+	public static $closings = array();
+	public static function lapse( $now = 0 ) { self::$closings[] = array( count( self::$checked ), WPCPM_Mentor_Checker_Runner::running() > 0 ); return 0; }
 }
 
 /**
@@ -630,9 +638,11 @@ function reset_world() {
 	WPCPM_Mentor_Checker_Profile::$cache_used = null;
 	WPCPM_Mentor_Checker_Profile::$during     = null;
 	WPCPM_Mentor_Checker_Profile::$silent     = array();
+	WPCPM_Mentor_Checker_Profile::$given      = array();
 	WPCPM_Mentor_Application::$left           = array();
 	WPCPM_Mentor_Application::$selected       = array();
 	WPCPM_Mentor_Application::$checked        = array();
+	WPCPM_Mentor_Application::$closings       = array();
 	WPCPM_Mentor_Activation::$calls           = array();
 	WPCPM_Mentor_Activation::$answer          = array( 'outcome' => 'activated', 'user_id' => 9, 'airtable' => 'created', 'message' => '' );
 	WPCPM_Mentor_Activation::$enabled         = true;
@@ -1339,6 +1349,42 @@ $GLOBALS['doing_cron'] = false;
 ck( 'the daily check runs without the Airtable connection for the site\'s applications, and makes its mentors as the daily check', WPCPM_Mentor_Activation::$calls, array( array( 502, 0 ) ) );
 ck( 'and the tool is ready without it, its line saying what is not checked', array( ( new WPCPM_Mentor_Checker() )->is_ready(), ( new WPCPM_Mentor_Checker() )->status_line() ), array( true, 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.' ) );
 
+echo "\n=== What an application closes on is a look of that day ===\n";
+/** Two applications selected on the site. */
+function two_selected() {
+	reset_world();
+	WPCPM_Settings::$connected          = false;
+	WPCPM_Mentor_Application::$selected = array(
+		501 => array( 'name' => 'Ana Example', 'handle' => 'ana-example', 'selected_at' => 100 ),
+		502 => array( 'name' => 'Bo Example', 'handle' => 'bo-example', 'selected_at' => 200 ),
+	);
+}
+two_selected();
+WPCPM_Mentor_Checker_Runner::run_cron();
+ck( 'the daily check closes the applications that are due once it has looked at everybody and is over', WPCPM_Mentor_Application::$closings, array( array( 2, false ) ) );
+two_selected();
+WPCPM_Mentor_Checker_Profile::$silent = array( 'ana-example', 'bo-example' );
+WPCPM_Mentor_Checker_Runner::run_cron();
+ck( 'and when it could read nobody, since one may have waited its two days', WPCPM_Mentor_Application::$closings, array( array( 2, false ) ) );
+two_selected();
+( new WPCPM_Mentor_Checker_Runner() )->run_all( false, null, WPCPM_Mentor_Checker_Runner::BY_PERSON );
+ck( 'a check a person starts closes nobody', WPCPM_Mentor_Application::$closings, array() );
+two_selected();
+WPCPM_Settings::$values = array( 'checker_cron_enabled' => false );
+WPCPM_Mentor_Checker_Runner::run_cron();
+ck( 'nor does the daily check while it is off: nothing of it runs', array( WPCPM_Mentor_Application::$closings, WPCPM_Mentor_Application::$checked ), array( array(), array() ) );
+$kept_by = array();
+foreach ( array( WPCPM_Mentor_Checker_Runner::BY_DAILY, '' ) as $by ) {
+	two_selected();
+	( new WPCPM_Mentor_Checker_Runner() )->run_all( false, null, $by );
+	$kept_by[] = WPCPM_Mentor_Checker_Profile::$cache_used;
+}
+ck( 'every check reads an applicant\'s profile anew, unless the site kept that the course is there: what it kept of yesterday is no look of today', $kept_by, array_fill( 0, 2, WPCPM_Mentor_Checker_Profile::KEPT_COMPLETED ) );
+reset_world();
+WPCPM_Airtable::mentor( 'recMENTOR00000001', 'Mentor One', 'mentor-one' );
+( new WPCPM_Mentor_Checker_Runner() )->run_all( false, null, WPCPM_Mentor_Checker_Runner::BY_DAILY );
+ck( 'while for anybody else the daily check goes by all it kept, as before', WPCPM_Mentor_Checker_Profile::$cache_used, true );
+
 echo "\n=== The Slack line ===\n";
 reset_world();
 WPCPM_Mentor_Checker_Slack::forget();
@@ -1583,6 +1629,208 @@ WPCPM_Mentor_Checker_Runner::register_cron();
 WPCPM_Airtable::$fail_read = true;
 daily_check();
 ck( '  a daily check that fails for another reason says so as before, and books nothing', array( $GLOBALS['fired'], tries_again() ), array( array( 'wpcpm_checker_cron_failed' ), null ) );
+
+/* What Site checks tells of the daily check: a record of the daily runs alone. */
+
+/** The record of how the runs ended, each time as "now" when it is of the last minute, or why the suite cannot ask. */
+function daily_kept() {
+	if ( ! method_exists( 'WPCPM_Mentor_Checker_Runner', 'daily' ) ) { return 'no daily()'; }
+	$kept = array_intersect_key( WPCPM_Mentor_Checker_Runner::daily(), array( 'since' => 1, 'ok' => 1, 'failed' => 1, 'why' => 1 ) );
+	return array_map( static function ( $value ) { return is_int( $value ) && abs( $value - time() ) < 60 ? 'now' : $value; }, $kept );
+}
+
+/** A site whose daily check ended well yesterday and failed the day before, with two people to check. */
+function daily_world() {
+	pressed_twice_world();
+	$GLOBALS['opts']['wpcpm_checker_daily'] = array( 'since' => 1000, 'ok' => 3000, 'failed' => 2000, 'why' => 'stopped' );
+	WPCPM_Mentor_Checker_Runner::register_cron();
+}
+
+pressed_twice_world();
+ck( 'the record of the daily runs is empty before the first request after the update', daily_kept(), array( 'since' => 0, 'ok' => 0, 'failed' => 0, 'why' => '' ) );
+WPCPM_Mentor_Checker_Runner::register_cron();
+ck( '  the first request notes from when it is kept, and no run', daily_kept(), array( 'since' => 'now', 'ok' => 0, 'failed' => 0, 'why' => '' ) );
+( new WPCPM_Mentor_Checker_Runner() )->run_all( false, null, WPCPM_Mentor_Checker_Runner::BY_PERSON );
+ck( '  a person\'s check is not in it', daily_kept()['ok'] ?? null, 0 );
+daily_check();
+ck( '  a daily one that ended is', daily_kept(), array( 'since' => 'now', 'ok' => 'now', 'failed' => 0, 'why' => '' ) );
+
+daily_world();
+ck( 'a request that finds the record leaves it', daily_kept(), array( 'since' => 1000, 'ok' => 3000, 'failed' => 2000, 'why' => 'stopped' ) );
+daily_check();
+ck( '  a run that ended well keeps when one failed, and why', daily_kept(), array( 'since' => 1000, 'ok' => 'now', 'failed' => 2000, 'why' => 'stopped' ) );
+
+$kept_of = array();
+foreach ( array(
+	'nobody\'s profile could be read'             => static function () { WPCPM_Mentor_Checker_Profile::$silent = array( 'bo-example', 'cy-example' ); },
+	'one profile of two could not'                => static function () { WPCPM_Mentor_Checker_Profile::$silent = array( 'bo-example' ); },
+	'nobody to check'                             => static function () { WPCPM_Mentor_Application::$selected = array(); },
+	'Airtable not read, and nobody else to check' => static function () { WPCPM_Mentor_Application::$selected = array(); WPCPM_Airtable::$fail_read = true; },
+	'Airtable not read, the site\'s own checked'  => static function () { WPCPM_Airtable::$fail_read = true; },
+	'another check took its place'                => static function () {
+		WPCPM_Mentor_Checker_Profile::$during = static function () {
+			$GLOBALS['opts'][ WPCPM_Mentor_Checker_Runner::LOCK ]                 = (string) ( time() + 299 );
+			$GLOBALS['opts'][ WPCPM_Mentor_Checker_Runner::RESULT_KEY ]['run_id'] = 'theotherone';
+		};
+	},
+	'another check at work'                       => static function () { ( new WPCPM_Mentor_Checker_Runner() )->start( false ); },
+	'the record frozen for the move'              => static function () { freeze_record(); },
+	'switched off'                                => static function () { WPCPM_Settings::$values = array( 'checker_cron_enabled' => false ); },
+) as $case => $with ) {
+	daily_world();
+	$with();
+	daily_check();
+	$record           = daily_kept();
+	$kept_of[ $case ] = is_array( $record ) ? array( $record['ok'], $record['failed'], $record['why'] ) : $record;
+}
+ck( 'a daily run that failed keeps when, a word for why with no address and no name, and when the last one ended well; one that did not run keeps nothing',
+	$kept_of,
+	array(
+		'nobody\'s profile could be read'             => array( 3000, 'now', 'profiles' ),
+		'one profile of two could not'                => array( 'now', 2000, 'stopped' ),
+		'nobody to check'                             => array( 'now', 2000, 'stopped' ),
+		'Airtable not read, and nobody else to check' => array( 3000, 'now', 'mentors' ),
+		'Airtable not read, the site\'s own checked'  => array( 3000, 'now', 'mentors' ),
+		'another check took its place'                => array( 3000, 'now', 'stopped' ),
+		'another check at work'                       => array( 3000, 2000, 'stopped' ),
+		'the record frozen for the move'              => array( 3000, 2000, 'stopped' ),
+		'switched off'                                => array( 3000, 2000, 'stopped' ),
+	) );
+
+/**
+ * How a daily run ends that meets these profiles: '' for well, or the word kept for why not.
+ *
+ * @param array $profiles How many give each answer: `read`, `kept` (read before, from the cache), `silent` (no answer),
+ *                        `part` (a page after the first failed), `gone` (no such profile, which is an answer with no
+ *                        page), `none` (no username on record).
+ */
+function ends_with( array $profiles ) {
+	daily_world();
+	WPCPM_Mentor_Application::$selected      = array();
+	WPCPM_Mentor_Checker_Profile::$completed = array();
+	$id                                      = 600;
+	foreach ( $profiles as $answer => $many ) {
+		for ( $n = 0; $n < $many; $n++ ) {
+			$handle = $answer . '-example-' . $n;
+			WPCPM_Mentor_Application::$selected[ ++$id ] = array( 'name' => 'Example ' . $id, 'handle' => $handle, 'selected_at' => $id );
+			if ( 'silent' === $answer ) { WPCPM_Mentor_Checker_Profile::$silent[] = $handle; }
+			if ( 'kept' === $answer ) { WPCPM_Mentor_Checker_Profile::$given[ $handle ] = array( 'cached' => true ); }
+			if ( 'part' === $answer ) { WPCPM_Mentor_Checker_Profile::$given[ $handle ] = array( 'state' => 'error', 'pages' => 2 ); }
+			if ( 'gone' === $answer ) { WPCPM_Mentor_Checker_Profile::$given[ $handle ] = array( 'state' => 'not_found', 'pages' => 0 ); }
+			if ( 'none' === $answer ) { WPCPM_Mentor_Checker_Profile::$given[ $handle ] = array( 'state' => 'no_username', 'username' => '', 'pages' => 0 ); }
+		}
+	}
+	daily_check();
+	$kept = daily_kept();
+	return array( count( WPCPM_Mentor_Checker_Runner::get_last_run()['rows'] ), 'now' === $kept['ok'] ? '' : $kept['why'] );
+}
+ck( 'after an Administrator\'s own run the daily one finds everybody\'s answer kept but one, and that one is silent: it ended well, since a kept answer was read', ends_with( array( 'kept' => 9, 'silent' => 1 ) ), array( 10, '' ) );
+
+$most = array();
+foreach ( array( 'three of four silent' => array( 'read' => 1, 'silent' => 3 ), 'two of four' => array( 'read' => 2, 'silent' => 2 ), 'two of three, the other one kept' => array( 'kept' => 1, 'silent' => 2 ), 'all four' => array( 'silent' => 4 ) ) as $case => $profiles ) {
+	$most[ $case ] = ends_with( $profiles )[1];
+}
+ck( 'a run in which more than half of the profiles gave no answer did not end well, and half is not more than half', $most, array( 'three of four silent' => 'most', 'two of four' => '', 'two of three, the other one kept' => 'most', 'all four' => 'profiles' ) );
+
+$counts = array();
+foreach ( array(
+	'a record with no username is nobody asked'   => array( 'none' => 3, 'silent' => 1 ),
+	'a profile read in part gave an answer'       => array( 'part' => 3, 'silent' => 1 ),
+	'that there is no such profile is an answer'  => array( 'gone' => 3, 'silent' => 1 ),
+	'an answer kept from an earlier check is one' => array( 'kept' => 3, 'silent' => 1 ),
+	'nobody with a username'                      => array( 'none' => 3 ),
+) as $case => $profiles ) {
+	$counts[ $case ] = ends_with( $profiles )[1];
+}
+ck( 'who counts as asked, and what counts as no answer', $counts, array(
+	'a record with no username is nobody asked'   => 'profiles',
+	'a profile read in part gave an answer'       => '',
+	'that there is no such profile is an answer'  => '',
+	'an answer kept from an earlier check is one' => '',
+	'nobody with a username'                      => '',
+) );
+
+/** When the run on record began and how the record reads it: its start, when one last ended well and last failed, and why, in hours ago. */
+function daily_ago() {
+	$kept = WPCPM_Mentor_Checker_Runner::daily();
+	$ago  = static function ( $at ) { return $at > 3000 ? (int) round( ( time() - $at ) / HOUR_IN_SECONDS ) : $at; };
+	return array( $ago( $kept['started'] ?? -1 ), $ago( $kept['ok'] ), $ago( $kept['failed'] ), $kept['why'] );
+}
+/** A daily run that dies: what it was at throws, as a fatal error or the time limit would end it, and nothing after it runs. */
+function daily_dies( $when ) {
+	daily_world();
+	$die = static function () { throw new RuntimeException( 'Maximum execution time exceeded' ); };
+	if ( 'at the second person' === $when ) { WPCPM_Mentor_Checker_Profile::$during = static function ( $username ) use ( $die ) { if ( 'cy-example' === $username ) { $die(); } }; }
+	if ( 'after the last person' === $when ) {
+		WPCPM_Airtable::mentor( 'recMENTOR00000001', 'Mentor One', 'mentor-one' );
+		WPCPM_Mentor_Checker_Profile::$completed[] = 'mentor-one';
+		$GLOBALS['during_post']                    = $die;
+	}
+	$died = '';
+	try { daily_check(); } catch ( RuntimeException $e ) { $died = $e->getMessage(); }
+	$GLOBALS['doing_cron']                = false;
+	$GLOBALS['during_post']               = null;
+	WPCPM_Mentor_Checker_Profile::$during = null;
+	return $died;
+}
+/** Put the clock on: what the record holds of a run is so many hours older. */
+function daily_later( $hours ) {
+	foreach ( array( 'started', 'read' ) as $key ) {
+		if ( ! empty( $GLOBALS['opts']['wpcpm_checker_daily'][ $key ] ) ) { $GLOBALS['opts']['wpcpm_checker_daily'][ $key ] -= (int) ( $hours * HOUR_IN_SECONDS ); }
+	}
+	unset( $GLOBALS['opts'][ WPCPM_Mentor_Checker_Runner::LOCK ] );
+}
+
+daily_world();
+$at_work                              = array();
+WPCPM_Mentor_Checker_Profile::$during = static function () use ( &$at_work ) { $at_work[] = daily_ago(); };
+daily_check();
+ck( 'a daily run that is at work has its start on record, and is no failure', $at_work, array( array( 0, 3000, 2000, 'stopped' ), array( 0, 3000, 2000, 'stopped' ) ) );
+
+$dead = array();
+foreach ( array( 'at the second person', 'after the last person' ) as $when ) {
+	$dead[ $when ]['died'] = daily_dies( $when );
+	foreach ( array( 5, 2 ) as $more ) { // 5 hours later, and 7.
+		daily_later( $more );
+		$dead[ $when ][] = daily_ago();
+	}
+}
+ck( 'one that died wrote no end: once the longest time a run can take is over it is a run that failed, at the time it began; it says it stopped before everyone was read, or, where everyone was, that it ended with an error',
+	$dead,
+	array(
+		'at the second person'  => array( 'died' => 'Maximum execution time exceeded', array( 5, 3000, 2000, 'stopped' ), array( 7, 3000, 7, 'stopped' ) ),
+		'after the last person' => array( 'died' => 'Maximum execution time exceeded', array( 5, 3000, 2000, 'stopped' ), array( 7, 3000, 7, 'error' ) ),
+	) );
+
+daily_dies( 'after the last person' );
+$GLOBALS['opts']['wpcpm_checker_daily']['failed'] = 0;
+$GLOBALS['opts']['wpcpm_checker_daily']['why']    = '';
+daily_later( 1 );
+$next                                 = array();
+WPCPM_Mentor_Checker_Profile::$during = static function () use ( &$next ) { $next[] = daily_ago(); };
+daily_check();
+$next[] = daily_ago();
+ck( '  the next run, which has the lock, finds it dead whatever its age: its failure is on record while the new one is at work, and stays as the last one after that ended well', array( $next[0], end( $next ) ), array( array( 0, 3000, 1, 'error' ), array( 0, 0, 1, 'error' ) ) );
+
+daily_world();
+( new WPCPM_Mentor_Checker_Runner() )->start( false );
+daily_check();
+$refused = daily_ago();
+( new WPCPM_Mentor_Checker_Runner() )->run_all( false, null, WPCPM_Mentor_Checker_Runner::BY_PERSON );
+ck( '  a daily run that met another check did not begin, and a person\'s own begins none', array( $refused[0], daily_ago()[0] ), array( 0, 0 ) );
+
+daily_world();
+WPCPM_Mentor_Checker_Runner::sync_cron( false );
+$switched_off = daily_kept();
+WPCPM_Mentor_Checker_Runner::register_cron();
+ck( 'switched off, or the plugin deactivated, the time it is kept from goes, and the next request with the check on notes a new one: the days it was off are not days without a run',
+	array( $switched_off, daily_kept() ),
+	array( array( 'since' => 0, 'ok' => 3000, 'failed' => 2000, 'why' => 'stopped' ), array( 'since' => 'now', 'ok' => 3000, 'failed' => 2000, 'why' => 'stopped' ) ) );
+$GLOBALS['opts']['wpcpm_checker_daily'] = 'not a record';
+ck( '  anything else kept there is no record', daily_kept(), array( 'since' => 0, 'ok' => 0, 'failed' => 0, 'why' => '' ) );
+daily_world();
+( new WPCPM_Mentor_Checker() )->uninstall();
+ck( '  and uninstall takes it away', array_key_exists( 'wpcpm_checker_daily', $GLOBALS['opts'] ), false );
 
 reset_world();
 WPCPM_Airtable::$fail_read = true;
@@ -1924,7 +2172,7 @@ $off_pinned    = array(
 		'checked'     => array( array( 502, 'completed' ) ),
 		'posted'      => array( $moved_by . 'the daily check.' ),
 		'fired'       => array( 'wpcpm_checker_cron_completed' ),
-		'options'     => array( 'wpcpm_checker_last_run', 'wpcpm_checker_slack_last' ),
+		'options'     => array( 'wpcpm_checker_daily', 'wpcpm_checker_last_run', 'wpcpm_checker_slack_last' ),
 	),
 );
 
@@ -2590,6 +2838,7 @@ function imported_checker_world( $site = false ) {
 	WPCPM_Mentor_Activation::$calls           = array();
 	WPCPM_Mentor_Activation::$enabled         = true;
 	WPCPM_Mentor_Application::$checked        = array();
+	WPCPM_Mentor_Application::$closings       = array();
 }
 
 imported_checker_world();

@@ -31,6 +31,11 @@ Step by step: [[Open or close a public form]].
 
 All five lists start as **Every Administrator**. A list with nobody on it is not saved.
 
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Remind about agreements after (days)** | 3 | A reminder goes out every day while a school's signed agreement waits longer. Schools and sponsors are told this number of working days |
+| **Remind about applications after (days)** | 7 | On Monday morning one email names every application that has waited longer. Each goes to the list of its kind, or only to the institution's own Administrator if it has one |
+
 **Emails to students and mentors**
 
 | Setting | Starts as | Good to know |
@@ -81,7 +86,8 @@ Step by step: [[Switch quiet-student reminders on or off]], [[Follow up students
 | --- | --- |
 | **Make mentors from applications** | Not ticked |
 | **Mentors' course invitation link** | Empty |
-| **Days before a selected application lapses** | 90 |
+| **Days before a selected application closes** | 90 |
+| **Email a reminder to selected applicants who have not completed the course** | Not ticked |
 
 **Mentors on the program**
 
@@ -133,7 +139,6 @@ Step by step: [[Make the applicant a mentor]], [[Bring back an application]], [[
 
 | Setting | Starts as |
 | --- | --- |
-| **Days for review** | 3 |
 | **The agreement's wording** | Empty |
 | **Draft each institution's semester report when the semester ends** | Ticked |
 | **Days to wait for the last students** | 45 |

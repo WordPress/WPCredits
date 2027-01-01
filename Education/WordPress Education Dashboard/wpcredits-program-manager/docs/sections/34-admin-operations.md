@@ -128,6 +128,8 @@ Step by step: [[Edit an email]], [[Change the signature, footer or contact addre
 
 The groups are the ones in **Email texts**. There, most names also end with the reader, such as **Call booked, to the mentor**.
 
+{{picture:emails-student}}
+
 | **To students** | When |
 |---|---|
 | **Invitation: student** | You enroll a new student, you press **Send invite**, or the school presses **Resend invitation** |
@@ -147,6 +149,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Consent for the semester report** | You press **Ask the students** |
 | **Quiet student reminder** | Once each time they go quiet |
 
+{{picture:emails-mentor}}
+
 | **To mentors** | When |
 |---|---|
 | **Invitation: mentor** | You make them a mentor, or press **Send invite** |
@@ -159,6 +163,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Group session moved** | You change the time |
 | **Quiet students, to the mentor** | The day the reminders go out |
 | **A student's question** | A student sends it from **Need help?** |
+
+{{picture:emails-school}}
 
 | **To institution members** | When |
 |---|---|
@@ -192,6 +198,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 *Administrators* means the people you chose in [[Choose who is emailed]]. *Its Administrator* is the one assigned to the sponsor, or those same people when nobody is.
 
+{{picture:emails-administrators}}
+
 | **To Administrators** | Who gets it | When |
 |---|---|---|
 | **New student registered** | The school's own Administrator, or its area's, or all | A registration waits for a decision |
@@ -201,6 +209,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **New institution application** | Administrators | It passes the checks and has no assigned Administrator |
 | **Institution assigned** | That Administrator | The site or a colleague assigns them a school |
 | **Institution follow-ups due this week** | Each Administrator with follow-ups due | Mondays at 07:00 UTC |
+| **Applications that wait too long** | Administrators, each about their own kinds | Mondays at 07:00 on the site's clock |
 | **Collaboration Agreement uploaded by an institution** | Administrators | A school uploads its agreement |
 | **Collaboration Agreements from institutions waiting for review** | Administrators | Daily, while an agreement has waited too long |
 | **Collaboration Agreement for an institution could not be generated** | Administrators | The agreement template does not work |
@@ -234,6 +243,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Selected to mentor** | You press **Select for the course** |
 | **More information asked of a mentor applicant** | You press **Ask for more information** |
 | **Mentor application declined** | You press **Decline** |
+| **Reminder of the mentors' course** | 14 days after the days for the course started, if it does not show on their profile and the reminders are on |
+| **Mentor application closes soon** | 14 days before the application closes, in the same case |
 | **Confirm the address of a student registration** | A student registers |
 | **Student registration received** | The student confirms the address |
 | **Student registration from an address already registered** | The student registers again while enrolled |

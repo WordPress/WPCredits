@@ -26,6 +26,7 @@ function get_edit_user_link( $id = null ) { return 'https://example.test/wp-admi
 
 /** The settings the decisions read. */
 class WPCPM_Settings {
+	const OPT_NAME = 'wpcpm_settings';
 	public static function get() { return $GLOBALS['settings']; }
 	public static function get_value( $key, $fallback = null ) { return array_key_exists( $key, $GLOBALS['settings'] ) ? $GLOBALS['settings'][ $key ] : $fallback; }
 	public static function is_connected() { return ! empty( $GLOBALS['settings']['api_token'] ); }
@@ -35,8 +36,13 @@ class WPCPM_Mail {
 	const INVITE_GAP = 900;
 	public static function send_to( $email, $context, $build, $locale = '' ) {
 		if ( ! is_email( $email ) || $GLOBALS['mail_fails'] ) { return false; }
-		call_user_func( $build, $email );
-		$GLOBALS['mail'][] = array( $context, $email );
+		// The email is written in its reader's language, which a check stands in with a date format of its own.
+		$format = $GLOBALS['opts']['date_format'] ?? '';
+		if ( isset( $GLOBALS['mail_format'] ) ) { $GLOBALS['opts']['date_format'] = $GLOBALS['mail_format']; }
+		$GLOBALS['built'][]             = call_user_func( $build, $email );
+		$GLOBALS['opts']['date_format'] = $format;
+		$GLOBALS['mail'][]              = array( $context, $email );
+		if ( isset( $GLOBALS['while_mailing'] ) ) { call_user_func( $GLOBALS['while_mailing'], $email ); }
 		return true;
 	}
 	public static function site_name() { return 'WordPress Credits'; }
@@ -127,6 +133,7 @@ foreach ( array(
 	'class-wpcpm-bulk.php',
 	'class-wpcpm-bulk-screen.php',
 	'modules/class-wpcpm-mentor-application-queue.php',
+	'modules/class-wpcpm-mentor-reminders.php',
 ) as $file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }

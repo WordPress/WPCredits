@@ -634,6 +634,7 @@ $selected = an_application( 'selected' );
 ck( 'Withdraw takes a selected row alone', press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, $open, array( 'note' => 'They wrote to stop.' ) )['flash'], 'mapp-state' );
 $withdraw = press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, $selected, array( 'note' => 'They wrote that they cannot continue.', 'view' => 'selected' ) );
 ck( 'it lapses the row with the note, sends nothing, and comes back to the view it was pressed on', array( $withdraw['state'], $withdraw['mail'], last_event( $selected ), $withdraw['stop'] ), array( 'lapsed', array(), array( 'withdrawn', 9, 'They wrote that they cannot continue.' ), 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue&mapp_view=selected' ) );
+ck( 'and says so, with where the application is now', WPCPM_Mentor_Application_Queue::messages()['mapp-withdrawn'], array( 'success', 'The application is withdrawn and listed under Closed, with your note. Nothing was sent to the applicant, and Select is offered there if they come back.' ) );
 ck( 'under the application\'s lock, which the activation and the lapse clock take, let go once the row has lapsed',
 	array( count( preg_grep( '/^INSERT IGNORE .*\'' . WPCPM_Mentor_Application::lock_name( $selected ) . '\'/', $GLOBALS['wpdb']->statements ) ), count( preg_grep( '/^DELETE .*\'' . WPCPM_Mentor_Application::lock_name( $selected ) . '\'/', $GLOBALS['wpdb']->statements ) ), array_key_exists( WPCPM_Mentor_Application::lock_name( $selected ), $GLOBALS['opts'] ) ),
 	array( 1, 1, false ) );
@@ -725,6 +726,7 @@ $selected_tab = view_part( tab( 'selected' ) );
 ck( 'the Selected view shows the last check and the press, which asks first',
 	array( false !== strpos( $selected_tab, 'Checked on October 16, 2026: the course does not show on the profile yet.' ), false !== strpos( $selected_tab, 'data-wpcpm-confirm="Make Ada Okonjo a mentor now?' ), count_forms( $selected_tab, WPCPM_Mentor_Application_Queue::ACTION_COMPLETE ) ),
 	array( true, true, 1 ) );
+ck( 'Withdraw asks first too, and says where the application goes', substr_count( $selected_tab, 'data-wpcpm-confirm="Withdraw Ada Okonjo? The application moves to Closed and nothing is sent."' ), 1 );
 ck( 'the press carries its question whole and its note box, and comes before Withdraw',
 	array( false !== strpos( $selected_tab, 'data-wpcpm-confirm="Make Ada Okonjo a mentor now? It makes or links their account, writes or reactivates their Airtable row, and queues the invitation with the welcome unless the account must be confirmed first or is an Administrator&#039;s. If Airtable refuses the row, they are a mentor all the same. An applicant who is a mentor already is only filed as one."' ), false !== strpos( $selected_tab, 'How you know, for the next Administrator, optional. It is never sent.' ), strpos( $selected_tab, 'value="wpcpm_mapp_complete"' ) < strpos( $selected_tab, 'value="wpcpm_mapp_withdraw"' ) ),
 	array( true, true, true ) );
@@ -1273,6 +1275,32 @@ WPCPM_Mentor_Application::add_event( $moved, WPCPM_Mentor_Application::EVENT_LIN
 press( WPCPM_Mentor_Application_Queue::ACTION_SELECT, $moved, array( 'drawn' => 'info' ) );
 ck( 'a press that finds the row moved does not name a resend as the decision that moved it', array( detail()['status'] ?? null, false === strpos( detail()['message'] ?? '', 'confirmation link' ) ), array( 'mapp-decided', true ) );
 
+// Nor is a reminder of the course, which the site sends.
+reset_world();
+$told = an_application( 'new', true );
+$GLOBALS['opts'][ WPCPM_Mentor_Application::lock_name( $told ) ] = '1';
+$GLOBALS['wpdb']->before_takeover = function () use ( $told ) {
+	WPCPM_Mentor_Application::decide( $told, 'selected', WPCPM_Mentor_Application::EVENT_SELECTED, 9 );
+	WPCPM_Mentor_Application::add_event( $told, WPCPM_Mentor_Application::EVENT_REMINDED, 0 );
+	WPCPM_Mentor_Application::add_event( $told, WPCPM_Mentor_Application::EVENT_REMINDED_CLOSING, 0 );
+};
+press( WPCPM_Mentor_Application_Queue::ACTION_DECLINE, $told, array( 'drawn' => 'new' ) );
+$GLOBALS['wpdb']->before_takeover = null;
+ck( 'nor a reminder of the course: it names who selected them', array( detail()['status'] ?? null, false !== strpos( detail()['message'] ?? '', 'Ida Admin already decided this application: selected, on ' ) ), array( 'mapp-decided', true ) );
+
+// One the site closed, with its history and with none: closed in both.
+reset_world();
+$shut = an_application( 'new', true );
+$gone = an_application( 'new', true );
+foreach ( array( $shut, $gone ) as $one ) { $GLOBALS['opts'][ WPCPM_Mentor_Application::lock_name( $one ) ] = '1'; }
+$GLOBALS['wpdb']->before_takeover = function () use ( $shut ) { WPCPM_Mentor_Application::decide( $shut, 'lapsed', WPCPM_Mentor_Application::EVENT_LAPSED, 0 ); };
+press( WPCPM_Mentor_Application_Queue::ACTION_DECLINE, $shut, array( 'drawn' => 'new' ) );
+$said = detail()['message'] ?? '';
+$GLOBALS['wpdb']->before_takeover = function () use ( $gone ) { delete_post_meta( $gone, WPCPM_Mentor_Application::META_EVENT ); update_post_meta( $gone, WPCPM_Mentor_Application::META_STATE, 'lapsed' ); };
+press( WPCPM_Mentor_Application_Queue::ACTION_DECLINE, $gone, array( 'drawn' => 'new' ) );
+$GLOBALS['wpdb']->before_takeover = null;
+ck( 'a press that finds the application closed says so, with its history and with none', array( false !== strpos( $said, 'already decided this application: closed, on ' ), detail()['message'] ?? '' ), array( true, WPCPM_Mentor_Application::reference_of( get_post( $gone ) ) . ' is already closed. Nothing was sent.' ) );
+
 // Nor is the invitation the queue did not take, which the site writes after the mentor is made.
 reset_world();
 $unsent = an_application( 'new', true );
@@ -1355,7 +1383,7 @@ ck(
 	array( $ages[ $e ], $ages[ $b ], $ages[ $a ] ),
 	array( 'Filed as spam on ' . $day_of( $base - 5 * $day ) . '.', 'Declined on ' . $day_of( $base - 1 * $day ) . '.', 'Filed as spam on ' . $day_of( $base - 3 * $day ) . '.' )
 );
-ck( 'as a lapsed row\'s does', age_lines( view_part( tab( 'lapsed' ) ) )[ $l ], 'Lapsed on ' . $day_of( $base - 4 * $day ) . '.' );
+ck( 'as a lapsed row\'s does', age_lines( view_part( tab( 'lapsed' ) ) )[ $l ], 'Closed on ' . $day_of( $base - 4 * $day ) . '.' );
 
 reset_world();
 $base = time();
@@ -1480,9 +1508,9 @@ ck( 'the queue ends its sentence with one help link to the mentor application jo
 
 preg_match_all( '#<li class="([a-z]+)"><a href="([^"]*)"( class="current" aria-current="page")?>([^<]*) <span class="count">\((\d+)\)</span>#', $waiting, $views, PREG_SET_ORDER );
 ck(
-	'six views, each at its own address with its count; Needs you is the queue, its four open states, and Made a mentor comes between Course pending and Lapsed',
+	'six views, each at its own address with its count; Needs you is the queue, its four open states, and Made a mentor comes between Course pending and Closed',
 	array_map( function ( $v ) { return array( $v[1], $v[4], $v[5], '' !== $v[3] ); }, $views ),
-	array( array( 'waiting', 'Needs you', '3', true ), array( 'info', 'Asked for more information', '1', false ), array( 'second', 'Second opinion', '1', false ), array( 'selected', 'Course pending', '1', false ), array( 'active', 'Made a mentor', '1', false ), array( 'lapsed', 'Lapsed', '1', false ) )
+	array( array( 'waiting', 'Needs you', '3', true ), array( 'info', 'Asked for more information', '1', false ), array( 'second', 'Second opinion', '1', false ), array( 'selected', 'Course pending', '1', false ), array( 'active', 'Made a mentor', '1', false ), array( 'lapsed', 'Closed', '1', false ) )
 );
 ck( 'Activated is at its own address', WPCPM_Mentor_Application_Queue::view_url( 'active' ), 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue&mapp_view=active' );
 ck(
@@ -1513,10 +1541,10 @@ ck( 'each form carries the nonce of its decision for its row, and the view to co
 
 $selected_view = view_part( tab( 'selected' ) );
 preg_match_all( '#<input type="hidden" name="action" value="(wpcpm_mapp_[a-z]+)" />#', $selected_view, $selected_forms );
-ck( 'Selected lists the row waiting for the course, the day it lapses, and The course is completed and Withdraw alone', array( substr_count( $selected_view, 'class="wpcpm-queue-item"' ), false !== strpos( $selected_view, 'It lapses from ' ), $selected_forms[1] ), array( 1, true, array( 'wpcpm_mapp_complete', 'wpcpm_mapp_withdraw' ) ) );
+ck( 'Selected lists the row waiting for the course, the day it closes, and The course is completed and Withdraw alone', array( substr_count( $selected_view, 'class="wpcpm-queue-item"' ), false !== strpos( $selected_view, 'It closes on ' ), $selected_forms[1] ), array( 1, true, array( 'wpcpm_mapp_complete', 'wpcpm_mapp_withdraw' ) ) );
 $lapsed_view = view_part( tab( 'lapsed' ) );
 preg_match_all( '#<input type="hidden" name="action" value="(wpcpm_mapp_[a-z]+)" />#', $lapsed_view, $lapsed_forms );
-ck( 'Lapsed lists the lapsed row with Select offered again', array( substr_count( $lapsed_view, 'class="wpcpm-queue-item"' ), $lapsed_forms[1] ), array( 1, array( 'wpcpm_mapp_select' ) ) );
+ck( 'Closed lists the closed row with Select offered again', array( substr_count( $lapsed_view, 'class="wpcpm-queue-item"' ), $lapsed_forms[1] ), array( 1, array( 'wpcpm_mapp_select' ) ) );
 
 echo "\n=== Find by reference ===\n";
 
@@ -1947,6 +1975,14 @@ function queue_days_named( array $recording ) {
 	$days['by the applicant'] = 'by the site';
 	// The button says what it selects for since 1.123.141; the recording had its first word.
 	$days['Select for the course'] = 'Select';
+	// A selected application closes on the day it names; the recording said that it lapses from it.
+	$days['. It closes on '] = '. It lapses from ';
+	// What the pages called Lapsed is Closed, one word for one thing.
+	$days['>Closed <span class="count">']       = '>Lapsed <span class="count">';
+	$days['listed under Closed, with your note.'] = 'listed under Lapsed, with your note.';
+	$days['moves to Closed and nothing is sent.']  = 'moves to Lapsed and nothing is sent.';
+	// A notice said that Mark as spam closes the application, now the name of another tab.
+	$days['If they never do, press Mark as spam: nothing is sent to anyone.'] = 'If they never do, Mark as spam closes the application without writing to anyone.';
 	// Two notices named a tab of Settings; since 1.123.144 they name the card.
 	$days['is off, in Settings under Mentor applications.'] = 'is off, under Mentor applications on the Students and mentors tab of Settings.';
 	$days['and none is set. Add it in Settings, under Mentor applications, then select the applicant again.'] = 'and none is set: fill in Mentors\' course invitation link on the Students and mentors tab of WPCredits Program > Settings.';
@@ -2320,7 +2356,7 @@ $by_hand        = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 802, a
 $by_unknown     = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 9999, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
 ck( 'a press on 802 stops on the view\'s top, as a press on an ID nobody holds does, and lands on no row', array( $by_hand['stop'] === $by_unknown['stop'], false === strpos( $by_hand['stop'], '#' ) ), array( true, true ) );
 
-// The Selected view's line for an application the import brought: the day it was selected, and the day it lapses, counted from the switch.
+// The Selected view's line for an application the import brought: the day it was selected, and the day it closes, counted from the switch.
 queue_imported_world();
 foreach ( $GLOBALS['pmeta'][802][ WPCPM_Mentor_Application::META_EVENT ] as $i => $row ) {
 	if ( 'selected' === $row['event'] ) {
@@ -2331,6 +2367,7 @@ WPCPM_Mentor_Application::forget_cached( 802 );
 $GLOBALS['settings']['people_on_site']    = true;
 $GLOBALS['settings']['mentor_lapse_days'] = 90;
 $GLOBALS['switched_at']                   = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$GLOBALS['now']                           = gmmktime( 10, 0, 0, 1, 1, 2027 );
 $lines_html                               = tab( 'selected' );
 $line_of                                  = static function ( $html, $id ) {
 	preg_match( '#Selected on [^<]*#', (string) substr( $html, (int) strpos( $html, 'id="wpcpm-mentor-application-' . $id . '"' ) ), $found );
@@ -2338,10 +2375,10 @@ $line_of                                  = static function ( $html, $id ) {
 	return isset( $found[0] ) ? $found[0] : '';
 };
 $made_at                                  = WPCPM_Mentor_Application::last_at( 801, WPCPM_Mentor_Application::EVENT_SELECTED );
-ck( 'in site mode an imported application selected on 1 March 2025 says so, and lapses from 28 March 2027, 90 days after the switch', $line_of( $lines_html, 802 ), 'Selected on March 1, 2025. It lapses from March 28, 2027 if the course has not shown by then.' );
-ck( 'while one the site made counts from its own selection, as ever', $line_of( $lines_html, 801 ), 'Selected on ' . wp_date( 'F j, Y', $made_at ) . '. It lapses from ' . wp_date( 'F j, Y', $made_at + 90 * DAY_IN_SECONDS ) . ' if the course has not shown by then.' );
+ck( 'in site mode an imported application selected on 1 March 2025 says so, and closes on 28 March 2027, 90 days after the switch', $line_of( $lines_html, 802 ), 'Selected on March 1, 2025. It closes on March 28, 2027 if the course has not shown by then.' );
+ck( 'while one the site made counts from its own selection, as ever', $line_of( $lines_html, 801 ), 'Selected on ' . wp_date( 'F j, Y', $made_at ) . '. It closes on ' . wp_date( 'F j, Y', $made_at + 90 * DAY_IN_SECONDS ) . ' if the course has not shown by then.' );
 
-// Site mode before the switch is stamped: no lapse day can be counted from the switch, so the line counts it from the selection day.
+// Site mode before the switch is stamped: its days have not started, so there is no day it closes, and the line names none.
 queue_imported_world();
 foreach ( $GLOBALS['pmeta'][802][ WPCPM_Mentor_Application::META_EVENT ] as $i => $row ) {
 	if ( 'selected' === $row['event'] ) {
@@ -2352,7 +2389,7 @@ WPCPM_Mentor_Application::forget_cached( 802 );
 $GLOBALS['settings']['people_on_site']    = true;
 $GLOBALS['settings']['mentor_lapse_days'] = 90;
 $GLOBALS['switched_at']                   = 0;
-ck( 'in site mode with no switch stamped an imported application selected on 1 March 2025 says it lapses from 30 May 2025, 90 days after its selection day', $line_of( tab( 'selected' ), 802 ), 'Selected on March 1, 2025. It lapses from May 30, 2025 if the course has not shown by then.' );
+ck( 'in site mode with no switch stamped an imported application selected on 1 March 2025 says that day and no closing day', $line_of( tab( 'selected' ), 802 ), 'Selected on March 1, 2025.' );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

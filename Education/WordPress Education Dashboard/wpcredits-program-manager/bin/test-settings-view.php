@@ -208,6 +208,12 @@ foreach ( array(
 
 require_once __DIR__ . '/stubs/help-quiet.php';
 
+/** The reminders of the mentors' course: the card prints their sentence, and bin/test-mentor-reminders.php checks it. */
+final class WPCPM_Mentor_Reminders {
+	const SETTING = 'mentor_course_reminders';
+	public static function sentence() { return 'If this were on, 12 people would get an email in the next daily run, on January 2, 2027.'; }
+}
+
 WPCPM_Sponsors_Page::init();
 WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
@@ -851,6 +857,10 @@ $card = card( page( 'forms' ), 'public-forms' );
 ck( 'a form with no page says what to do, and that nobody can open the form until then', array( substr_count( $card, 'Its page is missing: re-activate the plugin to recreate it. Nobody can open the form until then.' ), substr_count( $card, 'The form is on no published page yet. Add the Student Interest Form block to a page and publish it. Nobody can open the form until then.' ) ), array( 4, 1 ) );
 ck( 'the forms on the site change with the Save, which the card says beside it', substr_count( $card, 'The forms on the site change as soon as you save.' ), 1 );
 ck( 'Ask mentors how many hours they gave is on the card of the other mentor settings, unticked, and says nobody is emailed and what stays', array( preg_match( '#<input type="checkbox"[^>]*name="mentor_hours_ask"[^>]*>#', card( page( 'mentors' ), 'mentors-on-program' ), $hours_box ), strpos( (string) ( $hours_box[0] ?? '' ), 'checked' ), substr_count( card( page( 'mentors' ), 'mentors-on-program' ), 'Ask mentors how many hours they gave' ), substr_count( card( page( 'mentors' ), 'mentors-on-program' ), 'Once a month, on their Mentor Report Card. Nobody is emailed. Turn it on only when the Privacy Notice says so. When it is off, the hours already given stay.' ) ), array( 1, false, 1, 1 ) );
+$reminds = card( page( 'mentors' ), 'mentor-applications' );
+ck( 'the days say when a selected application closes, and where it goes', array( substr_count( $reminds, '>Days before a selected application closes<' ), substr_count( $reminds, 'From 14 to 365. An applicant who has not completed the course by then moves to Closed, and can be selected again. Never before the day an email gave them.' ) ), array( 1, 1 ) );
+ck( 'the reminder of the course is the last thing on the card of the applications, unticked, and says who gets what, when and how many a day', array( preg_match( '#<input type="checkbox"[^>]*name="mentor_course_reminders"[^>]*>#', $reminds, $reminds_box ), strpos( (string) ( $reminds_box[0] ?? '' ), 'checked' ), substr_count( $reminds, 'Email a reminder to selected applicants who have not completed the course' ), substr_count( $reminds, 'Two emails at most: one after 14 of the days set above, and one when 14 are left. If fewer than 42 are set, only the second. At most 20 go out in a day.' ), strpos( $reminds, 'name="mentor_lapse_days"' ) < strpos( $reminds, 'name="mentor_course_reminders"' ) ), array( 1, false, 1, 1, true ) );
+ck( 'and under it how many would go in the next run, in the words of the code that sends', 1 === preg_match( '#name="mentor_course_reminders".*<p class="wpcpm-settings__page">If this were on, 12 people would get an email in the next daily run, on January 2, 2027\.</p>#s', $reminds ), true );
 ck( 'a mentor can be given more students than the number says', substr_count( card( page( 'mentors' ), 'mentors-on-program' ), 'The cohort timeline counts this many places for each active mentor. You can still assign more.' ), 1 );
 ck( 'the first card of Institutions is about their accounts', WPCPM_Settings_Cards::titles()['school-accounts'], 'Institution accounts' );
 

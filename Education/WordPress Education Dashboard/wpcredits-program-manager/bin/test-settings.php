@@ -754,6 +754,7 @@ $probe = array(
 	'agreement_uploads_per_day'     => '8',
 	'agreement_generations_per_day' => '15',
 	'agreement_review_days'         => '5',
+	'application_remind_days'       => '12',
 	'agreement_doc_url'             => 'https://docs.google.com/document/d/PROBEDOC/edit',
 	'agreement_notify'              => 'one@example.org,two@example.org',
 	'agreement_discard_days'        => '60',
@@ -1009,6 +1010,7 @@ $ranges = array(
 	'agreement_uploads_per_day'     => array( 1, 50 ),
 	'agreement_generations_per_day' => array( 1, 100 ),
 	'agreement_review_days'         => array( 1, 60 ),
+	'application_remind_days'       => array( 1, 60 ),
 	'agreement_discard_days'        => array( 7, 365 ),
 	'invite_retention_days'         => array( 7, 365 ),
 );
@@ -1382,9 +1384,10 @@ foreach ( array( 'school-accounts', 'agreements-reports', 'public-forms', 'who-i
 ck( 'the institutions\' settings each have a control on the card that says what they are about', array(
 	array_values( array_intersect( array( 'institution_home', 'institution_provision', 'institution_on_inactive', 'import_enabled' ), $school_fields['school-accounts'] ) ),
 	array_values( array_intersect( array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ), $school_fields['agreements-reports'] ) ),
+	array_values( array_intersect( array( 'agreement_review_days', 'application_remind_days' ), $school_fields['who-is-emailed'] ) ),
 	in_array( 'applications_enabled', $school_fields['public-forms'], true ),
 	in_array( 'agreement_notify', $school_fields['who-is-emailed'], true ),
-), array( array( 'institution_home', 'institution_provision', 'institution_on_inactive', 'import_enabled' ), array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ), true, true ) );
+), array( array( 'institution_home', 'institution_provision', 'institution_on_inactive', 'import_enabled' ), array( 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ), array( 'agreement_review_days', 'application_remind_days' ), true, true ) );
 
 // A rendered checkbox is read unconditionally on save, so the two that moved must be off the
 // unrendered list or the first save of this screen would switch them both off.
@@ -1549,6 +1552,8 @@ store_settings( $defaults );
 ck( 'the first-week checklist is off until a person turns it on, and its box is on the Student Report Card card alone', array( $defaults['student_checklist_enabled'], sets_with( 'student_checklist_enabled' ) ), array( false, array( 'student-report-card' ) ) );
 ck( 'mentors are not asked for their hours until a person turns it on, and its box is on the Mentors on the program card alone', array( $defaults['mentor_hours_ask'], sets_with( 'mentor_hours_ask' ) ), array( false, array( 'mentors-on-program' ) ) );
 ck( 'a save of that card turns it on, one with the box unticked turns it off, and a save of another card leaves it', array_map( static function ( $save ) { WPCPM_Settings::save( $save[0], $save[1] ); return WPCPM_Settings::get()['mentor_hours_ask']; }, array( array( array( 'mentor_hours_ask' => '1' ), 'mentors-on-program' ), array( array( 'student_home' => '1' ), 'student-report-card' ), array( array( 'students_per_mentor' => '3' ), 'mentors-on-program' ) ) ), array( true, true, false ) );
+ck( 'selected applicants are not reminded of the course until a person turns it on, and its box is on the Mentor applications card alone', array( $defaults['mentor_course_reminders'], sets_with( 'mentor_course_reminders' ) ), array( false, array( 'mentor-applications' ) ) );
+ck( 'a save of that card turns it on, one with the box unticked turns it off, and a save of another card leaves it', array_map( static function ( $save ) { WPCPM_Settings::save( $save[0], $save[1] ); return WPCPM_Settings::get()['mentor_course_reminders']; }, array( array( array( 'mentor_course_reminders' => '1' ), 'mentor-applications' ), array( array( 'student_home' => '1' ), 'student-report-card' ), array( array(), 'mentor-applications' ) ) ), array( true, true, false ) );
 ck( 'quiet students are off, at 14 days, until a person says otherwise', array( $defaults['student_flags_mode'], $defaults['student_quiet_days'] ), array( 'off', 14 ) );
 
 $flag_scopes = array();
@@ -2267,9 +2272,9 @@ $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) 
 ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record, then the one tool that keeps settings; Mail saves nothing of its own',
     array_keys( $scopes ),
     array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-tab', 'people-record', 'tool:duplicate-finder' ) ) );
-ck( 'the twenty-three cards hold the 73 settings, the 72 that moved and Ask mentors how many hours they gave (1.123.164), and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
+ck( 'the twenty-three cards hold the 75 settings, the 72 that moved, Ask mentors how many hours they gave (1.123.164), the reminder of the mentors\' course and Remind about applications after (1.123.169), and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
     array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook', 'tool:emails' ), array_keys( $scopes ) ) ) ),
-    array( 73, array() ) );
+    array( 75, array() ) );
 
 $tool_scopes = array();
 
@@ -2286,20 +2291,20 @@ ck( 'each tool\'s scope is named from the tool\'s own ID, as its screen posts it
 $by_design = array(
 	'connection'                 => array( 'api_token', 'schema_token', 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'teams_table', 'tutors_table', 'feedback_table', 'countries_table', 'institutions_name_field', 'teams_name_field', 'countries_name_field', 'mentor_status' ),
 	'public-forms'               => array( 'student_registrations_enabled', 'student_registration_stages', 'student_interest_open', 'mentor_applications_enabled', 'applications_enabled', 'sponsor_applications_enabled' ),
-	'who-is-emailed'             => array( 'student_interest_notify', 'mentor_notify', 'agreement_notify', 'report_notify', 'sponsor_notify' ),
+	'who-is-emailed'             => array( 'student_interest_notify', 'mentor_notify', 'agreement_notify', 'report_notify', 'sponsor_notify', 'agreement_review_days', 'application_remind_days' ),
 	'student-mentor-emails'      => array( 'send_welcome_email', 'mentor_assigned_email' ),
 	'mail-contact'               => array( 'mail_contact' ),
 	'students-on-program'        => array( 'student_statuses', 'past_statuses', 'student_on_inactive' ),
 	'student-report-card'        => array( 'student_home', 'student_checklist_enabled' ),
 	'quiet-students'             => array( 'student_flags_mode', 'student_quiet_days' ),
-	'mentor-applications'        => array( 'mentor_activation_enabled', 'mentor_course_link', 'mentor_lapse_days' ),
+	'mentor-applications'        => array( 'mentor_activation_enabled', 'mentor_course_link', 'mentor_lapse_days', 'mentor_course_reminders' ),
 	'mentors-on-program'         => array( 'on_inactive', 'mentor_home', 'students_per_mentor', 'mentor_hours_ask' ),
 	'mentor-check'               => array( 'checker_cron_enabled', 'checker_cron_promotes' ),
 	'mentor-check-slack'         => array( 'checker_slack_webhook', 'checker_slack_channel' ),
 	'mentor-check-profiles'      => array( 'checker_course_title', 'checker_course_slug', 'checker_completion_phrase', 'checker_timeline_filter', 'checker_max_pages', 'checker_batch_size', 'checker_request_delay', 'checker_cache_ttl' ),
 	'mentor-check-airtable'      => array( 'checker_source_status', 'checker_target_status', 'checker_skip_airtable' ),
 	'school-accounts'            => array( 'institution_provision', 'import_enabled', 'institution_home', 'institution_on_inactive' ),
-	'agreements-reports'         => array( 'agreement_review_days', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ),
+	'agreements-reports'         => array( 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days' ),
 	'areas'                      => array( 'institution_areas', 'institution_regions' ),
 	'sponsor-accounts'           => array( 'sponsor_home', 'sponsor_on_inactive', 'logo_max_kb', 'offer_low_stock' ),
 	'sponsor-tools'              => array( 'tools_students', 'tools_mentors' ),
@@ -5546,14 +5551,16 @@ store_settings( $defaults );
 
 // Both digests were taken again in 1.123.148, when the sentence that names the card Students and mentors move said where
 // it stands now, on Site checks: with the old sentence put back, the drawings gave the digests they had.
+// A mentor application that lapsed is called closed since: with the old word put back, both are the drawings they were.
+$old_word = static function ( $html ) { return str_replace( 'A rejected, declined or closed application', 'A rejected, declined or lapsed application', $html ); };
 ck( 'off: the Advanced tab with every setting as it ships is the drawing before the row was added, but for the row and its fingerprint',
-    md5( tab_without_record_row( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ) ),
+    md5( $old_word( tab_without_record_row( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ) ) ),
     'b9841366aafee6ae22827c3ca8ebbaec' );
 
 // And with the row left in: the whole tab, the record's row and its fingerprint included, is byte for byte the drawing
 // taken before the row could carry a sentence kept for it.
 ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s row included, is byte for byte the drawing taken before the row drew a kept sentence',
-    md5( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ),
+    md5( $old_word( tab_as_one_form( tab_without_sync_row( draw_settings( 'advanced' ) ) ) ) ),
     'f3ad348a5a2e4c96f274336b56730662' );
 
 unset( $GLOBALS['signed_in'] );
@@ -6244,9 +6251,32 @@ ck( 'the emails to students and mentors say who gets one and when, the first of 
 ck( 'a first account comes from the institution\'s contact email once its agreement is recorded, or by hand while the box is off',
     $card_said['school-accounts']['institution_provision']['hint'],
     'From the institution\'s contact email, once its agreement is recorded. While this is off, press Create account under Accounts.' );
-ck( 'the days for review count for an agreement and for an application, and the reminder is about the agreement',
-    $card_said['agreements-reports']['agreement_review_days']['hint'],
-    'From 1 to 60. A signed agreement or an application that waits longer is marked overdue, and a reminder about the agreement goes out every night.' );
+// Agreements and applications each have their own number, side by side on Who is emailed (1.123.169).
+$remind_card = draw_card( 'who-is-emailed' );
+ck( 'the two numbers of Who is emailed are each about one thing: the days an agreement may wait, and the days an application may',
+    array_map( static function ( $name ) use ( $card_said ) { return array( $card_said['who-is-emailed'][ $name ]['name'], $card_said['who-is-emailed'][ $name ]['hint'] ); }, array( 'agreement_review_days', 'application_remind_days' ) ),
+    array(
+        array( 'Remind about agreements after (days)', 'From 1 to 60. A reminder goes out every day while a signed agreement waits longer. Institutions and sponsors are told this number of working days.' ),
+        array( 'Remind about applications after (days)', 'From 1 to 60. Monday\'s email names those that waited longer. Each goes to the list of its kind, or only to the institution\'s own Administrator if it has one.' ),
+    ) );
+ck( 'they stand side by side, three days and seven at first, under the five lists',
+    array( 1 === preg_match( '#<div class="wpcpm-settings__columns wpcpm-settings__columns--two">(?:(?!</div><div class="wpcpm-settings).)*name="agreement_review_days"(?:(?!wpcpm-settings__columns).)*name="application_remind_days"#s', $remind_card ), strpos( $remind_card, 'name="sponsor_notify' ) < strpos( $remind_card, 'name="agreement_review_days"' ), $defaults['agreement_review_days'], $defaults['application_remind_days'] ),
+    array( true, true, 3, 7 ) );
+ck( 'the lines under the two cards\' names say what each holds now',
+    array( false !== strpos( text_of( $remind_card ), 'Who gets an email when something new arrives, and after how many days the site reminds them.' ), false !== strpos( text_of( draw_card( 'agreements-reports' ) ), 'Where the agreement\'s wording is, and when semester reports are drafted.' ), stripos( draw_card( 'agreements-reports' ), 'overdue' ) ),
+    array( true, true, false ) );
+
+// A page opened before the number moved: its Agreements and reports card posts the number under the old set, its Who is
+// emailed card posts none. Neither may change what is stored.
+store_settings( array_merge( $defaults, array( 'agreement_review_days' => 5, 'application_remind_days' => 9 ) ) );
+$old_reports = WPCPM_Settings::save( array( 'agreement_review_days' => '3', 'report_autodraft' => '1' ), 'agreements-reports' );
+$old_lists   = WPCPM_Settings::save( array( 'mentor_notify' => 'one@example.org' ), 'who-is-emailed' );
+ck( 'a page opened before the number moved changes neither number',
+    array( $old_reports['agreement_review_days'], $old_reports['application_remind_days'], $old_lists['agreement_review_days'], $old_lists['application_remind_days'], $old_lists['mentor_notify'] ),
+    array( 5, 9, 5, 9, 'one@example.org' ) );
+$own_number = WPCPM_Settings::save( array( 'application_remind_days' => '14' ), 'who-is-emailed' );
+ck( 'and the one is saved without the other', array( $own_number['agreement_review_days'], $own_number['application_remind_days'] ), array( 5, 14 ) );
+store_settings( $defaults );
 ck( 'while the box that makes mentors is off, as it is by default, its hint says that nobody can make one, the daily check included',
     array( $card_said['mentor-applications']['mentor_activation_enabled']['hint'], $card_said['mentor-applications']['mentor_activation_enabled']['answers'][0][2] ),
     array( 'A selected applicant who completed the course can be made a mentor. While this is off, nobody can do it, not even the daily check, whatever its own box says.', false ) );
@@ -6293,7 +6323,7 @@ ck( 'the starting stage\'s help says the stage cannot be left blank, and the rej
     array( help_of( $states['advanced'], 'Institution starting stage' )[0], help_of( $states['advanced'], 'Rejected kept for (days)' )[0] ),
     array(
         array( 'The Current Stage an institution is created at in Airtable when its application is approved; the stage cannot be left blank.' ),
-        array( 'A rejected, declined or lapsed application is deleted this many days after the decision, and one the checks held, after the last thing that happened to it.' ),
+        array( 'A rejected, declined or closed application is deleted this many days after the decision, and one the checks held, after the last thing that happened to it.' ),
     ) );
 
 // The Token scopes help sends the manager to the fold by the word the fold's summary shows, one string

@@ -618,7 +618,7 @@ foreach ( array_slice( $lines[1], 2 ) as $line ) {
 
 ck( 'and it has a table of the words the screens use, a row for each: the three words of the talks, the pipeline, the three states a record waits in and the landing page',
     array_column( $rows, 0 ),
-    array( 'Lead', 'Stage', 'Due', 'Pipeline', 'Held', 'Lapsed', 'Test', 'Landing page' ) );
+    array( 'Lead', 'Stage', 'Due', 'Pipeline', 'Held', 'Closed', 'Test', 'Landing page' ) );
 
 echo "\n=== The Institution guide says what the dashboard says and promises nothing it does not ===\n";
 

@@ -733,7 +733,7 @@ final class WPCPM_Institution_Agreements_View {
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
 		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
-		printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>', esc_html__( 'Agreements', 'wpcredits-program-manager' ), esc_html( $force . ' ' . $none ), WPCPM_Settings_View::link( 'agreements-reports', __( 'Change the days for review', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
+		printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>', esc_html__( 'Agreements', 'wpcredits-program-manager' ), esc_html( $force . ' ' . $none ), WPCPM_Settings_View::link( 'who-is-emailed', __( 'Change when a reminder goes out', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		echo '</div></header>';
 	}
 
