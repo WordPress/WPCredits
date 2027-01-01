@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T19:48:59+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.181\n"
+"POT-Creation-Date: 2027-01-01T20:55:22+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.182\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -54,7 +54,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-notices-view.php:352
 #: includes/modules/class-wpcpm-resources-view.php:510
 #: includes/modules/class-wpcpm-resources-view.php:590
-#: includes/modules/class-wpcpm-semester-report-screen.php:1405
+#: includes/modules/class-wpcpm-semester-report-screen.php:1406
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:504
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:630
 #: includes/modules/class-wpcpm-sponsor-offers.php:3400
@@ -633,7 +633,7 @@ msgstr ""
 #: includes/class-wpcpm-program.php:98
 #: includes/modules/class-wpcpm-enrollment-card.php:2339
 #: includes/modules/class-wpcpm-enrollment-states.php:170
-#: includes/modules/class-wpcpm-semester-report-screen.php:2454
+#: includes/modules/class-wpcpm-semester-report-screen.php:2455
 msgid "Not continuing"
 msgstr ""
 
@@ -646,7 +646,7 @@ msgstr ""
 #: includes/class-wpcpm-program.php:100
 #: includes/modules/class-wpcpm-enrollment-states.php:158
 #: includes/modules/class-wpcpm-mentor-impact-view.php:414
-#: includes/modules/class-wpcpm-semester-report-screen.php:2450
+#: includes/modules/class-wpcpm-semester-report-screen.php:2451
 #: includes/modules/class-wpcpm-students-view.php:1321
 msgid "Graduated"
 msgstr ""
@@ -1369,7 +1369,7 @@ msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:90
 #: includes/mail/class-wpcpm-mail-catalog.php:107
-#: includes/modules/class-wpcpm-semester-report-screen.php:2455
+#: includes/modules/class-wpcpm-semester-report-screen.php:2456
 #: includes/modules/class-wpcpm-student-feedback.php:197
 msgid "Other"
 msgstr ""
@@ -1401,7 +1401,7 @@ msgstr ""
 #: includes/mail/templates/invitations.php:35
 #: includes/mail/templates/invitations.php:280
 #: includes/mail/templates/mentor-applications.php:41
-#: includes/mail/templates/reports.php:20
+#: includes/mail/templates/reports.php:21
 #: includes/mail/templates/sponsors.php:55
 #: includes/mail/templates/student-interests.php:27
 #: includes/mail/templates/student-registrations.php:31
@@ -2884,7 +2884,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:5260
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1820
 #: includes/modules/class-wpcpm-institution-reports-view.php:1023
-#: includes/modules/class-wpcpm-semester-report-screen.php:532
+#: includes/modules/class-wpcpm-semester-report-screen.php:533
 #: includes/modules/class-wpcpm-sponsor-report-card.php:98
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:325
 #: includes/modules/class-wpcpm-students-dashboard.php:2379
@@ -2893,7 +2893,7 @@ msgid "Open"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:3788
-#: includes/modules/class-wpcpm-semester-report-screen.php:835
+#: includes/modules/class-wpcpm-semester-report-screen.php:836
 #: includes/modules/class-wpcpm-student-report-form.php:1696
 msgid "View"
 msgstr ""
@@ -4096,7 +4096,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-details.php:125
 #: includes/modules/class-wpcpm-institution-export.php:182
 #: includes/modules/class-wpcpm-institution-roster-view.php:559
-#: includes/modules/class-wpcpm-semester-report-screen.php:2578
+#: includes/modules/class-wpcpm-semester-report-screen.php:2579
 #: includes/modules/class-wpcpm-sponsor-application.php:632
 #: includes/modules/class-wpcpm-sponsor-profile.php:102
 #: includes/modules/class-wpcpm-sponsor-record-form.php:153
@@ -4284,8 +4284,8 @@ msgid "That answer could not be read. Write it again."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-details-card.php:351
-#: includes/modules/class-wpcpm-semester-report-screen.php:1870
-#: includes/modules/class-wpcpm-semester-report-screen.php:2134
+#: includes/modules/class-wpcpm-semester-report-screen.php:1871
+#: includes/modules/class-wpcpm-semester-report-screen.php:2135
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:590
 #: includes/modules/class-wpcpm-sponsor-mentors.php:522
 #: includes/modules/class-wpcpm-sponsor-record-view.php:771
@@ -4372,8 +4372,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-assigned.php:1026
 #: includes/modules/class-wpcpm-mentor-calls.php:2367
 #: includes/modules/class-wpcpm-quiet-students-view.php:159
-#: includes/modules/class-wpcpm-semester-report-screen.php:2526
-#: includes/modules/class-wpcpm-semester-report-screen.php:2645
+#: includes/modules/class-wpcpm-semester-report-screen.php:2527
+#: includes/modules/class-wpcpm-semester-report-screen.php:2646
 #, php-format
 msgid "%s student"
 msgid_plural "%s students"
