@@ -3,9 +3,9 @@
  * What the menu's lines and the tools' status lines read of the program, stood in, for bin/test-admin-menu.php.
  *
  * The Institutions and Sponsors entries count what waits for their bubbles, the Mentor Status Checker describes itself
- * with the mentors sync's column names, and the Student Duplicate Finder says when it last scanned. Every stand-in
+ * with the mentors sync's column names. Every stand-in
  * answers from `$GLOBALS['program_reads']`, and a key a suite leaves out answers what a new site holds: nothing waiting,
- * no sync running, no scan yet. The keys are the words each stand-in asks `wpcpm_program_holds()` for.
+ * no sync running. The keys are the words each stand-in asks `wpcpm_program_holds()` for.
  *
  * The sponsors' reports (`WPCPM_Sponsor_Report`, `WPCPM_Sponsor_Report_Screen`) are not stood in: the real Sponsors
  * module calls members of both that no stand-in here has, wherever the two classes exist.
@@ -481,13 +481,6 @@ class WPCPM_Institutions_Sync {
 	/** As the real one reads it: the option the run stamps when it finishes. */
 	public static function last_read() {
 		return (int) get_option( self::OPT_LAST, 0 );
-	}
-}
-
-/** The Student Duplicate Finder's last scan: its report, or none before the first scan. */
-class WPCPM_Duplicates_Scan {
-	public static function report() {
-		return wpcpm_program_holds( 'duplicates', null );
 	}
 }
 

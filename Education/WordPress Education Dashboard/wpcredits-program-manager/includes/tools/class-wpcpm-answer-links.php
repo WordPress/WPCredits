@@ -27,9 +27,9 @@ final class WPCPM_Answer_Links {
 
 	/**
 	 * A path of this site, or an address with its scheme: not inside a word, a number or a longer address, and not the start of a longer
-	 * one. A whole address ends at a space, a bracket, a quote, a backslash or a sign that ends a phrase in any script.
+	 * one. A whole address ends at a space, a bracket, a quote or a sign that ends a phrase in any script.
 	 */
-	const ADDRESS = '~(?<![\p{L}\p{N}/.:@_\-])(?:https?://[^\s<>"\'`\[\]()\x{201C}\x{201D}\x{2018}\x{2019}\x{AB}\x{BB}\x{2026}\x{964}\x{60C}\x{61B}\x{61F}\x{3001}\x{3002}\x{FF0C}\x{FF1A}\x{FF1B}\x{FF01}\x{FF1F}]+|(?>/[a-z0-9][a-z0-9\-]*(?:/[a-z0-9\-]+)*/?(?:\?[a-z0-9_=&%\-]+)?(?:\#[a-z0-9_\-]+)?)(?![\p{L}\p{N}_%/]|\.\p{L}))~iu';
+	const ADDRESS = '~(?<![\p{L}\p{N}/.:@_\-])(?:https?://[^\s<>"\'`\[\]()\x{201C}\x{201D}\x{2018}\x{2019}\x{AB}\x{BB}\x{2026}\x{964}\x{60C}\x{61B}\x{61F}\x{3001}\x{3002}\x{FF0C}\x{FF1A}\x{FF1B}\x{FF01}\x{FF1F}]+|(?>/[a-z0-9][a-z0-9\-]*(?:/[a-z0-9\-]+)*/?(?:\?[a-z0-9_=&%\-]+)?(?:\#[a-z0-9_\-]+)?)(?![a-z0-9_%/]|(?<!/)\.\p{L}))~iu';
 
 	/** How many different addresses of one answer are looked up: an answer names a few, and each may cost a query. */
 	const MOST = 20;
@@ -131,17 +131,17 @@ final class WPCPM_Answer_Links {
 	/**
 	 * An answer in pieces, in order: its words as they stand, and its links.
 	 *
-	 * @param string $text The answer, as text.
+	 * @param string              $text  The answer, as text.
+	 * @param array<string, bool> $asked The addresses looked up so far, for an answer that comes in parts (`in_html()`).
 	 * @return array<int, array{text: string, url: string}> Each piece's words, and where it goes, or '' for plain words. Empty
 	 *                     when the answer holds no link.
 	 */
-	public static function pieces( string $text ): array {
+	public static function pieces( string $text, array &$asked = array() ): array {
 		if ( ! preg_match_all( self::ADDRESS, $text, $matches, PREG_OFFSET_CAPTURE ) ) {
 			return array();
 		}
 
 		$pieces = array();
-		$asked  = array();
 		$from   = 0;
 
 		foreach ( $matches[0] as $match ) {
@@ -204,11 +204,12 @@ final class WPCPM_Answer_Links {
 	/**
 	 * An answer as markup: its text escaped, its links drawn. They open beside the answer, as its sources do.
 	 *
-	 * @param string $text The answer, as text.
+	 * @param string              $text  The answer, as text.
+	 * @param array<string, bool> $asked As `pieces()`.
 	 * @return string Escaped markup.
 	 */
-	public static function html( string $text ): string {
-		$pieces = self::pieces( $text );
+	public static function html( string $text, array &$asked = array() ): string {
+		$pieces = self::pieces( $text, $asked );
 
 		if ( ! $pieces ) {
 			return esc_html( $text );
@@ -232,10 +233,11 @@ final class WPCPM_Answer_Links {
 	 */
 	public static function in_html( string $html ): string {
 		$parts = preg_split( '/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE );
+		$asked = array();
 
 		foreach ( (array) $parts as $i => $part ) {
 			if ( '' !== $part && '<' !== $part[0] && false !== strpos( $part, '/' ) ) {
-				$parts[ $i ] = self::html( html_entity_decode( $part, ENT_QUOTES, 'UTF-8' ) );
+				$parts[ $i ] = self::html( html_entity_decode( $part, ENT_QUOTES, 'UTF-8' ), $asked );
 			}
 		}
 

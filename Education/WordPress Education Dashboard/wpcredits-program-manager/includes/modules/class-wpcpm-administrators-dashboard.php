@@ -158,7 +158,7 @@ final class WPCPM_Administrators_Dashboard {
 		'cohort-timeline' => array( 'cohort-timeline' ),
 		'sponsor-offers'  => array( 'offers-low' ),
 		'sponsors'        => array( 'interests', 'tiers-ending' ),
-		'settings'        => array( 'health', 'emails-codes', 'people-move', 'duplicates' ),
+		'settings'        => array( 'health', 'emails-codes', 'people-move' ),
 	);
 	/** What the menu marks as current on the Administrator guide (1.123.70), which is a page of its own, not a view. */
 	const VIEW_GUIDE = 'guide';
@@ -628,9 +628,9 @@ final class WPCPM_Administrators_Dashboard {
 			case self::VIEW_CHECKER:
 				return class_exists( 'WPCPM_Mentor_Checker_View' );
 			case self::VIEW_SPONSORS:
-				return class_exists( 'WPCPM_Sponsors_View' ) && WPCPM_Sponsors_View::shown();
+				return class_exists( 'WPCPM_Sponsors_View' );
 			case self::VIEW_SPONSOR_OFFERS:
-				return class_exists( 'WPCPM_Sponsor_Offers_View' ) && WPCPM_Sponsor_Offers_View::shown();
+				return class_exists( 'WPCPM_Sponsor_Offers_View' );
 			case self::VIEW_TRACKS:
 				return class_exists( 'WPCPM_Tracks_View' ) && WPCPM_Tracks_View::shown();
 			case self::VIEW_EMAILS:
@@ -1575,8 +1575,6 @@ final class WPCPM_Administrators_Dashboard {
 			// The report of differences (plan task A19), as the last fill left it; drawn as before any fill while its class is not loaded.
 			WPCPM_People_Move_Card::render( class_exists( 'WPCPM_People_Parity' ) ? WPCPM_People_Parity::read() : array() );
 		}
-
-		WPCPM_Administrators_Cards::render_duplicates( isset( $data['duplicates'] ) ? (array) $data['duplicates'] : array() );
 	}
 
 	/**

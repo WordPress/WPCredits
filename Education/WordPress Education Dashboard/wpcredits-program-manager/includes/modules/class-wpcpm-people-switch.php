@@ -1809,11 +1809,9 @@ final class WPCPM_People_Switch {
 	}
 
 	/**
-	 * Step 6: the Airtable tools retired. The Mentor Status Checker's Airtable setting as it is and the Student
-	 * Duplicate Finder's next scan are kept first, once: a resumed step finds them kept and keeps nothing again, so the
-	 * way back and an abandon put back what was there before the switch, never what step 6 itself wrote. Then the
-	 * checker's setting is turned on and the scan taken off the clock, with the record still frozen, which keeps a
-	 * request from booking it again.
+	 * Step 6: the Airtable tools retired. The Mentor Status Checker's Airtable setting as it is is kept first, once: a
+	 * resumed step finds it kept and keeps nothing again, so the way back and an abandon put back what was there before
+	 * the switch, never what step 6 itself wrote. Then the checker's setting is turned on.
 	 *
 	 * @return array
 	 */
@@ -1824,14 +1822,12 @@ final class WPCPM_People_Switch {
 		if ( ! isset( $all['kept'] ) || ! is_array( $all['kept'] ) ) {
 			$all['kept'] = array(
 				'checker_skip_airtable' => ! empty( WPCPM_Settings::get_value( 'checker_skip_airtable', false ) ),
-				'scan'                  => wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ),
 			);
 
 			update_option( self::OPT_STEPS, $all, false );
 		}
 
 		WPCPM_Settings::patch( array( 'checker_skip_airtable' => true ) );
-		wp_clear_scheduled_hook( WPCPM_Duplicates_Scan::CRON_SCAN );
 
 		return array(
 			'facts' => array(),
@@ -3082,11 +3078,9 @@ final class WPCPM_People_Switch {
 
 	/**
 	 * Put back what the switch's sixth step kept before it retired the Airtable tools: the Mentor Status Checker's
-	 * Airtable setting as it was, and the Student Duplicate Finder's scan on the clock again, at the kept time when it
-	 * is still to come, else at its next time on its recurrence. A scan already on the clock is left as it is.
+	 * Airtable setting as it was. Anything else a list stored before an update holds is left unread.
 	 *
-	 * @return callable Puts back what step 6 left (the checker's setting on, the scan off the clock), for a way back
-	 *                  whose history row was refused.
+	 * @return callable Puts back what step 6 left (the checker's setting on), for a way back whose history row was refused.
 	 */
 	private static function put_back_retired() {
 		$steps = get_option( self::OPT_STEPS, array() );
@@ -3094,7 +3088,7 @@ final class WPCPM_People_Switch {
 		$undo  = array();
 
 		// The undo sets what step 6 left, whatever is read now: a way back cut short before its setting has already
-		// put the kept values back, and an undo made from them would leave the site keeping the record with the Airtable
+		// put the kept value back, and an undo made from it would leave the site keeping the record with the Airtable
 		// tools not retired.
 		if ( array_key_exists( 'checker_skip_airtable', $kept ) ) {
 			WPCPM_Settings::patch( array( 'checker_skip_airtable' => ! empty( $kept['checker_skip_airtable'] ) ) );
@@ -3102,25 +3096,6 @@ final class WPCPM_People_Switch {
 			$undo[] = static function () {
 				WPCPM_Settings::patch( array( 'checker_skip_airtable' => true ) );
 			};
-		}
-
-		$scan = isset( $kept['scan'] ) ? (int) $kept['scan'] : 0;
-
-		if ( $scan > 0 ) {
-			$undo[] = static function () {
-				wp_clear_scheduled_hook( WPCPM_Duplicates_Scan::CRON_SCAN );
-			};
-		}
-
-		if ( $scan > 0 && false === wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ) ) {
-			$every = 3 * HOUR_IN_SECONDS;
-			$now   = time();
-
-			if ( $scan <= $now ) {
-				$scan += (int) ( floor( ( $now - $scan ) / $every ) + 1 ) * $every;
-			}
-
-			wp_schedule_event( $scan, WPCPM_Students_Sync::EVERY_THREE_HOURS, WPCPM_Duplicates_Scan::CRON_SCAN );
 		}
 
 		return static function () use ( $undo ) {

@@ -632,7 +632,8 @@ final class WPCPM_Mentor_Airtable_Row {
 		foreach ( WPCPM_Countries::all() as $record_id => $row ) {
 			$name = self::key_of( is_array( $row ) && isset( $row['name'] ) && is_scalar( $row['name'] ) ? $row['name'] : '' );
 
-			if ( '' === $name || isset( $names[ $name ] ) || ! WPCPM_Airtable::is_record_id( $record_id ) ) {
+			// One an Administrator added here has a key of this site's own, which Airtable would refuse with the whole row.
+			if ( '' === $name || isset( $names[ $name ] ) || ! WPCPM_Airtable::is_record_id( $record_id ) || null !== WPCPM_Countries_Added::row( (string) $record_id ) ) {
 				continue;
 			}
 

@@ -265,3 +265,9 @@
 	font-family: inherit;
 	font-size: 13px;
 }
+
+/* What a form just added to stands 16px under its button (the countries on the forms). */
+
+.wpcpm-settings form + .wpcpm-ui-list {
+	margin-top: 16px;
+}

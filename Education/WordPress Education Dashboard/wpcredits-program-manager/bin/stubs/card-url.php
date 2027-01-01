@@ -27,7 +27,7 @@ if ( ! function_exists( 'wpcpm_test_card_url' ) ) {
 			'cohort-timeline'                => array( 'cohort-timeline' ),
 			'sponsor-offers'                 => array( 'offers-low' ),
 			'sponsors'                       => array( 'interests', 'tiers-ending' ),
-			'settings&wpcpm_settings=checks' => array( 'health', 'emails-codes', 'people-move', 'duplicates' ),
+			'settings&wpcpm_settings=checks' => array( 'health', 'emails-codes', 'people-move' ),
 		);
 		$query = '';
 

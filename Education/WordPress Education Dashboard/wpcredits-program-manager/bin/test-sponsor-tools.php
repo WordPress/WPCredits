@@ -395,8 +395,8 @@ function ck( $label, $actual, $expected ) {
 // managers. All live except D and E.
 $GLOBALS['uid'] = 5;
 // A's offer is seeded with the text, the instructions and the More information link its sponsor
-// carried before the record moved onto the site, handed to seed() as the move hands them
-// (`WPCPM_Sponsors_Migration`, 1.111.0): the card checks below read all three.
+// carried before the record moved onto the site, handed to seed() as its legacy fields:
+// the card checks below read all three.
 $a1 = WPCPM_Sponsor_Offers::seed( $A, array( 'offer' => 'One year of the premium plugin', 'instructions' => 'Enter the code at checkout.', 'more_info' => 'https://plugins.mango-example.com/wpcredits' ) );
 WPCPM_Sponsor_Offers::add_codes( $a1, "A-1\nA-2\nA-3" );
 WPCPM_Sponsor_Offers::set_state( $a1, 'live' );

@@ -40,21 +40,8 @@
  *   and nothing for nobody.
  * - `write()` is not a path production code calls; it is the one bulk insert a suite seeds a
  *   store with: insert every well-formed row of a batch, skip the rest, report how many landed.
- * - `delete_all()` clears every sponsor post, the logo options, the old option and the
- *   migration's report, and leaves every other post alone.
- * - The migration (`WPCPM_Sponsors_Migration`, design decision 7) turns the option the sponsors
- *   sync held into posts under the same keys, whatever the option's `v` says; maps each
- *   manager by address to an account that holds the program capability, and names the
- *   sponsors it could not map; seeds a draft offer where a row carried offer text and the
- *   sponsor has no offer, on every run until the offer exists, and names the sponsors still
- *   waiting for one; seeds a program manager's booking link from the team once; and removes the
- *   old option, the team, the sync's six options, its two hooks and the marks the agreement left
- *   for it only when every row is a post and every draft offer due exists. A later run never
- *   writes over a row the store already holds, and `maybe_run()` does nothing once the report
- *   says complete and at most once a minute before. A run takes its lock option with
- *   `add_option()` before it reads anything, does nothing at all while another run holds it,
- *   gives it back when it is done, and takes over a lock older than the timeout (the review of
- *   1.111.0).
+ * - `delete_all()` clears every sponsor post, the logo options and the old option, and leaves
+ *   every other post alone.
  *
  * The stand-ins below model enough of WordPress for a private post type with two meta values:
  * `wp_insert_post()`/`wp_update_post()` unslash the post array as core does, and
@@ -65,13 +52,8 @@
  * `meta_key`/`meta_value`, `fields`, `numberposts` and ascending post ID order;
  * `wp_unique_post_slug()` appends `-2`, `-3` on a clash; `wp_generate_password()` is
  * deterministic, from a counter, so a collision can be staged on purpose. `get_option()`
- * counts its reads by name and `update_option()` keeps the autoload flag it was given, so the
- * migration's throttle and its report can be seen; `add_option()` is the test-and-set the
- * migration's lock is taken with, keeping its flag the same way, and `wp_insert_post()` records
- * whether that lock was held when it made each post. The booking link is the real
- * `WPCPM_Manager_Booking` over `$GLOBALS['umeta']`; `WPCPM_Sponsor_Offers` is a stand-in whose
- * `offers_of()` reads `$GLOBALS['offers']` and whose `seed()` records what it was given in
- * `$GLOBALS['seeded']` and, for the key `$GLOBALS['seed_fail']` names, fails and makes nothing;
+ * counts its reads by name and `update_option()` keeps the autoload flag it was given. The booking
+ * link is the real `WPCPM_Manager_Booking` over `$GLOBALS['umeta']`;
  * `bin/stubs/caps.php` makes the IDs in `$GLOBALS['manage']` program managers. While
  * `$GLOBALS['object_cache']` is on, `get_post_meta()` and `get_post()` answer from this request's
  * own copy of a post's meta and of the post, as core's object cache does, until a write of its own
@@ -109,10 +91,7 @@ $GLOBALS['transients']    = array();
 $GLOBALS['transient_ttl'] = array();
 $GLOBALS['cleared']       = array(); // Each hook wp_clear_scheduled_hook() was asked to clear.
 $GLOBALS['offers']        = array(); // Sponsor key => the offers it has.
-$GLOBALS['seeded']        = array(); // Each seed() call: the key and the legacy values.
 $GLOBALS['insert_fail']   = '';      // A post title wp_insert_post() refuses.
-$GLOBALS['lock_seen']     = array(); // For each post wp_insert_post() made, whether the migration's lock was held.
-$GLOBALS['seed_fail']     = '';      // A sponsor key the offers stand-in's seed() refuses.
 $GLOBALS['post_updates']  = array(); // Each wp_update_post() call: the postarr it was given.
 $GLOBALS['object_cache']  = false;   // Whether get_post_meta() answers from this request's own copy, as core's object cache does.
 $GLOBALS['meta_cache']    = array(); // That copy: post ID => its meta, as first read.
@@ -165,28 +144,6 @@ class WP_User {
 		$this->ID           = (int) $id;
 		$this->display_name = $display_name;
 		$this->user_email   = $user_email;
-	}
-}
-
-/** Enough of the offers class for the migration: which offers a sponsor has, and what seed() was given. */
-class WPCPM_Sponsor_Offers {
-	public static function offers_of( $record ) {
-		return isset( $GLOBALS['offers'][ $record ] ) ? $GLOBALS['offers'][ $record ] : array();
-	}
-
-	public static function seed( $record, $legacy = array() ) {
-		$GLOBALS['seeded'][] = array( $record, $legacy );
-
-		// As the real seed() answers when wp_insert_post() refuses the offer: an error, and no offer.
-		if ( $GLOBALS['seed_fail'] === $record ) {
-			return new WP_Error( 'db_insert_error', 'Could not insert post into the database.' );
-		}
-
-		$id = 5000 + count( $GLOBALS['seeded'] );
-
-		$GLOBALS['offers'][ $record ][ $id ] = array( 'id' => $id );
-
-		return $id;
 	}
 }
 
@@ -371,7 +328,6 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 	$id = $GLOBALS['next_post_id']++;
 
 	// Whether a run of the migration held its lock when it made this post.
-	$GLOBALS['lock_seen'][] = array_key_exists( 'wpcpm_sponsors_migrate_lock', $GLOBALS['opts'] );
 
 	$GLOBALS['posts'][ $id ] = new WP_Post(
 		array(
@@ -588,7 +544,6 @@ require_once __DIR__ . '/stubs/posts.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-index.php';
 require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-manager-booking.php';
-require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-migration.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-definition.php';
 
 $fails = 0;
@@ -1225,7 +1180,6 @@ $GLOBALS['opts'][ WPCPM_Sponsors_Index::OPT_NAME ] = array(
 	'v'    => 1,
 	'rows' => array( 'legacy' => true ),
 );
-$GLOBALS['opts'][ WPCPM_Sponsors_Migration::OPT_REPORT ] = array( 'complete' => true );
 
 $control_id                      = 700;
 $GLOBALS['posts'][ $control_id ] = new WP_Post(
@@ -1496,8 +1450,6 @@ ck( 'the event allowance is a day and a whole count of one or more, or nothing',
 	array( array( 'until' => '2027-01-31', 'extra' => 2 ), array( 'until' => '2027-01-31', 'extra' => 3 ), array(), array(), array(), array(), array(), array(), array(), array(), array(), array() )
 );
 
-echo "\n=== The migration ===\n";
-
 /** A site with nothing on it: no posts, options, user meta or transients, nothing recorded. */
 function reset_site() {
 	reset_store();
@@ -1509,478 +1461,10 @@ function reset_site() {
 	$GLOBALS['transients']    = array();
 	$GLOBALS['transient_ttl'] = array();
 	$GLOBALS['cleared']       = array();
-	$GLOBALS['offers']        = array();
-	$GLOBALS['seeded']        = array();
 	$GLOBALS['insert_fail']   = '';
-	$GLOBALS['seed_fail']     = '';
-	$GLOBALS['lock_seen']     = array();
 }
 
 $KEY_MANGO = 'recSEED0000000001';
-$KEY_DREAM = 'recSEED0000000002';
-$KEY_WEX   = 'recSEED0000000003';
-
-// The option as the sponsors sync left it, `v` 1: the migration must take the rows whatever `v`
-// says, so nothing here needs it to be any particular value. Each row still carries the offer mirror
-// and the logo facts the new row has no place for. Mango's manager is user 7 by address and it
-// has offer text and no offer; DreamHost's manager has no account on the site; Wexample names
-// no manager and has an offer already. The fourth entry is not a sponsor key at all, so it is
-// no row: it is skipped and not counted.
-$old_index = array(
-	'v'    => 1,
-	'read' => 1758600000,
-	'rows' => array(
-		$KEY_MANGO  => array(
-			'record_id'         => $KEY_MANGO,
-			'name'              => 'Mango Example ',
-			'website'           => 'https://mango.example/',
-			'status'            => 'Approved',
-			'option'            => 'Sponsor a mentor',
-			'support'           => array( 'Sponsor tools or services' ),
-			'product_type'      => 'Hosting',
-			'offer'             => 'A year of hosting for every student.',
-			'instructions'      => 'Claim the code on the checkout page.',
-			'more_info'         => 'https://mango.example/students',
-			'coupon_link'       => 'https://mango.example/checkout?coupon=STUDENTS',
-			'anything'          => 'We run a student program already.',
-			'contact_person'    => 'Rep One',
-			'contact_email'     => 'administrator+mango@example.test',
-			'manager'           => 'recTEAM0000000001',
-			'mentors'           => array( 'recSEED0000000901' ),
-			'logo'              => array(
-				array(
-					'id'  => 'attSEED',
-					'url' => 'https://mango.example/logo.png',
-				),
-			),
-			'consent'           => true,
-			'created'           => '2026-03-02',
-			'agreement'         => array(
-				'status'       => 'Accepted',
-				'accepted_on'  => '2026-04-01',
-				'has_document' => true,
-			),
-			'interests'         => '2026-05-01 by Rep One: Sponsor tools or services',
-			'dashboard_account' => true,
-		),
-		$KEY_DREAM  => array(
-			'record_id' => $KEY_DREAM,
-			'name'      => 'DreamHost',
-			'status'    => 'In review',
-			'offer'     => '',
-			'manager'   => 'recTEAM0000000002',
-		),
-		$KEY_WEX    => array(
-			'record_id' => $KEY_WEX,
-			'name'      => 'Wexample',
-			'status'    => 'Paused',
-			'offer'     => 'Two seats for the whole cohort.',
-			'manager'   => '',
-		),
-		'not-a-key' => array( 'name' => 'Malformed' ),
-	),
-);
-
-// The team the sync held, keyed by Team Members record ID, addresses lowercased as it wrote
-// them. Seven and eight are program managers with accounts, and eight already has a booking link
-// of their own; the second member has no account on the site; nine has one and is no manager.
-$old_team = array(
-	'v'    => 1,
-	'read' => 1758600000,
-	'rows' => array(
-		'recTEAM0000000001' => array(
-			'name'     => 'Manager Seven',
-			'email'    => 'administrator@example.test',
-			'calendly' => 'https://calendly.example/seven',
-		),
-		'recTEAM0000000002' => array(
-			'name'     => 'Nobody Here',
-			'email'    => 'nobody@team.example',
-			'calendly' => 'https://calendly.example/nobody',
-		),
-		'recTEAM0000000003' => array(
-			'name'     => 'Manager Eight',
-			'email'    => 'administrator+eight@example.test',
-			'calendly' => 'https://calendly.example/eight-from-the-team',
-		),
-		'recTEAM0000000004' => array(
-			'name'     => 'Student Nine',
-			'email'    => 'administrator+nine@example.test',
-			'calendly' => 'https://calendly.example/nine',
-		),
-	),
-);
-
-// The old sync's own state, written out by name the way a site that upgrades still holds it; the
-// migration keeps the same names as constants since the class that declared them went (1.111.0),
-// and a check below compares the two.
-$sync_options = array( 'wpcpm_sponsors_state', 'wpcpm_sponsors_report', 'wpcpm_sponsors_last_sync', 'wpcpm_sponsors_last_error', 'wpcpm_sponsors_lock', 'wpcpm_sponsors_sync_shrink' );
-
-/** The site the upgrade finds: the held index and team, the sync's options, three accounts. */
-function seed_old_site() {
-	global $old_index, $old_team, $sync_options, $KEY_WEX;
-
-	reset_site();
-
-	$GLOBALS['opts']['wpcpm_sponsors_index'] = $old_index;
-	$GLOBALS['opts']['wpcpm_team_members']   = $old_team;
-
-	foreach ( $sync_options as $name ) {
-		$GLOBALS['opts'][ $name ] = array( 'held' => true );
-	}
-
-	$GLOBALS['users']  = array(
-		7 => new WP_User( 7, 'Manager Seven', 'administrator@example.test' ),
-		8 => new WP_User( 8, 'Manager Eight', 'administrator+eight@example.test' ),
-		9 => new WP_User( 9, 'Student Nine', 'administrator+nine@example.test' ),
-	);
-	$GLOBALS['manage'] = array( 7, 8 );
-
-	WPCPM_Manager_Booking::set( 8, 'https://calendly.example/eight-own' );
-
-	// Wexample's offer was made on the site before this release.
-	$GLOBALS['offers'][ $KEY_WEX ] = array( 4001 => array( 'id' => 4001 ) );
-}
-
-/** Each sponsor post there is, as its ID and status, in ID order. */
-function sponsor_posts() {
-	$out = array();
-
-	foreach ( $GLOBALS['posts'] as $post ) {
-		if ( WPCPM_Sponsors_Index::POST_TYPE === $post->post_type ) {
-			$out[] = array( $post->ID, $post->post_status );
-		}
-	}
-
-	return $out;
-}
-
-/** How many times the old option has been read since the site was reset. */
-function reads_of_index() {
-	return isset( $GLOBALS['option_reads']['wpcpm_sponsors_index'] ) ? $GLOBALS['option_reads']['wpcpm_sponsors_index'] : 0;
-}
-
-seed_old_site();
-
-$report_1 = WPCPM_Sponsors_Migration::run();
-$rows_1   = WPCPM_Sponsors_Index::rows();
-$posts_1  = sponsor_posts();
-
-ck( 'an old index of three rows becomes three private posts under the same keys, and the report says complete',
-	array(
-		array_keys( $rows_1 ),
-		array_column( $posts_1, 1 ),
-		$rows_1[ $KEY_MANGO ]['manager'],
-		unstamped( $rows_1[ $KEY_MANGO ] ),
-		array( $report_1['complete'], $report_1['rows'], $report_1['posts'] ),
-		WPCPM_Sponsors_Migration::report() === $report_1,
-	),
-	array(
-		array( $KEY_MANGO, $KEY_DREAM, $KEY_WEX ),
-		array( 'private', 'private', 'private' ),
-		'7',
-		array(
-			'record_id'          => $KEY_MANGO,
-			'slug'               => 'mango-example',
-			'name'               => 'Mango Example',
-			'website'            => 'https://mango.example/',
-			'status'             => 'Approved',
-			'option'             => 'Sponsor a mentor',
-			'support'            => array( 'Sponsor tools or services' ),
-			'product_type'       => 'Hosting',
-			'anything'           => 'We run a student program already.',
-			'contact_person'     => 'Rep One',
-			'contact_email'      => 'administrator+mango@example.test',
-			'manager'            => '7',
-			'mentors'            => array( 'recSEED0000000901' ),
-			'consent'            => true,
-			'created'            => '2026-03-02',
-			'agreement'          => array(
-				'status'       => 'Accepted',
-				'accepted_on'  => '2026-04-01',
-				'has_document' => true,
-			),
-			'interests'          => '2026-05-01 by Rep One: Sponsor tools or services',
-			'dashboard_account'  => true,
-			'notes'              => '',
-			'tier'               => '',
-			'tier_until'         => '',
-			'funded_line'        => '',
-			'description'        => '',
-			'tier_requested'     => '',
-			'tier_mailed_for'    => '',
-			'report_drafted_for' => '',
-			'report_owed'        => array(),
-			'event_allowance'    => array(),
-			'test'               => false,
-		),
-		array( true, 3, 3 ),
-		true,
-	)
-);
-
-ck( 'a manager the site has no account for is left empty and named in the report',
-	array( $rows_1[ $KEY_DREAM ]['manager'], $rows_1[ $KEY_WEX ]['manager'], $report_1['unmapped'] ),
-	array( '', '', array( 'DreamHost' ) )
-);
-
-ck( 'a row with offer text and no primary offer seeds a draft offer with the four legacy values; a row that has an offer does not',
-	array( $GLOBALS['seeded'], $report_1['seeded'] ),
-	array(
-		array(
-			array(
-				$KEY_MANGO,
-				array(
-					'offer'        => 'A year of hosting for every student.',
-					'instructions' => 'Claim the code on the checkout page.',
-					'more_info'    => 'https://mango.example/students',
-					'coupon_link'  => 'https://mango.example/checkout?coupon=STUDENTS',
-				),
-			),
-		),
-		1,
-	)
-);
-
-// "Once": the second run below finds seven's link changed by seven and leaves it.
-ck( 'the booking link is seeded once from the team by address, and an existing link is kept',
-	array( WPCPM_Manager_Booking::url_for( 7 ), WPCPM_Manager_Booking::url_for( 8 ), WPCPM_Manager_Booking::url_for( 9 ) ),
-	array( 'https://calendly.example/seven', 'https://calendly.example/eight-own', '' )
-);
-
-ck( 'when every row is a post, the old option, the team option, the six sync options and the two hooks are gone',
-	array(
-		array_values( array_intersect( array_merge( array( 'wpcpm_sponsors_index', 'wpcpm_team_members' ), $sync_options ), array_keys( $GLOBALS['opts'] ) ) ),
-		$GLOBALS['cleared'],
-	),
-	array( array(), array( 'wpcpm_sponsors_daily', 'wpcpm_sponsors_sync_tick' ) )
-);
-
-// One list of each, read by the clean-up above and by the Sponsors module's uninstall, so the two
-// places that remove what the sync kept cannot drift apart.
-$migration_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors-migration.php' );
-ck( 'the six option names and the two hook names are the migration\'s own constants, the lists its clean-up reads',
-	array(
-		defined( 'WPCPM_Sponsors_Migration::SYNC_OPTIONS' ) ? constant( 'WPCPM_Sponsors_Migration::SYNC_OPTIONS' ) : null,
-		defined( 'WPCPM_Sponsors_Migration::SYNC_HOOKS' ) ? constant( 'WPCPM_Sponsors_Migration::SYNC_HOOKS' ) : null,
-		substr_count( $migration_src, 'self::SYNC_OPTIONS' ),
-		substr_count( $migration_src, 'self::SYNC_HOOKS' ),
-	),
-	array( $sync_options, array( 'wpcpm_sponsors_daily', 'wpcpm_sponsors_sync_tick' ), 1, 1 )
-);
-
-ck( 'the report is kept autoloaded, since every request reads it until the migration is complete, and it counts its runs',
-	array( WPCPM_Sponsors_Migration::OPT_REPORT, $GLOBALS['autoload']['wpcpm_sponsors_migrated'], $report_1['runs'] ),
-	array( 'wpcpm_sponsors_migrated', true, 1 )
-);
-
-// The same option again, as if the removal had never happened. Between the two runs the site
-// moved on: a manager noted something about Mango and handed it to manager eight, and manager
-// seven changed their own booking link.
-$GLOBALS['opts']['wpcpm_sponsors_index'] = $old_index;
-$GLOBALS['opts']['wpcpm_team_members']   = $old_team;
-$seeded_before                           = $GLOBALS['seeded'];
-
-WPCPM_Sponsors_Index::patch(
-	$KEY_MANGO,
-	array(
-		'notes'   => 'Renewal in March.',
-		'manager' => '8',
-	)
-);
-WPCPM_Manager_Booking::set( 7, 'https://calendly.example/seven-changed' );
-
-$rows_between = WPCPM_Sponsors_Index::rows();
-$report_2     = WPCPM_Sponsors_Migration::run();
-
-ck( 'a second run changes nothing: same posts, nothing seeded, still complete',
-	array( sponsor_posts(), $GLOBALS['seeded'], array( $report_2['seeded'], $report_2['complete'], $report_2['rows'], $report_2['posts'], $report_2['runs'] ) ),
-	array( $posts_1, $seeded_before, array( 0, true, 3, 3, 2 ) )
-);
-
-ck( 'and it never writes over a row the store already holds, or a booking link a manager has changed since',
-	array( WPCPM_Sponsors_Index::rows(), WPCPM_Manager_Booking::url_for( 7 ) ),
-	array( $rows_between, 'https://calendly.example/seven-changed' )
-);
-
-seed_old_site();
-$GLOBALS['insert_fail'] = 'DreamHost';
-
-$refused = WPCPM_Sponsors_Migration::run();
-$held    = array(
-	WPCPM_Sponsors_Migration::report() === $refused,
-	isset( $GLOBALS['opts']['wpcpm_sponsors_index'] ),
-	isset( $GLOBALS['opts']['wpcpm_team_members'] ),
-	isset( $GLOBALS['opts']['wpcpm_sponsors_state'] ),
-	$GLOBALS['cleared'],
-);
-
-$GLOBALS['insert_fail'] = '';
-$retried                = WPCPM_Sponsors_Migration::run();
-
-ck( 'a row the store refused keeps the old option and the report says so',
-	array(
-		array( $refused['complete'], $refused['rows'], $refused['posts'] ),
-		$held,
-		array( $retried['complete'], $retried['rows'], $retried['posts'], isset( $GLOBALS['opts']['wpcpm_sponsors_index'] ) ),
-		array_keys( WPCPM_Sponsors_Index::rows() ),
-	),
-	array(
-		array( false, 3, 2 ),
-		array( true, true, true, true, array() ),
-		array( true, 3, 3, false ),
-		array( $KEY_MANGO, $KEY_WEX, $KEY_DREAM ),
-	)
-);
-
-// Mango's draft offer is refused on the first run, and so is DreamHost's row. The second run
-// finds Mango's row a post already, writes nothing over it, and must still seed its offer.
-seed_old_site();
-$GLOBALS['insert_fail'] = 'DreamHost';
-$GLOBALS['seed_fail']   = $KEY_MANGO;
-
-$first_try   = WPCPM_Sponsors_Migration::run();
-$after_first = array(
-	$first_try['complete'],
-	$first_try['unseeded'],
-	$first_try['seeded'],
-	isset( $GLOBALS['opts']['wpcpm_sponsors_index'] ),
-	WPCPM_Sponsor_Offers::offers_of( $KEY_MANGO ),
-);
-
-$GLOBALS['insert_fail'] = '';
-$GLOBALS['seed_fail']   = '';
-$second_try             = WPCPM_Sponsors_Migration::run();
-
-ck( 'a draft offer that failed to seed is tried again by the next run, though the site already holds its row',
-	array(
-		$after_first,
-		array( $second_try['complete'], $second_try['unseeded'], $second_try['seeded'], isset( $GLOBALS['opts']['wpcpm_sponsors_index'] ) ),
-		count( WPCPM_Sponsor_Offers::offers_of( $KEY_MANGO ) ),
-		array_column( $GLOBALS['seeded'], 0 ),
-	),
-	array(
-		array( false, array( 'Mango Example' ), 0, true, array() ),
-		array( true, array(), 1, false ),
-		1,
-		array( $KEY_MANGO, $KEY_MANGO ),
-	)
-);
-
-// The same refusal with every row a post: the missing offer alone keeps the migration open,
-// because the old option is the only copy of its text.
-seed_old_site();
-$GLOBALS['seed_fail'] = $KEY_MANGO;
-
-$offer_missing = WPCPM_Sponsors_Migration::run();
-
-ck( 'while a draft offer that was due is missing the migration is not complete, even with every row a post, and the old option stays',
-	array(
-		array( $offer_missing['rows'], $offer_missing['posts'], $offer_missing['complete'], $offer_missing['unseeded'] ),
-		WPCPM_Sponsors_Migration::report()['unseeded'],
-		array( isset( $GLOBALS['opts']['wpcpm_sponsors_index'] ), isset( $GLOBALS['opts']['wpcpm_team_members'] ), $GLOBALS['cleared'] ),
-	),
-	array(
-		array( 3, 3, false, array( 'Mango Example' ) ),
-		array( 'Mango Example' ),
-		array( true, true, array() ),
-	)
-);
-
-// Team member four's address belongs to user 9, who is an account on the site and no program
-// manager; Mango's team member, user 7, is one, and still maps.
-seed_old_site();
-
-$KEY_NINE = 'recSEED0000000004';
-
-$GLOBALS['opts']['wpcpm_sponsors_index']['rows'][ $KEY_NINE ] = array(
-	'record_id' => $KEY_NINE,
-	'name'      => 'Ninth Example',
-	'status'    => 'Approved',
-	'manager'   => 'recTEAM0000000004',
-);
-
-$capability_run = WPCPM_Sponsors_Migration::run();
-
-ck( 'a team address whose account lacks the program capability leaves the sponsor unmapped and listed',
-	array( WPCPM_Sponsors_Index::row( $KEY_NINE )['manager'], $capability_run['unmapped'], WPCPM_Sponsors_Index::row( $KEY_MANGO )['manager'] ),
-	array( '', array( 'DreamHost', 'Ninth Example' ), '7' )
-);
-
-reset_site();
-$fresh = WPCPM_Sponsors_Migration::run();
-
-ck( 'a site with no old index reports complete with zero rows',
-	array( $fresh['complete'], $fresh['rows'], $fresh['posts'], $fresh['seeded'], $fresh['unmapped'], WPCPM_Sponsors_Migration::report()['complete'], sponsor_posts() ),
-	array( true, 0, 0, 0, array(), true, array() )
-);
-
-// A row that fails on every attempt, then a minute passing (the transient taken away), then the
-// failure cleared, then another minute: the old option is read on the first request and once a
-// minute after, and never again once the report says complete.
-seed_old_site();
-$GLOBALS['insert_fail'] = 'DreamHost';
-$reads                  = array();
-
-WPCPM_Sponsors_Migration::maybe_run();
-$reads[] = reads_of_index();
-WPCPM_Sponsors_Migration::maybe_run();
-$reads[] = reads_of_index();
-$ttl     = isset( $GLOBALS['transient_ttl']['wpcpm_sponsors_migrating'] ) ? $GLOBALS['transient_ttl']['wpcpm_sponsors_migrating'] : null;
-
-unset( $GLOBALS['transients']['wpcpm_sponsors_migrating'] );
-WPCPM_Sponsors_Migration::maybe_run();
-$reads[] = reads_of_index();
-
-$GLOBALS['insert_fail'] = '';
-unset( $GLOBALS['transients']['wpcpm_sponsors_migrating'] );
-WPCPM_Sponsors_Migration::maybe_run();
-$reads[] = reads_of_index();
-
-unset( $GLOBALS['transients']['wpcpm_sponsors_migrating'] );
-WPCPM_Sponsors_Migration::maybe_run();
-$reads[] = reads_of_index();
-
-ck( 'maybe_run() does nothing once complete and at most once a minute before',
-	array( $reads, $ttl, WPCPM_Sponsors_Migration::report()['complete'] ),
-	array( array( 1, 1, 2, 3, 3 ), 60, true )
-);
-
-// The Collaboration Agreement used to mark a document whose
-// Airtable write failed, for the sponsors sync to finish. Nothing reads the mark since the record
-// moved onto the site, so the clean-up removes what an earlier failure left, and only the mark.
-$agreement_id = 800;
-
-seed_old_site();
-$GLOBALS['posts'][ $agreement_id ] = new WP_Post(
-	array(
-		'ID'          => $agreement_id,
-		'post_type'   => 'wpcpm_sponsor_agr',
-		'post_status' => 'private',
-		'post_title'  => 'Agreement',
-	)
-);
-$GLOBALS['pmeta'][ $agreement_id ] = array(
-	'_wpcpm_sagr_airtable_pending' => 1,
-	'_wpcpm_sagr_state'            => 'submitted',
-);
-$GLOBALS['insert_fail'] = 'DreamHost';
-WPCPM_Sponsors_Migration::run();
-$mark_while_open        = $GLOBALS['pmeta'][ $agreement_id ];
-$GLOBALS['insert_fail'] = '';
-WPCPM_Sponsors_Migration::run();
-
-ck( 'the clean-up removes the mark an earlier failed Airtable write left on an agreement, and nothing else of it, once the move completes',
-	array( $mark_while_open, $GLOBALS['pmeta'][ $agreement_id ], WPCPM_Sponsors_Migration::report()['complete'] ),
-	array(
-		array(
-			'_wpcpm_sagr_airtable_pending' => 1,
-			'_wpcpm_sagr_state'            => 'submitted',
-		),
-		array( '_wpcpm_sagr_state' => 'submitted' ),
-		true,
-	)
-);
 
 echo "\n=== Test sponsors (1.123.18) ===\n";
 
@@ -2029,14 +1513,6 @@ $fr_said = static function ( $store ) use ( $fr_rows, $fr_test, $fr_real, $KEY_M
 };
 ck( 'the stand-in store of the suites that draw the cards answers the same, company for company', $fr_said( 'Marks_Stand_In' ), $fr_said( 'WPCPM_Sponsors_Index' ) );
 
-seed_old_site();
-$old_test_key = 'recSEED0000000077';
-$GLOBALS['opts']['wpcpm_sponsors_index']['rows'][ $old_test_key ] = array( 'record_id' => $old_test_key, 'name' => ' TEST - WordPress Education Dashboard (do not use)', 'status' => 'Approved' );
-$old_word_key = 'recSEED0000000078';
-$GLOBALS['opts']['wpcpm_sponsors_index']['rows'][ $old_word_key ] = array( 'record_id' => $old_word_key, 'name' => 'TESTAMENT Publishing', 'status' => 'Approved' );
-WPCPM_Sponsors_Migration::run();
-ck( 'the move onto the site marks a held sponsor named TEST as a test sponsor, and no other, TESTAMENT included', array( WPCPM_Sponsors_Index::row( $old_test_key )['test'], WPCPM_Sponsors_Index::row( $KEY_MANGO )['test'], WPCPM_Sponsors_Index::row( $KEY_DREAM )['test'], WPCPM_Sponsors_Index::row( $old_word_key )['test'] ), array( true, false, false, false ) );
-
 reset_site();
 $t_live  = 'recTESTLIVE000001';
 $t_named = 'recTESTLIVE000002';
@@ -2052,61 +1528,7 @@ ck( 'the upgrade marks every sponsor the store holds whose name starts with the 
 WPCPM_Sponsors_Index::patch( $t_live, array( 'test' => false ) );
 WPCPM_Sponsors_Index::maybe_mark_tests();
 ck( 'and only once: a flag an Administrator cleared since stays cleared', WPCPM_Sponsors_Index::row( $t_live )['test'], false );
-ck( 'the module runs the upgrade on init right after the move onto the site', substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors.php' ), "add_action( 'init', array( 'WPCPM_Sponsors_Migration', 'maybe_run' ), 6 );\n\n\t\t// A test sponsor is never listed publicly (1.123.18)" ), 1 );
-
-echo "\n=== One run at a time ===\n";
-
-// The pace above is a transient, read and then set: two first requests after an upgrade can both
-// find it unset and both run, and insert()'s own check-then-create can then make two posts for
-// one key. A run takes the lock option first, with add_option(), which answers true only to the
-// request that creates the row, so a second run finds it held and does nothing at all.
-$lock_timeout = defined( 'WPCPM_Sponsors_Migration::LOCK_TIMEOUT' ) ? constant( 'WPCPM_Sponsors_Migration::LOCK_TIMEOUT' ) : 300;
-
-seed_old_site();
-$GLOBALS['opts']['wpcpm_sponsors_migrate_lock'] = time();
-
-$locked_run = WPCPM_Sponsors_Migration::run();
-WPCPM_Sponsors_Migration::maybe_run();
-
-ck( 'a run cannot start while another holds the lock',
-	array( $locked_run, sponsor_posts(), reads_of_index(), WPCPM_Sponsors_Migration::report()['runs'], $GLOBALS['seeded'], isset( $GLOBALS['opts']['wpcpm_sponsors_index'] ), isset( $GLOBALS['opts']['wpcpm_sponsors_migrate_lock'] ) ),
-	array( null, array(), 0, 0, array(), true, true )
-);
-
-seed_old_site();
-$released_run = WPCPM_Sponsors_Migration::run();
-
-ck( 'the lock is released after a run, every post of the run was made holding it, and it is never autoloaded',
-	array( is_array( $released_run ) ? $released_run['complete'] : $released_run, $GLOBALS['lock_seen'], array_key_exists( 'wpcpm_sponsors_migrate_lock', $GLOBALS['autoload'] ) ? $GLOBALS['autoload']['wpcpm_sponsors_migrate_lock'] : 'never taken', isset( $GLOBALS['opts']['wpcpm_sponsors_migrate_lock'] ) ),
-	array( true, array( true, true, true ), false, false )
-);
-
-seed_old_site();
-$GLOBALS['opts']['wpcpm_sponsors_migrate_lock'] = time() - $lock_timeout - 1;
-$stale_run                                      = WPCPM_Sponsors_Migration::run();
-
-ck( 'a lock older than the timeout belonged to a run that died holding it, and the next run takes it over and gives it back',
-	array( is_array( $stale_run ) ? $stale_run['complete'] : $stale_run, count( sponsor_posts() ), $GLOBALS['lock_seen'], isset( $GLOBALS['opts']['wpcpm_sponsors_migrate_lock'] ) ),
-	array( true, 3, array( true, true, true ), false )
-);
-
-// Wired where the design puts it: on every request, right after the post type exists, and at
-// activation, where a site that already holds an index migrates at once instead of scheduling
-// the sync.
-$module_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors.php' );
-$boot       = substr( $module_src, (int) strpos( $module_src, 'public function boot()' ) );
-$boot       = substr( $boot, 0, (int) strpos( $boot, "\n\t}\n" ) );
-$activate   = substr( $module_src, (int) strpos( $module_src, 'public function activate()' ) );
-$activate   = substr( $activate, 0, (int) strpos( $activate, "\n\t}\n" ) );
-
-ck( 'the module runs the migration on init right after the post type is registered, and at activation',
-	array(
-		false !== strpos( $boot, "add_action( 'init', array( 'WPCPM_Sponsors_Index', 'register_post_type' ), 5 );\n\n" ),
-		substr_count( $boot, "add_action( 'init', array( 'WPCPM_Sponsors_Migration', 'maybe_run' ), 6 );" ),
-		substr_count( $activate, 'WPCPM_Sponsors_Migration::maybe_run();' ),
-	),
-	array( true, 1, 1 )
-);
+ck( 'the module runs the upgrade on init right after the post type is registered', substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors.php' ), "add_action( 'init', array( 'WPCPM_Sponsors_Index', 'register_post_type' ), 5 );\n\n\t\t// A test sponsor is never listed publicly (1.123.18)" ), 1 );
 
 printf( "\n%s (%d checks)\n", $fails ? "$fails FAILED" : 'ALL PASS', (int) $total );
 exit( $fails ? 1 : 0 );

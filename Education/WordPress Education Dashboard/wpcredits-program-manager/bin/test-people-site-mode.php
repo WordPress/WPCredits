@@ -190,9 +190,7 @@ if ( '--worker' !== ( $argv[1] ?? '' ) ) {
 		list( $output, $errors ) = wpcpm_test_read_pipes( $pipes[1], $pipes[2] );
 		$status = proc_close( $process );
 		$result = json_decode( $output, true );
-		// The three pins: the Connection tab with a switch off is the page it was. The pin with the students' and
-		// mentors' record on the site differs from the other two in one sentence, where the Student Duplicate Finder
-		// keeps its settings, which is not there then (bin/test-settings.php holds its words).
+		// The three pins: the Connection tab with a switch off is the page it was.
 		if ( is_array( $result ) && 0 === strpos( $name, 'connection flags=' ) ) {
 			$pins = json_decode( file_get_contents( __DIR__ . '/fixtures/people-connection.json' ), true );
 			if ( ( $pins[ $name ] ?? null ) !== array( 'html_hash' => $result['html_hash'], 'http' => $result['http'] ) ) { $result['error'] = 'Connection output or requests changed with a switch off'; }

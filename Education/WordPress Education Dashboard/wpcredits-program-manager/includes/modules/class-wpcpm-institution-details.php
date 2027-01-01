@@ -318,7 +318,7 @@ class WPCPM_Institution_Details {
 			$given         = isset( $raw[ $key ] ) ? $raw[ $key ] : ( 'choices' === $type ? array() : '' );
 			// A name on record that the list lacks has its box on the form (`choices()`): while it is ticked, it stays.
 			$clean = empty( $questions[ $row['question'] ]['another'] )
-				? WPCPM_Institution_Application::clean( $row['question'], $given )
+				? WPCPM_Institution_Application::clean( $row['question'], $given, 'country' === $type && isset( $current[ $key ] ) ? (string) $current[ $key ] : '' )
 				: WPCPM_Spoken_Languages::clean( $given, self::held( $key, $current ) );
 
 			if ( empty( $clean['ok'] ) ) {
@@ -705,7 +705,8 @@ class WPCPM_Institution_Details {
 
 			// A name the list lacks is written when the record holds it, in any spelling, or when it is the name of a language.
 			if ( empty( $questions[ $table[ $key ]['question'] ]['another'] ) ) {
-				$clean = WPCPM_Institution_Application::clean( $table[ $key ]['question'], $to );
+				// A country taken off the forms between the request and its approval is still the one that was asked for.
+				$clean = WPCPM_Institution_Application::clean( $table[ $key ]['question'], $to, 'country' === $spec['type'] ? (string) $to : '' );
 			} else {
 				$from  = self::tidy( $spec['type'], isset( $changes[ $key ]['from'] ) ? $changes[ $key ]['from'] : array() );
 				$clean = WPCPM_Spoken_Languages::clean(

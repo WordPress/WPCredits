@@ -703,6 +703,7 @@ class WPCPM_Lock {
 	}
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
@@ -1528,6 +1529,15 @@ $result                            = WPCPM_Institution_Approval::approve( $app, 
 ck( 'an adopted record set to Nobody stays Nobody', array( is_array( $result ), WPCPM_Institution_Assignment::stored_of( $other ), WPCPM_Institution_Assignment::has_choice( $other ) ), array( true, 0, true ) );
 ck( 'and no assignment row is written', count( array_filter( $GLOBALS['audit'], static function ( $row ) { return 'assignment_changed' === $row['kind']; } ) ), 0 );
 
+// An application from a country an Administrator added, and took off the forms before it was decided.
+reset_world();
+$GLOBALS['create_answer'] = $institution;
+$off                      = 'recSITE0000000001';
+update_option( 'wpcpm_countries_added', array( $off => array( 'name' => 'Exampleland', 'region' => 'europe', 'off' => true ) ), false );
+$result = WPCPM_Institution_Approval::approve( seed_application( 'new', array( WPCPM_Institution_Application::META_COUNTRY => $off, WPCPM_Institution_Application::META_COUNTRY_NAME => 'Exampleland' ) ), 7 );
+ck( 'an application from a country taken off the forms since is approved, and the school keeps it', array( is_wp_error( $result ) ? $result->get_error_code() : 'approved', WPCPM_Institutions_Index::row( $institution )['country_name'] ?? null ), array( 'approved', 'Exampleland' ) );
+delete_option( 'wpcpm_countries_added' );
+
 // An application filed with nobody assigned, approved after an area exists for its country.
 reset_world();
 $GLOBALS['create_answer'] = $institution;
@@ -1918,7 +1928,7 @@ $offsets = array(
 	'verified' => strpos( $approve, 'META_VERIFIED' ),
 	'lock'     => strpos( $approve, 'self::lock(' ),
 	'email'    => strpos( $approve, "get_user_by( 'email'" ),
-	'country'  => strpos( $approve, 'WPCPM_Countries::options()' ),
+	'country'  => strpos( $approve, 'WPCPM_Countries::name_of( $country_id )' ),
 	'airtable' => strpos( $approve, 'self::search(' ),
 	'index'    => strpos( $approve, 'self::index(' ),
 	'account'  => strpos( $approve, 'self::account(' ),
@@ -1971,6 +1981,7 @@ echo "\n-- site mode (R2): approval reads nothing of Institutions; a new school 
 
 /** The maker of a school's ID, told what to answer; its own suite is bin/test-people-keys.php. */
 class WPCPM_People_Keys {
+	public static function is_country( $value ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}\z/', (string) $value ); }
 	public static function mint_institution() {
 		$GLOBALS['journal'][] = 'made';
 		return (string) $GLOBALS['create_answer'];

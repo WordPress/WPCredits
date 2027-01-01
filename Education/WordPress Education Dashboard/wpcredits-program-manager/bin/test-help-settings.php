@@ -391,7 +391,7 @@ $want = $old;
 sort( $want );
 ck( 'the three cards hold the twelve, no more and no less', $held, $want );
 ck( 'each card draws the settings of its set, and the AI Mentor\'s the persona besides', $drawn, array( 'need-help' => WPCPM_Settings::scopes()['need-help'], 'ai-mentor' => array_merge( WPCPM_Settings::scopes()['ai-mentor'], array( 'tutor_persona' ) ), 'answer-models' => WPCPM_Settings::scopes()['answer-models'] ) );
-ck( 'the old set is no set any more, and the tool keeps none', array( isset( WPCPM_Settings::scopes()['tool:handbook'] ), $tool->settings_keys() ), array( false, array() ) );
+ck( 'the old set is no set any more', isset( WPCPM_Settings::scopes()['tool:handbook'] ), false );
 
 $changes = array(
 	'need-help'     => array( array( 'handbook_enabled' => null, 'handbook_access' => 'manage', 'handbook_limit' => '9', 'handbook_to_mentors' => '1' ), array( 'handbook_enabled' => false, 'handbook_access' => 'manage', 'handbook_limit' => 9, 'handbook_to_mentors' => true ) ),

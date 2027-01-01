@@ -310,6 +310,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
 // Writes the day in the head of the card Sponsor tiers.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-tiers.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 
@@ -378,20 +379,12 @@ if ( ! class_exists( 'WPCPM_Lock' ) ) {
 // The track rules, whose comparison of a status with the past statuses the "Past students" section
 // below holds the save to: the real one, since a stand-in would only agree with itself.
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-definition.php';
-// The two tools that keep settings, whose own IDs and labels name the scopes their settings save
-// under, and whose own screens draw those settings: the real classes, since a scope named from a
-// stand-in's ID would prove nothing.
+// The tool base, and the tools the registry holds here: the real classes, since a scope named from a stand-in's ID
+// would prove nothing.
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
-// The Student Duplicate Finder's screen, drawn below for what every tool's screen with a Settings section does.
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicates-scan.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-rules.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php';
 function wp_next_scheduled( $hook ) { return false; }
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
 // And the Emails tool, which keeps no settings but is registered.
@@ -624,19 +617,10 @@ function ck( $label, $actual, $expected ) {
 
 echo "=== Nothing the form renders is discarded ===\n";
 
-// Every form that saves settings: the Settings screen's tabs, the cards of the Settings page, and the Settings
-// section the Student Duplicate Finder draws on its own screen, all posting to the same handler.
+// Every form that saves settings: the Settings screen's tabs and the cards of the Settings page, all posting to the
+// same handler.
 $screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
-$tool_files    = array(
-	'duplicate-finder'      => 'includes/tools/class-wpcpm-duplicate-finder.php',
-);
-$tool_sources  = '';
-
-foreach ( $tool_files as $tool_file ) {
-	$tool_sources .= (string) file_get_contents( WPCPM_PLUGIN_DIR . $tool_file );
-}
-
-$forms_source = $screen_source . $tool_sources;
+$forms_source  = $screen_source;
 $defaults     = WPCPM_Settings::defaults();
 
 // The fields the forms put on the page, however they draw them: through one of the shared row
@@ -1664,8 +1648,8 @@ $stop_unticked = WPCPM_Settings::save( array( 'checker_source_status' => 'Vetted
 ck( 'Stop checking mentors in Airtable is unticked by default, saved by its own card, and a save of that card without it keeps Airtable\'s mentors checked',
 	array( $stop_default, in_array( 'checker_skip_airtable', WPCPM_Settings::scope_keys( 'mentor-check-airtable' ), true ), $stop_ticked, $stop_unticked ),
 	array( false, true, true, false ) );
-ck( 'and the checker keeps no settings on its own screen: they are the four cards\', and its old set is none',
-	array( ( new WPCPM_Mentor_Checker() )->settings_keys(), WPCPM_Settings::scope_keys( 'tool:mentor-status-checker' ) ), array( array(), null ) );
+ck( 'and the checker\'s settings are the four cards\', its old set being none',
+	WPCPM_Settings::scope_keys( 'tool:mentor-status-checker' ), null );
 store_settings( array_merge( WPCPM_Settings::defaults(), array( 'checker_skip_airtable' => true ) ) );
 ck( 'while a save of another card, or a patch of another setting, leaves it ticked',
 	array( WPCPM_Settings::save( array(), 'sponsor-tools' )['checker_skip_airtable'], WPCPM_Settings::save( array( 'mentor_lapse_days' => '30' ), 'mentor-applications' )['checker_skip_airtable'], WPCPM_Settings::patch( array( 'checker_batch_size' => '4' ) )['checker_skip_airtable'] ),
@@ -1706,14 +1690,6 @@ ck( 'trimmed like every status, and nothing for an empty one', array( WPCPM_Sett
 $GLOBALS['opts'] = array( WPCPM_Settings::OPT_NAME => array( 'api_token' => 'kept' ) );
 WPCPM_Settings::add_student_status( 'Marketing Track' );
 ck( 'a saved option with no list starts from the default one, and keeps its other settings', array( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['student_statuses'], $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] ), array( array_merge( WPCPM_Settings::defaults()['student_statuses'], array( 'Marketing Track' ) ), 'kept' ) );
-
-echo "\n=== The Student Duplicate Finder's switch (1.102.0) ===\n";
-
-// Off until a manager turns it on, the way the import's switch shipped: a delete removes rows from
-// the shared base, so the finder ships scanning and listing and deleting nothing (spec decision
-// 3.10). The generic checks above already hold that the box is rendered and that it can be flipped.
-ck( 'deleting duplicates is off until a manager turns it on', isset( WPCPM_Settings::defaults()['duplicate_delete_enabled'] ) ? WPCPM_Settings::defaults()['duplicate_delete_enabled'] : null, false );
-ck( 'and the switch is a checkbox of its own, in the Settings section of the finder\'s own screen', false !== strpos( (string) file_get_contents( WPCPM_PLUGIN_DIR . $tool_files['duplicate-finder'] ), 'name="duplicate_delete_enabled"' ), true );
 
 echo "\n=== Saving the settings compiles the tracks again ===\n";
 
@@ -2108,7 +2084,7 @@ class WPCPM_Tools {
 	public static function all() {
 		$all = array();
 
-		foreach ( array( 'mentor-status-checker', 'duplicate-finder', 'handbook', 'emails' ) as $id ) {
+		foreach ( array( 'mentor-status-checker', 'handbook', 'emails' ) as $id ) {
 			$all[ $id ] = self::get( $id );
 		}
 
@@ -2120,7 +2096,7 @@ class WPCPM_Tools {
 	}
 
 	public static function get( $id ) {
-		foreach ( array( new WPCPM_Mentor_Checker(), new WPCPM_Duplicate_Finder(), new WPCPM_Handbook(), new WPCPM_Emails() ) as $tool ) {
+		foreach ( array( new WPCPM_Mentor_Checker(), new WPCPM_Handbook(), new WPCPM_Emails() ) as $tool ) {
 			if ( $tool->id() === $id && ! in_array( $id, self::$removed, true ) ) {
 				return $tool;
 			}
@@ -2271,22 +2247,14 @@ $the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', '
 // The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
 $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
 
-ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record, then the one tool that keeps settings; Mail saves nothing of its own',
+ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record; no tool has one, and Mail saves nothing of its own',
     array_keys( $scopes ),
-    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-tab', 'people-record', 'tool:duplicate-finder' ) ) );
+    array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-tab', 'people-record' ) ) );
 ck( 'the twenty-three cards hold the 75 settings, the 72 that moved, Ask mentors how many hours they gave (1.123.164), the reminder of the mentors\' course and Remind about applications after (1.123.169), and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
     array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook', 'tool:emails' ), array_keys( $scopes ) ) ) ),
     array( 75, array() ) );
 
-$tool_scopes = array();
-
-foreach ( array( new WPCPM_Duplicate_Finder() ) as $tool ) {
-	$tool_scopes[] = 'tool:' . $tool->id();
-}
-
-ck( 'each tool\'s scope is named from the tool\'s own ID, as its screen posts it', array_values( array_intersect( $tool_scopes, array_keys( $scopes ) ) ), $tool_scopes );
-
-// Where each setting goes: the design's table of cards and tabs, then each tool's own. The tables and columns
+// Where each setting goes: the design's table of cards and tabs. The tables and columns
 // no screen drew belong with the others on Connection; Advanced holds the rest of what had no control.
 // The Team Members and Sponsors tables and the Sponsors name column went with the sponsors sync
 // (1.111.0).
@@ -2318,7 +2286,6 @@ $by_design = array(
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
 	'advanced-tab'               => array( 'institutions_on_site', 'people_shadow', 'auto_sync', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'people-record'              => array( 'people_on_site' ),
-	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
 );
 
 $sorted = static function ( array $map ) {
@@ -2330,7 +2297,7 @@ $sorted = static function ( array $map ) {
 	return $map;
 };
 
-ck( 'each scope holds the settings the design gives its tab or tool, fifteen on the Mentor Status Checker\'s four cards and twelve for the cards of Need help? and the AI Mentor (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
+ck( 'each scope holds the settings the design gives its tab or card, fifteen on the Mentor Status Checker\'s four cards and twelve for the cards of Need help? and the AI Mentor (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory; who can use the AI Mentor and its turns for all students together since the Help Center release)',
     array( $sorted( $scopes ), count( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ), count( array_merge( $by_design['need-help'], $by_design['ai-mentor'], $by_design['answer-models'] ) ) ),
     array( $sorted( $by_design ), 15, 12 ) );
 
@@ -2437,11 +2404,10 @@ ck( 'and naming no scope is the same as naming the empty one, from the same stor
 store_settings( $switched_on );
 WPCPM_Settings::save( array( 'tools_mentors' => '1' ), 'sponsor-tools' );
 $tools_after = WPCPM_Settings::get();
-WPCPM_Settings::save( array(), 'tool:duplicate-finder' );
 
-ck( 'a box of the card being saved that the input lacks is off, as an unticked box posts nothing, the boxes of the other cards stay on, and the same for a tool\'s switch',
-    array( $tools_after['tools_students'], $tools_after['tools_mentors'], $tools_after['sponsor_applications_enabled'], $tools_after['sponsor_home'], WPCPM_Settings::get()['duplicate_delete_enabled'] ),
-    array( false, true, true, true, false ) );
+ck( 'a box of the card being saved that the input lacks is off, as an unticked box posts nothing, and the boxes of the other cards stay on',
+    array( $tools_after['tools_students'], $tools_after['tools_mentors'], $tools_after['sponsor_applications_enabled'], $tools_after['sponsor_home'] ),
+    array( false, true, true, true ) );
 
 // The case the design names: a save of a sponsors' card handed the mentors' settings leaves them as stored.
 store_settings( $other_answers );
@@ -2538,18 +2504,6 @@ ck( 'Save on the Sponsors\' accounts and offers card writes its settings, its un
 ck( 'and says so naming the card, and goes back to it, with nothing compiled or rescheduled',
     array( $ended, $queued['settings'] ?? null, $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'], WPCPM_Track_Store::$compiled - $compiled_then, count( WPCPM_Mentor_Checker_Runner::$synced ) - $synced_then ),
     array( 'redirect', 'saved', 'sponsor-accounts', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings&tab=program&wpcpm_settings=sponsors#wpcpm-settings-sponsor-accounts', 0, 0 ) );
-
-// The finder has a screen while Airtable keeps the students' record.
-$finder_open = array_merge( $switched_on, array( 'people_on_site' => false, 'duplicate_delete_enabled' => false ) );
-store_settings( $finder_open );
-$ended  = press_tab( 'tool:duplicate-finder', array( 'duplicate_delete_enabled' => '1', 'auto_sync' => '' ) );
-$queued = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
-
-// Back to the tool's own screen, whose Settings section holds the tool's settings: the Settings
-// screen has no tab for them.
-ck( 'a tool\'s settings save under the tool\'s scope the same way, and go back to the tool\'s own screen, where its Settings section is',
-    array( settings_changed_since( $finder_open ), $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'] ),
-    array( array( 'duplicate_delete_enabled' ), 'tool:duplicate-finder', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder' ) );
 
 // A tab this version does not have is refused whole: the save does not guess which settings the
 // form held, and writes none of them.
@@ -2751,7 +2705,6 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'security'                   => array( 'success', 'Security settings saved.' ),
         'advanced-tab'               => array( 'success', 'Advanced settings saved.' ),
         'people-record'              => array( 'success', 'The switch of the students\' and mentors\' record is saved.' ),
-        'tool:duplicate-finder'      => array( 'success', 'Settings saved for the Student Duplicate Finder tool.' ),
     ) );
 
 $messages = WPCPM_Settings_Screen::settings_messages();
@@ -2767,8 +2720,8 @@ $GLOBALS['umeta']   = array();
 // drift: the scope's own, every setting for none, and nothing at all for a scope this version does
 // not have, which both refuse rather than read as every scope.
 ck( 'one answer says which settings a scope saves: every setting for none, the scope\'s own for a scope, and none at all for a scope this version does not have',
-    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'tool:duplicate-finder' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
-    array( array_keys( $defaults ), $scopes['sponsor-tiers'], $scopes['tool:duplicate-finder'], null ) );
+    array( WPCPM_Settings::scope_keys( '' ), WPCPM_Settings::scope_keys( 'sponsor-tiers' ), WPCPM_Settings::scope_keys( 'no-such-tab' ) ),
+    array( array_keys( $defaults ), $scopes['sponsor-tiers'], null ) );
 
 $settings_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php' );
 
@@ -3362,44 +3315,6 @@ function draw_program() {
 }
 
 /**
- * A tool's Settings section, as its screen draws it.
- *
- * @param string $id The tool's ID.
- * @return string The section's markup, or '' when the tool draws none.
- */
-function draw_tool_settings( $id ) {
-	$tool = WPCPM_Tools::get( $id );
-
-	if ( null === $tool || ! method_exists( $tool, 'render_settings' ) ) {
-		return '';
-	}
-
-	ob_start();
-	$tool->render_settings();
-
-	return (string) ob_get_clean();
-}
-
-/**
- * A tool's whole screen, as a manager opening it sees it.
- *
- * @param string $id  The tool's ID.
- * @param array  $get The query arguments.
- * @return string The screen's markup.
- */
-function draw_tool_screen( $id, array $get = array() ) {
-	$_GET = $get;
-
-	ob_start();
-	WPCPM_Tools::get( $id )->render_admin_page();
-	$html = (string) ob_get_clean();
-
-	$_GET = array();
-
-	return $html;
-}
-
-/**
  * The tabs the screen's bar draws, in its order: core's newer bar, a navigation region named for
  * a screen reader, holding plain links.
  *
@@ -3537,9 +3452,6 @@ $want_tabs = array(
 $saving        = array( 'connection' => 'connection', 'security' => 'security', 'advanced' => 'advanced-tab' );
 $settings_home = 'https://example.test/wp-admin/admin.php?page=wpcpm-settings';
 
-// The tool that keeps settings, by its ID, and the address of its Settings section: its screen.
-$keeping = array( 'duplicate-finder' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder' );
-
 ck( 'the screen has its five tabs in their order, one for the cards of the program\'s settings, and no tab for the tools, whose settings are on their own screens',
     method_exists( 'WPCPM_Settings_Screen', 'settings_tabs' ) ? WPCPM_Settings_Screen::settings_tabs() : null,
     $want_tabs );
@@ -3581,7 +3493,7 @@ $settings_of = static function ( array $tabs ) {
 
 	foreach ( $tabs as $slug ) {
 		foreach ( forms_of( 'program' === $slug ? draw_program() : draw_settings( $slug ) ) as $form ) {
-			$names = array_merge( $names, array_diff( $form['fields'], array( 'action', '_wpnonce', WPCPM_Settings_Screen::PUBLISH_PARTNERS, 'tutor_persona', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
+			$names = array_merge( $names, array_diff( $form['fields'], array( 'action', '_wpnonce', WPCPM_Settings_Screen::PUBLISH_PARTNERS, 'tutor_persona', WPCPM_Help_Settings::FIELD_QUESTION, 'wpcpm_country', 'wpcpm_region' ) ) );
 		}
 	}
 
@@ -3596,11 +3508,10 @@ $screen_sets = static function ( array $sets ) {
 	return $names;
 };
 $card_sets   = array_keys( WPCPM_Settings_Cards::titles() );
-$tool_sets   = array_filter( array_keys( WPCPM_Settings::scopes() ), static function ( $set ) { return 0 === strpos( $set, 'tool:' ); } );
 
-ck( 'with no page of the dashboard, every setting but the tools\' own is on this screen',
+ck( 'with no page of the dashboard, every setting is on this screen',
     $settings_of( array_keys( $want_tabs ) ),
-    $screen_sets( array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), $tool_sets ) ) ) );
+    $screen_sets( array_keys( WPCPM_Settings::scopes() ) ) );
 
 $GLOBALS['dashboard_page'] = 'https://example.test/administrator-dashboard/';
 $moved_tabs                = array( 'connection', 'security', 'mail', 'advanced' );
@@ -3609,7 +3520,7 @@ $moved_line                = 'The other settings of the program are on the Admin
 
 ck( 'with one, the bar has no tab for the program\'s settings, and the tabs hold every other setting and none of theirs',
     array( array_column( tab_bar_of( $moved_first ), 1 ), $settings_of( $moved_tabs ) ),
-    array( array( 'Connection', 'Security', 'Mail', 'Advanced' ), $screen_sets( array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), $tool_sets, $card_sets ) ) ) ) );
+    array( array( 'Connection', 'Security', 'Mail', 'Advanced' ), $screen_sets( array_values( array_diff( array_keys( WPCPM_Settings::scopes() ), $card_sets ) ) ) ) );
 ck( 'the first tab says where they are, with a link, and no other tab does',
     array(
         substr_count( html_entity_decode( strip_tags( $moved_first ), ENT_QUOTES ), $moved_line ),
@@ -3767,7 +3678,7 @@ foreach ( array_intersect_key( WPCPM_Settings_Cards::titles(), array_flip( $with
 ck( 'the twenty-two cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
     array( array_column( $cards_drawn, 0 ), $cards_drawn ),
     array( $with_settings, $cards_want ) );
-ck( 'and the page has two forms more, which hold no setting: Rebuild the index and Try a question', $other_forms, array( array( '_wpnonce', 'action' ), array( '_wpnonce', 'action', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
+ck( 'and the page has three forms more, which hold no setting: a country to add, Rebuild the index and Try a question', $other_forms, array( array( '_wpnonce', 'action', 'wpcpm_country', 'wpcpm_region' ), array( '_wpnonce', 'action' ), array( '_wpnonce', 'action', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
 
 // Point 1 of the review: the Save of one card leaves every other setting exactly as it is stored. Every setting off
 // its default, the form drawn and posted as a browser would post it, untouched first: nothing at all may change, with
@@ -3841,91 +3752,10 @@ ck( 'and a Save with nothing changed writes nothing on its own card either, with
     $cards_wrote, array_fill_keys( $with_settings, array( 0, 0, true ) ) );
 store_settings( $defaults );
 
-// No tab draws a tool's settings any more, nor does the address of the Tools tab a bookmark may
-// keep: each tool that keeps some draws them on its own screen.
-$tool_keys = array();
-
-foreach ( array_keys( $keeping ) as $id ) {
-	$tool_keys = array_merge( $tool_keys, (array) WPCPM_Settings::scope_keys( 'tool:' . $id ) );
-}
-
-$on_tabs = array();
-
-foreach ( array_merge( array_keys( $want_tabs ), array( 'tools' ) ) as $slug ) {
-	foreach ( forms_of( draw_settings( $slug ) ) as $form ) {
-		$on_tabs = array_merge( $on_tabs, array_intersect( $form['fields'], $tool_keys ), null === $form['tab'] || 0 !== strpos( $form['tab'], 'tool:' ) ? array() : array( $form['tab'] ) );
-	}
-}
-
-ck( 'no tab of the Settings screen draws a tool\'s settings, or a form posting a tool\'s scope', $on_tabs, array() );
-
-// Each tool's Settings section: its heading, then one form, since a form posts one scope, with the
-// nonce and a Save of its own, posting the tool's scope and holding exactly the settings a save of
-// that scope writes, which are the settings the tool says it keeps. The Emails tool draws none: its
-// one setting is a card of the program's (bin/test-emails-templates.php has what its tab says).
-$drawn = array();
-$want  = array();
-
-foreach ( array_keys( array_diff_key( $keeping, array( 'emails' => 1 ) ) ) as $id ) {
-	$html = draw_tool_settings( $id );
-	$tool = WPCPM_Tools::get( $id );
-	$own  = WPCPM_Settings::scope_keys( 'tool:' . $id );
-	$says = method_exists( $tool, 'settings_keys' ) ? $tool->settings_keys() : array();
-
-	sort( $own );
-	sort( $says );
-
-	$forms = array();
-
-	foreach ( forms_of( $html ) as $form ) {
-		$forms[]   = array( $form['open'], $form['tab'], $form['nonce'], $form['saves'], $form['fields'] );
-		$on_a_form = array_merge( $on_a_form, $form['fields'] );
-	}
-
-	preg_match_all( '#<input type="submit"[^>]*\bid="([^"]*)"#', $html, $button_ids );
-
-	$drawn[ $id ] = array(
-		substr_count( $html, '<h2 id="settings">Settings</h2>' ),
-		method_exists( $tool, 'settings_scope' ) ? $tool->settings_scope() : null,
-		$says,
-		$forms,
-		$button_ids[1],
-	);
-	$want[ $id ]  = array( 1, 'tool:' . $id, $own, array( array( ' method="post" action=""', 'tool:' . $id, true, 1, $own ) ), array( 'wpcpm-save-' . $id ) );
-}
-
-ck( 'each tool that keeps settings, but for Emails, draws them in a Settings section: one form, with the nonce and a Save of its own, posting the tool\'s scope and holding exactly the settings it says it keeps, which a save of that scope writes',
-    $drawn, $want );
-
-// A tool that keeps no settings, as the Header notices and the Track Builder keep none of these,
-// draws no section at all.
-$keeps_none = new class() extends WPCPM_Tool {
-	public function id() {
-		return 'keeps-none';
-	}
-
-	public function label() {
-		return 'Keeps none';
-	}
-
-	public function description() {
-		return '';
-	}
-
-	public function render_admin_page() {}
-};
-
-ob_start();
-
-if ( method_exists( $keeps_none, 'render_settings' ) ) {
-	$keeps_none->render_settings();
-}
-
-$none_drawn = (string) ob_get_clean();
-
-ck( 'a tool that keeps no settings says so, and draws no Settings section',
-    array( method_exists( $keeps_none, 'settings_keys' ) ? $keeps_none->settings_keys() : null, $none_drawn ),
-    array( array(), '' ) );
+// No tool keeps settings on a screen of its own, so the base class has nothing to draw or save them with.
+ck( 'the base tool has no settings of its own to list, draw or come back to',
+    array_values( array_filter( array( 'settings_keys', 'settings_scope', 'render_settings', 'render_settings_table', 'settings_intro', 'render_settings_rows', 'settings_url' ), static function ( $method ) { return method_exists( 'WPCPM_Tool', $method ); } ) ),
+    array() );
 
 $times_drawn = array_count_values( $on_a_form );
 $not_once    = array();
@@ -5568,8 +5398,7 @@ ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s r
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
 
-// Where each Save goes: back to the tab it was pressed on, and from a tool's Settings section to the
-// tool's own screen, where the section is.
+// Where each Save goes: back to the tab or the card it was pressed on.
 $went = array();
 $want = array();
 
@@ -5579,9 +5408,7 @@ foreach ( array_keys( $scopes ) as $scope ) {
 
 	$went[ $scope ] = $GLOBALS['redirected_to'];
 
-	if ( 0 === strpos( $scope, 'tool:' ) ) {
-		$want[ $scope ] = $keeping[ substr( $scope, strlen( 'tool:' ) ) ];
-	} elseif ( in_array( $scope, $the_cards, true ) ) {
+	if ( in_array( $scope, $the_cards, true ) ) {
 		$on             = WPCPM_Settings_Cards::group_of( $scope );
 		// Need help? and the AI Mentor are on the tool's own screen while the dashboard has no page.
 		$want[ $scope ] = ( 'help' === $on ? 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook' : $settings_home . '&tab=program' . ( 'forms' === $on ? '' : '&wpcpm_settings=' . $on ) ) . '#' . ( 'areas' === $scope ? 'wpcpm-areas' : 'wpcpm-settings-' . $scope );
@@ -5590,43 +5417,7 @@ foreach ( array_keys( $scopes ) as $scope ) {
 	}
 }
 
-ck( 'Save on each tab goes back to that tab, on a card to that card, and in a tool\'s Settings section to the tool\'s own screen', $went, $want );
-
-// A tool taken out of the registry, as a site's filter may, has no screen to go back to: its scope's
-// Save, from a page drawn before, is saved as ever and goes back to the Settings screen, whose notice
-// names no tool it cannot find.
-store_settings( $defaults );
-WPCPM_Tools::$removed = array( 'duplicate-finder' );
-press_tab( 'tool:duplicate-finder', array( 'duplicate_delete_enabled' => '1' ) );
-$unregistered         = array( WPCPM_Settings::get()['duplicate_delete_enabled'], $GLOBALS['redirected_to'], WPCPM_Settings_Screen::settings_messages( 'tool:duplicate-finder' )['saved'] );
-WPCPM_Tools::$removed = array();
-
-ck( 'the Save of a tool that is not registered is saved, goes back to the Settings screen, and names no tool',
-    $unregistered, array( true, $settings_home, array( 'success', 'Settings saved.' ) ) );
-
-// And the notice it leaves is read there: on the tool's screen, above its Settings section, naming the
-// tool. A flash is read once a request, so each tool's is read by a person of its own.
-$notices = array();
-$signed  = 10;
-
-foreach ( array_keys( array_diff_key( $keeping, array( 'emails' => 1 ) ) ) as $id ) {
-	$GLOBALS['signed_in'] = ++$signed;
-	store_settings( $defaults );
-	press_tab( 'tool:' . $id, array() );
-
-	$html           = draw_tool_settings( $id );
-	$notices[ $id ] = preg_match( '#^<div class="notice notice-success is-dismissible"><p>([^<]*)</p></div><div class="wpcpm-card"><h2 id="settings">Settings</h2>#', $html, $said ) ? $said[1] : null;
-}
-
-unset( $GLOBALS['signed_in'] );
-
-ck( 'and the notice a tool\'s Save leaves is printed on the tool\'s screen, above its Settings section, naming the tool',
-    $notices,
-    array(
-        'duplicate-finder'      => 'Settings saved for the Student Duplicate Finder tool.',
-    ) );
-
-$GLOBALS['umeta'] = array();
+ck( 'Save on each tab goes back to that tab, and on a card to that card', $went, $want );
 
 echo "\n=== A setting that holds a choice from a known list is drawn from the list ===\n";
 
@@ -5634,7 +5425,7 @@ echo "\n=== A setting that holds a choice from a known list is drawn from the li
 // choice from a known list are drawn as selects and checkbox lists, each falling back to the text
 // input it replaced when its list cannot be read. bin/test-settings-choices.php draws each through
 // the real screen with its list answering and refused; this pins which row helper draws which
-// setting, the Settings screen's and the tools' Settings sections', so a field moved back to a typed
+// setting of the Settings screen, so a field moved back to a typed
 // input fails here by name.
 $drawn_by = array();
 
@@ -5846,11 +5637,6 @@ ck( 'the Security row offers the second factor to Administrators, by the name ev
 		'wpcpm_sponsor'     => 'Sponsor',
 	) );
 
-// And each tool's Settings section, on the tool's own screen, held to the same rules.
-foreach ( array_keys( $keeping ) as $id ) {
-	$states[ 'tool: ' . $id ] = draw_tool_settings( $id );
-}
-
 // Need help? and the AI Mentor (1.123.149): two cards. Their page, its folds and what each says at the top are held by
 // bin/test-help-settings.php; here, that each control is named for its setting and says what a person needs before a Save.
 $help_says = card_says( draw_card( 'need-help' ) );
@@ -5991,16 +5777,12 @@ foreach ( $states as $state => $html ) {
 		}
 	}
 
-	// A tool's section may open, as a tab's intro never does, on a sentence with its fold under it,
-	// the fold named for the section it opens.
-	$intro_folds = 0 === strpos( $state, 'tool: ' ) ? preg_match_all( '#<h2 id="settings">Settings</h2><p class="description">[^<]*</p><details class="wpcpm-settings__details"><summary>Details<span class="screen-reader-text"> about Settings</span></summary>(?!</details>).+?</details><form\b#s', $html ) : 0;
-
-	if ( substr_count( $html, '<details' ) !== $in_rows + $intro_folds ) {
+	if ( substr_count( $html, '<details' ) !== $in_rows ) {
 		$bad_folds[ $state ][] = 'a fold outside a row';
 	}
 }
 
-ck( 'no line of help any tab or tool\'s Settings section prints outside a fold is longer than 160 characters', $too_long, array() );
+ck( 'no line of help any tab or card prints outside a fold is longer than 160 characters', $too_long, array() );
 ck( 'and each row\'s help outside its fold is one sentence, in one paragraph but for the two rows that print a second by design',
     $two_or_more, array() );
 ck( 'and every fold is one closed Details fold, its summary "Details" to the eye and to a screen reader "Details about" its row\'s label, last under its row\'s control, holding what the row\'s help leaves out',
@@ -6203,7 +5985,7 @@ ck( 'and with the page missing, says so and what to do', $homes_missing,
 // The five public forms: a box each, and under it the form's page or why there is none. No form waits for a privacy
 // page of this site's own, since each links the WordPress.org privacy policy (the owner, 22 October 2026).
 ck( 'Public forms is five boxes, each saying a form is open, with the institutions a student can choose after them',
-    array_map( static function ( $one ) { return $one['name']; }, $card_said['public-forms'] ),
+    array_map( static function ( $one ) { return $one['name']; }, array_diff_key( $card_said['public-forms'], array( 'wpcpm_country' => 1, 'wpcpm_region' => 1 ) ) ),
     array(
         'student_registrations_enabled' => 'Student registration is open',
         'student_interest_open'         => 'Interest from students is open',
@@ -6448,12 +6230,7 @@ ck( 'and the Advanced tab\'s stages row keeps its help to one short sentence and
 
 $GLOBALS['umeta'] = array();
 
-echo "\n=== Each tool keeps its settings on its own screen ===\n";
-
-// The Settings design of 28 September 2026: a tool with settings draws them in a Settings section at
-// the top of its own screen, after its title, its lede and its notices and before the rest of it, and
-// the screen's links that sent a manager to the Settings screen for them open that section instead.
-// The Student Duplicate Finder's screen is drawn whole in bin/test-duplicate-finder.php.
+echo "\n=== The card of the mentors in Airtable, and what the screen refuses ===\n";
 
 /**
  * Where each of these first occurs on a screen, in the order given.
@@ -6491,30 +6268,6 @@ function in_order( array $offsets ) {
 	}
 
 	return true;
-}
-
-/**
- * The ids a screen's Settings section gives its elements that another element of the screen also has.
- *
- * @param string $html The screen.
- * @return string[]
- */
-function section_ids_shared( $html ) {
-	$section = preg_match( '#<div class="wpcpm-card"><h2 id="settings">Settings</h2>.*?</form>\s*</div>#s', $html, $found ) ? $found[0] : '';
-
-	preg_match_all( '#\sid="([^"]*)"#', $section, $own );
-	preg_match_all( '#\sid="([^"]*)"#', $html, $all );
-
-	$counts = array_count_values( $all[1] );
-	$shared = array();
-
-	foreach ( array_unique( $own[1] ) as $id ) {
-		if ( $counts[ $id ] > 1 ) {
-			$shared[] = $id;
-		}
-	}
-
-	return $shared;
 }
 
 // The Mentor Status Checker's page and its cards are bin/test-mentor-checker-view.php's; its three settings about the
@@ -6569,81 +6322,15 @@ ck( 'its card names the webhook\'s sentence at its field, and not the typing or 
 unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
 
-// A tool is called by its name, as the menu and the Overview call it, and its section by what it is.
-$GLOBALS['signed_in'] = 33;
-$finder_screen         = draw_tool_screen( 'duplicate-finder' );
-unset( $GLOBALS['signed_in'] );
-
-ck( 'on a tool\'s screen the title is the tool\'s name, the section is called Settings, with no "Tool:" and no "Tool" pill, and none of the section\'s ids is another element\'s',
-    array(
-        substr_count( $finder_screen, '<h1>Student Duplicate Finder</h1>' ),
-        array( substr_count( $finder_screen, 'Tool:' ), substr_count( $finder_screen, 'wpcpm-count' ) ),
-        section_ids_shared( $finder_screen ),
-    ),
-    array( 1, array( 0, 0 ), array() ) );
-
 // Every settings form opens the one way, through the screen's one opener: the form, the nonce under
 // its own name, which is also how the save handler tells a settings form was posted, and the scope.
-$tool_base_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php' );
-$tool_render      = method_source( $tool_base_source, 'render_settings' );
-$opener           = method_exists( 'WPCPM_Settings_Screen', 'open_settings_form' ) ? new ReflectionMethod( 'WPCPM_Settings_Screen', 'open_settings_form' ) : null;
+$opener = method_exists( 'WPCPM_Settings_Screen', 'open_settings_form' ) ? new ReflectionMethod( 'WPCPM_Settings_Screen', 'open_settings_form' ) : null;
 
-ck( 'every settings form, a tab\'s and a tool\'s Settings section, opens through the screen\'s one public opener, and the tool base prints neither the nonce nor the scope itself',
-    array(
-        null === $opener ? null : array( $opener->isPublic(), $opener->isStatic() ),
-        substr_count( $tool_render, 'WPCPM_Settings_Screen::open_settings_form( ' ),
-        substr_count( $tool_render, 'SETTINGS_NONCE' ),
-        substr_count( $tool_render, 'SETTINGS_TAB_FIELD' ),
-    ),
-    array( array( true, true ), 1, 0, 0 ) );
+ck( 'every settings form opens through the screen\'s one public opener',
+    null === $opener ? null : array( $opener->isPublic(), $opener->isStatic() ),
+    array( true, true ) );
 
 $GLOBALS['umeta'] = array();
-
-echo "\n=== The Connection tab says where the tools' own settings are ===\n";
-
-// A manager who remembers the tools' settings on this screen opens it looking for them, and it
-// opens on Connection: the tab's first line, under the tab bar and above Airtable, names the two
-// and links each to the Settings section of its own screen. No other tab says it again.
-$connection_lede = preg_match( '#</nav>\s*<form\b[^>]*>.*?<p class="wpcpm-lede">(.*?)</p>\s*<h2>Airtable</h2>#s', draw_settings( 'connection' ), $found ) ? $found[1] : '';
-
-preg_match_all( '#<a href="([^"]*)">([^<]*)</a>#', $connection_lede, $lede_links, PREG_SET_ORDER );
-
-$linked = array();
-
-foreach ( $lede_links as $link ) {
-	$linked[] = array( html_entity_decode( $link[2], ENT_QUOTES ), $link[1] );
-}
-
-$keeps = array();
-
-foreach ( array_keys( $keeping ) as $id ) {
-	$keeps[ $id ] = array() !== WPCPM_Tools::get( $id )->settings_keys();
-}
-
-$ledes_elsewhere = array();
-
-foreach ( array_keys( $want_tabs ) as $slug ) {
-	if ( 'connection' !== $slug && false !== strpos( draw_settings( $slug ), 'wpcpm-lede' ) ) {
-		$ledes_elsewhere[] = $slug;
-	}
-}
-
-ck( 'the Connection tab opens on one sentence naming the tool that keeps its settings on its own screen, a link to its Settings section there, and no other tab says it',
-    array( html_entity_decode( strip_tags( $connection_lede ), ENT_QUOTES ), $linked, $keeps, $ledes_elsewhere ),
-    array(
-        'The Student Duplicate Finder keeps its settings on its own screen, under WPCredits Program > Tools.',
-        array( array( 'Student Duplicate Finder', $keeping['duplicate-finder'] . '#settings' ) ),
-        array_fill_keys( array_keys( $keeping ), true ),
-        array(),
-    ) );
-
-// A tool a site's filter took out of the registry has no screen to send anybody to.
-WPCPM_Tools::$removed = array( 'duplicate-finder' );
-$without_one          = draw_settings( 'connection' );
-WPCPM_Tools::$removed = array();
-
-ck( 'and with it taken out of the registry, the sentence is not drawn',
-    false !== strpos( $without_one, 'wpcpm-lede' ), false );
 
 echo "\n=== The guides say where the emails' settings are ===\n";
 
@@ -7573,9 +7260,8 @@ ck( 'the notice of a blank list put back says what a blank one would do, with Ai
 echo "\n=== The Connection tab leaves the bar once the site keeps both records ===\n";
 
 // Three states: neither record on the site, the students' and mentors' alone, and both. In each: the bar every tab
-// draws, the tab an address that names none opens, the line on the tools' settings, and the way from the record's box
-// to the old connection. Only the last state changes anything, and the line stops naming the Student Duplicate Finder
-// as soon as the site keeps the students' and mentors' record.
+// draws, the tab an address that names none opens, and the way from the record's box
+// to the old connection. Only the last state changes anything.
 $sight_states = array(
 	'neither'     => array( 'people_on_site' => false, 'institutions_on_site' => false ),
 	'people only' => array( 'people_on_site' => true, 'institutions_on_site' => false ),
@@ -7583,10 +7269,7 @@ $sight_states = array(
 );
 $sight_bars   = array();
 $sight_opens  = array();
-$sight_ledes  = array();
-$sight_links  = array();
 $sight_back   = array();
-$sight_first  = array();
 
 foreach ( $sight_states as $sight_state => $sight_settings ) {
 	store_settings( array_merge( $defaults, $sight_settings ) );
@@ -7594,22 +7277,6 @@ foreach ( $sight_states as $sight_state => $sight_settings ) {
 	foreach ( array_keys( $want_tabs ) as $sight_tab ) {
 		$sight_html                               = draw_settings( $sight_tab );
 		$sight_bars[ $sight_state ][ $sight_tab ] = tab_bar_of( $sight_html );
-		$sight_lede                               = preg_match_all( '#<p class="wpcpm-lede">(.*?)</p>#s', $sight_html, $sight_found ) ? $sight_found[1] : array();
-
-		if ( array() !== $sight_lede ) {
-			$sight_ledes[ $sight_state ][ $sight_tab ] = array_map(
-				static function ( $lede ) {
-					return html_entity_decode( strip_tags( $lede ), ENT_QUOTES );
-				},
-				$sight_lede
-			);
-
-			preg_match_all( '#<a href="([^"]*)">([^<]*)</a>#', $sight_lede[0], $sight_found, PREG_SET_ORDER );
-			$sight_links[ $sight_state ][ $sight_tab ] = array_column( $sight_found, 1 );
-
-			// The line opens the tab: above its first heading, and inside its form where the tab is one form.
-			$sight_first[ $sight_state ][ $sight_tab ] = 1 === preg_match( '#</nav>\s*(?:<form\b[^>]*>(?:(?!<h2).)*)?<p class="wpcpm-lede">#s', $sight_html );
-		}
 	}
 
 	foreach ( array( 'none' => null, 'unknown' => 'no-such-tab' ) as $sight_case => $sight_asked ) {
@@ -7666,19 +7333,9 @@ ck( 'an address that names no tab, or one the screen does not have, opens Connec
 	array(
 		'neither'     => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
 		'people only' => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Connection' ), array( 'connection', null ) ) ),
-		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms' ) ) ),
+		'both'        => array_fill_keys( array( 'none', 'unknown' ), array( array( 'Program' ), array( 'public-forms', null ) ) ),
 	) );
 
-ck( 'the line on the Student Duplicate Finder\'s settings opens the first tab of the bar, once, and only while the site does not keep the students\' and mentors\' record',
-	array( $sight_ledes, $sight_first ),
-	array(
-		array(
-			'neither' => array( 'connection' => array( 'The Student Duplicate Finder keeps its settings on its own screen, under WPCredits Program > Tools.' ) ),
-		),
-		array( 'neither' => array( 'connection' => true ) ),
-	) );
-
-ck( 'and its name is a link to the Settings section of its screen', $sight_links, array( 'neither' => array( 'connection' => array( $keeping['duplicate-finder'] . '#settings' ) ) ) );
 ck( 'once the site keeps both records, the Details of the students\' and mentors\' record end with where the old connection\'s token and base ID are, a link to the Connection tab; before, they say nothing of it',
 	$sight_back,
 	array( 'neither' => array( 0, 0, 2 ), 'people only' => array( 0, 0, 3 ), 'both' => array( 1, 1, 4 ) ) );
@@ -7710,67 +7367,7 @@ ck( 'the Connection tab\'s two sections link their part of the Administrator gui
 		'both'        => array( array( '', '' ), 2 ) + $sight_guide_links,
 	) );
 
-/* ---- a Save of the Student Duplicate Finder's setting while the finder has no page ----------- */
-
-echo "\n=== A Save of a tool that is not listed goes back to Settings ===\n";
-
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
-
-/**
- * The notices of an outcome that Settings draws, as its next opening by the person signed in now would.
- *
- * @return string[] Each notice's whole markup.
- */
-function settings_screen_notices() {
-	preg_match_all( '#<div class="notice [^"]*is-dismissible.*?</div>#s', draw_settings( null ), $found );
-
-	return $found[0];
-}
-
-/**
- * Save one tool's setting, then open Settings twice: where the Save went back to, and what each opening said.
- *
- * @param bool   $on    Whether the site keeps the students' and mentors' record.
- * @param string $scope The scope saved.
- * @return array
- */
-function save_then_settings( $on, $scope ) {
-	static $person = 9500;
-
-	store_settings( array_merge( WPCPM_Settings::defaults(), array( 'people_on_site' => $on ) ) );
-
-	$reader               = isset( $GLOBALS['signed_in'] ) ? $GLOBALS['signed_in'] : null;
-	$GLOBALS['signed_in'] = ++$person;
-	$ended                = press_tab( $scope, 'tool:duplicate-finder' === $scope ? array( 'duplicate_delete_enabled' => '1' ) : array() );
-	$to                   = $GLOBALS['redirected_to'];
-	$said                 = array();
-
-	// The second opening holds what the first left, as the next request of the same person does.
-	next_request(
-		static function () use ( &$said ) {
-			$said[] = settings_screen_notices();
-			$said[] = next_request( 'settings_screen_notices' );
-		}
-	);
-
-	$GLOBALS['signed_in'] = $reader;
-
-	return array( $ended, $to, $said, WPCPM_Settings::get()['duplicate_delete_enabled'] );
-}
-
-// The two tools whose cards read what this suite does not hold are taken out of the registry for these checks.
-WPCPM_Tools::$removed = array( 'handbook', 'emails' );
-
-$finder_saved = '<div class="notice notice-success is-dismissible"><p>Settings saved for the Student Duplicate Finder tool.</p></div>';
-
-ck( 'the finder\'s Save, the setting on: back to Settings, which says it was saved once and not a second time',
-	save_then_settings( true, 'tool:duplicate-finder' ),
-	array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-settings', array( array( $finder_saved ), array() ), true ) );
-ck( 'the finder\'s Save, the setting off: back to the finder\'s own screen',
-	array_slice( save_then_settings( false, 'tool:duplicate-finder' ), 0, 2 ),
-	array( 'redirect', $keeping['duplicate-finder'] ) );
-WPCPM_Tools::$removed = array();
 
 store_settings( $defaults );
 /* ---- the Institutions check (words only): Settings names the institutions' run by its state's name --- */

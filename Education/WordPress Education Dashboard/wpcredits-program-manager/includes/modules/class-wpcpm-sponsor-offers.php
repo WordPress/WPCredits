@@ -1210,9 +1210,8 @@ final class WPCPM_Sponsor_Offers {
 	 *
 	 * The title is the sponsor's name, taken in the form the index holds it, and only a name
 	 * longer than the title's box allows, counted as typed, is cut (`cut_as_typed()`). The caller
-	 * passes what the migration held for the four legacy fields a sponsor's row used to carry
-	 * (`offer`, `instructions`, `more_info`, `coupon_link`, class-wpcpm-sponsors-migration.php's
-	 * seed_offer()); each is read with a default of '', so a sponsor with no legacy data simply
+	 * passes the four legacy fields a sponsor's row used to carry
+	 * (`offer`, `instructions`, `more_info`, `coupon_link`); each is read with a default of '', so a sponsor with no legacy data simply
 	 * seeds an empty draft rather than an undefined-index notice. A checkout link becomes the
 	 * shared code; the coupon sheet is a list the program is retiring and its address names
 	 * students, so it is never stored here.

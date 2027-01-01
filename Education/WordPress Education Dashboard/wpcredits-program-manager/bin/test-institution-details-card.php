@@ -494,6 +494,7 @@ class Details_Card_Wpdb extends WPCPM_Test_Options_Wpdb {
 }
 $GLOBALS['wpdb'] = new Details_Card_Wpdb();
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-field-value.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';
@@ -1265,6 +1266,27 @@ fresh();
 post_as( 7, 'checked', array( 'wpcpm_details_website' => 'javascript:alert(1)', 'wpcpm_details_country' => 'recXXXXXXXXXXXXXX' ) );
 $form = disclosure( draw( 7 ), 'checked' );
 ck( 'a web address of another scheme and a country the map does not offer are refused with the application\'s sentences', array( has( $form, 'id="wpcpm-details-website-problem"' ), has( $form, 'id="wpcpm-details-country-problem">Choose one of the options offered.' ), requests() ), array( true, true, array() ) );
+
+// A country an Administrator added and took off the forms since: the school that holds it keeps it.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+$off = 'recSITE0000000001';
+foreach ( array( 7 => 'the school', 1 => 'an Administrator' ) as $whose => $who ) {
+	fresh();
+	$GLOBALS['opts']['wpcpm_countries_added'] = array( $off => array( 'name' => 'Exampleland', 'region' => 'europe', 'off' => true ) );
+	$GLOBALS['index'][ A ]['country']         = $off;
+	$GLOBALS['index'][ A ]['country_name']    = 'Exampleland';
+	$offered                                  = has( disclosure( draw( $whose ), 'checked' ), $off );
+	post_as( $whose, 'checked', array( 'wpcpm_details_country' => $off, 'wpcpm_details_city' => 'New City' ) );
+	$flash = flash_of( $whose );
+	ck( 'a country taken off the forms stands in the form and stops nothing, for ' . $who, array( $offered, $flash['problems'] ?? array(), 1 === $whose ? WPCPM_Institution_Details::current( A )['city'] : count( requests() ) ), array( true, array(), 1 === $whose ? 'New City' : 1 ) );
+}
+fresh();
+$GLOBALS['opts']['wpcpm_countries_added'] = array( $off => array( 'name' => 'Exampleland', 'region' => 'europe', 'off' => true ) );
+post_as( 7, 'checked', array( 'wpcpm_details_country' => $off ) );
+ck( 'a school that does not hold it is not offered it, nor can it ask for it', array( has( disclosure( draw( 7 ), 'checked' ), $off . '"' ), requests() ), array( false, array() ) );
+$asked = WPCPM_Institution_Details::write( A, array( 'country' => array( 'from' => COSTA, 'to' => $off ) ), 1, 'manager' );
+ck( 'one asked for while the forms had it can be approved after', is_wp_error( $asked ) ? $asked->get_error_message() : WPCPM_Institution_Details::current( A )['country'], $off );
+unset( $GLOBALS['opts']['wpcpm_countries_added'] );
 
 fresh();
 post_as( 7, 'now', array( 'wpcpm_details_name' => 'Smuggled', 'wpcpm_details_contact_role' => 'Dean of Studies' ) );

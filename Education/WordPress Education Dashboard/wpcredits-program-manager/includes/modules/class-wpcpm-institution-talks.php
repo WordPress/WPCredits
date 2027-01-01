@@ -897,7 +897,7 @@ class WPCPM_Institution_Talks {
 					return new WP_Error( 'wpcpm_talks_country_empty', __( 'Choose the school\'s country.', 'wpcredits-program-manager' ) );
 				}
 
-				if ( ! WPCPM_Airtable::is_record_id( $value ) || ! array_key_exists( $value, WPCPM_Countries::options() ) ) {
+				if ( ! WPCPM_Airtable::is_record_id( $value ) || ! array_key_exists( $value, WPCPM_Countries::options( (string) $facts['country'] ) ) ) {
 					return new WP_Error( 'wpcpm_talks_country', __( 'That country is not one of the program\'s.', 'wpcredits-program-manager' ) );
 				}
 
@@ -2623,7 +2623,7 @@ class WPCPM_Institution_Talks {
 					'name'          => 'country',
 					'label'         => self::label( 'country' ),
 					'value'         => $value( 'country' ),
-					'options'       => array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + WPCPM_Countries::options(),
+					'options'       => array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + WPCPM_Countries::options( (string) $facts['country'] ),
 					'need'          => 'required',
 					'required_attr' => false,
 					// A lead whose country could not be resolved says what it came as, until one is chosen.

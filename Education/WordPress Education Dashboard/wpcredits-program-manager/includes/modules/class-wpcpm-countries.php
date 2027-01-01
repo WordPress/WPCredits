@@ -95,12 +95,37 @@ class WPCPM_Countries {
 	}
 
 	/**
-	 * Every country, keyed by record ID.
+	 * Every country the forms offer, keyed by record ID: the list the site was given, then what an Administrator added to it
+	 * (`WPCPM_Countries_Added`), which has no contact. An added one that the list has by the same name is the list's.
 	 *
 	 * @return array<string, array> Record ID => `array( 'name', 'manager', 'email', 'calendly' )`.
 	 */
 	public static function all() {
-		return self::read()['rows'];
+		$rows  = self::read()['rows'];
+		$names = array_column( $rows, 'name' );
+
+		foreach ( WPCPM_Countries_Added::listed() as $key => $added ) {
+			if ( ! in_array( $added['name'], $names, true ) ) {
+				$rows += array( $key => self::row_of( $added['name'] ) );
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * A row with a name and nobody to route to.
+	 *
+	 * @param string $name The country's name.
+	 * @return array
+	 */
+	private static function row_of( $name ) {
+		return array(
+			'name'     => $name,
+			'manager'  => '',
+			'email'    => '',
+			'calendly' => '',
+		);
 	}
 
 	/**
@@ -118,7 +143,14 @@ class WPCPM_Countries {
 
 		$rows = self::all();
 
-		return isset( $rows[ $record_id ] ) ? $rows[ $record_id ] : null;
+		if ( isset( $rows[ $record_id ] ) ) {
+			return $rows[ $record_id ];
+		}
+
+		// One that was added and is off the forms: what holds it still reads its name.
+		$added = WPCPM_Countries_Added::row( $record_id );
+
+		return null === $added ? null : self::row_of( $added['name'] );
 	}
 
 	/**
@@ -256,10 +288,17 @@ class WPCPM_Countries {
 	 * The application form's Country field offers exactly this list and validates the
 	 * posted value against its keys, so a country without a contact is offered too.
 	 *
+	 * @param string $held The country a record holds, for the form of that record: one an Administrator added and took
+	 *                     off the forms since stays on that one form, so that the record can keep it.
 	 * @return array<string, string> Record ID => name.
 	 */
-	public static function options() {
+	public static function options( $held = '' ) {
 		$options = array();
+		$name    = '' === (string) $held ? '' : self::name_of( $held );
+
+		if ( '' !== $name ) {
+			$options[ trim( (string) $held ) ] = $name;
+		}
 
 		foreach ( self::all() as $record_id => $row ) {
 			$options[ $record_id ] = (string) $row['name'];

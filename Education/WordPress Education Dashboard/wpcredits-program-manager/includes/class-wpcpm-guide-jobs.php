@@ -73,10 +73,6 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'read-the-cohort-timeline-do-we-need-more-mentors',
 			'title'  => 'Read the cohort timeline: do we need more mentors?',
 		),
-		'duplicates'              => array(
-			'anchor' => 'handle-two-records-for-one-person',
-			'title'  => 'Handle two records for one person',
-		),
 		'quiet-students'          => array(
 			'anchor' => 'follow-up-students-who-have-gone-quiet',
 			'title'  => 'Follow up students who have gone quiet',

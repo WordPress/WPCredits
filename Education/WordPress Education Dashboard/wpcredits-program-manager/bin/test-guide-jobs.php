@@ -67,7 +67,7 @@ foreach ( $m as $h ) {
 // 1.123.148 adds the card Emails and codes to check.
 // The Mentor Status Checker's page on the dashboard adds its own, and the Emails pages theirs.
 // The certificate on a track's own page adds two.
-ck( 'the list holds the thirty-two jobs and the eight pages of Settings', count( WPCPM_Guide_Jobs::JOBS ), 40 );
+ck( 'the list holds the thirty-one jobs and the eight pages of Settings', count( WPCPM_Guide_Jobs::JOBS ), 39 );
 ck( 'the two of 1.123.104 are the Partnership card\'s and a lead\'s', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null ), array( 'change-where-a-school-s-partnership-stands', 'close-reopen-or-delete-a-lead' ) );
 foreach ( WPCPM_Guide_Jobs::JOBS as $key => $job ) {
 	ck( "$key: the anchor is an h3 of the guide", isset( $headings[ $job['anchor'] ] ), true );
@@ -91,7 +91,7 @@ $GLOBALS['page'] = new WP_Post(); WPCPM_Guide_Jobs::forget();
 $GLOBALS['lookups'] = 0;
 WPCPM_Guide_Jobs::url( 'institution-application' );
 WPCPM_Guide_Jobs::url( 'syncs' );
-WPCPM_Guide_Jobs::link( 'duplicates', 'X' );
+WPCPM_Guide_Jobs::link( 'syncs', 'X' );
 ck( 'the guide is looked up once a request, not once a card', $GLOBALS['lookups'], 1 );
 $GLOBALS['page'] = null; WPCPM_Guide_Jobs::forget();
 $GLOBALS['lookups'] = 0;

@@ -2658,8 +2658,13 @@ $attach_form = array_values(
 		}
 	)
 );
+// The wp-admin screen's own round trip: with no dashboard page, so the screen has not moved and the
+// press comes back to it. Where it goes once moved is bin/test-admin-redirects.php's.
+$dashboard_url                           = WPCPM_Administrators_Dashboard::$url;
+WPCPM_Administrators_Dashboard::$url     = '';
 $attached    = post_to( 'handle_members', 'wpcpm_sponsor_members', array_merge( isset( $attach_form[0] ) ? $attach_form[0] : array(), array( 'wpcpm_email' => 'uross@example.test' ) ) );
 $landed      = '' !== $attached['redirect'] ? html_of( page_for( link_of( $attached['redirect'] )[1] ) ) : '';
+WPCPM_Administrators_Dashboard::$url     = $dashboard_url;
 
 ck( 'Attach account, posted as a browser posts the form with Uma\'s address, makes her act for Wren and comes back to Wren\'s accounts, which print the outcome above the bar and list her beside Ben and Nell',
 	array( link_of( $attached['redirect'] ), WPCPM_Sponsor_Members::is_member( 32, WREN ), notices_in( $landed ), in_order( $landed, array( 'notice' => 'is-dismissible', 'bar' => '<nav class="nav-tab-wrapper', 'uma' => '<li>Uma Ross (uross@example.test) <form' ) ), substr_count( $landed, '<li>' ) ),
@@ -2872,6 +2877,7 @@ $mint_form = function ( $op ) use ( $mint_view ) {
 };
 $mint_back = array( 'https://example.test/wp-admin/admin.php', array( 'page' => 'wpcpm-sponsors', 'tab' => 'accounts', 'wpcpm_sponsor' => $mint ) );
 
+WPCPM_Administrators_Dashboard::$url = '';
 manager( 142 );
 $mint_removed = post_to( 'handle_members', 'wpcpm_sponsor_members', $mint_form( 'detach' ) );
 
@@ -2885,6 +2891,8 @@ $mint_attached = post_to( 'handle_members', 'wpcpm_sponsor_members', array_merge
 ck( 'and Attach account with his address makes him act for the minted sponsor again, its record marked, and its accounts say so',
 	array( WPCPM_Sponsor_Members::sponsor_of( 101 ), marked(), link_of( $mint_attached['redirect'] ), '' !== $mint_attached['redirect'] ? notices_in( html_of( page_for( link_of( $mint_attached['redirect'] )[1] ) ) ) : '' ),
 	array( $mint, array( $mint ), $mint_back, '<div class="notice notice-success is-dismissible"><p>The account now acts for the sponsor.</p></div>' ) );
+
+WPCPM_Administrators_Dashboard::$url = $dashboard_url;
 
 the_site();
 manager( 141 );

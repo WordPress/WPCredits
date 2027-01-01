@@ -372,9 +372,6 @@ if ( ! function_exists( 'sanitize_key' ) ) {
 if ( ! function_exists( 'absint' ) ) {
     function absint( $n ) { return abs( (int) $n ); }
 }
-if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
-    class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
-}
 if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
     class WPCPM_Administrators_Dashboard {
         const ARG_SPONSOR = 'wpcpm_sponsor';
@@ -479,10 +476,8 @@ ck( 'which the Mentors module requires when it builds the table, and the loader 
 // A tool reaches the menu, the Tools screen and the uninstall fan-out through the registry and
 // nowhere else, so a tool that loads and is never registered is a screen nobody can open and data
 // an uninstall leaves behind. Read from the source, because instantiating the registry here would
-// need every tool's dependencies (the Student Duplicate Finder, 1.102.0).
-ck( 'the Student Duplicate Finder is registered as a tool',
-    array( false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-wpcpm-tools.php' ), 'new WPCPM_Duplicate_Finder()' ) ), array( true ) );
-ck( 'and so is Emails',
+// need every tool's dependencies.
+ck( 'Emails is registered as a tool',
     array( false !== strpos( (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-wpcpm-tools.php' ), 'new WPCPM_Emails()' ) ), array( true ) );
 
 // The institution dashboard's own wiring, asserted from the day the file exists rather than

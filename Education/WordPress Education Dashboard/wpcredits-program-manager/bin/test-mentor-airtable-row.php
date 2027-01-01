@@ -295,6 +295,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-airtable-ro
 // The index's switch and the countries map, which answer for the Countries table once the site keeps
 // the record of institutions (release 2).
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 
 $fails = 0;
@@ -718,6 +719,14 @@ update_option(
 );
 $site_names = array( WPCPM_Mentor_Airtable_Row::link_names( $client, 'tblCOUNTRIES00001', 'Name' ), WPCPM_Mentor_Airtable_Row::link_names( $client, 'tblCOUNTRIES00001', 'Name', true ) );
 WPCPM_Mentor_Airtable_Row::link_names( $client, 'tblLANGUAGES00001', 'Name' );
+
+// A country the site added has a key Airtable never heard of: it would refuse the whole row for it.
+if ( ! class_exists( 'WPCPM_People_Keys' ) ) { require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php'; }
+if ( ! function_exists( 'remove_accents' ) ) { function remove_accents( $s ) { return $s; } }
+update_option( 'wpcpm_countries_added', array( 'recSITE0000000001' => array( 'name' => 'Exampleland', 'region' => 'europe', 'off' => false ) ) );
+ck( 'a country the site added is not offered to Airtable as a link', in_array( 'recSITE0000000001', (array) WPCPM_Mentor_Airtable_Row::link_names( $client, 'tblCOUNTRIES00001', 'Name' ), true ), false );
+update_option( 'wpcpm_countries_added', array() );
+
 ck( 'Review Focus 2: in site mode the Countries table\'s names are the stored map\'s, lowercased and trimmed, the first of a name held twice, and the table is never read; another table still is',
 	array( $site_names, $GLOBALS['reads'] ),
 	array( array_fill( 0, 2, array( 'example country' => 'recEXA00000000011', 'zoë land' => 'recEXA00000000013' ) ), array( 'tblLANGUAGES00001' => 1 ) ) );

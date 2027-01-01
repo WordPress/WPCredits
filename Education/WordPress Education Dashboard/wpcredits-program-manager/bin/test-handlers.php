@@ -374,7 +374,7 @@ function add_post_meta( $id, $k, $v, $unique = false ) { $rows = $GLOBALS['pmeta
 // When a call was booked: now, unless a check says otherwise in `$GLOBALS['booked_at']`, as the
 // reminder sweep's checks do - a call booked inside the reminder window is not reminded at all.
 function get_post_time( $f, $gmt = false, $p = null, $translate = false ) { return ( is_object( $p ) && isset( $GLOBALS['booked_at'][ $p->ID ] ) ) ? $GLOBALS['booked_at'][ $p->ID ] : time(); }
-// Run again's migration clears a key from every post when it completes.
+// Core's, for the code that clears a key from every post.
 function delete_post_meta_by_key( $k ) {
 	$found = false;
 
@@ -3226,8 +3226,7 @@ $_POST = array( 'wpcpm_op' => 'eat', 'wpcpm_tab' => 'accounts' );
 run( 'handle_members (manager, no sponsor named)', array( $sponsors, 'handle_members' ) );
 check( 'handle_members naming no sponsor comes back to the Accounts tab itself', $GLOBALS['redirected_to'], 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=accounts' );
 
-// 1.111.0: Add with no name, Edit of a sponsor the store does not hold, and Run again with
-// nothing held to move: the shortest path to each redirect.
+// 1.111.0: Add with no name and Edit of a sponsor the store does not hold: the shortest path to each redirect.
 $_POST = array( 'wpcpm_name' => '' );
 
 run( 'handle_add (manager, no name)', array( $sponsors, 'handle_add' ) );
@@ -3237,8 +3236,6 @@ $_POST = array( 'wpcpm_sponsor' => 'recSPONSOR0000001' );
 run( 'handle_edit (manager, sponsor not in the store)', array( $sponsors, 'handle_edit' ) );
 
 $_POST = array();
-
-run( 'handle_migrate (manager, nothing held)', array( $sponsors, 'handle_migrate' ) );
 
 // Capability before nonce, and the nonce before anything else, on every handler of the screen.
 // Each is found by name, so a handler added later is pressed too and has to be named below with
@@ -3275,7 +3272,6 @@ $sponsor_refusals = array(
 	'handle_edit'        => array( $no_right, $expired ),
 	'handle_invite'      => array( $no_right, $expired ),
 	'handle_members'     => array( $no_right, $expired ),
-	'handle_migrate'     => array( $no_right, $expired ),
 	'handle_provision'   => array( $no_right, $expired ),
 	'handle_seed'        => array( $no_right, $expired ),
 	'handle_sync'        => array( $no_right, $expired ),
@@ -3784,24 +3780,6 @@ foreach ( array( 'handle_draft', 'handle_save', 'handle_final', 'handle_reopen',
 $GLOBALS['caps']        = true;
 $GLOBALS['nonce_fails'] = false;
 $_POST                  = array();
-
-echo "\n=== WPCPM_Duplicate_Finder (1.102.0) ===\n";
-
-// Scan now with Airtable not connected (the fixture's settings hold no token), Cancel with no scan
-// running, and Delete with nothing ticked while deleting is switched off: the shortest path to
-// each redirect. Then Delete without the capability, which meets wp_die() before its nonce.
-$finder = new WPCPM_Duplicate_Finder();
-$_POST  = array();
-
-run( 'handle_scan (Airtable not connected)', array( $finder, 'handle_scan' ) );
-run( 'handle_cancel (no scan running)', array( $finder, 'handle_cancel' ) );
-run( 'handle_delete (nothing ticked, switched off)', array( $finder, 'handle_delete' ) );
-
-$GLOBALS['caps'] = false;
-
-run( 'handle_delete (no capability)', array( $finder, 'handle_delete' ) );
-
-$GLOBALS['caps'] = true;
 
 echo "\n=== The Settings screen's button that reads the Airtable lists again ===\n";
 

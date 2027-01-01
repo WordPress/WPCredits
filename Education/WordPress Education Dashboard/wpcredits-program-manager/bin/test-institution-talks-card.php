@@ -343,6 +343,16 @@ ck( 'an unchanged save writes nothing and says Nothing was changed.', array( sav
 save_as( 7, array( 'country' => RO, 'estimated_students' => '120', 'first_students' => '2027-02-01' ) );
 WPCPM_Institutions_Index::forget_cached();
 ck( 'the country goes to the index row with its name, and the record takes Estimated students and First students begin', array( WPCPM_Institutions_Index::row( S )['country'], WPCPM_Institutions_Index::row( S )['country_name'], WPCPM_Institution_Talks::facts( S )['estimated_students'], WPCPM_Institution_Talks::facts( S )['first_students'] ), array( RO, 'România', '120', '2027-02-01' ) );
+// A country an Administrator added and took off the forms since: the school that holds it keeps it.
+$GLOBALS['off_the_forms'] = array( RO );
+ck( 'a country taken off the forms is still drawn as the school\'s', as_drawn( draw( 7 ) )['country'] ?? '', RO );
+save_as( 7, array( 'next_step' => 'Call the dean' ) );
+ck( 'so the card can be saved, and the country stays', array( WPCPM_Institution_Talks::facts( S )['next_step'], WPCPM_Institutions_Index::row( S )['country'], flash_of( 7 )['problems'] ?? array() ), array( 'Call the dean', RO, array() ) );
+save_as( 7, array( 'country' => PL ) );
+WPCPM_Institutions_Index::forget_cached();
+ck( 'once it is changed, the one taken off is not offered any more', array( WPCPM_Institutions_Index::row( S )['country'], save_as( 7, array( 'country' => RO ) ), array_keys( flash_of( 7 )['problems'] ?? array() ) ), array( PL, back(), array( 'country' ) ) );
+$GLOBALS['off_the_forms'] = array();
+save_as( 7, array( 'country' => RO ) );
 ck( 'a field the rules refuse is refused under its box, nothing saved, the sentence a link to the first box marked', array( save_as( 7, array( 'estimated_students' => 'many', 'first_students' => '2027-02-31', 'next_step' => str_repeat( 'x', 201 ) ) ), array_keys( flash_of( 7 )['problems'] ?? array() ), $GLOBALS['remote'], has( draw( 7 ), '<a href="#wpcpm-talks-next-step">Nothing was saved.' ) ), array( back(), array( 'next_step', 'estimated_students', 'first_students' ), array(), true ) );
 
 /* ---- a lead ------------------------------------------------------------- */

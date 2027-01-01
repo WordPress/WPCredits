@@ -76,15 +76,6 @@ final class WPCPM_Sponsors_View {
 	private static $list = null;
 
 	/**
-	 * Whether the view is the page's: only once the sponsors' move to the site is complete, so the list holds them all.
-	 *
-	 * @return bool
-	 */
-	public static function shown(): bool {
-		return class_exists( 'WPCPM_Sponsors_Migration' ) && ! empty( WPCPM_Sponsors_Migration::report()['complete'] );
-	}
-
-	/**
 	 * Read the list anew.
 	 */
 	public static function forget(): void {
@@ -102,7 +93,7 @@ final class WPCPM_Sponsors_View {
 	 *                     has read for its counts; read here when they are not given.
 	 */
 	public static function render( array $frame = array() ): void {
-		if ( ! self::shown() || ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
 		}
 

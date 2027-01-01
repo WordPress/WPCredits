@@ -88,14 +88,18 @@ final class WPCPM_Program_Figures_Feed {
 	 * Counted once, on 28 December 2026, enrollment by enrollment, as the feed counts (no spam, no test school): a
 	 * registration by the day its row was made, an import as enrolled, and an end by the first of the two old tables to
 	 * record it. For a switch at any other moment they do not hold, and its month is `null`.
+	 *
+	 * The mentors, counted on 1 January 2027, are the ones of Airtable's own list who became active in that month: the
+	 * applications of this site (`activations()`) know nothing of them.
 	 */
 	private const BEFORE_THE_SWITCH = array(
 		1798412719 => array( // 27 December 2026, 23:05:19 UTC.
-			'registered'     => 34,
-			'enrolled'       => 156,
-			'graduated'      => 35,
-			'dropped_out'    => 15,
-			'not_continuing' => 3,
+			'registered'        => 34,
+			'enrolled'          => 156,
+			'graduated'         => 35,
+			'dropped_out'       => 15,
+			'not_continuing'    => 3,
+			'mentors_activated' => 3,
 		),
 	);
 
@@ -295,7 +299,7 @@ final class WPCPM_Program_Figures_Feed {
 	 * Every calendar month from the first one a figure counts in to this one, each with its six figures.
 	 *
 	 * The mentors activated are the applications feed's, added as it adds them, on the site's clock, so the two feeds
-	 * agree. The five student figures are UTC months of the history, counted only in site mode: from the switch on,
+	 * agree but for the switch's own month, which has the mentors of the older records too. The five student figures are UTC months of the history, counted only in site mode: from the switch on,
 	 * with the switch's month before it added, where that was counted; else from the first whole month after the switch.
 	 * Any other month holds `null` for them. A month is walked by its number, from the first that counts to the later of
 	 * this month in UTC and on the site's clock, so a key that is no month of the year, or comes after this month, is
@@ -341,7 +345,7 @@ final class WPCPM_Program_Figures_Feed {
 				$row[ $figure ] = $at >= $from ? $earlier + ( isset( $history[ $month ][ $figure ] ) ? count( $history[ $month ][ $figure ] ) : 0 ) : null;
 			}
 
-			$row['mentors_activated'] = isset( $activated[ $month ] ) ? $activated[ $month ] : 0;
+			$row['mentors_activated'] = ( isset( $activated[ $month ] ) ? $activated[ $month ] : 0 ) + ( isset( $before[ $month ]['mentors_activated'] ) ? $before[ $month ]['mentors_activated'] : 0 );
 			$out[ $month ]            = $row;
 		}
 

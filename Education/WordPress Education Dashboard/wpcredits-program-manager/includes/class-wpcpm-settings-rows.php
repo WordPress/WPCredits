@@ -17,8 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * it has a fold.
  *
  * Shared by every form that saves settings, the tabs of the Settings screen
- * (`WPCPM_Settings_Screen`) and the Settings section a tool draws on its own screen
- * (`WPCPM_Tool::render_settings()`), so a setting is drawn the same way wherever its row is. Each
+ * (`WPCPM_Settings_Screen`) and the cards of the Settings page (`WPCPM_Settings_Cards`), so a setting is drawn the same way wherever its row is. Each
  * row posts under its setting's key, which is what `WPCPM_Settings::save()` reads.
  */
 final class WPCPM_Settings_Rows {
@@ -517,8 +516,7 @@ final class WPCPM_Settings_Rows {
 
 	/**
 	 * A Details fold, closed until somebody opens it: what a row's one sentence of help leaves out, the
-	 * reasons and the consequences, as the last thing under the row's control; or what the one
-	 * sentence introducing a tool's Settings section leaves out, under that sentence.
+	 * reasons and the consequences, as the last thing under the row's control.
 	 *
 	 * @param string|string[] $details The fold's text, a paragraph a string; may contain <code> tags.
 	 *                                 Nothing is drawn for none.

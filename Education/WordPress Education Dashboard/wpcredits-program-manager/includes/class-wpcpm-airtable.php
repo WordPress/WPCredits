@@ -19,8 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reads are the common case. Records are written through three calls (DUPLICATES-11):
  * `create_records()`, which the modules use to add rows; `update_records()`, which they use to
  * change rows, as the Mentor Status Checker does to move a mentor's status; and
- * `delete_records()`, which exists for the Student Duplicate Finder alone (its spec's 2.5 and
- * 7.3) and is the plugin's only delete in Airtable. Writing records needs the
+ * `delete_records()`, which takes back a mentor's row made in error and is the plugin's only
+ * delete in Airtable. Writing records needs the
  * `data.records:write` scope on the token, which a read-only token will not have. The base's
  * structure is changed by `create_field()` alone, which adds a column with the schema token and
  * never removes one.
@@ -553,10 +553,8 @@ class WPCPM_Airtable {
 	 * `fetch_page()` appends `fields[]`: `http_build_query()` would number them, `records[0]=`, and
 	 * that is not the parameter Airtable reads.
 	 *
-	 * **A stopped run says how far it got.** The Student Duplicate Finder keeps a copy of each row
-	 * before it asks for the delete and settles the copy only for the rows Airtable confirms, so a
-	 * failure part of the way through hands back the rows already deleted, in the error's data under
-	 * `deleted`, instead of losing them the way a plain error would. Only what Airtable confirms is
+	 * **A stopped run says how far it got.** An error part of the way through holds the rows already deleted, in its data
+	 * under `deleted`, instead of losing them the way a plain error would. Only what Airtable confirms is
 	 * reported deleted: a row it does not list in its answer is not counted as gone.
 	 *
 	 * @param string   $table Table ID or name.
@@ -1113,8 +1111,7 @@ class WPCPM_Airtable {
 	 * With `$trim`, the column is wrapped in Airtable's TRIM() as well, outside LOWER() when both
 	 * are asked, and each value is trimmed here, so a cell typed with a space around it still
 	 * matches. A value that is nothing once trimmed is dropped rather than turned into a test for
-	 * an empty cell. The duplicate finder's re-read asks for both flags, since the scan groups a
-	 * row by its address trimmed and lowercased (the final fix wave of DUPLICATES-4).
+	 * an empty cell.
 	 *
 	 * @param string   $field  Field name.
 	 * @param string[] $values Accepted values.

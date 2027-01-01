@@ -545,6 +545,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 // The details class and what it cleans with, and the registry the emails are filled from.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-field-value.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';

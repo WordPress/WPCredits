@@ -678,9 +678,8 @@ function ck( $label, $got, $want ) {
  * forgot. The last section compares these names with the classes' own once the run has loaded them.
  */
 
-// The six options the old sponsors sync kept, which a site that upgrades still holds until the
-// move onto the site completes; the Sponsors module's uninstall removes them through the names the
-// migration keeps since the sync went (1.111.0), and the last section compares the two.
+// The six options the old sponsors sync kept, which a site that never made the move onto the
+// site still holds; the file removes them by name.
 $sync_options = array( 'wpcpm_sponsors_state', 'wpcpm_sponsors_report', 'wpcpm_sponsors_last_sync', 'wpcpm_sponsors_last_error', 'wpcpm_sponsors_lock', 'wpcpm_sponsors_sync_shrink' );
 
 // The options the file names, directly or through a class it calls.
@@ -725,8 +724,14 @@ $named_options = array(
 	'wpcpm_tracks_upgrade_lock',           // WPCPM_Track_Store::OPT_UPGRADE_LOCK, through delete_all().
 	'wpcpm_track_fields_growth',           // The form of the track post below.
 	'wpcpm_track_fields_listed',           // The form of a track the index lists and no post holds.
-	'wpcpm_sponsors_migrated',             // WPCPM_Sponsors_Migration::OPT_REPORT, through WPCPM_Sponsors_Index::delete_all().
-	'wpcpm_sponsors_migrate_lock',         // WPCPM_Sponsors_Migration::OPT_LOCK, through WPCPM_Sponsors::uninstall(): a run that died holding it.
+	'wpcpm_sponsors_migrated',             // The report of the sponsors' move onto the site.
+	'wpcpm_sponsors_migrate_lock',         // The lock a run of that move died holding.
+	'wpcpm_duplicates_state',              // The four options and two locks of finding and deleting duplicates.
+	'wpcpm_duplicates_report',
+	'wpcpm_duplicates_last_scan',
+	'wpcpm_duplicates_last_error',
+	'wpcpm_duplicates_lock',
+	'wpcpm_duplicates_delete_lock',
 	'wpcpm_sponsors_page_id',              // WPCPM_Sponsors_Page::OPT_PAGE, through WPCPM_Sponsors::uninstall().
 	'wpcpm_badge_rewrite',                 // WPCPM_Sponsor_Badge::OPT_REWRITE, through WPCPM_Sponsors::uninstall().
 	'wpcpm_sevent_reminder_edge',          // WPCPM_Sponsor_Event::OPT_REMINDER_EDGE, through WPCPM_Sponsor_Event::delete_all().
@@ -860,7 +865,7 @@ set_transient( 'wpcpm_mentor_impact', array( 'source' => 'record' ), HOUR_IN_SEC
 // The partner places feed's answer, kept fifteen minutes.
 set_transient( 'wpcpm_partner_places_feed', array( 'places' => array() ), 15 * MINUTE_IN_SECONDS );
 
-// The minute the sponsors migration waits between runs while a row keeps failing (1.111.0): a
+// The minute the sponsors' move waited between runs while a row kept failing: a
 // plugin removed inside that minute leaves the transient and its timeout behind.
 set_transient( 'wpcpm_sponsors_migrating', time(), MINUTE_IN_SECONDS );
 
@@ -1101,9 +1106,8 @@ $GLOBALS['opts']['wpcpm_sevent_lock_program']           = time() - HOUR_IN_SECON
 // The cron schedule: the eighteen hooks the file clears itself, the Claude access log's daily sweep
 // among them (1.123.30), the Airtable copy's hourly retry and the Monday email of follow-ups due (Institutions release 2), every hook the modules and the tools clear, and one of core's.
 $file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily', 'wpcpm_applications_weekly', 'wpcpm_enrollments_daily', 'wpcpm_enrollments_rebuild' );
-// The old sponsors sync's two hooks stay on the list: a site that upgrades holds them until the
-// move onto the site completes, and the Sponsors module's uninstall clears them through the names
-// the migration keeps (1.111.0).
+// The old sponsors sync's two hooks stay on the list: a site that never made the move onto the
+// site still holds them, and the file clears them by name.
 $sync_hooks  = array( 'wpcpm_sponsors_daily', 'wpcpm_sponsors_sync_tick' );
 $other_hooks = array_merge( array( 'wpcpm_ceiling_sweep', 'wpcpm_purge_applications', 'wpcpm_agreement_discard', 'wpcpm_agreement_reminders', 'wpcpm_invite_expire', 'wpcpm_report_ask_queue', 'wpcpm_report_autodraft', 'wpcpm_sponsor_agreement_discard', 'wpcpm_purge_sponsor_applications', 'wpcpm_sponsor_tiers_daily', 'wpcpm_sevent_drain', 'wpcpm_sevent_remind_retry', 'wpcpm_checker_weekly_check', 'wpcpm_checker_slack_retry', 'wpcpm_duplicates_scan', 'wpcpm_duplicates_tick', 'wpcpm_duplicates_purge', 'wpcpm_mail_log_purge', 'wpcpm_mentor_applications_daily', 'wpcpm_student_registrations_hourly', 'wpcpm_student_interests_daily', 'wpcpm_student_flags_daily', 'wpcpm_guide_daily', 'wpcpm_guide_rebuild', 'wpcpm_tutor_purge', 'wpcpm_tutor_memory_consolidate' ), $sync_hooks );
 
@@ -1585,11 +1589,6 @@ $names = array(
 	'WPCPM_Sponsor_Agreement::CRON_DISCARD'         => 'wpcpm_sponsor_agreement_discard',
 	'WPCPM_Sponsor_Application::CRON_PURGE'         => 'wpcpm_purge_sponsor_applications',
 	'WPCPM_Sponsor_Tiers_Run::CRON_HOOK'            => 'wpcpm_sponsor_tiers_daily',
-	'WPCPM_Sponsors_Migration::SYNC_OPTIONS'        => $sync_options,
-	'WPCPM_Sponsors_Migration::SYNC_HOOKS'          => $sync_hooks,
-	'WPCPM_Sponsors_Migration::OPT_REPORT'          => 'wpcpm_sponsors_migrated',
-	'WPCPM_Sponsors_Migration::TRANSIENT_RUNNING'   => 'wpcpm_sponsors_migrating',
-	'WPCPM_Sponsors_Migration::OPT_LOCK'            => 'wpcpm_sponsors_migrate_lock',
 	'WPCPM_Sponsors_Index::POST_TYPE'               => 'wpcpm_sponsor_co',
 	'WPCPM_Sponsor_Report::LOCK_PREFIX'             => 'wpcpm_sreport_lock_',
 	'WPCPM_Sponsor_Event::POST_TYPE'                => 'wpcpm_sponsor_event',
@@ -1613,8 +1612,6 @@ $names = array(
 	'WPCPM_Mentor_Checker_Runner::AGAIN_HOOK'       => 'wpcpm_checker_daily_again',
 	'WPCPM_Mentor_Checker_Runner::DAILY_KEY'        => 'wpcpm_checker_daily',
 	'WPCPM_Mentor_Checker_Slack::RETRY_HOOK'        => 'wpcpm_checker_slack_retry',
-	'WPCPM_Duplicates_Scan::CRON_SCAN'              => 'wpcpm_duplicates_scan',
-	'WPCPM_Duplicates_Scan::CRON_TICK'              => 'wpcpm_duplicates_tick',
 	'WPCPM_Duplicate_Vault::CRON_PURGE'             => 'wpcpm_duplicates_purge',
 	'WPCPM_Mentor_Application::POST_TYPE'           => 'wpcpm_ment_app',
 	'WPCPM_Mentor_Application::OPT_LOG'             => 'wpcpm_mentor_application_log',

@@ -6141,10 +6141,10 @@ ck( 'site mode: a tick and an Undo from an older page are refused before anythin
 
 // The mode is asked of the reader, never of the setting by its name, in every file this part of the release changed.
 $ps_by_name = array();
-foreach ( array( 'includes/tools/class-wpcpm-track-builder-screen.php', 'includes/tools/class-wpcpm-track-builder.php', 'includes/tools/class-wpcpm-duplicate-finder-screen.php', 'includes/modules/class-wpcpm-administrators-cards.php', 'includes/modules/class-wpcpm-institutions.php' ) as $ps_file ) {
+foreach ( array( 'includes/tools/class-wpcpm-track-builder-screen.php', 'includes/tools/class-wpcpm-track-builder.php', 'includes/modules/class-wpcpm-administrators-cards.php', 'includes/modules/class-wpcpm-institutions.php' ) as $ps_file ) {
 	$ps_by_name[ $ps_file ] = substr_count( (string) file_get_contents( __DIR__ . '/../' . $ps_file ), 'people_on_site' );
 }
-ck( 'none of the five files reads the setting by its name: each asks WPCPM_People::on_site()', array_sum( $ps_by_name ), 0 );
+ck( 'none of the four files reads the setting by its name: each asks WPCPM_People::on_site()', array_sum( $ps_by_name ), 0 );
 
 // The editor, the list, New track and the copy's form, drawn with the setting off and on.
 echo "\n=== The editor and the list once the site keeps the record ===\n";

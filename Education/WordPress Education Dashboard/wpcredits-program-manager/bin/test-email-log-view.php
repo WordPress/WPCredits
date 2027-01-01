@@ -257,6 +257,12 @@ function accounts_url( $screen, $email ) {
 }
 
 $editor = 'https://example.test/wp-admin/user-edit.php?user_id=';
+
+// A sponsor's page is on the dashboard: their screen has moved there with the dashboard's page.
+class WPCPM_Sponsors_Index { public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); } }
+class WPCPM_Sponsor_Members { public static function sponsor_of( $user = null ) { return 117 === (int) $user->ID ? 'spoSITE0000000001' : ''; } }
+class WPCPM_Sponsors { public static function accounts_view_url( $record ) { return WPCPM_Admin_Redirects::sponsors( 'accounts', array( 'wpcpm_sponsor' => $record ) ); } }
+
 $people = array(
 	110 => array( 'Eli Example', 'eli.new@example.test', array( WPCPM_Roles::ROLE_MENTOR ), array(), 'student', 'a student who is a mentor now: the mentors\' accounts, by the address the account has now', accounts_url( 'mentors', 'eli.new@example.test' ) ),
 	111 => array( 'Fay Example', 'fay@example.test', array(), array( WPCPM_Roles::CAP_MANAGE ), 'other', 'the program\'s capability and no role: the user editor', $editor . 111 ),
@@ -265,7 +271,7 @@ $people = array(
 	114 => array( 'Ivy Example', 'ivy@example.test', array( WPCPM_Roles::ROLE_MENTOR, 'administrator' ), array( WPCPM_Roles::CAP_MANAGE ), 'administrator', 'a mentor written to as an Administrator: the user editor', $editor . 114 ),
 	115 => array( 'Jan Example', 'jan@example.test', array( 'subscriber' ), array(), 'other', 'no part in the program: the user editor', $editor . 115 ),
 	116 => array( 'Una Example', 'una@example.test', array( WPCPM_Roles::ROLE_STUDENT ), array(), 'student', 'a student: the students\' accounts', accounts_url( 'students', 'una@example.test' ) ),
-	117 => array( 'Sol Example', 'sol@example.test', array( WPCPM_Roles::ROLE_SPONSOR ), array(), 'sponsor', 'a sponsor: the sponsors\' accounts', accounts_url( 'sponsors', 'sol@example.test' ) ),
+	117 => array( 'Sol Example', 'sol@example.test', array( WPCPM_Roles::ROLE_SPONSOR ), array(), 'sponsor', 'a sponsor: their company\'s page, at its people', DASHBOARD . '?wpcpm_view=sponsors&wpcpm_sponsor=spoSITE0000000001&wpcpm_sponsor_page=accounts#wpcpm-sponsor-people' ),
 );
 
 foreach ( $people as $id => $one ) {
@@ -288,7 +294,7 @@ foreach ( $people as $one ) {
 
 // The accounts table names the anchor. The page does not load it, so the two are held equal here.
 preg_match( "/const LIST_ANCHOR = '([^']+)'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-accounts-table.php' ), $anchor );
-ck( 'every link to a list of accounts ends at the list', array_values( array_unique( array_filter( array_map( static function ( $href ) { return (string) parse_url( $href, PHP_URL_FRAGMENT ); }, $links ) ) ) ), array( $anchor[1] ?? '' ) );
+ck( 'every link to a list of accounts ends at the list', array_values( array_unique( array_filter( array_map( static function ( $href ) { return false === strpos( (string) $href, 'tab=accounts' ) ? '' : (string) parse_url( $href, PHP_URL_FRAGMENT ); }, $links ) ) ) ), array( $anchor[1] ?? '' ) );
 
 $asked = $GLOBALS['cached'][0] ?? array();
 sort( $asked );
@@ -298,7 +304,7 @@ $GLOBALS['cached'] = array();
 log_page( array( 'find' => 'nobody' ) );
 ck( 'and a page that names nobody asks for none', $GLOBALS['cached'], array() );
 
-// Once the site keeps the record, the accounts of students, mentors and sponsors are found on the dashboard. Declared
+// Once the site keeps the record, the accounts of students and mentors are found on the dashboard. Declared
 // inside a condition, so that they are there from here on alone.
 if ( ! class_exists( 'WPCPM_People' ) ) {
 	class WPCPM_People { public static function on_site() { return true; } }
@@ -312,10 +318,6 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 		public static function for_user( $user_id ) { return 110 === (int) $user_id ? 601 : 0; }
 		public static function get( $post_id ) { return 601 === (int) $post_id ? array( 'key' => 'mntSITE0000000001' ) : null; }
 	}
-	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => true ); } }
-	class WPCPM_Sponsors_Index { public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); } }
-	class WPCPM_Sponsor_Members { public static function sponsor_of( $user = null ) { return 117 === (int) $user->ID ? 'spoSITE0000000001' : ''; } }
-	class WPCPM_Sponsors { public static function accounts_view_url( $record ) { return WPCPM_Admin_Redirects::sponsors( 'accounts', array( 'wpcpm_sponsor' => $record ) ); } }
 }
 
 $GLOBALS['users'][118] = new WP_User( 118, 'Lee Example', 'lee@example.test', array( WPCPM_Roles::ROLE_STUDENT ) );
@@ -328,7 +330,6 @@ $links = links_of( $html );
 ck( 'on a site that keeps the record: a student at their own page, by the enrollment they are in now, else their last, else one held by their address', array( $links['Ada Example'] ?? '', $links['Lee Example'] ?? '', $links['Kim Example'] ?? '' ), array( DASHBOARD . '?wpcpm_view=students&wpcpm_enrollment=enrSITE0000000501', DASHBOARD . '?wpcpm_view=students&wpcpm_enrollment=enrSITE0000000504', DASHBOARD . '?wpcpm_view=students&wpcpm_enrollment=enrSITE0000000505' ) );
 ck( 'a student with no enrollment at the user editor, and no student\'s address in a link', array( $links['Una Example'] ?? '', preg_match( '#href="[^"]*(?:ada|lee|kim|una)(?:%40|@)#', $html ) ), array( $editor . 116, 0 ) );
 ck( 'a mentor on their own page, and one with no record at the user editor', array( $links['Eli Example'] ?? '', $links['Hal Example'] ?? '' ), array( DASHBOARD . '?wpcpm_view=mentors&wpcpm_mentor=mntSITE0000000001', $editor . 113 ) );
-ck( 'and a sponsor on their company\'s page, at its people', $links['Sol Example'] ?? '', DASHBOARD . '?wpcpm_view=sponsors&wpcpm_sponsor=spoSITE0000000001&wpcpm_sponsor_page=accounts#wpcpm-sponsor-people' );
 
 echo "\n=== What is never there ===\n";
 

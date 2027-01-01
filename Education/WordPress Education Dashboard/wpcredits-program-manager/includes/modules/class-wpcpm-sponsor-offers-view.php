@@ -79,15 +79,6 @@ final class WPCPM_Sponsor_Offers_View {
 	private static $rows = null;
 
 	/**
-	 * Whether the view is the page's: with the Sponsors view, whose companies the offers belong to.
-	 *
-	 * @return bool
-	 */
-	public static function shown(): bool {
-		return WPCPM_Sponsors_View::shown();
-	}
-
-	/**
 	 * A page of one offer.
 	 *
 	 * @param int    $id   The offer's post ID.
@@ -108,7 +99,7 @@ final class WPCPM_Sponsor_Offers_View {
 	 * @param array $frame `page_name` and `messages`, as `WPCPM_Administrators_Dashboard::people_frame()` gives them.
 	 */
 	public static function render( array $frame = array() ): void {
-		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) || ! self::shown() ) {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;
 		}
 

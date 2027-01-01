@@ -254,12 +254,12 @@ class WPCPM_Institution_Approval {
 		}
 
 		$country_id = trim( (string) get_post_meta( $application_id, WPCPM_Institution_Application::META_COUNTRY, true ) );
-		$countries  = WPCPM_Countries::options();
 
 		// Re-read rather than trusted: the country was resolved when the form was posted, and
 		// a record deleted or renamed in the Countries table since would make the link cell a
-		// 422 for the whole create, after the applicant has been told they are approved.
-		if ( '' === $country_id || ! isset( $countries[ $country_id ] ) ) {
+		// 422 for the whole create, after the applicant has been told they are approved. One an Administrator added and
+		// took off the forms since has its name still, and the school keeps it.
+		if ( '' === $country_id || '' === WPCPM_Countries::name_of( $country_id ) ) {
 			// The run and its tab by the names they have on the Institutions screen: the Institutions check on Checks and
 			// storage once the site keeps the institutions' record.
 			return self::refuse(

@@ -12,8 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The Settings screen under the WPCredits Program menu, and the handler every settings form posts to: its
  * tabs in WordPress's own tab bar, Security, Mail and Advanced; the program's settings, which are cards on the
- * Administrator Dashboard (`WPCPM_Settings_View`) and on this screen only while the dashboard has no page; and the
- * Settings section each tool that keeps settings draws on its own screen (`WPCPM_Tool::render_settings()`).
+ * Administrator Dashboard (`WPCPM_Settings_View`) and on this screen only while the dashboard has no page.
  *
  * A class of its own rather than more of `WPCPM_Admin`, which registers the menu and draws the
  * Tools screen, so the screen that holds the settings and the handler that saves them read as one
@@ -27,7 +26,7 @@ class WPCPM_Settings_Screen {
 	const SETTINGS_SLUG = 'wpcpm-settings';
 
 	/**
-	 * The nonce every settings form carries, a tab's or a tool's Settings section, under its own name,
+	 * The nonce every settings form carries, under its own name,
 	 * which is also how the save handler tells that a settings form was posted.
 	 */
 	const SETTINGS_NONCE = 'wpcpm_save_settings';
@@ -85,6 +84,13 @@ class WPCPM_Settings_Screen {
 	const LANGUAGE_ACTION = 'wpcpm_language_off';
 
 	/**
+	 * The admin-post actions, and nonce actions, of the countries on the forms: adding one, and taking an added one off.
+	 * What either came to waits under the first (`WPCPM_Flash`).
+	 */
+	const COUNTRY_ADD_ACTION = 'wpcpm_country_add';
+	const COUNTRY_OFF_ACTION = 'wpcpm_country_off';
+
+	/**
 	 * The path of the page the site publishes the Administrator guide at, whose content is the
 	 * guide bin/build-docs.php builds: the page each section of the settings screen links its part
 	 * of (`settings_guide()`).
@@ -114,19 +120,12 @@ class WPCPM_Settings_Screen {
 	const MCP_LOG_ROWS = 100;
 
 	/**
-	 * The one tool that keeps settings in the Settings section of its own screen, which the first line of the tab the
-	 * screen opens on names (`render_tools_lede()`). bin/test-admin-menu.php holds it to the registry's tools.
-	 */
-	const TOOL_WITH_SETTINGS = 'duplicate-finder';
-
-	/**
-	 * Boolean settings that no settings form draws yet, neither a tab of this screen nor a tool's
-	 * Settings section.
+	 * Boolean settings that no settings form draws yet, neither a tab of this screen nor a card.
 	 *
 	 * The save handler reads every other switch of the scope it saves unconditionally, because
 	 * an unticked box posts nothing and absent has to mean off. For a switch with no box on the
 	 * form absent means nothing, so the handler carries these as stored and the save leaves them
-	 * as they were. The form that holds a switch, a tab or a tool's Settings section, takes it off
+	 * as they were. The form that holds a switch, a tab or a card, takes it off
 	 * this list when it draws its box.
 	 *
 	 * **Empty since 1.85.1, and worth keeping rather than deleting.** It held
@@ -163,6 +162,8 @@ class WPCPM_Settings_Screen {
 		add_action( 'admin_post_' . self::SETTINGS_NONCE, array( $this, 'handle_card_save' ) );
 		add_action( 'admin_post_' . self::REFRESH_ACTION, array( $this, 'handle_refresh_lists' ) );
 		add_action( 'admin_post_' . self::LANGUAGE_ACTION, array( $this, 'handle_language_off' ) );
+		add_action( 'admin_post_' . self::COUNTRY_ADD_ACTION, array( $this, 'handle_country_add' ) );
+		add_action( 'admin_post_' . self::COUNTRY_OFF_ACTION, array( $this, 'handle_country_off' ) );
 		// After the post types are registered, and once only, as the application form's page moves.
 		add_action( 'init', array( __CLASS__, 'maybe_move_guide_page' ), 20 );
 		// At 9, before core's `redirect_canonical()` and `wp_old_slug_redirect()`, both at 10.
@@ -335,9 +336,7 @@ class WPCPM_Settings_Screen {
 	 * Connection, Security and Advanced are each one form posting one scope (`tab_scope()`), so its Save
 	 * writes its own settings and leaves every other tab's as they are. The program's settings are a
 	 * form a card (`WPCPM_Settings_Cards`), each card its own scope. Mail saves nothing: each of its
-	 * controls is a form of its own, posting to its own handler. No tab holds a tool's settings: a tool
-	 * that keeps some draws them on its own screen, in a form posting the tool's own scope to the same
-	 * handler (`WPCPM_Tool::render_settings()`).
+	 * controls is a form of its own, posting to its own handler.
 	 *
 	 * @return array<string, string> Slug => label.
 	 */
@@ -452,7 +451,7 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * Persist a settings form: the settings of the scope it names and no other, whether the form is a
-	 * tab of this screen or the Settings section a tool draws on its own screen. A form that names no
+	 * tab of this screen or a card of the Settings page. A form that names no
 	 * scope, or one this version does not have, is refused and writes nothing.
 	 *
 	 * Hooked on every admin request, so it first asks whether a settings form was posted at all, by
@@ -797,7 +796,7 @@ class WPCPM_Settings_Screen {
 			WPCPM_Settings_Choices::read_again();
 		}
 
-		// Back to where the form was drawn, a tab or a tool's own screen, with a notice naming what
+		// Back to where the form was drawn, a tab or a card, with a notice naming what
 		// was saved, or, when a setting was refused, a warning that says the rest was.
 		self::flash_outcome( array() === $refused ? 'saved' : 'saved-except', $scope );
 
@@ -1040,7 +1039,7 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * The name a settings form's refused typing is kept under (`WPCPM_Flash::keep()`): one per scope,
-	 * so a tab's refusal comes back on that tab and a tool's on that tool's screen (1.123.58).
+	 * so a refusal comes back on the tab or the card it was typed on (1.123.58).
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string
@@ -1051,7 +1050,7 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * The flash channel a Save's warning about settings kept as stored waits on, keyed by the scope
-	 * it saved (the fix wave of 1.123.58): set and taken by that tab, or that tool's Settings section,
+	 * it saved (the fix wave of 1.123.58): set and taken by that tab or card
 	 * alone, so a warning is never printed on a page whose fields it does not name, and a Save of one
 	 * scope leaves another's warning waiting.
 	 *
@@ -1106,46 +1105,59 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * Where the Save of a scope goes back to: the card or the tab its form is drawn on, or, for a tool's
-	 * settings, the tool's own screen, whose Settings section is the form.
-	 *
-	 * A tool's scope names no tab: the address's `tab` is read through `sanitize_key()`, which would
-	 * take the colon out of `tool:duplicate-finder`, and the screen has no tab for a tool. The scope of a tool
-	 * that is not registered or not listed, and so has no page, goes back to this screen.
+	 * Put a country on every form. The nonce first, then the right, as above; the Public forms card says what came of it.
+	 */
+	public function handle_country_add() {
+		check_admin_referer( self::COUNTRY_ADD_ACTION );
+
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$name   = (string) WPCPM_Request::posted_text( 'wpcpm_country' );
+		$region = (string) WPCPM_Request::posted_key( 'wpcpm_region' );
+		$known  = WPCPM_Countries_Added::known( $name );
+		$came   = WPCPM_Countries_Added::add( $name, $region );
+
+		if ( 'added' === $came ) {
+			$known = WPCPM_Countries_Added::known( $name );
+		}
+
+		WPCPM_Flash::set( self::COUNTRY_ADD_ACTION, array( $came, '' !== $known ? $known : $name, $region ) );
+		wp_safe_redirect( WPCPM_Settings_View::card_url( 'public-forms' ) );
+		exit;
+	}
+
+	/**
+	 * Take a country an Administrator added off every form. What holds it keeps it.
+	 */
+	public function handle_country_off() {
+		check_admin_referer( self::COUNTRY_OFF_ACTION );
+
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$key = (string) WPCPM_Request::posted_text( 'wpcpm_country' );
+		$row = WPCPM_Countries_Added::row( $key );
+
+		WPCPM_Flash::set( self::COUNTRY_ADD_ACTION, array( WPCPM_Countries_Added::remove( $key ), null === $row ? '' : $row['name'], '' ) );
+		wp_safe_redirect( WPCPM_Settings_View::card_url( 'public-forms' ) );
+		exit;
+	}
+
+	/**
+	 * Where the Save of a scope goes back to: the card or the tab its form is drawn on.
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string
 	 */
 	private static function return_url( $scope ) {
-		$tool = self::tool_of( $scope );
-
-		if ( null !== $tool && $tool->listed() ) {
-			return $tool->settings_url();
-		}
-
 		if ( WPCPM_Settings_Cards::is_card( $scope ) ) {
 			return WPCPM_Settings_View::card_url( $scope );
 		}
 
-		return 0 === strpos( (string) $scope, 'tool:' ) ? self::settings_url() : self::settings_url( self::scope_tab( $scope ) );
-	}
-
-	/**
-	 * The registered tool a scope names.
-	 *
-	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
-	 * @return WPCPM_Tool|null Null for a tab's scope, and for a tool that is not registered.
-	 */
-	private static function tool_of( $scope ) {
-		$scope = (string) $scope;
-
-		if ( 0 !== strpos( $scope, 'tool:' ) || ! class_exists( 'WPCPM_Tools' ) ) {
-			return null;
-		}
-
-		$tool = WPCPM_Tools::get( substr( $scope, strlen( 'tool:' ) ) );
-
-		return $tool instanceof WPCPM_Tool ? $tool : null;
+		return self::settings_url( self::scope_tab( $scope ) );
 	}
 
 	/**
@@ -1228,9 +1240,9 @@ class WPCPM_Settings_Screen {
 	/**
 	 * The words for each outcome the `settings` flash carries: a notice type, then the sentence.
 	 *
-	 * A save names what it saved, the tab or the tool, because Save on one tab leaves every other
+	 * A save names what it saved, the tab or the card, because Save on one tab leaves every other
 	 * tab as it was, and a bare "Settings saved." would read as though the whole screen had been.
-	 * A tab reads "Security settings saved.", a tool "Settings saved for the Student Duplicate Finder tool.". With no scope the sentence names nothing.
+	 * A tab reads "Security settings saved.". With no scope the sentence names nothing.
 	 *
 	 * @param string $scope The scope the save posted: a key of `WPCPM_Settings::scopes()`, or ''.
 	 * @return array<string, string[]> Outcome => array( notice type, sentence ).
@@ -1250,9 +1262,6 @@ class WPCPM_Settings_Screen {
 			$except = sprintf( __( 'Some of "%s" was not saved. Correct what is named here and save again. The rest is saved.', 'wpcredits-program-manager' ), $label );
 			/* translators: %s: the name of a card of the Settings page, such as Public forms. */
 			$elsewhere = sprintf( __( 'Some of "%s" was not saved, because it was changed elsewhere meanwhile. It is named here. The rest is saved.', 'wpcredits-program-manager' ), $label );
-		} elseif ( '' !== $label && 0 === strpos( $scope, 'tool:' ) ) {
-			/* translators: %s: a tool's name, such as Student Duplicate Finder. */
-			$saved = sprintf( __( 'Settings saved for the %s tool.', 'wpcredits-program-manager' ), $label );
 		} elseif ( self::RECORD_SCOPE === $scope ) {
 			$saved     = __( 'The switch of the students\' and mentors\' record is saved.', 'wpcredits-program-manager' );
 			$except    = __( 'Nothing was saved. The box marked below says why.', 'wpcredits-program-manager' );
@@ -1275,7 +1284,7 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * What a scope is called on screen: its card's name, its tab's, or its tool's.
+	 * What a scope is called on screen: its card's name, or its tab's.
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string The name, or '' for no scope and for a scope with no name on screen.
@@ -1284,19 +1293,11 @@ class WPCPM_Settings_Screen {
 		$names = WPCPM_Settings_Cards::titles() + self::settings_tabs();
 		$name  = self::scope_tab( $scope );
 
-		if ( isset( $names[ $name ] ) ) {
-			return $names[ $name ];
-		}
-
-		$tool = self::tool_of( $scope );
-
-		return null === $tool ? '' : $tool->label();
+		return $names[ $name ] ?? '';
 	}
 
 	/**
-	 * The notice a settings save left for the screen it went back to, naming what it saved: this
-	 * screen, or a tool's own, whose Settings section saves through the same handler
-	 * (`WPCPM_Tool::render_settings()`); or the notice another outcome of this screen left, a
+	 * The notice a settings save left for the screen it went back to, naming what it saved; or the notice another outcome of this screen left, a
 	 * refusal or the lists read again. Read once, as every flash is.
 	 */
 	public static function render_outcome_notice() {
@@ -1413,8 +1414,7 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * Draw one tab's sections, by the tab's slug, from the methods named here so each is called where
-	 * it can be found. The first tab of the bar opens with the line that says where the Student
-	 * Duplicate Finder keeps its settings (`render_tools_lede()`).
+	 * it can be found.
 	 *
 	 * @param string $tab      A slug of `tab_section_slugs()`.
 	 * @param array  $settings Current settings.
@@ -1437,7 +1437,7 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * What the tab the screen opens on, the first of the bar, says before anything else: where the program's other
-	 * settings are, once they are on the Administrator Dashboard, and where the tools keep theirs.
+	 * settings are, once they are on the Administrator Dashboard.
 	 *
 	 * @param string $tab The tab shown.
 	 */
@@ -1454,8 +1454,6 @@ class WPCPM_Settings_Screen {
 				esc_html__( 'Open those settings', 'wpcredits-program-manager' )
 			);
 		}
-
-		$this->render_tools_lede();
 	}
 
 	/**
@@ -1526,13 +1524,13 @@ class WPCPM_Settings_Screen {
 	/**
 	 * Open a settings form: the nonce, under its own name, which is also how the save handler tells
 	 * that a settings form was posted, and the scope the form posts. Every settings form opens here,
-	 * a tab's and the Settings section a tool draws on its own screen (`WPCPM_Tool::render_settings()`),
+	 * a tab's and a card's,
 	 * so what the handler needs from a form is written once.
 	 *
 	 * A card of the Settings page posts to admin-post.php, since the page it stands on answers no post of its own, and
 	 * locks at the first press. Its nonce field has no id: several of them stand on one page.
 	 *
-	 * @param string $scope A key of `WPCPM_Settings::scopes()`: a card's, a tab's or a tool's.
+	 * @param string $scope A key of `WPCPM_Settings::scopes()`: a card's or a tab's.
 	 * @param bool   $card  Whether the form is a card's.
 	 */
 	public static function open_settings_form( $scope, $card = false ) {
@@ -1923,30 +1921,6 @@ class WPCPM_Settings_Screen {
 		}
 
 		return array( '' => __( 'None (the built-in column)', 'wpcredits-program-manager' ) ) + $columns;
-	}
-
-	/**
-	 * The first line of the tab the screen opens on: where the Student Duplicate Finder keeps its settings, with a link,
-	 * for an Administrator who looks for them here.
-	 *
-	 * Nothing once the site keeps the students' and mentors' record, when the finder has no screen in the menu
-	 * (`WPCPM_Duplicate_Finder::listed()`), or where a site's `wpcpm_tools` filter took it away.
-	 */
-	private function render_tools_lede() {
-		$tool = self::site_keeps_people() ? null : self::tool_of( 'tool:' . self::TOOL_WITH_SETTINGS );
-
-		if ( null === $tool ) {
-			return;
-		}
-
-		printf(
-			'<p class="wpcpm-lede">%s</p>',
-			sprintf(
-				/* translators: %s: Student Duplicate Finder, the tool's name as a link to the Settings section of its screen. */
-				esc_html__( 'The %s keeps its settings on its own screen, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
-				sprintf( '<a href="%1$s">%2$s</a>', esc_url( $tool->settings_url() . '#settings' ), esc_html( $tool->label() ) )
-			)
-		);
 	}
 
 	/**

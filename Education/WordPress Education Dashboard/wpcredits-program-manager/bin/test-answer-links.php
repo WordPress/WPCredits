@@ -56,9 +56,13 @@ ck( 'an address whose host a browser reads another way, or with a user in it, ne
 ck( 'a sign that ends a phrase is not part of an address, in any script', array_map( static function ( $end ) use ( $html ) { return $html( 'https://wordpress.org/news/' . $end ); }, array( '”', '’', '»', '…', '।', '،', '؟' ) ), array_map( static function ( $end ) { return '<a href="https://wordpress.org/news/" target="_blank" rel="noopener noreferrer">https://wordpress.org/news/</a>' . $end; }, array( '”', '’', '»', '…', '।', '،', '؟' ) ) );
 ck( 'a page\'s name covers its own address alone: over another one the address stays in sight, and is the link', array( $html( 'Student interest form (/institution-application/)' ), $html( 'Student interest form (https://wordpress.org/news/)' ), $html( 'Administrator Dashboard (/administrator-dashboard/?wpcpm_view=settings)' ) ), array( 'Student interest form (' . at( '/institution-application/', '/institution-application/' ) . ')', 'Student interest form (<a href="https://wordpress.org/news/" target="_blank" rel="noopener noreferrer">https://wordpress.org/news/</a>)', at( '/administrator-dashboard/?wpcpm_view=settings', 'Administrator Dashboard' ) ) );
 ck( 'a part of a longer path is no link', $html( '/student-interest.html /student-interest/more_things/ /student-interest/caf%C3%A9 /student-interest//x' ), '/student-interest.html /student-interest/more_things/ /student-interest/caf%C3%A9 /student-interest//x' );
+ck( 'a page is a link before a letter of another script, and before the next sentence when its address ends in a slash', array( $html( '/student-interest/を見て' ), $html( 'Open /student-interest/.Then write.' ), $html( '/student-interest.html' ) ), array( at( '/student-interest/', '/student-interest/' ) . 'を見て', 'Open ' . at( '/student-interest/', '/student-interest/' ) . '.Then write.', '/student-interest.html' ) );
 $GLOBALS['asked'] = 0;
 $many             = implode( ' ', array_map( static function ( $n ) { return '/made-up-' . $n . '/'; }, range( 1, 500 ) ) );
 ck( 'an answer made of paths is looked up twenty times at most', array( $html( $many ), $GLOBALS['asked'] ), array( $many, 20 ) );
+$GLOBALS['asked'] = 0;
+WPCPM_Answer_Links::in_html( '<ul><li>' . implode( '</li><li>', array_map( static function ( $n ) { return '/listed-' . $n . '/'; }, range( 1, 300 ) ) ) . '</li></ul>' );
+ck( 'and so is one drawn as markup, all its parts together', $GLOBALS['asked'], 20 );
 $GLOBALS['asked'] = 0;
 $html( '/student-interest/ /student-interest/ /student-interest/' );
 ck( 'a page is looked up once a request', $GLOBALS['asked'], 0 );

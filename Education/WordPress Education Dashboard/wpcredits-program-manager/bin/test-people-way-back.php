@@ -473,7 +473,6 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollments.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-audit.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-move-card.php';
-require_once __DIR__ . '/../includes/tools/class-wpcpm-duplicates-scan.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-student-registration.php';
 // The freeze, real: the refusal at an interrupted switch asks whether the sitting's freeze still holds.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php';
@@ -937,12 +936,12 @@ WPCPM_People_Switch::off( 3 );
 ck( 'a mentor row the fill wrote stamps nobody; a mentor row a writer of the site wrote stamps its account', stamped(), array( 78 ) );
 
 echo "\n=== off(): a refused row after a way back cut short before its setting ===\n";
-// The kept values put back and the scan booked, then killed before the setting; the next call's row refused.
+// The kept value put back, then killed before the setting; the next call's row refused.
 fresh(
 	array( 'people_on_site' => true, 'checker_skip_airtable' => true ),
 	switched_steps() + array( 'kept' => array( 'checker_skip_airtable' => false, 'scan' => time() + 3600 ) )
 );
-$GLOBALS['kill_when'] = static function ( $entry ) { return 'schedule' === $entry[0]; };
+$GLOBALS['kill_when'] = static function ( $entry ) { return 'patch' === $entry[0] && isset( $entry[1]['checker_skip_airtable'] ); };
 try {
 	WPCPM_People_Switch::off( 3 );
 } catch ( Killed $e ) {
@@ -951,9 +950,9 @@ try {
 WPCPM_Lock::$held      = array();
 $GLOBALS['refuse_row'] = true;
 $second_refused        = WPCPM_People_Switch::off( 3 );
-ck( 'the row refused: the setting on, and the Airtable tools as step 6 left them: the checker\'s switch on, the scan off the clock',
-	array( said( $second_refused )[0] ?? null, WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], isset( $GLOBALS['cron']['wpcpm_duplicates_scan'] ) ),
-	array( 'wpcpm_people_history', true, true, false ) );
+ck( 'the row refused: the setting on, and the Airtable tools as step 6 left them: the checker\'s switch on',
+	array( said( $second_refused )[0] ?? null, WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'] ),
+	array( 'wpcpm_people_history', true, true, array() ) );
 
 echo "\n=== off(): a run the count check stopped ===\n";
 the_site();

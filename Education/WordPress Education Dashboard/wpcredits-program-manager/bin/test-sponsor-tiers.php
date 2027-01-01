@@ -1476,9 +1476,6 @@ if ( ! function_exists( 'absint' ) ) {
 if ( ! function_exists( 'sanitize_key' ) ) {
 	function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 }
-if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
-	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => true ); } }
-}
 if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
 	class WPCPM_Administrators_Dashboard {
 		const ARG_SPONSOR = 'wpcpm_sponsor';

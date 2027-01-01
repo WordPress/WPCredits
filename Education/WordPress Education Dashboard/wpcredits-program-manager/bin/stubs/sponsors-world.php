@@ -100,8 +100,6 @@ class WPCPM_Sponsor_Record_View {
 	public static function render( string $key, array $frame = array() ): void { echo '<!--company ' . esc_html( $key ) . '-->'; }
 	public static function render_add( array $frame ): void { echo '<!--add-->'; }
 }
-/** Whether the move of the sponsors to the site is complete. */
-class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['moved'] ) ); } }
 /** Who can be a company's or a school's Administrator. */
 class WPCPM_Institution_Assignment { public static function choices() { return array( 7 => 'Ana Admin', 11 => 'Piotr Admin' ); } }
 class WPCPM_Sponsors_Dashboard {
@@ -239,7 +237,6 @@ function here() {
 	$GLOBALS['scripts']  = array();
 	$GLOBALS['mails']    = array();
 	$GLOBALS['caps']     = null;
-	$GLOBALS['moved']    = true;
 	$GLOBALS['tiers']    = false;
 	$GLOBALS['uid']      = 7;
 	unset( $GLOBALS['caps'], $GLOBALS['insert_fails'] );

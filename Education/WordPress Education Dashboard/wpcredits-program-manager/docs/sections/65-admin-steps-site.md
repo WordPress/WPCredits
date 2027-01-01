@@ -8,6 +8,14 @@
 
 **If it goes wrong:** The form still says it is closed? Open it while you are signed in. Administrators see the reason there.
 
+### Add a country to the forms
+
+1. On the Administrator Dashboard, choose **Settings**. It opens on **Public forms**.
+2. Under **Countries on the forms**, type the name under **Country** and choose its **Region**.
+3. Press **Add to the list**. The forms offer it at once.
+
+New applications from there go to the Administrator of that region. To take a country you added off again, press **Take off the list** beside it, and confirm. A record that has the country keeps it.
+
 ### Take an added language off the forms
 
 1. On the Administrator Dashboard, choose **Settings**. It opens on **Public forms**.

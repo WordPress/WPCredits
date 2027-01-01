@@ -321,8 +321,10 @@ const PL = 'recCTY0000000PL01';
 const JP = 'recCTY0000000JP01';
 const RO = 'recCTY0000000RO01';
 class WPCPM_Countries {
-	public static function options() { return array( JP => '日本', PL => 'Polska', RO => 'România' ); }
-	public static function name_of( $id ) { return self::options()[ (string) $id ] ?? ''; }
+	private static function every() { return array( JP => '日本', PL => 'Polska', RO => 'România' ); }
+	/** `$GLOBALS['off_the_forms']`: countries taken off, which only the record that holds one is still offered. */
+	public static function options( $held = '' ) { return array_diff_key( self::every(), array_diff_key( array_flip( $GLOBALS['off_the_forms'] ?? array() ), array( $held => 1 ) ) ); }
+	public static function name_of( $id ) { return self::every()[ (string) $id ] ?? ''; }
 }
 /** The maker of a school's ID, told what to answer; its own suite is bin/test-people-keys.php. */
 class WPCPM_People_Keys {

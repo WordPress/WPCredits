@@ -1864,8 +1864,6 @@ ck( 'switched off, nobody may ask - not even a manager',
 ck( 'the tool reports itself off rather than unsynced',
     array( $tool->status_line(), $tool->is_ready() ), array( 'Switched off.', false ) );
 
-// Its settings are three cards of the Settings page of the Administrator Dashboard (bin/test-help-settings.php).
-ck( 'it keeps no setting of its own on its wp-admin screen', $tool->settings_keys(), array() );
 
 // A page announcing a switched-off feature is worse than a blank one; a manager still needs
 // to know why the page they are looking at is empty.

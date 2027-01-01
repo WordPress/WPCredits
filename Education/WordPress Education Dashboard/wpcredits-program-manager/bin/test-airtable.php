@@ -197,9 +197,8 @@ ck( 'the needle is folded with mb_strtolower(), not strtolower()',
 	"LOWER({Name}) = 'łódź'" );
 
 // The fourth argument (the final fix wave, item 4): the column's surrounding spaces trimmed by
-// Airtable's TRIM(), outside LOWER() when both are asked, and the value trimmed here, so the
-// duplicate finder's re-read asks for an address the way the scan grouped it without building a
-// formula of its own.
+// Airtable's TRIM(), outside LOWER() when both are asked, and the value trimmed here, so an
+// address is asked for the way it was grouped without building a formula of its own.
 ck( 'trim wraps the lowered field in TRIM(), trims and lowercases the needle, and still escapes a quote',
 	$airtable->formula_in( 'Email', array( " Ann.O'Neil@Example.ORG " ), true, true ),
 	"TRIM(LOWER({Email})) = 'ann.o\\'neil@example.org'" );

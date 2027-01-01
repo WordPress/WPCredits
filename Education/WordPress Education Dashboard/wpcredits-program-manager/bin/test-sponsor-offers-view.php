@@ -87,8 +87,6 @@ class WPCPM_Institution_Audit {
 	public static function record_sponsor( array $entry ) { $GLOBALS['audit'][] = $entry; return count( $GLOBALS['audit'] ); }
 }
 class WPCPM_Mentors_Sync { public static function is_record_id( $value ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}\z/', (string) $value ); } }
-/** Whether the companies' move to the site is complete. */
-class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => $GLOBALS['moved'] ); } }
 class WPCPM_Sponsors_Dashboard {
 	const FLASH = 'sponsor_dashboard';
 	public static function page_url() { return 'https://example.test/sponsor-dashboard/'; }
@@ -213,7 +211,6 @@ function here() {
 	foreach ( array( 'posts', 'pmeta', 'umeta', 'users', 'audit', 'slugs' ) as $empty ) { $GLOBALS[ $empty ] = array(); }
 	$GLOBALS['opts']     = array( 'date_format' => 'F j, Y' );
 	$GLOBALS['now']      = gmmktime( 10, 0, 0, 12, 22, 2026 );
-	$GLOBALS['moved']    = true;
 	$GLOBALS['next_id']  = 500;
 	$GLOBALS['uid']      = 9;
 	$GLOBALS['manage']   = array( 9 );
@@ -510,8 +507,8 @@ $list = page();
 $one  = claims_page( $ids['year'] );
 ck( 'only who manages the program: a sponsor, a student and a visitor see nothing', array_map( static function ( $uid ) use ( $ids ) { return page( array( ONE => (string) $ids['year'] ), $uid ) . page( array( ONE => (string) $ids['year'], PART => 'claims' ), $uid ) . page( array(), $uid ); }, array( 5, 20, 0 ) ), array( '', '', '' ) );
 ck( 'and their press is refused', array( has( press( $one, 'Void', true, 5 ), 'You do not have permission' ), Codes::counts( $ids['year'] )['void'] ), array( true, 1 ) );
-$GLOBALS['moved'] = false;
-ck( 'and only once the companies are on the site', array( View::shown(), page() ), array( false, '' ) );
+
+ck( 'the view has no switch to be off by', method_exists( 'WPCPM_Sponsor_Offers_View', 'shown' ), false );
 
 printf( $fails > 0 ? "\n%d FAILED (%d checks)\n" : "\nALL PASS (%2\$d checks)\n", $fails, $total );
 exit( $fails > 0 ? 1 : 0 );

@@ -332,9 +332,6 @@ class WPCPM_Settings {
 			// Roster import by institutions. Off until it has run on the pilot, since
 			// every import is a write to the shared base.
 			'import_enabled'                => false,
-			// Deleting from the Student Duplicate Finder. Off until a manager turns it on: every
-			// delete removes rows from the shared base (1.102.0).
-			'duplicate_delete_enabled'      => false,
 			// Days an invitation to join an institution's account is kept once it has
 			// lapsed, so a manager can still see who was invited and never came.
 			'invite_retention_days'         => 30,
@@ -396,9 +393,8 @@ class WPCPM_Settings {
 
 	/**
 	 * The settings each form saves, by the scope it posts: a card of the Settings page
-	 * (`WPCPM_Settings_Cards`), a tab of the Settings screen in wp-admin
-	 * (`WPCPM_Settings_Screen::tab_scope()`), or `tool:` and a tool's ID (`WPCPM_Tool::id()`) for the
-	 * settings that tool keeps on its own screen.
+	 * (`WPCPM_Settings_Cards`), or a tab of the Settings screen in wp-admin
+	 * (`WPCPM_Settings_Screen::tab_scope()`).
 	 *
 	 * `save()` given a scope reads that scope's settings and leaves every other setting as it was,
 	 * so the Save on one card cannot switch off a box, or reset a rule, that another card draws. Every
@@ -587,9 +583,6 @@ class WPCPM_Settings {
 			'people-record'              => array(
 				'people_on_site',
 			),
-			'tool:duplicate-finder'      => array(
-				'duplicate_delete_enabled',
-			),
 		);
 	}
 
@@ -763,7 +756,7 @@ class WPCPM_Settings {
 	/**
 	 * The hidden fields a settings form carries: for every setting of its scope, the fingerprint of
 	 * the value the page is drawn with (1.123.58). `WPCPM_Settings_Screen::open_settings_form()`
-	 * prints them, so a tab's form and a tool's Settings section carry them alike.
+	 * prints them, so a tab's form and a card's carry them alike.
 	 *
 	 * One field a setting rather than one fingerprint of the whole tab: a fingerprint of the tab can
 	 * say only that something changed since the page was drawn, and a save would then have to refuse
@@ -1232,7 +1225,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}

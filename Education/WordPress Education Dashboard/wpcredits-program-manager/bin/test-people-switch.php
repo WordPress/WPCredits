@@ -7,7 +7,7 @@
  *   said after its counts, and why it stopped short, are handed on with the answer.
  * - `off()` with the setting off writes nothing, unless a way back is owed: one cut short, or the setting turned off
  *   outside the switch after step 7, which it finishes as a way back. On, under the switch's lock and its marker, it
- *   puts back what step 6 kept (the Mentor Status Checker's Airtable setting and the scan's event), then the setting,
+ *   puts back what step 6 kept (the Mentor Status Checker's Airtable setting), then the setting,
  *   then one history row on the program, in that order; a refused row puts the setting back on, and step 6's values
  *   as they were, and says so. The kept stamps and the registrations are bin/test-people-way-back.php's.
  * - `switched_at()` is step 7's stamp, 0 when absent.
@@ -370,7 +370,6 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-audit.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-move-card.php';
-require_once __DIR__ . '/../includes/tools/class-wpcpm-duplicates-scan.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php';
 
 $fail   = 0;
@@ -454,6 +453,17 @@ function done_answer( $kept, $registrations, array $lines = array() ) {
 	return back_answer( $kept, $registrations, array_merge( $lines, array( SYNC_SENTENCE ) ) );
 }
 
+// A list of steps stored before the update may still name the scan that is gone: the way back reads it without a message.
+$raised = array();
+set_error_handler( static function ( $level, $message ) use ( &$raised ) { $raised[] = $message; return true; } );
+foreach ( array( 'names the scan' => array( 'checker_skip_airtable' => false, 'scan' => time() + 3600 ), 'does not name it' => array( 'checker_skip_airtable' => false ) ) as $label => $stored_kept ) {
+	fresh( array( 'people_on_site' => true, 'checker_skip_airtable' => true ), array( WPCPM_People_Switch::OPT_STEPS => array( 'kept' => $stored_kept ) ) );
+	ck( 'a stored list of steps that ' . $label . ': the way back runs to its end, books nothing and raises no message',
+		array( WPCPM_People_Switch::off( 3 ), WPCPM_Settings::get()['checker_skip_airtable'], WPCPM_People::on_site(), $GLOBALS['cron'], $raised ),
+		array( done_answer( 0, 0 ), false, false, array(), array() ) );
+}
+restore_error_handler();
+
 fresh();
 $off_while_off = WPCPM_People_Switch::off( 3 );
 ck( 'while off it answers zeros', $off_while_off, back_answer( 0, 0 ) );
@@ -472,10 +482,10 @@ $off_on = WPCPM_People_Switch::off( 3 );
 ck( 'while on, with no record and no registration, it answers zeros, and the line that says to run the students sync', $off_on, done_answer( 0, 0 ) );
 ck( 'under the switch\'s lock and its marker back, it puts back what step 6 kept, then turns the setting off, then writes the row, then takes the marker out: in that order',
     write_kinds(),
-    array( 'take:wpcpm_people_switch', 'option:wpcpm_people_switch_steps', 'patch:checker_skip_airtable=0', 'schedule:wpcpm_duplicates_scan', 'patch:people_on_site=0', 'row', 'option:wpcpm_people_switch_steps', 'release:wpcpm_people_switch' ) );
-ck( 'the checker\'s Airtable setting is as kept, the scan is on the clock at the kept time on the three-hour recurrence, and the setting is off',
+    array( 'take:wpcpm_people_switch', 'option:wpcpm_people_switch_steps', 'patch:checker_skip_airtable=0', 'patch:people_on_site=0', 'row', 'option:wpcpm_people_switch_steps', 'release:wpcpm_people_switch' ) );
+ck( 'the checker\'s Airtable setting is as kept, nothing is put on the clock, and the setting is off',
     array( WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], WPCPM_People::on_site() ),
-    array( false, array( 'wpcpm_duplicates_scan' => array( 'at' => $scan_at, 'every' => 'wpcpm_three_hours' ) ), false ) );
+    array( false, array(), false ) );
 ck( 'one row on the program: people_moved, the manager\'s ground for an Administrator, live, data to airtable, and its sentence',
     program_rows(),
     array(
@@ -496,22 +506,6 @@ ck( 'with nothing kept it turns the setting off and writes the row alone; for ac
     array( write_kinds(), $system_rows[0]['ground'] ?? '', $system_rows[0]['actor'] ?? -1 ),
     array( array( 'take:wpcpm_people_switch', 'option:wpcpm_people_switch_steps', 'patch:people_on_site=0', 'row', 'option:wpcpm_people_switch_steps', 'release:wpcpm_people_switch' ), 'system', 0 ) );
 
-// A kept scan time that has passed: the next time on the scan's three-hour recurrence after now.
-$past = time() - ( 7 * HOUR_IN_SECONDS ) - 600;
-fresh( array( 'people_on_site' => true ), array( WPCPM_People_Switch::OPT_STEPS => array( 'kept' => array( 'scan' => $past ) ) ) );
-$before_off = time();
-WPCPM_People_Switch::off( 3 );
-$next_at = $GLOBALS['cron']['wpcpm_duplicates_scan']['at'] ?? 0;
-ck( 'a kept scan time that has passed puts the scan at its next time on the recurrence: in the future, three-hour steps from the kept time',
-    array( $next_at > $before_off, $next_at - $before_off <= 3 * HOUR_IN_SECONDS, 0 === ( $next_at - $past ) % ( 3 * HOUR_IN_SECONDS ) ),
-    array( true, true, true ) );
-
-// A scan already on the clock is left as it is.
-fresh( array( 'people_on_site' => true ), array( WPCPM_People_Switch::OPT_STEPS => array( 'kept' => array( 'scan' => time() + 3600 ) ) ) );
-$GLOBALS['cron']['wpcpm_duplicates_scan'] = array( 'at' => time() + 60, 'every' => 'wpcpm_three_hours' );
-WPCPM_People_Switch::off( 3 );
-ck( 'a scan already on the clock is not booked twice', write_kinds(), array( 'take:wpcpm_people_switch', 'option:wpcpm_people_switch_steps', 'patch:people_on_site=0', 'row', 'option:wpcpm_people_switch_steps', 'release:wpcpm_people_switch' ) );
-
 // The row refused: the setting back on, step 6's values as they were, and the history's sentence.
 fresh(
 	array( 'people_on_site' => true, 'checker_skip_airtable' => true ),
@@ -522,7 +516,7 @@ $off_refused           = WPCPM_People_Switch::off( 3 );
 ck( 'the row refused: wpcpm_people_history with its sentence',
     array( is_wp_error( $off_refused ) ? $off_refused->get_error_code() : '', is_wp_error( $off_refused ) ? $off_refused->get_error_message() : '' ),
     array( 'wpcpm_people_history', $history_sentence ) );
-ck( 'and the setting is back on, the checker\'s setting as step 6 left it, the scan off the clock, and no row',
+ck( 'and the setting is back on, the checker\'s setting as step 6 left it, and no row',
     array( WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], program_rows() ),
     array( true, true, array(), array() ) );
 
@@ -534,7 +528,7 @@ fresh(
 $GLOBALS['ignore_patch'] = array( 'people_on_site' => false );
 $off_not_taken           = WPCPM_People_Switch::off( 3 );
 $GLOBALS['ignore_patch'] = array();
-ck( 'the setting\'s write not taken: wpcpm_people_switch_setting with its sentence; the setting on, the checker\'s setting and the scan as step 6 left them, no row, no marker, and the stamps where they were',
+ck( 'the setting\'s write not taken: wpcpm_people_switch_setting with its sentence; the setting on, the checker\'s setting as step 6 left it, no row, no marker, and the stamps where they were',
 	array( said( $off_not_taken ), WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], program_rows(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS ) ) ),
 	array( array( 'wpcpm_people_switch_setting', 'The setting could not be turned off, so the record stays on the site. Try again in a while.' ), true, true, array(), array(), array( 7, 'kept' ) ) );
 
@@ -606,7 +600,6 @@ $comparing     = 'Comparing with Airtable. This can take several minutes, and no
 $rebuilding    = 'Rebuilding the views. This can take about a minute.';
 $moved_message = 'The students\' and mentors\' record moved to the site.';
 $frozen_guard  = 'The students\' and mentors\' record was not moved: the record is not frozen. Run wp wpcredits people_freeze on first.';
-$GLOBALS['scan_at'] = time() + 5400;
 
 /** Stamps made by hand for steps not built here, so the switch reaches the steps after them. */
 function by_hand( array $steps ) {
@@ -618,7 +611,7 @@ function by_hand( array $steps ) {
 }
 
 /**
- * A site ready to switch: frozen, the scan on the clock, the given steps stamped by hand (2 and 3 by default), the
+ * A site ready to switch: frozen, the given steps stamped by hand (2 and 3 by default), the
  * guard passing, the compare clean, the views answering their counts; off a rehearsal copy, fetching screenshots.
  *
  * @param int[] $steps    The steps stamped by hand.
@@ -626,7 +619,6 @@ function by_hand( array $steps ) {
  */
 function ready( array $steps = array( 2, 3 ), array $settings = array() ) {
 	fresh( $settings, array( WPCPM_People_Switch::OPT_STEPS => by_hand( $steps ), WPCPM_People_Freeze::OPT => array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 ) ) );
-	$GLOBALS['cron']['wpcpm_duplicates_scan'] = array( 'at' => $GLOBALS['scan_at'], 'every' => 'wpcpm_three_hours' );
 	$GLOBALS['fill_answer']   = array( 'complete' => true, 'changed' => 0, 'new' => 0, 'gone' => 0, 'keys' => array( 'recRKEYNAMED00001' ), 'seconds' => 41 );
 	$GLOBALS['guard_answer']  = true;
 	$GLOBALS['views_answer']  = array( 'list' => true, 'rosters' => 12, 'mentors' => 9, 'accounts' => 140, 'refused' => array( 77 => 'wpcpm_people_views_account' ), 'cleared' => 2, 'seconds' => 3.25 );
@@ -730,7 +722,7 @@ function work_of( $step, array $writes ) {
 		1 => array( 'fill:compare' ),
 		4 => array( 'rebuild_all:switch' ),
 		5 => array( 'write_stamps:switch' ),
-		6 => array( 'patch:checker_skip_airtable=1', 'clear:wpcpm_duplicates_scan' ),
+		6 => array( 'patch:checker_skip_airtable=1' ),
 		7 => array( 'patch:people_on_site=1', 'row' ),
 	);
 	return count( array_intersect( $writes, $kinds[ $step ] ) );
@@ -764,7 +756,6 @@ ck( 'every condition passing, steps 2 and 3 stamped by hand: the lock, then each
 		'extend:wpcpm_people_switch',
 		'option:wpcpm_people_switch_steps',
 		'patch:checker_skip_airtable=1',
-		'clear:wpcpm_duplicates_scan',
 		'extend:wpcpm_people_switch',
 		'option:wpcpm_people_switch_steps',
 		'extend:wpcpm_people_switch',
@@ -795,7 +786,7 @@ ck( 'its lines: one a step, the views\' cleared count after step 4, then the ref
 		$step_sentence,
 		$next_line,
 	) );
-ck( 'the setting is on, the checker\'s Airtable setting on, the scan off the clock, and one people_moved row on the manager\'s ground, data to site, with its sentence',
+ck( 'the setting is on, the checker\'s Airtable setting on, and one people_moved row on the manager\'s ground, data to site, with its sentence',
 	array( WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], program_rows() ),
 	array( true, true, array(), array( array( 'kind' => 'people_moved', 'ground' => 'manager', 'evidence' => 'live', 'actor' => 3, 'data' => array( 'to' => 'site' ), 'message' => $moved_message ) ) ) );
 $steps_now = (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() );
@@ -810,7 +801,7 @@ ck( 'each step is stamped with its time, its actor and counts only: the compare\
 			5      => array( 'by' => 3, 'facts' => array( 'accounts' => 140, 'changed' => 0 ), 'at' => true ),
 			6      => array( 'by' => 3, 'facts' => array(), 'at' => true ),
 			7      => array( 'by' => 3, 'facts' => array(), 'at' => true ),
-			'kept' => array( 'checker_skip_airtable' => false, 'scan' => $GLOBALS['scan_at'] ),
+			'kept' => array( 'checker_skip_airtable' => false ),
 		),
 		array( 'at' ),
 		true,
@@ -954,32 +945,15 @@ switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client ) );
 $kept_then = get_option( WPCPM_People_Switch::OPT_STEPS )['kept'] ?? null;
 WPCPM_Lock::$held = array();
 switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client ) );
-ck( 'step 6 keeps checker_skip_airtable (false) and the scan\'s next time before it patches; killed after the patch and resumed, kept still holds false, not true',
+ck( 'step 6 keeps checker_skip_airtable (false) before it patches; killed after the patch and resumed, kept still holds false, not true',
 	array( $kept_then, get_option( WPCPM_People_Switch::OPT_STEPS )['kept'] ?? null, WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'] ),
-	array( array( 'checker_skip_airtable' => false, 'scan' => $GLOBALS['scan_at'] ), array( 'checker_skip_airtable' => false, 'scan' => $GLOBALS['scan_at'] ), true, array() ) );
+	array( array( 'checker_skip_airtable' => false ), array( 'checker_skip_airtable' => false ), true, array() ) );
 
 ready( array( 2, 3 ), array( 'checker_skip_airtable' => true ) );
-$GLOBALS['cron'] = array();
 switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client ) );
-ck( 'a checker already set and no scan on the clock: kept holds true and false, as they were',
+ck( 'a checker already set: kept holds true, as it was',
 	get_option( WPCPM_People_Switch::OPT_STEPS )['kept'] ?? null,
-	array( 'checker_skip_airtable' => true, 'scan' => false ) );
-
-// The scan's event: cleared at step 6 with the setting still off, and not booked again by any request after it.
-ready();
-$GLOBALS['rehearsal'] = true;
-switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client, 'stop_after' => 6 ) );
-WPCPM_Duplicates_Scan::register_cron();
-$after_six = array( WPCPM_People::on_site(), WPCPM_People_Freeze::holds(), $GLOBALS['cron'] );
-switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client, 'stop_after' => 7 ) );
-WPCPM_Duplicates_Scan::register_cron();
-$after_seven = array( WPCPM_People::on_site(), $GLOBALS['cron'] );
-ck( 'after step 6 (setting off, the record frozen) a request\'s register_cron() books no scan; after step 7 none either',
-	array( $after_six, $after_seven ),
-	array( array( false, true, array() ), array( true, array() ) ) );
-fresh();
-WPCPM_Duplicates_Scan::register_cron();
-ck( 'while the record is neither frozen nor on the site, register_cron() books it: the check above can fail', array_keys( $GLOBALS['cron'] ), array( 'wpcpm_duplicates_scan' ) );
+	array( 'checker_skip_airtable' => true ) );
 
 echo "\n=== run(): step 7 ===\n";
 
@@ -1350,7 +1324,7 @@ foreach ( token_get_all( (string) file_get_contents( __DIR__ . '/../includes/mod
 		$switch_calls[] = $token[1];
 	}
 }
-ck( 'the switch adds no hook and books nothing on a page load: its one booking is the way back\'s scan', $switch_calls, array( 'wp_schedule_event' ) );
+ck( 'the switch adds no hook and books nothing', $switch_calls, array() );
 
 echo "\n=== Step 2: the registrations of the freeze ===\n";
 
@@ -1932,8 +1906,6 @@ function abandon_order() {
 			$out[] = 'setting on';
 		} elseif ( 'patch:checker_skip_airtable=0' === $kind ) {
 			$out[] = 'checker back';
-		} elseif ( 'schedule:wpcpm_duplicates_scan' === $kind ) {
-			$out[] = 'scan back';
 		} elseif ( 0 === strpos( $kind, 'remove:' ) ) {
 			$out[] = 'removed';
 		} elseif ( 0 === strpos( $kind, 'meta:' ) && false !== strpos( $kind, WPCPM_Student_Registration::META_STATE ) ) {
@@ -1982,9 +1954,9 @@ $GLOBALS['log_meta'] = false;
 ck( 'steps 1 to 6 made, two registrations made into enrollments and one filed already: it answers what it did, and says each line as it goes',
 	array( part( $whole, 'abandoned' ), part( $whole, 'removed' ), part( $whole, 'waiting' ), part( $whole, 'sent' ), part( $whole, 'passed' ), part( $whole, 'lifted' ), part( $whole, 'lines' ), $GLOBALS['said'] ),
 	array( true, 2, 2, 1, array(), true, $four_lines, $four_lines ) );
-ck( 'the two values step 6 changed are as they were before it: the checker reads Airtable, the scan is on the clock at its kept time',
+ck( 'what step 6 changed is as it was before it: the checker reads Airtable, and nothing is put on the clock',
 	array( WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'] ),
-	array( false, array( 'wpcpm_duplicates_scan' => array( 'at' => $GLOBALS['scan_at'], 'every' => 'wpcpm_three_hours' ) ) ) );
+	array( false, array() ) );
 ck( 'both enrollments are removed by their keys, as the account that abandons, and marked so with nothing else of them changed; no other enrollment is touched, none is deleted',
 	array( $GLOBALS['enr_removes'], store_changes( $store_before ), $GLOBALS['deleted_posts'] ),
 	array( array( array( $key_a, 3 ), array( $key_b, 3 ) ), array( array( $key_a => array( 'removed' => true ), $key_b => array( 'removed' => true ) ), 0 ), array() ) );
@@ -1995,9 +1967,9 @@ ck( 'the freeze is lifted as an abandon, one email went, the registered already 
 	array( WPCPM_People_Freeze::holds(), $GLOBALS['mailed'], program_rows() ),
 	array( false, array( array( 'padure@example.org', $already_mail ) ), array( $lift_row, program_row( 'people_moved', array( 'abandoned' => true ), $gone_message ) ) ) );
 ck( 'the steps\' option is gone, and the lock is let go', array( array_key_exists( WPCPM_People_Switch::OPT_STEPS, $GLOBALS['opts'] ), WPCPM_Lock::$held ), array( false, array() ) );
-ck( 'in this order: its marker, the checker\'s setting and the scan, each enrollment removed and then its registration put back, the freeze and its row, the email, the row of the abandon last, then the steps deleted',
+ck( 'in this order: its marker, the checker\'s setting, each enrollment removed and then its registration put back, the freeze and its row, the email, the row of the abandon last, then the steps deleted',
 	abandon_order(),
-	array( 'lock', 'steps', 'checker back', 'scan back', 'removed', 'waiting', 'removed', 'waiting', 'freeze', 'row', 'mail', 'row', 'steps', 'unlock' ) );
+	array( 'lock', 'steps', 'checker back', 'removed', 'waiting', 'removed', 'waiting', 'freeze', 'row', 'mail', 'row', 'steps', 'unlock' ) );
 ck( 'the lock is held on after each registration and after each email', count( array_keys( write_kinds(), 'extend:wpcpm_people_switch', true ) ), 3 );
 $whole_said = json_encode( array( part( $whole, 'lines' ), program_rows() ), JSON_UNESCAPED_UNICODE );
 ck( 'no line and no row holds a name, an address or a key', array( strpos( $whole_said, chr( 64 ) ), strpos( $whole_said, 'Łąkowe' ), strpos( $whole_said, 'Pădure' ), strpos( $whole_said, $key_a ) ), array( false, false, false, false ) );
@@ -2360,7 +2332,6 @@ function abandoned_twice( $client, array $people, $when, $before = null ) {
 			'on site'  => WPCPM_People::on_site(),
 			'frozen'   => WPCPM_People_Freeze::holds(),
 			'checker'  => WPCPM_Settings::get()['checker_skip_airtable'],
-			'scan'     => ( $GLOBALS['cron']['wpcpm_duplicates_scan']['at'] ?? 0 ) === $GLOBALS['scan_at'],
 			'states'   => array( reg_state_now( $a ), reg_state_now( $b ), reg_state_now( $d ) ),
 			'live'     => array( empty( $GLOBALS['enr'][ $keys[0] ]['removed'] ), empty( $GLOBALS['enr'][ $keys[1] ]['removed'] ) ),
 			'locks'    => WPCPM_Lock::$held,
@@ -2375,7 +2346,7 @@ $once_each = array(
 	'put back' => array( 1, 1 ),
 	'mailed'   => array( array( 'padure@example.org', $already_mail ) ),
 	'history'  => array( $lift_message, $gone_message ),
-	'site'     => array( 'steps' => false, 'on site' => false, 'frozen' => false, 'checker' => false, 'scan' => true, 'states' => array( 'waiting', 'waiting', 'already' ), 'live' => array( false, false ), 'locks' => array() ),
+	'site'     => array( 'steps' => false, 'on site' => false, 'frozen' => false, 'checker' => false, 'states' => array( 'waiting', 'waiting', 'already' ), 'live' => array( false, false ), 'locks' => array() ),
 );
 $newest_row = static function () {
 	$ids = array_keys( $GLOBALS['posts'] );
@@ -2398,7 +2369,6 @@ $after_whole_row = static function ( $message ) use ( $newest_row ) {
 $kill_points = array(
 	'after its marker'                                         => static function ( $entry ) { return array( 'option', 'wpcpm_people_switch_steps' ) === $entry; },
 	'after the checker\'s setting is back'                     => static function ( $entry ) { return 'patch' === $entry[0] && array_key_exists( 'checker_skip_airtable', $entry[1] ); },
-	'after the scan is back'                                   => static function ( $entry ) { return 'schedule' === $entry[0]; },
 	'after the first enrollment is removed'                    => static function ( $entry ) { return 'remove' === $entry[0]; },
 	'inside the first registration\'s way back, at its state'  => static function ( $entry ) { return 'meta' === $entry[0] && false !== strpos( $entry[1], WPCPM_Student_Registration::META_STATE ); },
 	'after the first registration is back'                     => static function ( $entry ) { return 'meta' === $entry[0] && false !== strpos( $entry[1], WPCPM_Student_Registration::META_OUTCOME ); },
@@ -2454,15 +2424,15 @@ $from_seven                 = abandon_run();
 $GLOBALS['log_meta']        = false;
 ck( 'the switch killed inside step 7 after the setting and before its row: the setting on, the step not stamped, its marker there, no row',
 	$seven_state, array( true, false, true, array() ) );
-ck( 'it is abandoned: the same four lines, the setting off at the end, the checker\'s setting and the scan as before step 6, both enrollments removed and both registrations waiting, the freeze lifted',
-	array( part( $from_seven, 'lines' ), WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], ( $GLOBALS['cron']['wpcpm_duplicates_scan']['at'] ?? 0 ) === $GLOBALS['scan_at'], array( ! empty( $GLOBALS['enr'][ $key_a ]['removed'] ), ! empty( $GLOBALS['enr'][ $key_b ]['removed'] ) ), array( reg_state_now( $ab_a ), reg_state_now( $ab_b ) ), WPCPM_People_Freeze::holds(), array_key_exists( WPCPM_People_Switch::OPT_STEPS, $GLOBALS['opts'] ) ),
-	array( $four_lines, false, false, true, array( true, true ), array( 'waiting', 'waiting' ), false, false ) );
+ck( 'it is abandoned: the same four lines, the setting off at the end, the checker\'s setting as before step 6, both enrollments removed and both registrations waiting, the freeze lifted',
+	array( part( $from_seven, 'lines' ), WPCPM_People::on_site(), WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], array( ! empty( $GLOBALS['enr'][ $key_a ]['removed'] ), ! empty( $GLOBALS['enr'][ $key_b ]['removed'] ) ), array( reg_state_now( $ab_a ), reg_state_now( $ab_b ) ), WPCPM_People_Freeze::holds(), array_key_exists( WPCPM_People_Switch::OPT_STEPS, $GLOBALS['opts'] ) ),
+	array( $four_lines, false, false, array(), array( true, true ), array( 'waiting', 'waiting' ), false, false ) );
 ck( 'the history says the setting went back to Airtable, then the lift, then one row of the abandon',
 	program_rows(),
 	array( program_row( 'people_moved', array( 'to' => 'airtable' ), $back_message ), $lift_row, program_row( 'people_moved', array( 'abandoned' => true ), $gone_message ) ) );
 ck( 'the setting is put back first, under the lock and after the abandon\'s marker, its row right after it and step 7\'s marker taken out; then everything else, in the order of any abandon',
 	abandon_order(),
-	array( 'lock', 'steps', 'setting off', 'row', 'steps', 'checker back', 'scan back', 'removed', 'waiting', 'removed', 'waiting', 'freeze', 'row', 'mail', 'row', 'steps', 'unlock' ) );
+	array( 'lock', 'steps', 'setting off', 'row', 'steps', 'checker back', 'removed', 'waiting', 'removed', 'waiting', 'freeze', 'row', 'mail', 'row', 'steps', 'unlock' ) );
 
 list( $ab_a, $ab_b, $ab_d ) = sitting_killed_at_seven( $client, $three_people, array( 'padure@example.org' ), $after_its_row );
 $rows_at_kill               = array_column( program_rows(), 'message' );
@@ -2634,7 +2604,7 @@ echo "\n=== The switch waits for an abandon that was begun ===\n";
 // An abandon stopped four ways, each leaving its marker with the setting off.
 $begun_stops = array(
 	'killed after it put back what step 6 kept'    => static function () {
-		$GLOBALS['kill_when'] = static function ( $entry ) { return 'schedule' === $entry[0]; };
+		$GLOBALS['kill_when'] = static function ( $entry ) { return 'patch' === $entry[0] && isset( $entry[1]['checker_skip_airtable'] ) && false === $entry[1]['checker_skip_airtable']; };
 	},
 	'killed after it removed step 2\'s enrollments' => static function () {
 		$GLOBALS['kill_before'] = static function ( $name, $value ) { return WPCPM_People_Freeze::OPT === $name && null === $value; };
@@ -2761,7 +2731,7 @@ ck( 'an abandon killed after it put the setting back off, the freeze then lifted
 // An abandon begun with the setting on, killed at three places after it put the setting back: the switch waits for it too.
 $begun_on_stops = array(
 	'after the setting is back off'   => array( $setting_put_back, null ),
-	'after what step 6 kept is back'  => array( static function ( $entry ) { return 'schedule' === $entry[0]; }, null ),
+	'after what step 6 kept is back'  => array( static function ( $entry ) { return 'patch' === $entry[0] && isset( $entry[1]['checker_skip_airtable'] ) && false === $entry[1]['checker_skip_airtable']; }, null ),
 	'after the removals'              => array( null, static function ( $name, $value ) { return WPCPM_People_Freeze::OPT === $name && null === $value; } ),
 );
 foreach ( $begun_on_stops as $stop_label => $stop ) {
@@ -2928,7 +2898,7 @@ ck( 'the freeze no longer holds, and the sitting is set aside: no step stamped, 
 	array( false, array(), array( 'earlier' ) ) );
 ck( 'in this order: the marker, step 6\'s values, the setting off and its row, the registrations back, the email, the freeze and its row, then the sitting set aside',
 	abandon_order(),
-	array( 'lock', 'steps', 'checker back', 'scan back', 'setting off', 'row', 'waiting', 'waiting', 'mail', 'freeze', 'row', 'steps', 'unlock' ) );
+	array( 'lock', 'steps', 'checker back', 'setting off', 'row', 'waiting', 'waiting', 'mail', 'freeze', 'row', 'steps', 'unlock' ) );
 $wb_said = json_encode( array( $wb, program_rows(), get_option( WPCPM_People_Switch::OPT_STEPS ) ), JSON_UNESCAPED_UNICODE );
 ck( 'no line, no row and nothing set aside holds a name or an address', array( strpos( $wb_said, chr( 64 ) ), strpos( $wb_said, 'Łąkowe' ), strpos( $wb_said, 'Pădure' ) ), array( false, false, false ) );
 
@@ -3049,14 +3019,14 @@ $outside_state                         = array(
 	WPCPM_People_Switch::cut_short(),
 	outside_now(),
 	WPCPM_Settings::get()['checker_skip_airtable'],
-	isset( $GLOBALS['cron']['wpcpm_duplicates_scan'] ),
+	$GLOBALS['cron'],
 );
 $GLOBALS['log_meta'] = true;
 $outside             = back_run();
 $GLOBALS['log_meta'] = false;
 $outside_list        = WPCPM_People_Switch::earlier();
 ck( 'the setting off, steps 1 to 7 stamped and no marker: turned off outside the switch, nothing cut short, the Airtable tools still retired',
-	$outside_state, array( false, false, true, true, false ) );
+	$outside_state, array( false, false, true, true, array() ) );
 ck( 'off() finishes it as a way back: both registrations back, the one filed as registered already told, the sitting\'s freeze lifted, the same lines a way back says',
 	array( $outside, reg_state_now( $wb_a ), reg_state_now( $wb_b ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds() ),
 	array( done_answer( 0, 2, array( 'Registered already email sent: 1.', $way_back_lifted ) ), 'waiting', 'waiting', array( array( 'padure@example.org', $already_mail ) ), false ) );
@@ -3064,8 +3034,8 @@ ck( '   the history: the move to the site, the way back to Airtable, then the li
 	program_rows(),
 	array( program_row( 'people_moved', array( 'to' => 'site' ), $moved_message ), program_row( 'people_moved', array( 'to' => 'airtable' ), $back_message ), $back_lift_row ) );
 ck( '   what step 6 kept put back, the setting never written, and the sitting set aside with the way back\'s marker',
-	array( WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron']['wpcpm_duplicates_scan']['at'] ?? null, WPCPM_People::on_site(), option_keys(), count( $outside_list ), array_keys( (array) ( $outside_list[0]['back'] ?? array() ) ), $outside_list[0]['back']['by'] ?? null, outside_now() ),
-	array( false, $GLOBALS['scan_at'], false, array( 'earlier' ), 1, array( 'at', 'by', 'kept' ), 3, false ) );
+	array( WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], WPCPM_People::on_site(), option_keys(), count( $outside_list ), array_keys( (array) ( $outside_list[0]['back'] ?? array() ) ), $outside_list[0]['back']['by'] ?? null, outside_now() ),
+	array( false, array(), false, array( 'earlier' ), 1, array( 'at', 'by', 'kept' ), 3, false ) );
 $outside_stamped = array_values( array_filter( array_keys( (array) ( $outside_list[0]['steps'] ?? array() ) ), 'is_int' ) );
 sort( $outside_stamped );
 ck( '   the sitting set aside holds step 4\'s marker with the stamps and step 6\'s values',
@@ -3073,7 +3043,7 @@ ck( '   the sitting set aside holds step 4\'s marker with the stamps and step 6\
 	array( true, array( 1, 2, 3, 4, 5, 6, 7 ), true ) );
 ck( '   in this order: step 6\'s values, the marker, the row, the registrations back, the email, the freeze and its row, then the sitting set aside; no write of the setting',
 	abandon_order(),
-	array( 'lock', 'checker back', 'scan back', 'steps', 'row', 'waiting', 'waiting', 'mail', 'freeze', 'row', 'steps', 'unlock' ) );
+	array( 'lock', 'checker back', 'steps', 'row', 'waiting', 'waiting', 'mail', 'freeze', 'row', 'steps', 'unlock' ) );
 $GLOBALS['writes'] = array();
 ck( '   called again: zeros, and nothing written', array( back_run(), $GLOBALS['writes'] ), array( back_answer( 0, 0 ), array() ) );
 
@@ -3084,8 +3054,8 @@ $GLOBALS['refuse_row']                 = true;
 $outside_refused                       = back_run();
 $GLOBALS['refuse_row']                 = false;
 ck( 'turned off outside the switch, the way back\'s row refused: the history\'s sentence; the Airtable tools as step 6 left them, no marker, nobody told, both registrations still written, the freeze holding, the steps kept',
-	array( said( $outside_refused ), WPCPM_Settings::get()['checker_skip_airtable'], isset( $GLOBALS['cron']['wpcpm_duplicates_scan'] ), WPCPM_People_Switch::cut_short(), outside_now(), $GLOBALS['mailed'], reg_state_now( $wb_a ), WPCPM_People_Freeze::holds(), stamped(), program_rows() === array( program_row( 'people_moved', array( 'to' => 'site' ), $moved_message ) ) ),
-	array( array( 'wpcpm_people_history', $history_sentence ), true, false, false, true, array(), 'written', true, array( 1, 2, 3, 4, 5, 6, 7 ), true ) );
+	array( said( $outside_refused ), WPCPM_Settings::get()['checker_skip_airtable'], $GLOBALS['cron'], WPCPM_People_Switch::cut_short(), outside_now(), $GLOBALS['mailed'], reg_state_now( $wb_a ), WPCPM_People_Freeze::holds(), stamped(), program_rows() === array( program_row( 'people_moved', array( 'to' => 'site' ), $moved_message ) ) ),
+	array( array( 'wpcpm_people_history', $history_sentence ), true, array(), false, true, array(), 'written', true, array( 1, 2, 3, 4, 5, 6, 7 ), true ) );
 ck( '   the next call finishes it',
 	array( back_run(), option_keys(), WPCPM_People_Freeze::holds() ),
 	array( done_answer( 0, 2, array( 'Registered already email sent: 1.', $way_back_lifted ) ), array( 'earlier' ), false ) );

@@ -72,10 +72,12 @@ class WPCPM_Settings_Choices {
 	public static function manager_accounts() { $o = array(); foreach ( $GLOBALS['managers'] as $id ) { $o[ $id ] = get_userdata( $id )->display_name; } return $o; }
 }
 
+// `$GLOBALS['off']`: one an Administrator added and took off the forms, which has its name still.
+$GLOBALS['off'] = array();
 class WPCPM_Countries {
 	public static function all() { return $GLOBALS['countries']; }
 	public static function options() { $o = array(); foreach ( $GLOBALS['countries'] as $id => $row ) { $o[ $id ] = $row['name']; } natcasesort( $o ); return $o; }
-	public static function name_of( $id ) { return isset( $GLOBALS['countries'][ $id ] ) ? $GLOBALS['countries'][ $id ]['name'] : ''; }
+	public static function name_of( $id ) { return $GLOBALS['countries'][ $id ]['name'] ?? $GLOBALS['off'][ $id ] ?? ''; }
 }
 
 $fixture = json_decode( file_get_contents( __DIR__ . '/fixtures/institutions-index-seed.json' ), true );
@@ -99,6 +101,8 @@ function check( $label, $ok ) {
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+function get_option( $k, $d = false ) { return $d; }
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 
 $keys = array( 'africa', 'asia', 'europe', 'latin-america', 'middle-east', 'north-america', 'oceania' );
@@ -330,6 +334,17 @@ WPCPM_Institution_Areas::render_fields();
 check( 'render: with no country of its own and none moved, the heads say that', array( 'None', 'Every country is in its usual region' ) === array_column( array_values( lists( (string) ob_get_clean() ) ), 1 ) );
 check( 'render: with nothing assigned it says so, and draws no empty row of countries', false !== strpos( $html, 'No Administrator has an area yet.' ) && false === strpos( $html, '<div class="wpcpm-settings__row"></div>' ) );
 unset( $GLOBALS['countries']['recXXXXXXXXXXXXXX'] );
+
+// One an Administrator added, gave an Administrator of its own and took off the forms since: schools still have it.
+$kept_settings  = $GLOBALS['settings'] ?? array();
+$GLOBALS['off'] = array( 'recSITE0000000001' => 'Exampleland' );
+$GLOBALS['settings']['institution_areas'] = array( 'countries' => array( 'recSITE0000000001' => 11 ), 'regions' => array() );
+ob_start();
+WPCPM_Institution_Areas::render_fields();
+$drawn = ob_get_clean();
+check( 'render: a country taken off the forms can still be given to another Administrator, or to nobody', array( false !== strpos( $drawn, 'institution_areas[countries][recSITE0000000001]' ), substr_count( $drawn, 'Exampleland' ) > 1 ) === array( true, true ) );
+$GLOBALS['off']      = array();
+$GLOBALS['settings'] = $kept_settings;
 
 echo $failures ? "{$failures} of {$checks} checks failed\n" : "All {$checks} checks passed\n";
 exit( $failures ? 1 : 0 );

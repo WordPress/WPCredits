@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws the Track Builder's list.
  *
- * Separated from the tool for the reason the Student Duplicate Finder's screen is: the tool
- * answers presses and the screen prints, so a change to the wording never touches a handler.
+ * Separated from the tool so that the tool
+ * answers presses and the screen prints, and a change to the wording never touches a handler.
  * Everything printed here arrives ready in the row (`WPCPM_Track_Builder::rows()`), so this class
  * asks nothing of the store and nothing of Airtable.
  */

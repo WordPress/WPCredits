@@ -974,6 +974,7 @@ if ( ! class_exists( 'WPCPM_Manager_Booking' ) ) {
 		public static function url_for( $user_id ) { return ''; }
 	}
 }
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 

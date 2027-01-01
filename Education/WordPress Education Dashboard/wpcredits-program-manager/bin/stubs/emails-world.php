@@ -294,6 +294,9 @@ class WPCPM_Administrators_Dashboard {
 	public static function view_url( $view = 'overview' ) { return '' === self::page_url() || 'overview' === $view ? self::page_url() : self::page_url() . '?wpcpm_view=' . $view; }
 	public static function is_view( $view ) { return 'emails' === $view ? WPCPM_Emails_View::shown() : in_array( $view, array( 'settings', 'students', 'mentors', 'sponsors' ), true ); }
 	public static function show_arg( $view ) { return 'emails' === $view ? WPCPM_Emails_View::ARG_SHOW : ''; }
+	// Where the Sponsors screen's links lead, the dashboard having its page.
+	public static function sponsor_application_url( $id ) { return self::page_url() . '?wpcpm_sapp_id=' . (int) $id . '#wpcpm-sponsor-application-' . (int) $id; }
+	public static function asked_card_url( $card ) { return self::page_url() . '?wpcpm_card=' . $card . '#wpcpm-' . $card; }
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
 }
 class WPCPM_Students_Dashboard {

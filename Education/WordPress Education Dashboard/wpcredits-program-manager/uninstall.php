@@ -194,6 +194,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-activation.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-acknowledgement.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-countries-added.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-countries.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-index.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-test-institutions.php';
@@ -311,7 +312,6 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-event-list.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-report-screen.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-manager-booking.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsors-migration.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsors-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-offers.php';
@@ -366,12 +366,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-ch
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-checker-runner.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-checker-slack.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-mentor-checker.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-duplicate-rules.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-duplicates-scan.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-duplicate-vault.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-duplicate-delete.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-duplicate-finder.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-builder-screen.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-builder.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tools/class-wpcpm-track-editor-screen.php';
@@ -437,6 +432,43 @@ delete_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED );
 // the Registrations tab's Not confirmed yet view and the deletion of the unconfirmed going with the setting off.
 delete_option( WPCPM_Student_Registration::OPT_UNCONFIRMED );
 WPCPM_Tools::uninstall();
+// The copies of rows deleted as duplicates, sealed cells and log entries together, with the daily event that erased
+// them, and what finding and deleting them kept: the two other events, the report, the state and the locks. All by
+// name, since what wrote most of them is gone from the plugin.
+foreach ( get_posts(
+	array(
+		'post_type'        => 'wpcpm_dup_copy',
+		'post_status'      => 'any',
+		'numberposts'      => -1,
+		'fields'           => 'ids',
+		'suppress_filters' => true,
+	)
+) as $wpcpm_copy ) {
+	wp_delete_post( (int) $wpcpm_copy, true );
+}
+wp_clear_scheduled_hook( 'wpcpm_duplicates_purge' );
+wp_clear_scheduled_hook( 'wpcpm_duplicates_scan' );
+wp_clear_scheduled_hook( 'wpcpm_duplicates_tick' );
+delete_option( 'wpcpm_duplicates_state' );
+delete_option( 'wpcpm_duplicates_report' );
+delete_option( 'wpcpm_duplicates_last_scan' );
+delete_option( 'wpcpm_duplicates_last_error' );
+delete_option( 'wpcpm_duplicates_lock' );
+delete_option( 'wpcpm_duplicates_delete_lock' );
+// What the sponsors' earlier move onto the site kept, and what the sync before it left on a site that never made the
+// move: its report and lock, the wait between its runs, and the six options and two events of the sync. The held
+// index and team go with the sponsors' store.
+delete_option( 'wpcpm_sponsors_migrated' );
+delete_option( 'wpcpm_sponsors_migrate_lock' );
+delete_transient( 'wpcpm_sponsors_migrating' );
+delete_option( 'wpcpm_sponsors_state' );
+delete_option( 'wpcpm_sponsors_report' );
+delete_option( 'wpcpm_sponsors_last_sync' );
+delete_option( 'wpcpm_sponsors_last_error' );
+delete_option( 'wpcpm_sponsors_lock' );
+delete_option( 'wpcpm_sponsors_sync_shrink' );
+wp_clear_scheduled_hook( 'wpcpm_sponsors_daily' );
+wp_clear_scheduled_hook( 'wpcpm_sponsors_sync_tick' );
 WPCPM_Roles::unregister();
 
 delete_option( WPCPM_Settings::OPT_NAME );
@@ -459,6 +491,8 @@ delete_option( WPCPM_Resources_Store::OPTION );
 delete_option( WPCPM_Resources_Store::LOCK );
 // The languages Administrators added to the forms.
 delete_option( WPCPM_Spoken_Languages::OPTION );
+// The countries Administrators added to the forms.
+delete_option( WPCPM_Countries_Added::OPTION );
 
 // A student's last report save, last Airtable edit and "we've already talked" stamp.
 delete_metadata( 'user', 0, WPCPM_Student_Activity::META_REPORT, '', true );

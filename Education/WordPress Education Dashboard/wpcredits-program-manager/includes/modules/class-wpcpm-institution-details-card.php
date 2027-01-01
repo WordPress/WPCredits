@@ -526,7 +526,7 @@ class WPCPM_Institution_Details_Card {
 
 		if ( 'country' === $type ) {
 			$spec['current'] = is_string( $typed ) ? $typed : (string) $value;
-			$spec['options'] = array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + WPCPM_Countries::options();
+			$spec['options'] = array( '' => __( 'Choose a country', 'wpcredits-program-manager' ) ) + WPCPM_Countries::options( (string) $value );
 			/* translators: Shown in the empty country field, which takes typing. */
 			$spec['find'] = __( 'Type to find your country', 'wpcredits-program-manager' );
 			$spec['none'] = __( 'No country has that name.', 'wpcredits-program-manager' );

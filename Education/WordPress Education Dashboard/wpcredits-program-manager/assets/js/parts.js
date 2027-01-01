@@ -70,7 +70,7 @@
 	var PANEL = '[data-wpcpm-panel], .wpcpm-ui-list__form';
 	var FILE = '.wpcpm-ui-file';
 	var PICKS = 'form[data-wpcpm-pick-submits]';
-	var SCROLLS = '[data-wpcpm-scrolls], .wpcpm-settings__scroll, .wpcpm-duplicates__scroll';
+	var SCROLLS = '[data-wpcpm-scrolls], .wpcpm-settings__scroll';
 	// How long after a pick a further pick sends nothing, in ms: longer than a double press, shorter than a reader's wait.
 	var PICK_AGAIN = 4000;
 	// The submit this script is posting itself, so its own submit event is let through.

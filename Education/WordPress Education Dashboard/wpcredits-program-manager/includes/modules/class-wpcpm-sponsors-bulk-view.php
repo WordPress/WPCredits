@@ -25,12 +25,12 @@ final class WPCPM_Sponsors_Bulk_View extends WPCPM_Bulk_Screen {
 	const ENGINE = 'WPCPM_Sponsors_Bulk';
 
 	/**
-	 * The companies' record is the site's own once their move is complete, whatever the students' and the mentors' does.
+	 * The companies' record is the site's own, whatever the students' and the mentors' does.
 	 *
 	 * @return bool
 	 */
 	protected static function keeps_record(): bool {
-		return WPCPM_Sponsors_View::shown();
+		return true;
 	}
 
 	/**
@@ -55,7 +55,6 @@ final class WPCPM_Sponsors_Bulk_View extends WPCPM_Bulk_Screen {
 			'nothing' => __( 'Nothing to do for the companies you selected', 'wpcredits-program-manager' ),
 			'table'   => __( 'The companies you selected', 'wpcredits-program-manager' ),
 			'gone'    => __( 'That page is out of date, so nothing was done. Select the companies again.', 'wpcredits-program-manager' ),
-			'off'     => __( 'Companies are changed here only once the sponsors have moved to the site.', 'wpcredits-program-manager' ),
 		);
 	}
 

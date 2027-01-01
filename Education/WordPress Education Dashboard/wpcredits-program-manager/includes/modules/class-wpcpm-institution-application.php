@@ -1034,9 +1034,10 @@ class WPCPM_Institution_Application {
 	 *
 	 * @param string $column Airtable column name, or a site answer's key.
 	 * @param mixed  $raw    Posted value.
+	 * @param string $held   The country the record holds, where a record is corrected (`WPCPM_Countries::options()`).
 	 * @return array{ok:bool,value:mixed,problem:string}
 	 */
-	public static function clean( $column, $raw ) {
+	public static function clean( $column, $raw, $held = '' ) {
 		$fields = self::fields();
 		$spec   = isset( $fields[ $column ] ) ? $fields[ $column ] : null;
 
@@ -1063,7 +1064,7 @@ class WPCPM_Institution_Application {
 			// Validated against the map the select was drawn from, not against the shape of a
 			// record ID: a well-formed ID for a record in another table would otherwise be
 			// stored as this institution's country and fail at the create.
-			$options = WPCPM_Countries::options();
+			$options = WPCPM_Countries::options( $held );
 
 			return isset( $options[ $id ] ) ? self::accept( $id ) : self::refuse( 'bad_choice' );
 		}

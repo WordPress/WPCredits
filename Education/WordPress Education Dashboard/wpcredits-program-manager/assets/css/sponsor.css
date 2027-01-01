@@ -268,12 +268,29 @@
  * and a link to each. assets/js/forms.js moves the focus to it on load.
  */
 .wpcpm-errors {
+	--wpcpm-said: var( --wpc-red, #cc1818 );
+	--wpcpm-said-sign: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9 9l6 6M15 9l-6 6'/%3E%3C/svg%3E" );
 	background: var( --wpc-red-tint, #fff6f5 );
 	border: 1px solid var( --wpc-red-border, #daa39b );
 	border-radius: 2px;
 	color: var( --wpc-ink, #1e1e1e );
 	margin: 0 0 1.5em;
 	padding: 12px 16px;
+	padding-inline-start: 48px;
+	position: relative;
+}
+
+/* The sign of what was refused, for the eye only, as an outcome has it (parts.css). */
+.wpcpm-errors::before {
+	-webkit-mask: var( --wpcpm-said-sign ) center / contain no-repeat;
+	background: var( --wpcpm-said );
+	content: "";
+	height: 20px;
+	inset-block-start: 14px;
+	inset-inline-start: 16px;
+	mask: var( --wpcpm-said-sign ) center / contain no-repeat;
+	position: absolute;
+	width: 20px;
 }
 
 /* Clear of the line above, its focus outline included. The other dashboards' sheets hold the rule above too. */
@@ -281,7 +298,7 @@
 	margin-top: 1.25em;
 }
 
-.wpcpm-errors__title {
+.wpcpm-errors .wpcpm-errors__title.wpcpm-errors__title {
 	font-size: 16px;
 	margin: 0 0 0.5em;
 }

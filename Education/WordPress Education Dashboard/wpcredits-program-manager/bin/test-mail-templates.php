@@ -266,6 +266,15 @@ class WPCPM_Sponsors_Dashboard {
 class WPCPM_Administrators_Dashboard {
 	public static function card_url( $card, $item = '' ) { require_once __DIR__ . '/stubs/card-url.php'; return wpcpm_test_card_url( self::page_url(), $card, $item ); }
 	public static function page_url() { return 'https://example.test/administrator-dashboard/'; }
+	// Where the Sponsors screen's links lead, the dashboard having its page, as the real class writes each.
+	const ARG_SPONSOR = 'wpcpm_sponsor';
+	public static function is_view( $view ) { return in_array( $view, array( 'sponsors', 'sponsor-offers' ), true ); }
+	public static function view_url( $view = 'overview' ) { return 'overview' === $view ? self::page_url() : self::page_url() . '?wpcpm_view=' . $view; }
+	public static function sponsor_application_url( $id ) { return self::page_url() . '?wpcpm_sapp_id=' . (int) $id . '#wpcpm-sponsor-application-' . (int) $id; }
+	public static function asked_card_url( $card ) { return self::page_url() . '?wpcpm_card=' . $card . '#wpcpm-' . $card; }
+}
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $n ) { return abs( (int) $n ); }
 }
 
 $fails = 0;
@@ -1578,9 +1587,9 @@ ck(
 	array( array( 'mentor-course-reminder', 'mentor-closing-reminder' ), wp_date( 'F j, Y', ( new DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+14 days' )->getTimestamp() ) )
 );
 ck(
-	'a sponsor\'s uploaded agreement links the agreements that wait, as its email does, and a sponsor application the application itself: on the Sponsors screen until that screen has moved',
+	'a sponsor\'s uploaded agreement links the agreements that wait, as its email does, and a sponsor application the application itself: on the Administrator Dashboard, the screen having moved there with the dashboard\'s page',
 	array( WPCPM_Mail_Templates::example_values( 'sponsor-agreement-received' )['queue_link'], WPCPM_Mail_Templates::example_values( 'sponsor-application' )['queue_link'] ),
-	array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue#wpcpm-sponsor-agreements', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&wpcpm_sapp_id=42' )
+	array( 'https://example.test/administrator-dashboard/?wpcpm_card=sponsor-agreements#wpcpm-sponsor-agreements', 'https://example.test/administrator-dashboard/?wpcpm_sapp_id=42#wpcpm-sponsor-application-42' )
 );
 
 echo "\n=== Built once a request for each language ===\n";

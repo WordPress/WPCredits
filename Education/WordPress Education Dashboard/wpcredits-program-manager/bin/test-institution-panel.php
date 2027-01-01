@@ -314,6 +314,7 @@ if ( ! class_exists( 'WPCPM_Mentors_Sync' ) ) {
 }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 
 if ( ! class_exists( 'WPCPM_Institution_Policy' ) ) {
@@ -2709,17 +2710,14 @@ foreach ( glob( WPCPM_PLUGIN_DIR . 'assets/css/*.css' ) as $sheet ) {
 }
 
 // The Administrator Dashboard's box left its sheet with its old tables (Task 18c); the Usage card's box stands for it.
-ck( 'the check finds the scroll boxes the stylesheets draw: the Usage card\'s box on a phone, the Student Duplicate Finder\'s tables, the Need help? panel\'s answers and the Viewing as list', array( in_array( 'sponsor.css: .wpcpm-usage__scroll', $scroll_boxes, true ), in_array( 'duplicate-finder.css: .wpcpm-duplicates__scroll', $scroll_boxes, true ), in_array( 'handbook.css: .wpcpm-hb-panel__body', $scroll_boxes, true ), in_array( 'dashboard.css: .wpcpm-dashboard__switcher-list', $scroll_boxes, true ) ), array( true, true, true, true ) );
+ck( 'the check finds the scroll boxes the stylesheets draw: the Usage card\'s box on a phone, the Need help? panel\'s answers and the Viewing as list', array( in_array( 'sponsor.css: .wpcpm-usage__scroll', $scroll_boxes, true ), in_array( 'handbook.css: .wpcpm-hb-panel__body', $scroll_boxes, true ), in_array( 'dashboard.css: .wpcpm-dashboard__switcher-list', $scroll_boxes, true ) ), array( true, true, true ) );
 ck( 'and each of them is positioned, so what is drawn inside it stays inside it', $unheld, array() );
 
 // A box that scrolls sideways around a table is out of a keyboard's reach in Safari when it holds
 // no link or button, unless it takes focus, and a screen reader does not announce it unless it is
 // named. So wherever the plugin prints the class of a box a stylesheet lets scroll sideways, it
 // prints it as a tab stop with a role and a name, as the Administrator Dashboard's tables were made
-// in 1.122.35, the Student Duplicate Finder's in 1.122.36 and, on the sponsor
-// tiers line, the Sponsor Dashboard's Usage table in 1.123.17. The role is a region, or what the
-// Student Duplicate Finder's helper fills in, a group for a student on its list and a region
-// elsewhere, which bin/test-duplicate-finder.php reads off the screens.
+// in 1.122.35 and, on the sponsor tiers line, the Sponsor Dashboard's Usage table in 1.123.17.
 // The sideways boxes are pinned by name, so a new one is decided here rather than shipped unseen;
 // the two boxes that scroll up and down are a combobox's list, which its field drives with the
 // arrow keys, and the Need help? panel's answers.
@@ -2769,10 +2767,10 @@ ksort( $printed );
 // admin.css lets scroll (the stylesheets are read in file order, and admin.css comes first). The cohort
 // timeline's chart and its month table joined them in 1.123.68: twelve months do not fit a phone.
 // The Administrator Dashboard's box left administrator.css in Task 18c, nothing printing it since Task 18b.
-ck( 'the boxes the stylesheets let scroll sideways are the six that hold the wide tables, the wide chart and a guide\'s workflow pictures on a phone, which the guide\'s script names and gives the keyboard: the Settings screen\'s Latest calls, the cohort timeline\'s chart and month table, the Student Duplicate Finder\'s and the Sponsor Dashboard\'s Usage card\'s', $sideways, array( '.wpcpm-settings__scroll', '.wpcpm-frame .wpcpm-guide-picture', '.wpcpm-timeline__scroll', '.wpcpm-timeline-table', '.wpcpm-duplicates__scroll', '.wpcpm-usage__scroll' ) );
+ck( 'the boxes the stylesheets let scroll sideways are the five that hold the wide tables, the wide chart and a guide\'s workflow pictures on a phone, which the guide\'s script names and gives the keyboard: the Settings screen\'s Latest calls, the cohort timeline\'s chart and month table and the Sponsor Dashboard\'s Usage card\'s', $sideways, array( '.wpcpm-settings__scroll', '.wpcpm-frame .wpcpm-guide-picture', '.wpcpm-timeline__scroll', '.wpcpm-timeline-table', '.wpcpm-usage__scroll' ) );
 // The Administrator Dashboard's box and the cohort timeline's month table box left with their old branches (Task 18b):
 // their tables are the table part's now. Their rules stay in the sheets until the stylesheet's own clean-up.
-ck( 'and each is printed in one place, as a tab stop with a role and a name', array( $printed, $unnamed ), array( array( 'class-wpcpm-cohort-timeline-view.php: .wpcpm-timeline__scroll' => 1, 'class-wpcpm-duplicate-finder-screen.php: .wpcpm-duplicates__scroll' => 1, 'class-wpcpm-settings-screen.php: .wpcpm-settings__scroll' => 1, 'class-wpcpm-sponsor-usage.php: .wpcpm-usage__scroll' => 1 ), array() ) );
+ck( 'and each is printed in one place, as a tab stop with a role and a name', array( $printed, $unnamed ), array( array( 'class-wpcpm-cohort-timeline-view.php: .wpcpm-timeline__scroll' => 1, 'class-wpcpm-settings-screen.php: .wpcpm-settings__scroll' => 1, 'class-wpcpm-sponsor-usage.php: .wpcpm-usage__scroll' => 1 ), array() ) );
 
 // The two rules the weld hid, each on its own. The file input's room is not scoped to the
 // steps list, because the same form is drawn on five surfaces and only one of them is a step;

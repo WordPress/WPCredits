@@ -64,9 +64,8 @@ class WPCPM_Mentor_Application {
 	public static function state_of( $post ) { return $post->state; }
 }
 
-/** The sponsors' record: a key the site made and one that came with the move, and whether the move is complete. */
+/** The sponsors' record: a key the site made and one that came with the move. */
 class WPCPM_Sponsors_Index { public static function is_key( $v ) { return is_string( $v ) && 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', $v ); } }
-class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => $GLOBALS['sponsors_here'] ); } }
 
 class WPCPM_Institutions_Dashboard {
 	public static function page_url() { return (string) $GLOBALS['school_page']; }
@@ -113,7 +112,6 @@ $GLOBALS['manages']     = true;
 $GLOBALS['admin_page']  = $page;
 $GLOBALS['school_page'] = 'https://example.test/institution-dashboard/';
 $GLOBALS['views_off']   = array();
-$GLOBALS['sponsors_here'] = true;
 
 ck( 'the bare screen and its first tab are the applications on the Overview', array( to( array() ), to( array( 'tab' => 'queue' ) ) ), array( $page . '#wpcpm-applications', $page . '#wpcpm-applications' ) );
 ck( 'an application\'s own address opens that application', to( array( 'wpcpm_app_id' => '905' ) ), $page . '?wpcpm_app_id=905#wpcpm-application-905' );
@@ -377,11 +375,8 @@ $asks = static function () use ( $company ) {
 	);
 };
 $were = array( $is, $is . '&tab=queue#wpcpm-sponsor-posts', $is . '&tab=queue&wpcpm_sapp_id=905', $is . '&tab=sponsors&edit=' . $company, $is . '&tab=offers', $is . '&tab=offers&wpcpm_sponsor_offers_one=77', $is . '&tab=offers' );
-$GLOBALS['sponsors_here'] = false;
-ck( 'while the move of the sponsors to the site is not complete the screen has not moved, and the plugin\'s links lead to it', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks(), $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ) ), array( false, $were, 'left to WordPress' ) );
-$GLOBALS['sponsors_here'] = true;
-$GLOBALS['admin_page']    = '';
-ck( 'nor while the dashboard\'s page is missing', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks() ), array( false, $were ) );
+$GLOBALS['admin_page'] = '';
+ck( 'while the dashboard\'s page is missing the screen has not moved, and the plugin\'s links lead to it', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks(), $open( 'wpcpm-sponsors', array( 'page' => 'wpcpm-sponsors' ) ) ), array( false, $were, 'left to WordPress' ) );
 $GLOBALS['admin_page'] = $page;
 $GLOBALS['people']     = false;
 ck( 'it moves whether or not the site keeps the students\' record: every link leads to the new place, a card where one is named', array( WPCPM_Admin_Redirects::sponsors_moved(), $asks() ), array( true, array( $page, $page . '?wpcpm_card=sponsor-posts#wpcpm-sponsor-posts', $page . '?wpcpm_sapp_id=905#wpcpm-sponsor-application-905', $sponsors . '&wpcpm_sponsor=' . $company . '&wpcpm_sponsor_page=record#wpcpm-sponsor-record', $offers, $offers . '&wpcpm_sponsor_offers_one=77&wpcpm_sponsor_offers_part=claims', $offers . '&wpcpm_card=offers-low#wpcpm-offers-low' ) ) );
@@ -512,13 +507,13 @@ ck( 'and the Sponsors screen: the texts that send an Administrator to it, each d
 
 // Header notices, the tool that became Notices under Program updates. Its own suite, bin/test-notices-view.php, opens the address.
 $notices_at = $page . '?wpcpm_view=updates&wpcpm_updates=notices';
-$GLOBALS['on_site'] = $GLOBALS['people'] = $GLOBALS['sponsors_here'] = false;
+$GLOBALS['on_site'] = $GLOBALS['people'] = false;
 $notices_to = array( WPCPM_Admin_Redirects::notices_moved(), WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-header-notices' ) ) );
 $GLOBALS['admin_page'] = '';
 $notices_to = array_merge( $notices_to, array( WPCPM_Admin_Redirects::notices_moved(), WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-header-notices' ) ) ) );
 $GLOBALS['admin_page'] = $page;
 ck( 'the Header notices tool is Notices, whichever records the site keeps; while the dashboard\'s page is missing its address leads nowhere', $notices_to, array( true, $notices_at, false, '' ) );
-ck( 'the address of a tool that is still in wp-admin is left alone, and so is the Track Builder\'s until it has moved', array( WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-duplicate-finder' ) ), WPCPM_Admin_Redirects::tracks_moved(), WPCPM_Admin_Redirects::target( array( 'page' => $ib ) ) ), array( '', false, '' ) );
+ck( 'the address of a tool that is still in wp-admin is left alone, and so is the Track Builder\'s until it has moved', array( WPCPM_Admin_Redirects::target( array( 'page' => 'wpcpm-tool-example' ) ), WPCPM_Admin_Redirects::tracks_moved(), WPCPM_Admin_Redirects::target( array( 'page' => $ib ) ) ), array( '', false, '' ) );
 $notices_named = array();
 foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
 	if ( 'php' === $file->getExtension() && false !== strpos( (string) file_get_contents( $file->getPathname() ), 'wpcpm-tool-header-notices' ) ) { $notices_named[] = $file->getBasename(); }

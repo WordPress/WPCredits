@@ -513,8 +513,6 @@ class WPCPM_Administrators_Dashboard {
 	public static function sponsor_application_url( $id ) { return self::$url . '?wpcpm_sapp_id=' . (int) $id . '#wpcpm-sponsor-application-' . (int) $id; }
 	public static function asked_card_url( $card ) { return self::$url . '?wpcpm_card=' . $card . '#wpcpm-' . $card; }
 }
-/** Whether the sponsors' record is wholly on the site, which takes their screen to the dashboard: not in a recorded case. */
-class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
 /** The one-shot outcomes a press leaves: nothing to keep here. */
 class WPCPM_Flash {
 	public static function set( $channel, $value ) {}
@@ -2167,6 +2165,16 @@ ck( 'the recording is the one made from 1.122.21', is_file( $fixture ) ? hash_fi
 ck( 'the recording of the cases 1.122.23 adds is there, and holds every one of them', is_array( $more ) && isset( $more['cases'] ) ? array_keys( $more['cases'] ) : null, array_keys( added_cases() ) );
 ck( 'and it is the one made from 1.122.22', is_file( $added ) ? hash_file( 'sha256', $added ) : null, '388e371ca71942bc69ba164aefaa6592829a58bcd4486e42b2a721f14e2dc258' );
 
+// Each address of the Sponsors screen a recording holds => the dashboard's, which is what is sent once it has its page.
+$screen          = '#https://example\.test/wp-admin/admin\.php\?page=wpcpm-sponsors';
+$moved_to        = 'https://example.test/administrator-dashboard/';
+$moved_addresses = array(
+	$screen . '&wpcpm_sapp_id=(\d+)#'                          => $moved_to . '?wpcpm_sapp_id=$1#wpcpm-sponsor-application-$1',
+	$screen . '&tab=queue\#wpcpm-sponsor-agreements#'           => $moved_to . '?wpcpm_card=sponsor-agreements#wpcpm-sponsor-agreements',
+	$screen . '&tab=offers&wpcpm_sponsor_offers_one=(\d+)#'     => $moved_to . '?wpcpm_view=sponsor-offers&wpcpm_sponsor_offers_one=$1&wpcpm_sponsor_offers_part=claims',
+);
+$moved_count     = 0;
+
 // Every case of both recordings, as 1.122.23 sends it: as recorded, but for the changes listed.
 $GLOBALS['stale'] = array();
 $listed           = array_unique( array_column( changes(), 'case' ) );
@@ -2197,6 +2205,17 @@ foreach ( array( array( $cases, $recorded ), array( added_cases(), $more ) ) as 
 
 			// 852 is the offer every reported problem is about (`emails_of()`).
 			$since = wpcpm_mail_since_1_123_143( wpcpm_mail_since_1_123_139( wpcpm_mail_since_institutions_r1( wpcpm_mail_since_1_123_27( array( 'body' => wpcpm_mail_since_1_123_26( wpcpm_mail_since_1_123_24( $mail['body'] ) ) ) + $mail, $site ) ) ), 852 );
+
+			// The Sponsors screen's addresses lead to the dashboard once the dashboard has its page (`sponsors_moved()`).
+			if ( in_array( 'administrator', $case['pages'], true ) ) {
+				$since['body']  = preg_replace( array_keys( $moved_addresses ), array_values( $moved_addresses ), (string) $since['body'], -1, $count );
+				$moved_count   += $count;
+
+				// A body that names the recipient's dashboard gets no second copy of it in the footer (`add_footer()`).
+				if ( $count ) {
+					$since['body'] = preg_replace( '#(\r?\n)' . preg_quote( $moved_to, '#' ) . '\r?\n#', '$1', $since['body'] );
+				}
+			}
 
 			ck( $name . ' #' . $n . ': logged under its own id' . $as, $now['context'], sent_as( $name, $n, $mail['context'] ) );
 			ck( $name . ' #' . $n . ': the subject, byte for byte' . $as, $now['subject'], $since['subject'] );
@@ -2543,22 +2562,24 @@ ck(
 );
 
 // 1.123.143: the sponsors' emails to Administrators. Each sentence that named the Sponsors screen is changed in the emails
-// it belongs to and in no other, and each address opens what its email is about: on the screen until it has moved, on the
-// Administrator Dashboard after. The email about a term is held by bin/test-sponsor-tiers.php.
+// it belongs to and in no other, and each address opens what its email is about: on the screen while the dashboard has no
+// page, on the Administrator Dashboard once it has. The email about a term is held by bin/test-sponsor-tiers.php.
 ck( 'the sentences that named the Sponsors screen are changed in the emails that hold them, the agreement\'s, the interest\'s and the problem\'s, and in no other', array_map( static function ( $n ) { return $n > 0; }, $GLOBALS['wpcpm_since_1_123_143'] ), array( 'agreement' => true, 'interest' => true, 'problem' => true, 'term' => false ) );
 $about = array( 'sponsor-application-every-administrator', 'sponsor-agreement-received-assigned', 'claim-problem' );
 $leads = array();
 foreach ( array( false, true ) as $moved ) {
-	$GLOBALS['sponsors_here'] = $moved;
 	foreach ( $about as $name ) {
-		$sent             = emails_of( $cases[ $name ] );
+		// Before the move the dashboard has no page.
+		$case             = $cases[ $name ];
+		$case['pages']    = $moved ? $case['pages'] : array_values( array_diff( $case['pages'], array( 'administrator' ) ) );
+		$sent             = emails_of( $case );
 		$leads[ $name ][] = array(
 			isset( $sent[0] ) && preg_match( '#https://example\.test/(?:wp-admin/admin\.php|administrator-dashboard/)\?\S+#', $sent[0]['body'], $link ) ? $link[0] : '(no address)',
 			isset( $sent[0] ) ? substr_count( $sent[0]['body'], 'Sponsors screen' ) : null,
 		);
 	}
 }
-$GLOBALS['sponsors_here'] = false;
+ck( 'and the recordings\' screen addresses were read as the dashboard\'s somewhere', $moved_count > 0, true );
 ck( 'an application\'s email opens the application, a signed agreement\'s the card of the agreements, and a problem\'s the offer, before the screen has moved and after, and none names the screen', $leads, array(
 	'sponsor-application-every-administrator' => array(
 		array( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&wpcpm_sapp_id=801', 0 ),

@@ -83,7 +83,7 @@ class WPCPM_Institution_Areas {
 	}
 
 	/**
-	 * A country's region: the override on the site, else the shipped map's.
+	 * A country's region: the override on the site, else its usual one.
 	 *
 	 * @param string $country_id Countries record ID.
 	 * @return string A region key, or '' for none.
@@ -98,11 +98,23 @@ class WPCPM_Institution_Areas {
 			return $overrides[ $country_id ];
 		}
 
-		return self::shipped_region( WPCPM_Countries::name_of( $country_id ) );
+		return self::usual_region( $country_id );
 	}
 
 	/**
-	 * The countries that were moved to a region other than the shipped map's.
+	 * A country's region before anybody moves it: the one it was added with, else the shipped map's.
+	 *
+	 * @param string $country_id Countries record ID.
+	 * @return string A region key, or '' for none.
+	 */
+	private static function usual_region( $country_id ) {
+		$added = WPCPM_Countries_Added::row( (string) $country_id );
+
+		return null !== $added && isset( self::regions()[ $added['region'] ] ) ? $added['region'] : self::shipped_region( WPCPM_Countries::name_of( $country_id ) );
+	}
+
+	/**
+	 * The countries that were moved to a region other than their usual one.
 	 *
 	 * @return array<string, string> Country ID => name, A to Z.
 	 */
@@ -110,7 +122,7 @@ class WPCPM_Institution_Areas {
 		$moved = array();
 
 		foreach ( WPCPM_Countries::all() as $id => $row ) {
-			if ( self::region_of( $id ) !== self::shipped_region( WPCPM_Countries::name_of( $id ) ) ) {
+			if ( self::region_of( $id ) !== self::usual_region( $id ) ) {
 				$moved[ (string) $id ] = (string) $row['name'];
 			}
 		}
@@ -395,7 +407,7 @@ class WPCPM_Institution_Areas {
 			return $out;
 		}
 
-		if ( '' === $region || self::shipped_region( $name ) === $region ) {
+		if ( '' === $region || self::usual_region( $country_id ) === $region ) {
 			unset( $out[ $country_id ] );
 		} else {
 			$out[ $country_id ] = $region;
@@ -461,7 +473,8 @@ class WPCPM_Institution_Areas {
 
 		echo '</div>';
 
-		$with_own = array_intersect_key( $countries, $areas['countries'] );
+		// By name rather than from the list the forms offer: one taken off it still goes to its Administrator.
+		$with_own = self::sorted( array_filter( array_map( array( 'WPCPM_Countries', 'name_of' ), array_combine( array_keys( $areas['countries'] ), array_keys( $areas['countries'] ) ) ) ) );
 
 		echo '<div class="wpcpm-settings__lists">';
 		echo WPCPM_UI::inner_open(

@@ -1979,9 +1979,9 @@ ck( 'the page\'s run starts on the site\'s applications, answers how many there 
 	array( true, array( 'run_id', 'total' ), 1, 'Airtable is out of reach.' ) );
 
 reset_world();
-ck( 'the tool\'s configuration says whether Airtable\'s mentors are stopped, and the tool keeps no setting on a screen of its own',
-	array( WPCPM_Mentor_Checker::config()['skip_airtable'], ( new WPCPM_Mentor_Checker() )->settings_keys() ),
-	array( false, array() ) );
+ck( 'the tool\'s configuration says whether Airtable\'s mentors are stopped',
+	WPCPM_Mentor_Checker::config()['skip_airtable'],
+	false );
 WPCPM_Settings::$values = array( 'checker_skip_airtable' => true );
 ck( 'ticked, it reads true', WPCPM_Mentor_Checker::config()['skip_airtable'], true );
 

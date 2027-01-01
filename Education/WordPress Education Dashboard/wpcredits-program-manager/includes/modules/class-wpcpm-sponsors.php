@@ -38,7 +38,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	// list's form and the presses made in it, a row's invitation and the rows-per-page choice. Two
 	// of its methods this class answers itself and runs under other names: the load hook
 	// (`load_screen()`), and the words for what a press left (`notice_sentence()`), which ask the
-	// report screen's words and the migration's first, then the list's own wording, then the
+	// report screen's words first, then the list's own wording, then the
 	// application queue's.
 	use WPCPM_Accounts_Screen {
 		load_screen as private load_accounts_list;
@@ -110,9 +110,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 
 	/** Save a sponsor's Edit form. The nonce is keyed to the sponsor: `wpcpm_sponsor_edit_<key>`. */
 	const ACTION_EDIT = 'wpcpm_sponsor_edit';
-
-	/** Run the move onto the site again, from the migration box. */
-	const ACTION_MIGRATE = 'wpcpm_sponsors_migrate';
 
 	/**
 	 * The hidden field of the Edit form that carries the version of the row it was drawn from
@@ -524,11 +521,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		// request (1.111.0).
 		add_action( 'init', array( 'WPCPM_Sponsors_Index', 'register_post_type' ), 5 );
 
-		// The held index becomes posts on the first request after the upgrade, right after the
-		// post type exists and before anything reads a sponsor (design decision 7). Once the
-		// report says complete, this is one read of an autoloaded option per request.
-		add_action( 'init', array( 'WPCPM_Sponsors_Migration', 'maybe_run' ), 6 );
-
 		// A test sponsor is never listed publicly (1.123.18): the sponsors the store held before
 		// the flag whose names start with the word "TEST" are marked once, before anything public
 		// is drawn.
@@ -554,7 +546,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		add_action( 'admin_post_' . self::ACTION_MEMBERS, array( $this, 'handle_members' ) );
 		add_action( 'admin_post_' . self::ACTION_ADD, array( $this, 'handle_add' ) );
 		add_action( 'admin_post_' . self::ACTION_EDIT, array( $this, 'handle_edit' ) );
-		add_action( 'admin_post_' . self::ACTION_MIGRATE, array( $this, 'handle_migrate' ) );
 		add_action( 'admin_post_' . self::ACTION_SEED, array( $this, 'handle_seed' ) );
 		add_action( 'admin_post_' . self::ACTION_CLAIM_VOID, array( $this, 'handle_claim_void' ) );
 
@@ -575,13 +566,9 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * Activation: the migration, the schedule, the pages, and the sponsor events' drain.
+	 * Activation: the schedule, the pages, and the sponsor events' drain.
 	 */
 	public function activate() {
-		// A site that already holds an index migrates at once: this request's `init`, where
-		// boot() hooks the migration, fired before the plugin was activated.
-		WPCPM_Sponsors_Migration::maybe_run();
-
 		self::schedule_cron();
 
 		// A fresh install can have no account an older detach() left holding a posting
@@ -694,22 +681,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * not this module's to delete (spec section 11).
 	 */
 	public function uninstall() {
-		// What the old sponsors sync kept, since the sync went in 1.111.0: the move onto the site
-		// removes all eight the moment it completes, so these are for a site uninstalled before it
-		// did. The names are the migration's, the same two lists its clean-up reads.
-		foreach ( WPCPM_Sponsors_Migration::SYNC_OPTIONS as $option ) {
-			delete_option( $option );
-		}
-
-		foreach ( WPCPM_Sponsors_Migration::SYNC_HOOKS as $hook ) {
-			wp_clear_scheduled_hook( $hook );
-		}
-
-		// The minute the migration waits between runs, for a site uninstalled inside it, and the
-		// lock of a run that died holding it.
-		delete_transient( WPCPM_Sponsors_Migration::TRANSIENT_RUNNING );
-		delete_option( WPCPM_Sponsors_Migration::OPT_LOCK );
-
 		WPCPM_Sponsors_Index::delete_all();
 
 		if ( class_exists( 'WPCPM_Sponsor_Offers' ) ) {
@@ -850,9 +821,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			'notes-loss'         => array( 'error', WPCPM_Typed_Text::loss_message( __( 'Notes', 'wpcredits-program-manager' ) ) ),
 			'sponsor-detached'   => array( 'warning', __( 'Saved. The sponsor is no longer Approved, so its accounts were detached, as the setting says.', 'wpcredits-program-manager' ) ),
 			'sponsor-not-saved'  => array( 'error', __( 'Nothing was saved. The site could not save the sponsor just now. Try again in a moment.', 'wpcredits-program-manager' ) ),
-			// The counts are the report's, read when the notice is printed: see notice_sentence().
-			'migrated'           => array( 'info', __( 'The move onto the site ran again.', 'wpcredits-program-manager' ) ),
-			'migrate-busy'       => array( 'info', __( 'The move onto the site is already running. Give it a minute, then look at this box again.', 'wpcredits-program-manager' ) ),
 		);
 
 		// A person added to a company by name and address (`WPCPM_Sponsor_Person`).
@@ -910,9 +878,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * screen's own reading, `WPCPM_Sponsor_Report_Screen::sentence_for()`); the accounts list's
 	 * words for a press made in it, a row's Create account among them (the accounts screen's own
 	 * reading, kept under another name: `list_notice_sentence()`); and the queue's `sapp-account`
-	 * sentence, which names what the site said when the account step failed. Run again's
-	 * `migrated` carries nothing beside it, and is worded with the counts of the run it made, from
-	 * the migration's report.
+	 * sentence, which names what the site said when the account step failed.
 	 *
 	 * Each detail is one-shot, so it is resolved here, on the one status being printed, and
 	 * never inside `messages()`: this map is built by anything that wants a sentence out of it,
@@ -929,26 +895,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		// First, whatever the status, so the day a Not a renewal carried is taken with its notice.
 		if ( class_exists( 'WPCPM_Sponsor_Report_Screen' ) ) {
 			$sentence = WPCPM_Sponsor_Report_Screen::sentence_for( $status, $sentence );
-		}
-
-		// Run again's outcome, with the counts of the run it just made: the flash carries a status
-		// alone, and the report is where the run left its numbers. Kept rather than returned, so the
-		// list's and the queue's details below are taken on this press too.
-		if ( 'migrated' === $status ) {
-			$report = WPCPM_Sponsors_Migration::report();
-			$counts = sprintf(
-				/* translators: 1: how many sponsors are posts on the site, 2: how many rows the old index held. */
-				_n(
-					'The move onto the site ran again: %1$s of %2$s row is a post.',
-					'The move onto the site ran again: %1$s of %2$s rows are posts.',
-					$report['rows'],
-					'wpcredits-program-manager'
-				),
-				number_format_i18n( $report['posts'] ),
-				number_format_i18n( $report['rows'] )
-			);
-
-			$sentence = $report['complete'] ? $counts . ' ' . __( 'Every sponsor is on the site now.', 'wpcredits-program-manager' ) : $counts;
 		}
 
 		$listed = $this->list_notice_sentence( $status, $sentence );
@@ -1825,25 +1771,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		}
 
 		$this->redirect_to_edit( $status, $key );
-	}
-
-	/**
-	 * Run the move onto the site again, from the migration box: the run the first request after an
-	 * upgrade makes, pressed by hand.
-	 *
-	 * Through the migration's lock like every run: a press while another
-	 * run holds it moves nothing, and the notice says the move is already running rather than
-	 * claiming a run that did not happen. Either way the press comes back to the tab the form names,
-	 * the Sponsors tab (`redirect_back()`), which draws the box while the move is still incomplete;
-	 * once a run has completed it the box is gone, and the tab draws the Sponsors card alone under
-	 * the notice.
-	 */
-	public function handle_migrate() {
-		$this->verify( self::ACTION_MIGRATE );
-
-		$report = WPCPM_Sponsors_Migration::run();
-
-		$this->redirect_back( null === $report ? 'migrate-busy' : 'migrated' );
 	}
 
 	/**
@@ -2824,8 +2751,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * true when it attaches an account and false when a sponsor's last account goes; and a status
 	 * change that detaches the accounts (`revoke_accounts()`) sets it false. The approval sets the
 	 * flag true on insert, a save of the Edit form sets it true in its own patch for a sponsor an
-	 * account acts for whose record says it has none (`handle_edit()`), and the migration copies
-	 * whatever the old index held; none of those three goes through this method, nor do the two that
+	 * account acts for whose record says it has none (`handle_edit()`); neither of those two goes
+	 * through this method, nor do the two that
 	 * give a new row its first false: a sponsor added on the Sponsors tab (`handle_add()`) and the
 	 * index's `empty_row()`, which a row that does not give the flag takes it from.
 	 *
@@ -2992,8 +2919,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * Eight tabs by job, in TABS: Waiting for review holds the sponsor applications, the sponsor posts,
 	 * the sponsors' events while they are in use and the signed agreements waiting, read here and
 	 * decided on the Administrator Dashboard, or one application opened from them in their place;
-	 * Sponsors the migration box while the move onto the site is incomplete, then every sponsor, or
-	 * one sponsor's Edit form in their place; Accounts the accounts locked for the day, the
+	 * Sponsors every sponsor, or one sponsor's Edit form in their place; Accounts the accounts locked for the day, the
 	 * invitations and the sponsor accounts list, or one sponsor's accounts in their place; Offers and
 	 * codes every offer with its codes and claims; Interests what sponsors said they would like to
 	 * support; Reports every Approved sponsor's annual reports, or one report's editor in their place;
@@ -3171,8 +3097,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * The Sponsors tab: the migration box while the move onto the site is incomplete
-	 * (`render_migration()`), then the Sponsors card (`render_index()`): what the tiers as set would
+	 * The Sponsors tab: the Sponsors card (`render_index()`): what the tiers as set would
 	 * put to dormant after the grace date, the table of every sponsor with its tier and, in each row's
 	 * last cell, Edit and Manage accounts, then the form that adds a sponsor, which names this tab.
 	 *
@@ -3190,7 +3115,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			return;
 		}
 
-		$this->render_migration();
 		$this->render_index( $rows, self::accounts_by_sponsor() );
 	}
 
@@ -3965,86 +3889,6 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 				)
 			)
 		);
-	}
-
-	/**
-	 * The migration box, where the sync panel stood, and only while the move onto the site is
-	 * incomplete (design section 5): how far the move got, the sponsors it could give no program
-	 * manager, the sponsors still waiting for the draft offer that keeps it open, and Run again, whose
-	 * form names the Sponsors tab, so its press comes back to that tab (`handle_migrate()`): to this
-	 * box while the move is still incomplete, and to the Sponsors card alone once the run has
-	 * completed it.
-	 */
-	private function render_migration() {
-		$report = WPCPM_Sponsors_Migration::report();
-
-		if ( $report['complete'] ) {
-			return;
-		}
-
-		echo '<div class="wpcpm-card" id="wpcpm-sponsors-migration">';
-		echo '<h2>' . esc_html__( 'Moving sponsors onto the site', 'wpcredits-program-manager' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Each sponsor becomes a record of its own on this site. The move runs by itself and tries again at most once a minute until every sponsor has moved; this box goes away when it has.', 'wpcredits-program-manager' ) . '</p>';
-
-		if ( $report['runs'] < 1 ) {
-			echo '<p>' . esc_html__( 'The move has not run yet.', 'wpcredits-program-manager' ) . '</p>';
-		} else {
-			printf(
-				'<p>%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: 1: how many sponsors are posts on the site, 2: how many rows the old index held. */
-						_n(
-							'%1$s of %2$s row is a post.',
-							'%1$s of %2$s rows are posts.',
-							$report['rows'],
-							'wpcredits-program-manager'
-						),
-						number_format_i18n( $report['posts'] ),
-						number_format_i18n( $report['rows'] )
-					)
-				)
-			);
-		}
-
-		if ( ! empty( $report['unmapped'] ) ) {
-			printf(
-				'<p>%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: sponsor names, comma-separated. */
-						__( 'No Administrator on this site matched the sponsors\' Administrator, so none is assigned: %s. Choose one on each sponsor\'s Edit form.', 'wpcredits-program-manager' ),
-						implode( ', ', $report['unmapped'] )
-					)
-				)
-			);
-		}
-
-		// Named because they are why a move with every row a post is still open: each is owed its
-		// first offer, in draft, from the text the old index held, and that text has no other copy.
-		if ( ! empty( $report['unseeded'] ) ) {
-			printf(
-				'<p>%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: sponsor names, comma-separated. */
-						__( 'Still waiting for their first offer, in draft, which keeps the move open until each has one: %s.', 'wpcredits-program-manager' ),
-						implode( ', ', $report['unseeded'] )
-					)
-				)
-			);
-		}
-
-		printf(
-			'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
-			esc_url( admin_url( 'admin-post.php' ) ),
-			esc_attr__( 'Running', 'wpcredits-program-manager' )
-		);
-		wp_nonce_field( self::ACTION_MIGRATE );
-		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_MIGRATE ) );
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::TAB_FIELD ), esc_attr( 'sponsors' ) );
-		printf( '<button type="submit" class="button">%s</button>', esc_html__( 'Run again', 'wpcredits-program-manager' ) );
-		echo '</form></div>';
 	}
 
 	/**

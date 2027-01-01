@@ -2,7 +2,7 @@
 /**
  * Progress bars are native `<progress>` elements (1.123.87).
  *
- * The six bars (the three syncs, the Student Duplicate Finder's scan, the invitations run and the
+ * The five bars (the three syncs, the invitations run and the
  * Mentor Status Checker) were `<div role="progressbar">` with a span or div for the fill, moved by
  * width. They are `<progress>` now: the browser gives the role and announces the value, and a
  * script moves `value`. This suite reads the source, so a hand-built bar cannot come back unseen,
@@ -51,7 +51,7 @@ foreach ( $files as $path => $source ) {
 }
 
 ck( 'no bar is a div or span with role="progressbar"', $hand_built, array() );
-ck( 'the six bars are <progress> elements', count( $bars ), 6 );
+ck( 'the five bars are <progress> elements', count( $bars ), 5 );
 
 $unscaled = array();
 $unnamed  = array();

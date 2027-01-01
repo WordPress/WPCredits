@@ -2933,11 +2933,6 @@ if ( ! class_exists( 'WPCPM_People_Files' ) ) {
 		public static function may_fetch(): bool { return true; }
 	}
 }
-if ( ! class_exists( 'WPCPM_Duplicates_Scan' ) ) {
-	class WPCPM_Duplicates_Scan {
-		const CRON_SCAN = 'wpcpm_duplicates_scan';
-	}
-}
 
 /** The command with its client stood in, each ask of it kept. */
 class Switch_CLI extends WPCPM_CLI {

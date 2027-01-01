@@ -49,7 +49,7 @@ echo "=== The tool ===\n";
 $tool = new WPCPM_Emails();
 $tool->boot();
 
-ck( 'it is Emails at wpcpm-tool-emails, always ready, and keeps no setting', array( $tool->id(), $tool->label(), $tool->page_slug(), $tool->is_ready(), $tool->settings_keys() ), array( 'emails', 'Emails', 'wpcpm-tool-emails', true, array() ) );
+ck( 'it is Emails at wpcpm-tool-emails, always ready', array( $tool->id(), $tool->label(), $tool->page_slug(), $tool->is_ready() ), array( 'emails', 'Emails', 'wpcpm-tool-emails', true ) );
 ck( 'it boots its three presses and nothing else: the log boots from the plugin\'s bootstrap, and one place answers an address WordPress refuses', $GLOBALS['hooked'], array( 'admin_post_wpcpm_email_save', 'admin_post_wpcpm_email_restore', 'admin_post_wpcpm_email_test' ) );
 
 /** An email in the log, sent this long ago. */

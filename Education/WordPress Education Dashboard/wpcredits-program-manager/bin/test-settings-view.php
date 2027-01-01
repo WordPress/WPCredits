@@ -200,7 +200,7 @@ class WPCPM_Dashboards {
 
 foreach ( array(
 	'class-wpcpm-roles.php', 'class-wpcpm-settings.php', 'class-wpcpm-airtable.php', 'class-wpcpm-settings-choices.php', 'class-wpcpm-request.php', 'class-wpcpm-flash.php', 'class-wpcpm-program.php',
-	'tracks/class-wpcpm-tracks.php', 'tracks/class-wpcpm-track-definition.php', 'modules/class-wpcpm-countries.php', 'modules/class-wpcpm-institution-areas.php', 'modules/class-wpcpm-institution-agreement.php',
+	'tracks/class-wpcpm-tracks.php', 'tracks/class-wpcpm-track-definition.php', 'modules/class-wpcpm-people-keys.php', 'modules/class-wpcpm-countries-added.php', 'modules/class-wpcpm-countries.php', 'modules/class-wpcpm-institution-areas.php', 'modules/class-wpcpm-institution-agreement.php',
 	'modules/class-wpcpm-institution-talks.php', 'modules/class-wpcpm-institutions-switch.php', 'modules/class-wpcpm-people-switch.php', 'modules/class-wpcpm-sponsor-tiers.php', 'modules/class-wpcpm-sponsors-page.php',
 	'class-wpcpm-form-errors.php', 'class-wpcpm-guide-jobs.php', 'class-wpcpm-icons.php', 'class-wpcpm-ui.php', 'class-wpcpm-dashboard-card.php', 'class-wpcpm-settings-rows.php', 'class-wpcpm-settings-screen.php',
 	'class-wpcpm-admin-redirects.php', 'class-wpcpm-slack.php', 'tools/class-wpcpm-mentor-checker-slack.php', 'modules/class-wpcpm-mentor-checker-cards.php', 'modules/class-wpcpm-settings-cards.php', 'modules/class-wpcpm-settings-view.php',
@@ -407,9 +407,9 @@ $GLOBALS['dashboard'] = '';
 ck( 'and while the dashboard has no page there is no such page: no address, no name in the row', array( WPCPM_Settings_View::checks_url(), array_key_exists( 'Site checks', links_of( page( 'areas' ) ) ), WPCPM_Settings_View::is_checks() ), array( '', false, false ) );
 $GLOBALS['dashboard'] = $kept_dashboard;
 // The Partners page's card has a form only while there is something to press: here the tiers are off, so nothing can publish it.
-ck( 'each card has one form, one Save and the set it saves; How answers are made has Rebuild the index besides',
+ck( 'each card has one form, one Save and the set it saves; How answers are made has Rebuild the index besides, Public forms the country to add',
 	array_map( static function ( $set ) use ( $pages ) { $card = card( $pages[ WPCPM_Settings_Cards::group_of( $set ) ], $set ); return array( substr_count( $card, '<form ' ), substr_count( $card, 'type="submit"' ), substr_count( $card, 'name="wpcpm_tab" value="' . $set . '"' ) ); }, array_combine( $sets, $sets ) ),
-	array_merge( array_fill_keys( $sets, array( 1, 1, 1 ) ), array( 'partners-page' => array( 0, 0, 0 ), 'answer-models' => array( 2, 2, 1 ) ) ) );
+	array_merge( array_fill_keys( $sets, array( 1, 1, 1 ) ), array( 'partners-page' => array( 0, 0, 0 ), 'answer-models' => array( 2, 2, 1 ), 'public-forms' => array( 2, 2, 1 ) ) ) );
 ck( 'no two parts of a page share an ID', array_filter( array_map( static function ( $page ) { preg_match_all( '# id="([^"]+)"#', $page, $ids ); return array_keys( array_filter( array_count_values( $ids[1] ), static function ( $n ) { return $n > 1; } ) ); }, $pages ) ), array() );
 ck( 'it brings its own style and script', array( in_array( WPCPM_Settings_Cards::STYLE, $GLOBALS['styles'], true ), in_array( WPCPM_Settings_Cards::STYLE, $GLOBALS['scripts'], true ) ), array( true, true ) );
 ck( 'no em or en dash, and Airtable is not named', array( preg_match( '/\x{2013}|\x{2014}/u', implode( '', $pages ) ), substr_count( implode( '', $pages ), 'Airtable' ) ), array( 0, 0 ) );
@@ -948,6 +948,91 @@ $GLOBALS['caps'] = true;
 take_off( $card, 'Icelandic' );
 ck( 'with the last one gone, the place is gone and nothing is kept', array( substr_count( card( page( 'forms' ), 'public-forms' ), 'Added languages' ), array_key_exists( WPCPM_Spoken_Languages::OPTION, $GLOBALS['opts'] ) ), array( 0, false ) );
 ck( 'the press has its hook', count( $GLOBALS['hooked']['admin_post_wpcpm_language_off'] ?? array() ) > 0, true );
+
+echo "=== The countries on the forms ===\n";
+if ( ! class_exists( 'WPCPM_Mentors_Sync' ) ) {
+	class WPCPM_Mentors_Sync { public static function is_record_id( $value ) { return (bool) preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $value ) ); } }
+}
+/** One form of the card, by the action it posts and a value it holds. */
+function country_form( $card, $action, $key = '' ) {
+	foreach ( explode( '<form', $card ) as $one ) {
+		if ( false !== strpos( $one, 'name="action" value="' . $action . '"' ) && ( '' === $key || false !== strpos( $one, 'value="' . $key . '"' ) ) ) {
+			return '<form' . strstr( $one, '</form>', true );
+		}
+	}
+	return '';
+}
+/** Press the button of one of them, with what a person typed. */
+function press_country( $form, $handler, array $changes = array() ) {
+	$_POST = array_merge( browser_post( $form ), $changes );
+	try {
+		( new WPCPM_Settings_Screen() )->$handler();
+	} catch ( Exception $e ) {
+		$_POST = array();
+		return $e->getMessage();
+	}
+	return 'no outcome';
+}
+/** The card, its message once, and the added countries as it draws them. */
+function countries_card() {
+	return card( page( 'forms' ), 'public-forms' );
+}
+function country_rows( $card ) {
+	preg_match_all( '#<li class="wpcpm-ui-list__row">(.*?)</li>#s', (string) strstr( $card, '>Countries on the forms</h4>' ), $found );
+
+	return array_map( static function ( $row ) { return trim( preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', $row ) ), ENT_QUOTES ) ) ); }, $found[1] );
+}
+store();
+unset( $GLOBALS['opts'][ WPCPM_Countries_Added::OPTION ] );
+$to_card = SUBPAGE . '#' . WPCPM_Settings_Cards::anchor( 'public-forms' );
+$offered = count( WPCPM_Countries::options() );
+$card    = countries_card();
+$add     = country_form( $card, 'wpcpm_country_add' );
+ck( 'the card says how many countries the forms offer, and has the two fields that add one', array( substr_count( $card, 'The forms offer ' . $offered . ' countries, and you can add one that is missing.' ), substr_count( $add, 'name="wpcpm_country"' ), substr_count( $add, 'name="wpcpm_region"' ), country_rows( $card ) ), array( 1, 1, 1, array() ) );
+ck( 'the region starts unchosen, and its choices are the regions of the areas', array( substr_count( $add, '<option value=""' ), substr_count( $add, '<option value="africa"' ), substr_count( $add, '<option ' ) ), array( 1, 1, 1 + count( WPCPM_Institution_Areas::regions() ) ) );
+ck( 'one press puts a country on every form and comes back to the card', array( press_country( $add, 'handle_country_add', array( 'wpcpm_country' => ' exampleland ', 'wpcpm_region' => 'africa' ) ), in_array( 'Exampleland', WPCPM_Countries::options(), true ) ), array( $to_card, true ) );
+$card = countries_card();
+ck( 'which says so, once, and shows it with its region and its press', array( array_slice( said( $card ), -1 ), country_rows( $card ), substr_count( $card, 'The forms offer ' . ( $offered + 1 ) . ' countries' ), substr_count( countries_card(), 'is on the list' ) ), array( array( array( 'success', 'Exampleland is on the list. Every form that asks for a country offers it now.' ) ), array( 'Exampleland Africa Take off the list Exampleland' ), 1, 0 ) );
+$add = country_form( $card, 'wpcpm_country_add' );
+foreach ( array(
+	array( array( 'wpcpm_country' => '', 'wpcpm_region' => 'asia' ), 'The country was not added: its name is missing.', 'Type its name.' ),
+	array( array( 'wpcpm_country' => 'Ex4mple', 'wpcpm_region' => 'asia' ), 'The country was not added: its name holds a character a name cannot have.', 'Use letters, spaces, hyphens, apostrophes, periods, commas and brackets.' ),
+	array( array( 'wpcpm_country' => str_repeat( 'Example ', 9 ), 'wpcpm_region' => 'asia' ), 'The country was not added: its name is too long.', 'Use up to 60 characters.' ),
+	array( array( 'wpcpm_country' => 'Second Exampleland', 'wpcpm_region' => '' ), 'The country was not added: it has no region.', 'Choose its region.' ),
+) as $case ) {
+	press_country( $add, 'handle_country_add', $case[0] );
+	$card = countries_card();
+	ck( 'refused: ' . $case[2], array( array_slice( said( $card ), -1 )[0], substr_count( $card, $case[2] ), count( WPCPM_Countries_Added::listed() ) ), array( array( 'error', $case[1] ), 1, 1 ) );
+}
+ck( 'what was typed is in the field again, once', array( substr_count( country_form( $card, 'wpcpm_country_add' ), 'value="Second Exampleland"' ), substr_count( countries_card(), 'Second Exampleland' ) ), array( 1, 0 ) );
+press_country( $add, 'handle_country_add', array( 'wpcpm_country' => 'EXAMPLELAND', 'wpcpm_region' => 'europe' ) );
+ck( 'one the forms have is named as they spell it, and nothing changes', array( array_slice( said( countries_card() ), -1 ), count( WPCPM_Countries_Added::listed() ) ), array( array( array( 'warning', 'The forms already offer Exampleland, so nothing was changed.' ) ), 1 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	WPCPM_Countries_Added::add( 'Exampleland and the Long Example Islands of the Far Example', 'latin-america' );
+	wpcpm_layout_keep( 'Settings, Public forms: two added countries, one as long as it can be', page( 'forms' ), 'administrator/settings' );
+	press_country( $add, 'handle_country_add', array( 'wpcpm_country' => 'Ex4mple', 'wpcpm_region' => 'asia' ) );
+	wpcpm_layout_keep( 'Settings, Public forms: a country that was refused', page( 'forms' ), 'administrator/settings' );
+	WPCPM_Countries_Added::remove( (string) array_keys( WPCPM_Countries_Added::listed() )[1] );
+}
+$card = countries_card();
+$key  = (string) array_keys( WPCPM_Countries_Added::listed() )[0];
+$off  = country_form( $card, 'wpcpm_country_off', $key );
+$moved = $GLOBALS['opts']['wpcpm_settings'] ?? null;
+WPCPM_Settings::patch( array( 'institution_regions' => array( 'move_country' => $key, 'move_region' => 'oceania' ) ) );
+ck( 'its row names the region its applications go by, also after a move under Areas of responsibility', array( false !== strpos( country_rows( $card )[0] ?? '', 'Oceania' ), false !== strpos( country_rows( countries_card() )[0] ?? '', 'Oceania' ) ), array( false, true ) );
+WPCPM_Settings::patch( array( 'institution_regions' => array( 'move_country' => $key, 'move_region' => '' ) ) );
+ck( 'taking it off asks first, and says what stays', substr_count( $card, esc_attr( 'Take Exampleland off the list? The forms stop offering it. A record that has it keeps it.' ) ), 1 );
+ck( 'presses without their nonce change nothing', array( press_country( $add, 'handle_country_add', array( '_wpnonce' => '', 'wpcpm_country' => 'Third Exampleland', 'wpcpm_region' => 'asia' ) ), press_country( $off, 'handle_country_off', array( '_wpnonce' => '' ) ), count( WPCPM_Countries_Added::listed() ) ), array( 'The link you followed has expired.', 'The link you followed has expired.', 1 ) );
+$GLOBALS['caps'] = false;
+ck( 'only who manages the program can press them', array( press_country( $add, 'handle_country_add', array( 'wpcpm_country' => 'Third Exampleland', 'wpcpm_region' => 'asia' ) ), press_country( $off, 'handle_country_off' ), count( WPCPM_Countries_Added::listed() ) ), array( 'wp_die: You do not have permission to manage the program.', 'wp_die: You do not have permission to manage the program.', 1 ) );
+$GLOBALS['caps'] = true;
+ck( 'one press takes it off every form, and its name stays for what holds it', array( press_country( $off, 'handle_country_off' ), in_array( 'Exampleland', WPCPM_Countries::options(), true ), WPCPM_Countries_Added::row( $key )['name'] ), array( $to_card, false, 'Exampleland' ) );
+$card = countries_card();
+ck( 'the card says so, and no longer lists it', array( array_slice( said( $card ), -1 ), country_rows( $card ) ), array( array( array( 'success', 'Exampleland is off the list. The forms no longer offer it. A record that has it keeps it.' ) ), array() ) );
+press_country( $off, 'handle_country_off' );
+ck( 'the press of a page that is no longer true changes nothing, and says so', array_slice( said( countries_card() ), -1 ), array( array( 'warning', 'That country is not among the added ones, so nothing was changed.' ) ) );
+ck( 'the two presses have their hooks', array( count( $GLOBALS['hooked']['admin_post_wpcpm_country_add'] ?? array() ) > 0, count( $GLOBALS['hooked']['admin_post_wpcpm_country_off'] ?? array() ) > 0 ), array( true, true ) );
+unset( $GLOBALS['opts'][ WPCPM_Countries_Added::OPTION ] );
 
 echo "=== Nothing leads to a tab that moved ===\n";
 // Every string of the plugin, never a comment: the addresses it writes, and the words that name a tab or a row the

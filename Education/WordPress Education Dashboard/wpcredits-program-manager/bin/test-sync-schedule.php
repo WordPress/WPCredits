@@ -1,17 +1,15 @@
 <?php
 /**
- * The three-hour cycle the Airtable syncs and the Student Duplicate Finder's scan share, and the
- * mentors sync's part in it.
+ * The three-hour cycle the Airtable syncs share, and the mentors sync's part in it.
  *
  * These checks lived in the sponsors sync's suite until that sync went in 1.111.0, when the
  * sponsor record moved onto the site. That suite was the one place where every class holding a
  * minute of the cycle was loaded for real, so it was the one place two of them sharing a minute
  * could be caught; the cycle outlived the sync, so the checks have a suite of their own:
  *
- * - **Four distinct minutes.** The students (30), mentors (60) and institutions (90) syncs and the
- *   duplicate scan (150) each take a minute of the one recurrence, so no two of them start in the
- *   same WP-Cron request or against the same Airtable rate limit. Each class's own suite compares
- *   itself with the students run alone; this is the only place all four meet.
+ * - **Three distinct minutes.** The students (30), mentors (60) and institutions (90) syncs each
+ *   take a minute of the one recurrence, so no two of them start in the same WP-Cron request or against the same Airtable rate limit. Each class's own suite compares
+ *   itself with the students run alone; this is the only place all three meet.
  * - **The mentors sync's schedule.** It has no suite of its own, so its recurrence, its minute and
  *   the move off the daily cadence an older version left behind are pinned here, starting from a
  *   request where nothing has registered the recurrence yet.
@@ -146,24 +144,21 @@ require_once __DIR__ . '/../includes/class-wpcpm-airtable.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-students-sync.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentors-sync.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institutions-sync.php';
-require_once __DIR__ . '/../includes/tools/class-wpcpm-duplicates-scan.php';
 
-echo "=== One cycle, four minutes ===\n";
+echo "=== One cycle, three minutes ===\n";
 
 // Since 1.98.2 every Airtable sync runs on the one three-hour recurrence the students sync
-// registers, staggered by the minute of the cycle each takes, and the Student Duplicate Finder's
-// scan joined it in 1.102.0. Two of them sharing a minute is the failure the offsets exist to
+// registers, staggered by the minute of the cycle each takes. Two of them sharing a minute is the failure the offsets exist to
 // prevent, and it would show up nowhere else.
 $offsets = array(
 	WPCPM_Students_Sync::SCHEDULE_OFFSET_MINUTES,
 	WPCPM_Mentors_Sync::SCHEDULE_OFFSET_MINUTES,
 	WPCPM_Institutions_Sync::SCHEDULE_OFFSET_MINUTES,
-	WPCPM_Duplicates_Scan::SCHEDULE_OFFSET_MINUTES,
 );
 
-ck( 'the three syncs and the duplicate scan take four distinct minutes inside one three-hour cycle',
+ck( 'the three syncs take three distinct minutes inside one three-hour cycle',
 	array( count( array_unique( $offsets ) ), max( $offsets ) < 180 ),
-	array( 4, true ) );
+	array( 3, true ) );
 
 echo "\n=== The mentors sync's schedule ===\n";
 

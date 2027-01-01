@@ -287,6 +287,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.ph
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
 // The Institutions tab draws the Areas section, which asks the Countries table and draws its one-field
 // choices through the dashboards' combobox; the combobox is a stand-in here, as it is not under test.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 class WPCPM_Dashboards {
@@ -305,8 +306,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-sources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-answer-links.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php';
-// The rows every settings form is drawn with, the Settings screen, and the tools that draw their
-// own settings on their own screens, as the plugin's loader requires them.
+// The rows every settings form is drawn with, the Settings screen and the tools, as the plugin's loader requires them.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-rows.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
@@ -319,7 +319,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-tool.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
@@ -618,39 +617,13 @@ function draw_settings( $tab ) {
 }
 
 /**
- * A tool's Settings section, as its own screen draws it, the lists read afresh.
- *
- * @param string $scope The tool's scope, `tool:` and its ID.
- * @return string The section's markup, or '' when the tool draws none.
- */
-function draw_tool( $scope ) {
-	$tools = array(
-		'tool:duplicate-finder'      => 'WPCPM_Duplicate_Finder',
-	);
-	$tool  = new $tools[ $scope ]();
-
-	if ( ! method_exists( $tool, 'render_settings' ) ) {
-		return '';
-	}
-
-	if ( class_exists( 'WPCPM_Settings_Choices' ) && method_exists( 'WPCPM_Settings_Choices', 'flush' ) ) {
-		WPCPM_Settings_Choices::flush();
-	}
-
-	ob_start();
-	$tool->render_settings();
-
-	return (string) ob_get_clean();
-}
-
-/**
  * The one form a settings screen draws: a tab of the Settings screen, or a tool's Settings section.
  *
  * @param string $scope A tab's slug, or a tool's scope.
  * @return string The form's markup.
  */
 function form_for( $scope ) {
-	return form_of( 0 === strpos( $scope, 'tool:' ) ? draw_tool( $scope ) : draw_settings( $scope ) );
+	return form_of( draw_settings( $scope ) );
 }
 
 /**

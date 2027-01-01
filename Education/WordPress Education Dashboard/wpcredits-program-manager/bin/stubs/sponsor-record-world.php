@@ -409,7 +409,6 @@ function empty_site() {
 	$GLOBALS['opts'] = array(
 		WPCPM_Administrators_Dashboard::OPT_PAGE => world_page( 'administrator-dashboard' ),
 		WPCPM_Sponsors_Dashboard::OPT_PAGE       => world_page( 'sponsor-dashboard' ),
-		WPCPM_Sponsors_Migration::OPT_REPORT     => array( 'complete' => true, 'at' => time() ),
 	);
 }
 

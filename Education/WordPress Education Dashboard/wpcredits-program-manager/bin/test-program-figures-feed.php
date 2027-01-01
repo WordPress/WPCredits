@@ -1475,11 +1475,11 @@ $same_month = $switched( SWITCHED + 27 * DAY_IN_SECONDS, SWITCHED + 28 * DAY_IN_
 ck( 'the day after the switch no month has the five figures, and the history is not read', array( array_filter( array_column( $same_month, 'registered' ), 'is_int' ), count( array_filter( $GLOBALS['pqueries'], static function ( $q ) { return isset( $q['post_type'] ) && WPCPM_Institution_Audit::POST_TYPE === $q['post_type']; } ) ) ), array( array(), 0 ) );
 
 // The live site's own switch: December is what was counted for the days before it, and the history from it on.
-$counted_before = array( 34, 156, 35, 15, 3 );
+$counted_before = array( 34, 156, 35, 15, 3, 3 ); // The last: the mentors of Airtable's own list who became active that month.
 $december       = static function ( array $since, $activated ) use ( $counted_before ) {
-	return six( $counted_before[0] + $since[0], $counted_before[1] + $since[1], $counted_before[2] + $since[2], $counted_before[3] + $since[3], $counted_before[4] + $since[4], $activated );
+	return six( $counted_before[0] + $since[0], $counted_before[1] + $since[1], $counted_before[2] + $since[2], $counted_before[3] + $since[3], $counted_before[4] + $since[4], $counted_before[5] + $activated );
 };
-$zero           = $site_months['2026-12']['mentors_activated'];
+$zero           = $site_months['2026-12']['mentors_activated']; // What the site's own applications give, which the count is added to.
 ck( 'the live switch: December holds the count of the days before it, and none of the moves the history holds from those days', $switched( SWITCHED_LIVE )['2026-12'], $december( array( 0, 0, 0, 0, 0 ), $zero ) );
 $live_reads = array_values( array_filter( $GLOBALS['pqueries'], static function ( $q ) { return isset( $q['post_type'] ) && WPCPM_Institution_Audit::POST_TYPE === $q['post_type']; } ) );
 ck( 'the history is asked from the second of the switch', $live_reads[0]['date_query'][0]['after'] ?? null, '2026-12-27 23:05:19' );
@@ -1801,7 +1801,7 @@ ck( 'off, nothing held: the months and the schools are empty objects', array( $e
 set_on_site( true );
 $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => SWITCHED_LIVE ) );
 forget();
-ck( 'the live switch, nothing recorded since: December is still there with what was counted before it, January with zeros', WPCPM_Program_Figures_Feed::build( NOW )['months'], array( '2026-12' => six( 34, 156, 35, 15, 3, 0 ), '2027-01' => six( 0, 0, 0, 0, 0, 0 ) ) );
+ck( 'the live switch, nothing recorded since: December is still there with what was counted before it, January with zeros', WPCPM_Program_Figures_Feed::build( NOW )['months'], array( '2026-12' => six( 34, 156, 35, 15, 3, 3 ), '2027-01' => six( 0, 0, 0, 0, 0, 0 ) ) );
 set_on_site( false );
 
 // ---- Small-count rule -----------------------------------------------------------------------

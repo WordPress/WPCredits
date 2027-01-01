@@ -371,6 +371,9 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tiers.php';
 // The shell the card is drawn in.
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-badge.php';
+// Deactivation takes the saved copies' daily event off the clock.
+require_once __DIR__ . '/../includes/tools/class-wpcpm-duplicate-vault.php';
+function wp_clear_scheduled_hook( $hook ) { return 0; }
 
 $fails = 0;
 $total = 0;

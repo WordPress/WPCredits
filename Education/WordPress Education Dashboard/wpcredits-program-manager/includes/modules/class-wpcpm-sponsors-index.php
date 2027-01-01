@@ -27,15 +27,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A sponsor's manager is a site user, resolved through `get_userdata()` and answered only while
  * that user holds the program's capability, so the store keeps no team of its own. `OPT_TEAM`
- * names the Team Members option the sponsors sync kept until it went in 1.111.0: only the
- * migration reads it, and the migration's clean-up and `delete_all()` remove it.
+ * names the Team Members option the sponsors sync kept until it went in 1.111.0: nothing reads
+ * it, and `delete_all()` removes it.
  */
 final class WPCPM_Sponsors_Index {
 
 	const POST_TYPE       = 'wpcpm_sponsor_co';
 	const META_KEY        = '_wpcpm_sponsor_key';   // The key, one meta per post, queried by value.
 	const META_ROW        = '_wpcpm_sponsor_row';   // The whole row, `empty_row()` shape.
-	const OPT_NAME        = 'wpcpm_sponsors_index'; // The OLD option; read by the migration only.
+	const OPT_NAME        = 'wpcpm_sponsors_index'; // The OLD option; only `delete_all()` names it.
 	const OPT_TEAM        = 'wpcpm_team_members';   // Legacy; see the class docblock.
 	const OPT_LOGO_PREFIX = 'wpcpm_sponsor_logo_';
 
@@ -667,8 +667,7 @@ final class WPCPM_Sponsors_Index {
 	}
 
 	/**
-	 * Insert every row of a batch: not a path production code calls (the migration writes a row
-	 * at a time through `insert()`, so an incomplete run reports honestly), but the one bulk path
+	 * Insert every row of a batch: not a path production code calls, but the one bulk path
 	 * a suite has to seed a store with several sponsors at once.
 	 *
 	 * @param array $rows Rows keyed by key; a row's own `record_id` is overwritten by its key.
@@ -881,8 +880,8 @@ final class WPCPM_Sponsors_Index {
 	}
 
 	/**
-	 * Delete every post of the type, the logo options, the old option, the held team and the
-	 * migration's report. Uninstall only; the attachments stay in the Media Library.
+	 * Delete every post of the type, the logo options, the old option and the held team.
+	 * Uninstall only; the attachments stay in the Media Library.
 	 *
 	 * The logo options are swept by prefix through `$wpdb`, rather than only the ones the store
 	 * currently holds a post for, so a sponsor removed between a write and an uninstall does not
@@ -918,9 +917,6 @@ final class WPCPM_Sponsors_Index {
 
 		delete_option( self::OPT_NAME );
 		delete_option( self::OPT_TEAM );
-
-		// The migration's own report, whether or not the migration ever ran.
-		delete_option( WPCPM_Sponsors_Migration::OPT_REPORT );
 
 		self::forget();
 	}

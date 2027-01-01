@@ -105,23 +105,22 @@
  *   are pressed: bin/test-handlers.php presses every one of the module's handlers by name, by
  *   somebody without the capability and by a manager whose nonce fails, and
  *   bin/test-sponsors-accounts.php presses the Accounts tab's controls with a forged nonce and
- *   finds nothing done before the refusal. This file presses Add, Edit and Run again both ways too,
+ *   finds nothing done before the refusal. This file presses Add and Edit both ways too,
  *   and reads in each one's body that the check comes before the store is read or written.
  * - The screen is drawn in eight tabs by job while the launch switch is on, the queue first, which
  *   is the tab the screen's own address opens, and Handbook listing last; while the switch is off
  *   the bar holds the other seven. Each tab draws its own cards and no other tab's, and reads only
  *   what it draws (counted by the stand-ins for user queries and post queries, the index's among
- *   them). The Sponsors tab draws the migration box while the move onto the site is incomplete,
- *   then the Sponsors card and nothing of a sync: the table with its Tier column, and the form that
- *   adds a sponsor, which names the tab. The Sponsors card offers no Create account: a sponsor's
- *   account is created on the Accounts tab's No account view. Its last column is each sponsor's
+ *   them). The Sponsors tab draws the Sponsors card and nothing of a sync: the table with its Tier
+ *   column, and the form that adds a sponsor, which names the tab. The Sponsors card offers no
+ *   Create account: a sponsor's account is created on the Accounts tab's No account view. Its last column is each sponsor's
  *   Edit and Manage accounts.
  * - With a sponsor's key in its address the Sponsors tab draws that sponsor's Edit form in place of
  *   its cards, and no other tab draws it: the sponsor's name, the way back to the tab, the form and
  *   the key, reading the index and no account. A key the index does not hold draws the tab's cards
- *   under a notice saying so, and is never printed. The Edit form, Add a sponsor and Run again each
+ *   under a notice saying so, and is never printed. The Edit form and Add a sponsor each
  *   post the Sponsors tab: Add and every save of the Edit form land on the sponsor's Edit form, and a
- *   save for a sponsor gone, a refused Add and Run again land on the tab.
+ *   save for a sponsor gone and a refused Add land on the tab.
  * - The Accounts tab draws the accounts locked for the day, the invitations card and the sponsor
  *   accounts list, and prints no address. The list itself, its views, its Create account, its row
  *   actions and its invitations are bin/test-sponsors-accounts.php's, but for the sponsors the next
@@ -541,7 +540,7 @@ function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] 
 // holds the offers' writes to core's, whose meta unslashes).
 function wp_slash( $v ) { return $v; }
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $k ] ); return true; }
-// Run again's migration clears a key from every post when it completes.
+// Core's, for the code that clears a key from every post.
 function delete_post_meta_by_key( $k ) { $found = false; foreach ( array_keys( $GLOBALS['pmeta'] ) as $id ) { if ( array_key_exists( $k, $GLOBALS['pmeta'][ $id ] ) ) { unset( $GLOBALS['pmeta'][ $id ][ $k ] ); $found = true; } } return $found; }
 function get_posts( array $args ) {
 	$GLOBALS['queries'] = ( isset( $GLOBALS['queries'] ) ? (int) $GLOBALS['queries'] : 0 ) + 1;
@@ -1069,14 +1068,13 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-claims.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-interests.php';
 // Add and Edit offer the choices three real classes already hold (the interests card's support
-// choices, the profile card's product types, the application form's sponsorship options), and the
-// migration box reads the move's own report: all four loaded before the first render (1.111.0).
+// choices, the profile card's product types, the application form's sponsorship options): all
+// three loaded before the first render (1.111.0).
 // The guard comes with the application class because its open application prints the checks'
 // words, which name the guard's numbers.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-profile.php';
 require_once __DIR__ . '/../includes/class-wpcpm-form-guard.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-application.php';
-require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsors-migration.php';
 // The tier ladder (1.112.0): the Tier box on the Edit form and the index's Tier column both read
 // it now, for the five tiers, an unset row's Friend default and the day a term ends. The
 // daily run's preview joins them: the index draws WPCPM_Sponsor_Tiers_Run::preview() above the
@@ -1136,8 +1134,6 @@ $GLOBALS['nonce_ok'] = true;
 $GLOBALS['queued']   = array();
 $GLOBALS['audit']    = array();
 $module = new WPCPM_Sponsors();
-// The move onto the site is complete here, so the migration box stays off until its own section.
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => true, 'rows' => 3, 'posts' => 3, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
 
 function post( array $fields, $action ) {
 	// A press with the script on: its question answered yes (Scan release 2); `$GLOBALS['scripts_off']` is one without.
@@ -1372,13 +1368,12 @@ ck( 'the module keeps the sync module\'s helpers and has no sync: sync_class() i
 	array( WPCPM_Sponsors::ACTION_SYNC, WPCPM_Sponsors::ACTION_CANCEL, WPCPM_Sponsors::ACTION_TICK ),
 	array( strpos( $boot_src, 'handle_sync' ), strpos( $boot_src, 'handle_cancel' ), strpos( $boot_src, 'handle_tick' ) ),
 ), array( true, '', array( '', '', '' ), array( false, false, false ) ) );
-ck( 'and boot() hooks the three handlers this screen gained in their place', array(
+ck( 'and boot() hooks the two handlers this screen gained in their place', array(
 	substr_count( $boot_src, "add_action( 'admin_post_' . self::ACTION_ADD, array( \$this, 'handle_add' ) );" ),
 	substr_count( $boot_src, "add_action( 'admin_post_' . self::ACTION_EDIT, array( \$this, 'handle_edit' ) );" ),
-	substr_count( $boot_src, "add_action( 'admin_post_' . self::ACTION_MIGRATE, array( \$this, 'handle_migrate' ) );" ),
-), array( 1, 1, 1 ) );
-ck( 'named as the plan names them', array_map( static function ( $name ) { return defined( 'WPCPM_Sponsors::' . $name ) ? constant( 'WPCPM_Sponsors::' . $name ) : null; }, array( 'ACTION_ADD', 'ACTION_EDIT', 'ACTION_MIGRATE', 'LOG_ADDED', 'LOG_EDITED' ) ), array( 'wpcpm_sponsor_add', 'wpcpm_sponsor_edit', 'wpcpm_sponsors_migrate', 'sponsor_added', 'sponsor_edited' ) );
-ck( 'every status the handlers flash has a sentence', array_values( array_diff( array( 'provisioned', 'provision-attached', 'provision-admin', 'provision-inactive', 'provision-no-email', 'provision-refused', 'provision-failed', 'record-unmarked', 'attached', 'attach-no-account', 'attach-refused', 'detached', 'detach-refused', 'refused', 'sponsor-added', 'sponsor-saved', 'sponsor-rejected', 'name-too-long', 'contact-too-long', 'funded-too-long', 'notes-too-long', 'name-loss', 'contact-loss', 'funded-loss', 'notes-loss', 'sponsor-unchanged', 'sponsor-detached', 'sponsor-not-saved', 'migrated' ), array_keys( WPCPM_Sponsors::messages() ) ) ), array() );
+), array( 1, 1 ) );
+ck( 'named as the plan names them', array_map( static function ( $name ) { return defined( 'WPCPM_Sponsors::' . $name ) ? constant( 'WPCPM_Sponsors::' . $name ) : null; }, array( 'ACTION_ADD', 'ACTION_EDIT', 'LOG_ADDED', 'LOG_EDITED' ) ), array( 'wpcpm_sponsor_add', 'wpcpm_sponsor_edit', 'sponsor_added', 'sponsor_edited' ) );
+ck( 'every status the handlers flash has a sentence', array_values( array_diff( array( 'provisioned', 'provision-attached', 'provision-admin', 'provision-inactive', 'provision-no-email', 'provision-refused', 'provision-failed', 'record-unmarked', 'attached', 'attach-no-account', 'attach-refused', 'detached', 'detach-refused', 'refused', 'sponsor-added', 'sponsor-saved', 'sponsor-rejected', 'name-too-long', 'contact-too-long', 'funded-too-long', 'notes-too-long', 'name-loss', 'contact-loss', 'funded-loss', 'notes-loss', 'sponsor-unchanged', 'sponsor-detached', 'sponsor-not-saved' ), array_keys( WPCPM_Sponsors::messages() ) ) ), array() );
 ck( 'a refused provisioning says the account cannot act for the sponsor, an error, and sends the reader to no card', WPCPM_Sponsors::messages()['provision-refused'], array( 'error', 'That account cannot act for this sponsor.' ) );
 
 echo "\n=== Provisioning ===\n";
@@ -1653,25 +1648,7 @@ ck( 'the card ends with Add a sponsor, its form under the table with its own non
 	true,
 	array( 'redirect', $home . '&tab=sponsors', 'sponsor-rejected' ),
 ) );
-// While the move onto the site is incomplete, its box stands above the Sponsors card on the Sponsors
-// tab and on no other; the move is put back as complete after.
-$moved = get_option( WPCPM_Sponsors_Migration::OPT_REPORT );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => false, 'rows' => 3, 'posts' => 2, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
-$boxed = array();
-foreach ( $slugs as $slug ) {
-	$boxed[ $slug ] = substr_count( render_tab( $slug ), 'id="wpcpm-sponsors-migration"' );
-}
-$moving = render_tab( 'sponsors' );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, $moved );
-ck( 'while the move onto the site is incomplete the Sponsors tab draws the migration box, then the Sponsors card, and no other tab draws the box; once the move is complete the tab draws the card alone', array(
-	$boxed,
-	cards_of( $moving ),
-	cards_of( render_tab( 'sponsors' ) ),
-), array(
-	array_merge( array_fill_keys( $slugs, 0 ), array( 'sponsors' => 1 ) ),
-	array( 'Moving sponsors onto the site', 'Sponsors' ),
-	array( 'Sponsors' ),
-) );
+ck( 'the Sponsors tab draws the Sponsors card alone', cards_of( render_tab( 'sponsors' ) ), array( 'Sponsors' ) );
 ck( 'the Accounts tab draws the invitations card and the sponsor accounts list, a WordPress list table under the tab\'s address, and no sponsor\'s accounts: no Remove, no Attach account and no posting switch, which are drawn for one sponsor at a time', array(
 	cards_of( $tabs['accounts'] ),
 	false !== strpos( $tabs['accounts'], '<form method="get" action="#wpcpm-accounts-list">' ),
@@ -2199,16 +2176,11 @@ ck( 'Remove comes back to the accounts it was pressed on, with its outcome, prin
 ), array( 1, array( 'redirect', $home . '&tab=accounts&wpcpm_sponsor=' . $B, 'detached' ), 1, true, true ) );
 
 echo "\n=== A sponsor's Edit form, a view of the Sponsors tab ===\n";
-// Mango Example (A) is Approved, with a contact and a program manager. The move onto the site is
-// incomplete while its Edit form is drawn, and the tab is drawn without the key at the same moment,
-// so the view is seen to leave out the migration box as it leaves out the Sponsors card and its Add
-// form.
-$moved_report = get_option( WPCPM_Sponsors_Migration::OPT_REPORT );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => false, 'rows' => 3, 'posts' => 2, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
+// Mango Example (A) is Approved, with a contact and a program manager. The tab is drawn without
+// the key at the same moment, so the view is seen to leave out the Sponsors card and its Add form.
 $edit_a      = render_tab( 'sponsors', array( WPCPM_Sponsors::ARG_EDIT => $A ) );
 $edit_a_read = reads_now();
-$moving_tab  = render_tab( 'sponsors' );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, $moved_report );
+$list_tab    = render_tab( 'sponsors' );
 $edit_a_body = (string) strstr( $edit_a, '</nav>' );
 $edit_at     = array();
 foreach ( array(
@@ -2223,15 +2195,15 @@ foreach ( array(
 $edit_in_order = $edit_at;
 asort( $edit_in_order );
 
-ck( 'with a sponsor\'s key in its address the Sponsors tab draws that sponsor\'s Edit form in place of the migration box, the Sponsors card and its Add form: one card under the bar holding the sponsor\'s name, the way back to the sponsors, the form and its Save, then the key, in that order, the Sponsors tab marked in the bar, and the index read for it but no account', array(
+ck( 'with a sponsor\'s key in its address the Sponsors tab draws that sponsor\'s Edit form in place of the Sponsors card and its Add form: one card under the bar holding the sponsor\'s name, the way back to the sponsors, the form and its Save, then the key, in that order, the Sponsors tab marked in the bar, and the index read for it but no account', array(
 	in_array( false, $edit_at, true ) ? $edit_at : array_keys( $edit_in_order ),
 	cards_of( $edit_a ),
-	cards_of( $moving_tab ),
+	cards_of( $list_tab ),
 	strpos( $edit_a, 'id="wpcpm-sponsor-add"' ),
 	strpos( $edit_a, '<table class="wpcpm-table' ),
 	bar_of( $edit_a ) === $bar_for( 'sponsors' ),
 	array( $edit_a_read['index'], $edit_a_read['accounts'] ),
-), array( array( 'name', 'back', 'form', 'save', 'key' ), array( 'Edit Mango Example' ), array( 'Moving sponsors onto the site', 'Sponsors' ), false, false, true, array( true, false ) ) );
+), array( array( 'name', 'back', 'form', 'save', 'key' ), array( 'Edit Mango Example' ), array( 'Sponsors' ), false, false, true, array( true, false ) ) );
 $edit_elsewhere = array();
 // Every other tab drawn as itself, the launch switch on, so Handbook listing is one of them.
 $GLOBALS['settings']['sponsor_tiers_live'] = 1;
@@ -2327,19 +2299,6 @@ ck( 'Add lands on the new sponsor\'s Edit form, on this tab, which says it was a
 	true,
 ) );
 
-// Run again, in the migration box while the move is incomplete, names this tab too: pressed while
-// another run holds the move's lock, it moves nothing, and its press comes back to the tab, beside the
-// box its words ask the reader to look at again.
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => false, 'rows' => 3, 'posts' => 2, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
-$migrate_form = form_fields_of( render_tab( 'sponsors' ), WPCPM_Sponsors::ACTION_MIGRATE );
-update_option( WPCPM_Sponsors_Migration::OPT_LOCK, time() );
-$r_busy = post( isset( $migrate_form[0] ) ? $migrate_form[0] : array(), array( $module, 'handle_migrate' ) );
-delete_option( WPCPM_Sponsors_Migration::OPT_LOCK );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, $moved_report );
-ck( 'Run again posts the Sponsors tab under its own nonce, and its press comes back to that tab with its outcome', array( $migrate_form, $r_busy ), array(
-	array( array( '_wpnonce' => 'nonce-wpcpm_sponsors_migrate', 'action' => 'wpcpm_sponsors_migrate', 'wpcpm_tab' => 'sponsors' ) ),
-	array( 'redirect', $home . '&tab=sponsors', 'migrate-busy' ),
-) );
 // The sponsor Add made goes again, so nothing after this section counts it.
 wp_delete_post( WPCPM_Sponsors_Index::post_id_of( $landed ), true );
 WPCPM_Sponsors_Index::forget();
@@ -2377,8 +2336,6 @@ ck( 'but no account was deleted', count( $GLOBALS['users'] ), $before_users );
 ck( 'uninstall removes the offers, their pools and the claims', array( WPCPM_Sponsor_Offers::all(), get_option( WPCPM_Sponsor_Codes::option_name( $offer_id ) ), get_user_meta( 77, WPCPM_Sponsor_Claims::META_CLAIMS, true ) ), array( array(), false, '' ) );
 $empty = render_tab( 'sponsors' );
 ck( 'with no sponsor at all the index says how to add one, and the Add form is still there', array( false !== strpos( $empty, '<p>No sponsors yet. Add one below or approve an application.</p>' ), false !== strpos( $empty, 'nonce-wpcpm_sponsor_add' ) ), array( true, true ) );
-// Uninstall took the move's report with the rest; this site had moved, so it is put back.
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => true, 'rows' => 3, 'posts' => 3, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
 
 echo "\n=== The agreement review on the Sponsors screen ===\n";
 // The real WPCPM_Sponsor_Agreement is never loaded by this suite, so a stub stands in,
@@ -3333,14 +3290,6 @@ WPCPM_Sponsors::schedule_cron();
 $module->deactivate();
 ck( 'deactivation takes the purge off the clock', isset( $GLOBALS['cron']['wpcpm_purge_sponsor_applications'] ), false );
 WPCPM_Sponsors::schedule_cron();
-// What the old sponsors sync kept, as a site uninstalled before its move onto the site finished
-// still holds it: the migration's clean-up never ran there (1.111.0).
-$sync_options = array( 'wpcpm_sponsors_state', 'wpcpm_sponsors_report', 'wpcpm_sponsors_last_sync', 'wpcpm_sponsors_last_error', 'wpcpm_sponsors_lock', 'wpcpm_sponsors_sync_shrink' );
-foreach ( $sync_options as $option ) {
-	$GLOBALS['opts'][ $option ] = 'held';
-}
-$GLOBALS['cron']['wpcpm_sponsors_daily']     = time();
-$GLOBALS['cron']['wpcpm_sponsors_sync_tick'] = time();
 $module->uninstall();
 ck( 'uninstall deletes every application, whatever its state', array( get_post( $open_id ), get_post( $held_id ), get_post( $done_id ), get_post( $kept_id ), get_post( $gone_id ) ), array( null, null, null, null, null ) );
 ck( 'and the files of the ones nobody approved, never an approved one\'s', array( in_array( 640, $GLOBALS['deleted_attachments'], true ), in_array( 701, $GLOBALS['deleted_attachments'], true ), in_array( 702, $GLOBALS['deleted_attachments'], true ), in_array( 700, $GLOBALS['deleted_attachments'], true ) ), array( true, true, true, false ) );
@@ -3348,21 +3297,10 @@ ck( 'the page option and the log go, and the purge is off the clock', array( get
 
 $sponsors_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors.php' );
 ck( 'uninstall() reaches the approval\'s lock sweep behind a guard, and clears the purge hook', array( false !== strpos( method_body( $sponsors_src, 'uninstall' ), 'WPCPM_Sponsor_Approval::delete_all()' ), substr_count( $sponsors_src, 'wp_clear_scheduled_hook( WPCPM_Sponsor_Application::CRON_PURGE )' ) ), array( true, 2 ) );
-// Through the names the migration keeps since the class that declared them went (1.111.0): its
-// clean-up reads the same two lists, so the two places cannot drift apart.
-ck( 'uninstall still takes the old sponsors sync\'s six options and two hooks, through the names the migration keeps', array(
-	array_values( array_intersect( $sync_options, array_keys( $GLOBALS['opts'] ) ) ),
-	isset( $GLOBALS['cron']['wpcpm_sponsors_daily'] ) || isset( $GLOBALS['cron']['wpcpm_sponsors_sync_tick'] ),
-	false !== strpos( method_body( $sponsors_src, 'uninstall' ), 'WPCPM_Sponsors_Migration::SYNC_OPTIONS' ),
-	false !== strpos( method_body( $sponsors_src, 'uninstall' ), 'WPCPM_Sponsors_Migration::SYNC_HOOKS' ),
-), array( array(), false, true, true ) );
-
 echo "\n=== Add a sponsor (1.111.0) ===\n";
-// A site whose move onto the site is complete; the mentors index the Edit form's picker offers,
-// two Active mentors and one who is not; a second program manager, so the manager select has a
+// The mentors index the Edit form's picker offers, two Active mentors and one who is not; a second program manager, so the manager select has a
 // real choice to make. User 9, the Stranger, has an account and no program capability. The
 // uninstall above emptied the store, so every sponsor from here on is one these sections add.
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => true, 'rows' => 0, 'posts' => 0, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
 $GLOBALS['sponsorship'] = array(
 	'recSEED0000000011' => array( 'name' => 'Zoe Mentor', 'profile' => '', 'status' => 'Active', 'user_id' => 0, 'sponsored' => false, 'wants' => false, 'expertise' => array() ),
 	'recSEED0000000012' => array( 'name' => 'Adam Mentor', 'profile' => '', 'status' => 'Active', 'user_id' => 0, 'sponsored' => false, 'wants' => false, 'expertise' => array() ),
@@ -4081,84 +4019,33 @@ $r = post( array( 'wpcpm_sponsor' => $Q, 'wpcpm_status' => 'Paused' ), array( $m
 ck( 'with nobody attached there is nobody to detach: the notice says saved, and the account flag is cleared all the same', array( isset( $r[2] ) ? $r[2] : $r, $flag() ), array( 'sponsor-saved', false ) );
 $GLOBALS['settings']['sponsor_on_inactive'] = 'keep';
 
-echo "\n=== The migration box (1.111.0) ===\n";
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => false, 'rows' => 31, 'posts' => 30, 'seeded' => 0, 'unseeded' => array( 'Held Offer Example' ), 'unmapped' => array( 'Unmapped Example', 'Second Unmapped Example' ), 'at' => time(), 'runs' => 2 ) );
-$html = render_tab( 'sponsors' );
-$box  = substr( $html, (int) strpos( $html, 'id="wpcpm-sponsors-migration"' ) );
-$box  = substr( $box, 0, (int) strpos( $box, '</form>' ) + 7 );
-ck( 'the migration box shows while the migration is incomplete', array(
-	false !== strpos( $box, '<h2>Moving sponsors onto the site</h2>' ),
-	false !== strpos( $box, '30 of 31 rows are posts.' ),
-	false !== strpos( $box, 'Unmapped Example, Second Unmapped Example' ),
-	false !== strpos( $box, 'Held Offer Example' ),
-	false !== strpos( $box, '<input type="hidden" name="action" value="wpcpm_sponsors_migrate" />' ) && false !== strpos( $box, 'nonce-wpcpm_sponsors_migrate' ) && false !== strpos( $box, 'Run again' ),
-	before( $html, 'id="wpcpm-sponsors-migration"', '<h2>Sponsors <span class="wpcpm-count">' ),
-), array_fill( 0, 6, true ) );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array_merge( get_option( WPCPM_Sponsors_Migration::OPT_REPORT ), array( 'complete' => true, 'posts' => 31, 'unseeded' => array() ) ) );
-ck( 'and gone once it is complete', strpos( render_tab( 'sponsors' ), 'Moving sponsors onto the site' ), false );
-// Before the first run there are no counts to give: the report is its empty shape.
-delete_option( WPCPM_Sponsors_Migration::OPT_REPORT );
-$html = render_tab( 'sponsors' );
-ck( 'before the move has run at all the box says so rather than counting nothing', array( false !== strpos( $html, 'The move has not run yet.' ), strpos( $html, 'rows are posts' ), false !== strpos( $html, 'Run again' ) ), array( true, false, true ) );
-
-// A held index with one row the store does not hold yet: Run again moves it.
-update_option( WPCPM_Sponsors_Index::OPT_NAME, array( 'v' => 1, 'read' => time(), 'rows' => array( 'recSEED0000000021' => array( 'name' => 'Held Example', 'status' => 'Paused' ) ) ) );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => false, 'rows' => 1, 'posts' => 0, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
-$GLOBALS['nonce_checked'] = array();
-$r                        = post( array(), array( $module, 'handle_migrate' ) );
-$report                   = WPCPM_Sponsors_Migration::report();
-ck( 'Run again runs the move and comes back to the screen with the migrated notice', array( $r, end( $GLOBALS['nonce_checked'] ), WPCPM_Sponsors_Index::has( 'recSEED0000000021' ), array( $report['runs'], $report['rows'], $report['posts'], $report['complete'] ) ), array( array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors', 'migrated' ), 'wpcpm_sponsors_migrate', true, array( 2, 1, 1, true ) ) );
-// Drawn on the Sponsors tab, where the box's own form comes back to.
-WPCPM_Flash::set( WPCPM_Sponsors::FLASH, 'migrated' );
-$html           = render_tab( 'sponsors' );
-$GLOBALS['get'] = array();
-// Singular: this run's total is the one row, so the sentence reads "row is", not "rows are".
-ck( 'whose sentence says the counts', false !== strpos( $html, '1 of 1 row is a post.' ) && false !== strpos( $html, 'notice-' ), true );
-
-// Run again goes through the migration's lock like the run on
-// init does, so a press while another run holds it moves nothing and says so, rather than
-// claiming a run that did not happen.
-update_option( WPCPM_Sponsors_Index::OPT_NAME, array( 'v' => 1, 'read' => time(), 'rows' => array( 'recSEED0000000022' => array( 'name' => 'Second Held Example', 'status' => 'Paused' ) ) ) );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => false, 'rows' => 1, 'posts' => 0, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 2 ) );
-update_option( 'wpcpm_sponsors_migrate_lock', time() );
-$r = post( array(), array( $module, 'handle_migrate' ) );
-ck( 'Run again while another run holds the lock moves nothing and says the move is already running', array( $r, WPCPM_Sponsors_Index::has( 'recSEED0000000022' ), WPCPM_Sponsors_Migration::report()['runs'], WPCPM_Sponsors::messages()['migrate-busy'] ?? null ), array( array( 'redirect', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors', 'migrate-busy' ), false, 2, array( 'info', 'The move onto the site is already running. Give it a minute, then look at this box again.' ) ) );
-delete_option( 'wpcpm_sponsors_migrate_lock' );
-delete_option( WPCPM_Sponsors_Index::OPT_NAME );
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => true, 'rows' => 1, 'posts' => 1, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 2 ) );
-
-echo "\n=== Add, Edit and Run again refuse a stranger and a stale form (1.111.0) ===\n";
+echo "\n=== Add and Edit refuse a stranger and a stale form (1.111.0) ===\n";
 $rows_before  = WPCPM_Sponsors_Index::rows();
 $audit_before = count( $GLOBALS['audit'] );
-$runs_before  = WPCPM_Sponsors_Migration::report()['runs'];
 $GLOBALS['uid'] = 9;
 $refusals       = array(
 	post( array( 'wpcpm_name' => 'Stranger Example' ), array( $module, 'handle_add' ) ),
 	post( array( 'wpcpm_sponsor' => $Q, 'wpcpm_notes' => 'Stranger.' ), array( $module, 'handle_edit' ) ),
-	post( array(), array( $module, 'handle_migrate' ) ),
 );
 $GLOBALS['uid']      = 1;
 $GLOBALS['nonce_ok'] = false;
 $stale               = array(
 	post( array( 'wpcpm_name' => 'Stale Example' ), array( $module, 'handle_add' ) ),
 	post( array( 'wpcpm_sponsor' => $Q, 'wpcpm_notes' => 'Stale.' ), array( $module, 'handle_edit' ) ),
-	post( array(), array( $module, 'handle_migrate' ) ),
 );
 $GLOBALS['nonce_ok'] = true;
 WPCPM_Sponsors_Index::forget();
-ck( 'a non-manager dies with 403 on each, and a bad nonce dies, and nothing is written or run', array(
+ck( 'a non-manager dies with 403 on each, and a bad nonce dies, and nothing is written', array(
 	array_map( static function ( $r ) { return 'die' === $r[0] && false !== strpos( $r[1], '[403]' ); }, $refusals ),
 	array_map( static function ( $r ) { return $r[0]; }, $stale ),
 	WPCPM_Sponsors_Index::rows() === $rows_before,
 	count( $GLOBALS['audit'] ) - $audit_before,
-	WPCPM_Sponsors_Migration::report()['runs'],
-), array( array( true, true, true ), array( 'die', 'die', 'die' ), true, 0, $runs_before ) );
+), array( array( true, true ), array( 'die', 'die' ), true, 0 ) );
 $src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors.php' );
 ck( 'each checks the capability and then the nonce before it reads or writes a sponsor', array(
 	before( method_body( $src, 'handle_add' ), '$this->verify( self::ACTION_ADD );', 'self::clean_fields(' ),
 	before( method_body( $src, 'handle_edit' ), '$this->verify( self::ACTION_EDIT . \'_\' . $key );', 'WPCPM_Sponsors_Index::row(' ),
-	before( method_body( $src, 'handle_migrate' ), '$this->verify( self::ACTION_MIGRATE );', 'WPCPM_Sponsors_Migration::run();' ),
-), array( true, true, true ) );
+), array( true, true ) );
 
 echo "\n=== The tier ladder's daily run: the grace preview and the schedule (1.112.0) ===\n";
 // Two Approved sponsors with live offers, written straight into the offers' post store, and one
@@ -4269,12 +4156,11 @@ ck( 'boot() schedules the run daily and deactivate() and uninstall() clear it', 
 ), array( true, true, true, false, true, false ) );
 
 echo "\n=== Activation ===\n";
-// activate() as the activation request runs it, over a site where the move onto the site is
-// complete and the application page exists, so the migration and the page are left as they are.
+// activate() as the activation request runs it, over a site where the application
+// page exists, so the page is left as it is.
 // The request flushes the rules once every module has activated, and flushes them before this
 // plugin's init has ever run in it, so the badge's rule is not in memory to be written: the
 // version it was last flushed for has to go, or the next request would not write them again.
-update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => true, 'rows' => 0, 'posts' => 0, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
 $GLOBALS['opts'][ WPCPM_Sponsor_Application::OPT_PAGE ] = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'Sponsor the WordPress Credits Program', 'post_name' => WPCPM_Sponsor_Application::SLUG ) );
 $GLOBALS['opts'][ WPCPM_Sponsor_Badge::OPT_REWRITE ]    = WPCPM_Sponsor_Badge::REWRITE_VERSION;
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );

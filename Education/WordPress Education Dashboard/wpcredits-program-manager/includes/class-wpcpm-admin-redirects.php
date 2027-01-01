@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The Institutions screen has moved once the site keeps both records and the dashboard's page is published
  * (`institutions_moved()`), the Students and Mentors screens once the site keeps the students' and mentors' record
- * (`students_moved()`, `mentors_moved()`), the Track Builder with them (`tracks_moved()`), the Sponsors screen once the sponsors' move is complete (`sponsors_moved()`), and the Mentor Status Checker and the Emails tool once the dashboard has its page (`checker_moved()`, `emails_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
+ * (`students_moved()`, `mentors_moved()`), the Track Builder with them (`tracks_moved()`), the Sponsors screen, the Mentor Status Checker and the Emails tool once the dashboard has its page (`checker_moved()`, `emails_moved()`). Until then each is in wp-admin's menu, whole, and every link leads to it.
  *
  * Nothing in the address is carried as it came: a school's record is checked as a record, an application's ID
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
@@ -286,15 +286,13 @@ final class WPCPM_Admin_Redirects {
 	}
 
 	/**
-	 * Whether the Sponsors screen has moved to the Administrator Dashboard: the move of the sponsors' own record to the
-	 * site is complete, so the dashboard's list holds every company, and its page is published. The students' and the
-	 * institutions' records have no part in it.
+	 * Whether the Sponsors screen has moved to the Administrator Dashboard: once the dashboard has its page. The students'
+	 * and the institutions' records have no part in it.
 	 *
 	 * @return bool
 	 */
 	public static function sponsors_moved(): bool {
-		return class_exists( 'WPCPM_Sponsors_Migration' ) && ! empty( WPCPM_Sponsors_Migration::report()['complete'] )
-			&& class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
+		return class_exists( 'WPCPM_Administrators_Dashboard' ) && '' !== (string) WPCPM_Administrators_Dashboard::page_url();
 	}
 
 	/**
@@ -424,8 +422,7 @@ final class WPCPM_Admin_Redirects {
 	 * An old address, opened: to its new place, in place of WordPress's refusal, for an Administrator. Anybody else, a
 	 * screen that has not moved and any other page keep WordPress's own answer.
 	 *
-	 * The page is the one WordPress itself named in `$plugin_page`, letter for letter, as
-	 * `WPCPM_Duplicate_Finder::handle_denied_page()` reads it.
+	 * The page is the one WordPress itself named in `$plugin_page`, letter for letter.
 	 *
 	 * A settings form that was open before its tool moved posts to the old address too. It is answered first, so that
 	 * the person reads that nothing was saved, whichever tool it was.

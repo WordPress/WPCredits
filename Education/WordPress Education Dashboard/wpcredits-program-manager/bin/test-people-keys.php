@@ -190,7 +190,7 @@ foreach ( $ref->getMethods( ReflectionMethod::IS_PUBLIC ) as $m ) {
 	$methods[] = $m->getName();
 }
 sort( $methods );
-ck( 'the public methods are the six of the interface', $methods, array( 'is_enrollment_key', 'is_mentor_key', 'is_site_key', 'mint_enrollment', 'mint_institution', 'mint_mentor' ) );
+ck( 'the public methods are the eight of the interface', $methods, array( 'is_country', 'is_enrollment_key', 'is_mentor_key', 'is_site_key', 'mint_country', 'mint_enrollment', 'mint_institution', 'mint_mentor' ) );
 ck( 'the constants are the four of the interface', array_keys( $ref->getConstants() ), array( 'ENROLLMENT_PATTERN', 'MENTOR_PATTERN', 'SITE_PATTERN', 'STATUS_REMOVED' ) );
 
 // --- The draw, read off the source. ---
@@ -365,10 +365,7 @@ $keys_files = array(
 	'includes/modules/class-wpcpm-institution-student-form.php',
 	'includes/modules/class-wpcpm-sponsor-members.php',
 	'includes/modules/class-wpcpm-institution-members.php',
-	'includes/tools/class-wpcpm-duplicate-finder.php',
-	'includes/tools/class-wpcpm-duplicate-rules.php',
 	'includes/tools/class-wpcpm-duplicate-vault.php',
-	'includes/tools/class-wpcpm-duplicate-finder-screen.php',
 	'includes/modules/class-wpcpm-students.php',
 	'includes/modules/class-wpcpm-mentor-engagement.php',
 	'includes/modules/class-wpcpm-mentor-activation.php',
@@ -381,10 +378,9 @@ $keys_files = array(
 	'includes/tools/class-wpcpm-mentor-checker.php',
 	'includes/modules/class-wpcpm-mentors.php',
 	'includes/modules/class-wpcpm-mentor-directory.php',
-	// Two files 3.9 does not list, read because they test a student's key: the Students
-	// row writer (design 14 gives it to A41) and the Student Duplicate Finder's scan.
+	// A file 3.9 does not list, read because it tests a student's key: the Students
+	// row writer (design 14 gives it to A41).
 	'includes/modules/class-wpcpm-student-airtable-row.php',
-	'includes/tools/class-wpcpm-duplicates-scan.php',
 	// Read because it tests a student's key: the audit log's test of the student an AI Mentor
 	// transcript's opening is about.
 	'includes/modules/class-wpcpm-institution-audit.php',
@@ -394,16 +390,6 @@ $keys_files = array(
 	'includes/modules/class-wpcpm-student-registration-process.php',
 	'includes/modules/class-wpcpm-student-registrations-tab.php',
 );
-
-// The files of the Student Duplicate Finder that 3.9 retires with it: its four, and its scan.
-$retired_files = array(
-	'includes/tools/class-wpcpm-duplicate-finder.php',
-	'includes/tools/class-wpcpm-duplicate-rules.php',
-	'includes/tools/class-wpcpm-duplicate-vault.php',
-	'includes/tools/class-wpcpm-duplicate-finder-screen.php',
-	'includes/tools/class-wpcpm-duplicates-scan.php',
-);
-$retired = 'retired with the Student Duplicate Finder';
 
 // Each row: file, function, reason, and how many of the function's calls the row owns.
 //
@@ -416,10 +402,7 @@ $ri   = 'includes/class-wpcpm-roster-index.php';
 $mod  = 'includes/modules/class-wpcpm-';
 $tool = 'includes/tools/class-wpcpm-';
 
-$still = array(
-	array( $tool . 'duplicate-vault.php', 'keep', $retired, 1 ),
-	array( $tool . 'duplicates-scan.php', 'refs_for', $retired, 1 ),
-);
+$still = array();
 
 // An institution's key, left on is_record_id( by design 3.9. Read in the code, not in the
 // design's list: the roster index's groups(), write_all() and same_record() test only an
@@ -627,7 +610,7 @@ ck(
 );
 ck( 'no row of $not_a_key is also in $still or $institution', array_keys( array_intersect_key( $not_a_key_keyed, $still_keyed + $institution_keyed ) ), array() );
 
-$tasks     = array( 'A34', 'A35', 'A36', 'A37', 'A38', 'A39', 'A41', 'A42', 'A44', 'B9', 'B23', $retired );
+$tasks     = array( 'A34', 'A35', 'A36', 'A37', 'A38', 'A39', 'A41', 'A42', 'A44', 'B9', 'B23' );
 $bad_tasks = array();
 $by_task   = array();
 foreach ( $still_keyed as $key => $task ) {
@@ -639,23 +622,6 @@ foreach ( $still_keyed as $key => $task ) {
 ksort( $by_task );
 ck( 'every row of $still names a task that moves it', $bad_tasks, array() );
 ck( 'every row of $institution gives the reason institution', array_keys( array_diff( $institution_keyed, array( 'institution' ) ) ), array() );
-
-$retired_wrong = array();
-foreach ( $retired_files as $rel ) {
-	foreach ( isset( $callers[ $rel ] ) ? array_keys( $callers[ $rel ] ) : array() as $function ) {
-		$key = $rel . '::' . $function;
-		if ( ! isset( $still_keyed[ $key ] ) || $retired !== $still_keyed[ $key ] ) {
-			$retired_wrong[] = $key;
-		}
-	}
-}
-foreach ( $still_keyed as $key => $task ) {
-	if ( $retired === $task && ! in_array( strstr( $key, '::', true ), $retired_files, true ) ) {
-		$retired_wrong[] = $key;
-	}
-}
-ck( 'every call in the five retired Student Duplicate Finder files is in $still, ' . $retired, $retired_wrong, array() );
-ck( 'the retired Student Duplicate Finder rows: 2 (the vault\'s keep() and the scan\'s refs_for())', isset( $by_task[ $retired ] ) ? $by_task[ $retired ] : 0, 2 );
 
 // Plan 5, item 18: five functions design 3.9 lists hold no key test at the base.
 $empty_five = array(
@@ -676,7 +642,7 @@ ck( 'the five functions of plan 5, item 18 call no is_record_id(', $five_calls, 
 
 // Pinned on 27 November 2026. Each task of 3.9 that moves a caller removes its rows and
 // lowers these numbers in the same commit; a new call raises them only with its row.
-ck( 'count( $still ) is 2', count( $still ), 2 );
+ck( 'count( $still ) is 0', count( $still ), 0 );
 ck( 'count( $institution ) is 41', count( $institution ), 41 );
 ck( 'count( $not_a_key ) is 25', count( $not_a_key ), 25 );
 
@@ -693,16 +659,14 @@ function owned_calls( array $rows ) {
 	}
 	return $sum;
 }
-ck( 'the calls of $still: 2', owned_calls( $still ), 2 );
+ck( 'the calls of $still: 0', owned_calls( $still ), 0 );
 ck( 'the calls of $institution: 49', owned_calls( $institution ), 49 );
 ck( 'the calls of $not_a_key: 26', owned_calls( $not_a_key ), 26 );
-ck( 'the calls the scan finds in the files read: 77', array_sum( $found ), 77 );
+ck( 'the calls the scan finds in the files read: 75', array_sum( $found ), 75 );
 ck(
 	'the rows of $still by task',
 	$by_task,
-	array(
-		$retired => 2,
-	)
+	array()
 );
 
 // --- The call shapes the scan must see, on a small source of its own. ---
@@ -717,8 +681,6 @@ ck( 'the scan reads no declaration and no comment as a call', array_keys( $shape
 // A constant string holding `rec[A-Za-z0-9]{14}`, outside comments, in the same files. Each
 // function holding one is pinned with its reason; a new literal test fails, naming it.
 $literal_reasons = array(
-	$tool . 'duplicate-finder.php::(outside a function)' => $retired . ' (PAIR_PATTERN)',
-	$tool . 'duplicate-rules.php::reduce'                => $retired,
 	$mod . 'mentor-directory.php::listed'                => 'a link ID the design excludes',
 	$mod . 'mentor-assigned.php::line'                   => 'an institution\'s key',
 	$mod . 'institution-audit.php::is_student_record'    => 'the fallback when the keys class is not loaded',
@@ -737,7 +699,7 @@ ksort( $literals );
 $pinned_literals = array_keys( $literal_reasons );
 sort( $pinned_literals );
 ck( 'every function holding a literal record-ID pattern is pinned, and every pinned one holds one', array_keys( $literals ), $pinned_literals );
-ck( 'the literal record-ID patterns: 6', array_sum( $literals ), 6 );
+ck( 'the literal record-ID patterns: 4', array_sum( $literals ), 4 );
 $literal_shapes = literal_record_patterns( "<?php\nfunction one( \$a ) { return preg_match( '/^rec[A-Za-z0-9]{14}\$/', \$a ); }\n// '/^rec[A-Za-z0-9]{14}\$/' in a comment is no test.\n" );
 ck( 'the literal scan sees a pattern in a function and none in a comment', $literal_shapes, array( 'one' => 1 ) );
 

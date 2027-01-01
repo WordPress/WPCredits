@@ -2191,7 +2191,10 @@ ck( 'every status a decision leaves has a sentence, and every approval refusal m
 // attached on purpose, the sponsor's accounts opened by Manage accounts on the Sponsors screen, and
 // says that way is for a company that is a sponsor here already, since the refused approval made no
 // record for one that is not.
+// The Sponsors screen is where this is said and done while the dashboard has no page.
+WPCPM_Administrators_Dashboard::$url = '';
 ck( 'a contact address that already belongs to an account approves nothing, and its sentence sends the manager to Manage accounts on the Sponsors screen\'s Accounts tab only for a company that is already a sponsor here', array( WPCPM_Sponsor_Application::approval_outcome( 'wpcpm_sapp_conflict' ), WPCPM_Sponsor_Application::manager_messages()['account-conflict'] ), array( 'account-conflict', array( 'error', 'Nothing was approved. The contact address already belongs to an account on this site, so approving would hand that person a sponsor\'s dashboard. Ask the company for another address, or, if the company is already a sponsor here, attach the existing account on purpose from Manage accounts on the Sponsors screen\'s Accounts tab.' ) ) );
+WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
 // Seven `admin_post_` registrations (the submit and the six decisions) and one `nopriv`, the submit's.
 ck( 'the six decisions register under admin_post_ beside the submit, and only the submit is nopriv', array( substr_count( method_body( $src, 'init' ), "'admin_post_' . self::ACTION_" ), substr_count( method_body( $src, 'init' ), 'admin_post_nopriv_' ) ), array( 7, 1 ) );
 
@@ -2639,9 +2642,12 @@ ck( 'one deleted for good is named by nothing: the card opens as it is, with the
 	$b_at( decide( 'handle_purge', $id, $b_dash + array( WPCPM_Request::CONFIRMED => '1' ) ) ),
 	$b_at( decide( 'handle_purge', 987654, $b_dash ) ),
 ), array( array( 'sapp-purged', $k_back ), array( 'sapp-unknown', $k_back ) ) );
+// The Sponsors screen is where this is said and done while the dashboard has no page.
+WPCPM_Administrators_Dashboard::$url = '';
 $id   = seed_application( array( 'Company Name' => 'Screen Co' ) );
 $here = decide( 'handle_spam', $id );
 ck( 'and one taken on the screen comes back to the screen\'s own address, which opens on the queue', array( flashed( $here ), $here['url'] ), array( 'sapp-spam', 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors' ) );
+WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
 
 echo "\n-- the decision forms ---------------------------------------------------\n";
 
@@ -2661,10 +2667,13 @@ ob_start();
 WPCPM_Sponsor_Application::render_actions( $post, 'new', WPCPM_Return::DASHBOARD );
 $dashboard_forms = (string) ob_get_clean();
 ck( 'drawn for the dashboard, every form carries the return and the anchor', array( substr_count( $dashboard_forms, 'name="wpcpm_return" value="dashboard"' ), substr_count( $dashboard_forms, 'name="wpcpm_return_to" value="sponsor-applications"' ) ), array( 4, 4 ) );
+// The Sponsors screen is where this is said and done while the dashboard has no page.
+WPCPM_Administrators_Dashboard::$url = '';
 update_post_meta( $id, WPCPM_Sponsor_Application::META_SIGNALS, array( 'in-base' ) );
 ob_start();
 WPCPM_Sponsor_Application::render_actions( get_post( $id ), 'new' );
 $flagged = (string) ob_get_clean();
+WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
 ck( 'a company already on the site is warned about on Approve, and sent to Manage accounts or Create account on the Sponsors screen\'s Accounts tab instead', array(
 	false !== strpos( $flagged, 'already holds a sponsor with this name or website' ),
 	false !== strpos( $flagged, esc_attr( "If it is the same company, reject this application and attach the person's account from Manage accounts on the Sponsors screen's Accounts tab, or use Create account on its No account view for an Approved sponsor with no account." ) ),
@@ -3080,16 +3089,15 @@ ck( 'while the dashboard\'s page is missing the card prints no link and leaves t
 
 $rows = stored();
 $post = end( $rows );
+// The Sponsors screen is where this is said and done while the dashboard has no page.
+WPCPM_Administrators_Dashboard::$url = '';
 ob_start();
 WPCPM_Sponsor_Application::render_details( $post );
 $matches = (string) ob_get_clean();
+WPCPM_Administrators_Dashboard::$url = 'https://example.test/administrator-dashboard/';
 // Once the Sponsors screen has moved, the three texts for a company that is already a sponsor name All sponsors and the
 // two buttons of the company's page there.
-if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
-	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
-}
 $signals_were             = get_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, true );
-$GLOBALS['sponsors_here'] = true;
 update_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, array( 'in-base' ) );
 ob_start();
 WPCPM_Sponsor_Application::render_actions( $post, 'new' );
@@ -3098,7 +3106,6 @@ ob_start();
 WPCPM_Sponsor_Application::render_details( $post );
 $moved_details            = (string) ob_get_clean();
 $moved_texts              = array( WPCPM_Sponsor_Application::manager_messages()['account-conflict'][1], $moved_details, $moved_actions );
-$GLOBALS['sponsors_here'] = false;
 update_post_meta( $post->ID, WPCPM_Sponsor_Application::META_SIGNALS, $signals_were );
 ck( 'with the Sponsors screen moved, the account that already exists, the matches and Approve\'s question send a manager to All sponsors and to Add this person under Accounts, and none names the screen or the two buttons that were there', array_map( static function ( $text ) { return array( substr_count( $text, 'under All sponsors' ), substr_count( $text, 'Add this person under Accounts' ), substr_count( $text, 'Sponsors screen' ) + substr_count( $text, 'Attach account' ) + substr_count( $text, 'Create account' ) ); }, $moved_texts ), array_fill( 0, 3, array( 1, 1, 0 ) ) );
 ck( 'what the site already has sends a manager to Manage accounts or Create account on the Sponsors screen\'s Accounts tab when the company is already there', array(
@@ -3934,7 +3941,8 @@ $f_details = static function ( $id, $mode ) {
 
 // Ruling 7: the wp-admin forms drawn through render_open() itself, for an application they are drawn for there (a
 // rejected one: Put back in the queue and Delete for good, under "Where it is decided"), and an application with its
-// logos and a match on the site. The digests are of the code at 1892a92a, before Task 13d; dates and a reference's
+// logos and a match on the site. The digests are of the code at 1892a92a, before Task 13d, the second taken again when
+// the match's advice came to name All sponsors alone; dates and a reference's
 // year blanked (`u_steady()`), the image tags are this suite's own.
 $f_rej_admin  = $f_open( $f_rej, 'admin' );
 $f_logo_admin = $f_open( $f_logo, 'admin' );
@@ -3945,7 +3953,7 @@ ck( 'on the Sponsors screen, with only the Administrator Dashboard on, render_op
 	md5( u_steady( $f_logo_admin ) ),
 	$f_logo_admin === $f_open( $f_logo, 'off' ),
 	strpos( $f_rej_admin . $f_logo_admin, 'wpcpm-ui-' ),
-), array( 2, '56387174cd27286e51be19f03c3f657d', true, '122b4b887281c16c7eb66a9fad5fb5a5', true, false ) );
+), array( 2, '56387174cd27286e51be19f03c3f657d', true, '9b2382a872294cf77596cf08f16667ea', true, false ) );
 
 // Ruling 4: the logos part.
 $f_on = $f_details( $f_logo, 'on' );
@@ -3958,7 +3966,7 @@ ck( 'on, the logos are the logos part: a row of figures, each image framed throu
 // Ruling 5: the matches on the parts.
 // Its rows carry no tag, so the list asks for the facts under the name (Task 18c).
 ck( 'on, "What the site already has": its advice is the parts\' intro, each match a list row with its name and its status as a fact, and no record key', array(
-	false !== strpos( $f_on, WPCPM_UI::heading( 'What the site already has', 'h5' ) . WPCPM_UI::intro( 'These sponsors match on the name or on the website host. Approving creates a second record: if this is the same company, reject the application and attach the person\'s account from Manage accounts on the Sponsors screen\'s Accounts tab, or use Create account on its No account view for an Approved sponsor with no account.' ) . WPCPM_UI::list_open( array( 'facts' => 'under' ) ) . WPCPM_UI::row( array( 'name' => 'Widgetry Ltd', 'facts' => array( 'Approved' ) ) ) . WPCPM_UI::list_close() ),
+	false !== strpos( $f_on, WPCPM_UI::heading( 'What the site already has', 'h5' ) . WPCPM_UI::intro( 'These sponsors match on the name or on the website. Approving creates a second record. If one of them is this company, reject the application, then open the company under All sponsors and use Add this person under Accounts.' ) . WPCPM_UI::list_open( array( 'facts' => 'under' ) ) . WPCPM_UI::row( array( 'name' => 'Widgetry Ltd', 'facts' => array( 'Approved' ) ) ) . WPCPM_UI::list_close() ),
 	strpos( $f_on, 'recSPN' ),
 	strpos( $f_on, 'wpcpm-inst-' ),
 	strpos( $f_on, 'wpcpm-app-matches' ),

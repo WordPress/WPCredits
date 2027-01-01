@@ -55,6 +55,16 @@ final class WPCPM_Settings_Cards {
 	/** The anchors old links name that are no card's own, and the card each means now. */
 	const OLD_ANCHORS = array( 'cohort-planning' => 'mentors-on-program' );
 
+	/** The id of the field that takes a country's name; the region's is the same with `-region`. */
+	const COUNTRY_FIELD = 'wpcpm-country-add';
+
+	/**
+	 * A country that was just refused: why, its name as typed, and its region. Empty texts when none was.
+	 *
+	 * @var string[]
+	 */
+	private static $country = array( '', '', '' );
+
 	/**
 	 * What the last Save of the card being drawn refused, and what was typed for it, each by its setting.
 	 *
@@ -522,6 +532,7 @@ final class WPCPM_Settings_Cards {
 			WPCPM_Help_Folds::render_index();
 		} elseif ( 'public-forms' === $set ) {
 			self::added_languages();
+			self::countries();
 		}
 
 		echo WPCPM_UI::card_close( $folds );
@@ -788,6 +799,176 @@ final class WPCPM_Settings_Cards {
 		}
 
 		return array( array( 'warning', __( 'That language is not among the added ones, so nothing was changed.', 'wpcredits-program-manager' ), '' ) );
+	}
+
+	/**
+	 * The countries on the forms: how many there are, the two fields that add one, and the added ones, each with the press
+	 * that takes it off again.
+	 */
+	private static function countries() {
+		list( $came, $name, $region ) = self::$country;
+
+		$said    = self::country_problem( $came );
+		$regions = array( '' => __( 'Choose a region', 'wpcredits-program-manager' ) ) + WPCPM_Institution_Areas::regions();
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI and here.
+		echo WPCPM_UI::heading( __( 'Countries on the forms', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::intro(
+			sprintf(
+				/* translators: %s: how many countries the forms offer. */
+				__( 'The forms offer %s countries, and you can add one that is missing.', 'wpcredits-program-manager' ),
+				number_format_i18n( count( WPCPM_Countries::options() ) )
+			)
+		);
+
+		$fields = WPCPM_UI::side_by_side(
+			array(
+				WPCPM_UI::field(
+					array(
+						'id'      => self::COUNTRY_FIELD,
+						'name'    => 'wpcpm_country',
+						'label'   => __( 'Country', 'wpcredits-program-manager' ),
+						'hint'    => __( 'Its name in English, as the forms should show it.', 'wpcredits-program-manager' ),
+						'value'   => $name,
+						'problem' => 'no-region' === $came ? '' : $said[1],
+					)
+				),
+				WPCPM_UI::field(
+					array(
+						'type'    => 'select',
+						'id'      => self::COUNTRY_FIELD . '-region',
+						'name'    => 'wpcpm_region',
+						'label'   => __( 'Region', 'wpcredits-program-manager' ),
+						'hint'    => __( 'It decides which Administrator gets applications from institutions there.', 'wpcredits-program-manager' ),
+						'options' => $regions,
+						'value'   => $region,
+						'problem' => 'no-region' === $came ? $said[1] : '',
+					)
+				),
+			)
+		);
+		$button = WPCPM_UI::button(
+			array(
+				'kind'    => 'secondary',
+				'label'   => __( 'Add to the list', 'wpcredits-program-manager' ),
+				'context' => __( 'Countries on the forms', 'wpcredits-program-manager' ),
+			)
+		);
+
+		echo self::country_form( WPCPM_Settings_Screen::COUNTRY_ADD_ACTION, $fields . WPCPM_UI::actions( array( $button ) ) );
+
+		$added = WPCPM_Countries_Added::listed();
+
+		if ( $added ) {
+			echo WPCPM_UI::list_open();
+
+			foreach ( $added as $key => $row ) {
+				$press = WPCPM_UI::button(
+					array(
+						'kind'    => 'quiet',
+						'label'   => __( 'Take off the list', 'wpcredits-program-manager' ),
+						'context' => $row['name'],
+						/* translators: %s: a country. */
+						'confirm' => sprintf( __( 'Take %s off the list? The forms stop offering it. A record that has it keeps it.', 'wpcredits-program-manager' ), $row['name'] ),
+					)
+				);
+
+				echo WPCPM_UI::row(
+					array(
+						'name'    => $row['name'],
+						'facts'   => array( $regions[ WPCPM_Institution_Areas::region_of( (string) $key ) ] ?? '' ),
+						'actions' => array( self::country_form( WPCPM_Settings_Screen::COUNTRY_OFF_ACTION, '<input type="hidden" name="wpcpm_country" value="' . esc_attr( $key ) . '" />' . $press ) ),
+					)
+				);
+			}
+
+			echo WPCPM_UI::list_close();
+		}
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * A form of the countries: its action and nonce around what it holds.
+	 *
+	 * @param string $action Its admin-post action, and its nonce's.
+	 * @param string $holds  Its fields and its button, as markup.
+	 * @return string Escaped markup.
+	 */
+	private static function country_form( $action, $holds ) {
+		return sprintf(
+			'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s"><input type="hidden" name="action" value="%3$s" />%4$s%5$s</form>',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			esc_attr__( 'Working', 'wpcredits-program-manager' ),
+			esc_attr( $action ),
+			WPCPM_UI::nonce( $action, '_wpnonce', false ),
+			$holds
+		);
+	}
+
+	/**
+	 * What was wrong with a country that was not added: the sentence of the message, and the one at its field.
+	 *
+	 * @param string $came What `WPCPM_Countries_Added::add()` answered.
+	 * @return string[] Two sentences, or two empty ones.
+	 */
+	private static function country_problem( $came ) {
+		switch ( $came ) {
+			case 'no-name':
+				return array( __( 'The country was not added: its name is missing.', 'wpcredits-program-manager' ), __( 'Type its name.', 'wpcredits-program-manager' ) );
+			case 'letters':
+				return array( __( 'The country was not added: its name holds a character a name cannot have.', 'wpcredits-program-manager' ), __( 'Use letters, spaces, hyphens, apostrophes, periods, commas and brackets.', 'wpcredits-program-manager' ) );
+			case 'long':
+				return array(
+					__( 'The country was not added: its name is too long.', 'wpcredits-program-manager' ),
+					/* translators: %s: a number of characters. */
+					sprintf( __( 'Use up to %s characters.', 'wpcredits-program-manager' ), number_format_i18n( WPCPM_Countries_Added::LONGEST ) ),
+				);
+			case 'no-region':
+				return array( __( 'The country was not added: it has no region.', 'wpcredits-program-manager' ), __( 'Choose its region.', 'wpcredits-program-manager' ) );
+		}
+
+		return array( '', '' );
+	}
+
+	/**
+	 * What the last press on the countries came to. What was typed in one that was refused goes back into its fields.
+	 *
+	 * @param string $set The card.
+	 * @return array[] None, or one message as `say()` takes it.
+	 */
+	private static function country_message( $set ) {
+		self::$country = array( '', '', '' );
+
+		$left = 'public-forms' === $set ? WPCPM_Flash::take( WPCPM_Settings_Screen::COUNTRY_ADD_ACTION ) : '';
+
+		if ( ! is_array( $left ) || 3 !== count( $left ) ) {
+			return array();
+		}
+
+		$name    = (string) $left[1];
+		$problem = self::country_problem( $left[0] );
+
+		if ( '' !== $problem[0] ) {
+			self::$country = array( (string) $left[0], $name, (string) $left[2] );
+
+			return array( array( 'error', $problem[0], self::COUNTRY_FIELD . ( 'no-region' === $left[0] ? '-region' : '' ) ) );
+		}
+
+		switch ( $left[0] ) {
+			case 'added':
+				/* translators: %s: a country. */
+				return array( array( 'success', sprintf( __( '%s is on the list. Every form that asks for a country offers it now.', 'wpcredits-program-manager' ), $name ), '' ) );
+			case 'removed':
+				/* translators: %s: a country. */
+				return array( array( 'success', sprintf( __( '%s is off the list. The forms no longer offer it. A record that has it keeps it.', 'wpcredits-program-manager' ), $name ), '' ) );
+			case 'listed':
+				/* translators: %s: a country, as the forms spell it. */
+				return array( array( 'warning', sprintf( __( 'The forms already offer %s, so nothing was changed.', 'wpcredits-program-manager' ), $name ), '' ) );
+			case 'failed':
+				return array( array( 'error', __( 'The site did not save the change, so the list is as it was. Press the button again.', 'wpcredits-program-manager' ), '' ) );
+		}
+
+		return array( array( 'warning', __( 'That country is not among the added ones, so nothing was changed.', 'wpcredits-program-manager' ), '' ) );
 	}
 
 	/**
@@ -2051,7 +2232,7 @@ final class WPCPM_Settings_Cards {
 			);
 		}
 
-		foreach ( array_merge( $said, self::partners_message( $set ), self::language_message( $set ) ) as $message ) {
+		foreach ( array_merge( $said, self::partners_message( $set ), self::language_message( $set ), self::country_message( $set ) ) as $message ) {
 			self::say( $message[0], $message[1], $message[2] );
 		}
 	}

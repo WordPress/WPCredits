@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.177
+Stable tag: 1.123.178
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.178 =
+
+An Administrator can add a country the forms are missing, and two tools that only worked with Airtable are gone.
+
+* Settings, Public forms has a new place, Countries on the forms. Type the name, choose its region and press Add to the list: every form that asks for a country offers it at once. A second name of a listed one, such as "USA", is recognized. An added country can be taken off again, and a record that has it keeps it.
+* The Student Duplicate Finder and the box that moved the sponsors onto the site are removed, with their settings. Neither has been on a screen since the site keeps the records itself. The daily job deletes what the finder had kept of its last check.
+* The program figures count three more mentors activated in December 2026: the ones who were on Airtable's own list.
+* The summary of a form that was refused has the red sign on the dashboards too.
+* In an answer, an address is a link also when a word in another script follows it without a space.
 
 = 1.123.177 =
 

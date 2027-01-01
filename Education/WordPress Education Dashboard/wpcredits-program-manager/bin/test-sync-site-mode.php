@@ -398,7 +398,7 @@ ck( 'with people_shadow on and the setting on, the students sync lists its four 
 	$on_phases,
 	array( array( 'reports', 'mentors', 'tutors', 'provision' ), array_values( array_diff( $off_phases[1], array( 'record' ) ) ) ) );
 
-echo "\n=== Publishing a track and the Student Duplicate Finder: site mode is asked first ===\n";
+echo "\n=== Publishing a track and the Track Builder's line: site mode is asked first ===\n";
 
 /**
  * The body of one method in a source file, its comments taken out, from its opening brace to the brace that closes it.
@@ -443,13 +443,7 @@ $entries         = array(
 	'WPCPM_Track_Publish::preflight()'  => array( 'includes/tracks/class-wpcpm-track-publish.php', 'preflight', 'self::site_mode()', $airtable_tokens ),
 	'WPCPM_Track_Publish::run()'        => array( 'includes/tracks/class-wpcpm-track-publish.php', 'run', 'self::site_mode()', $airtable_tokens ),
 	'WPCPM_Track_Publish::verify()'     => array( 'includes/tracks/class-wpcpm-track-publish.php', 'verify', 'self::site_mode()', $airtable_tokens ),
-	'WPCPM_Duplicates_Scan::start()'    => array( 'includes/tools/class-wpcpm-duplicates-scan.php', 'start', 'self::site_mode()', $airtable_tokens ),
-	'WPCPM_Duplicates_Scan::cron_scan()' => array( 'includes/tools/class-wpcpm-duplicates-scan.php', 'cron_scan', 'self::site_mode()', array( 'self::is_running(', 'self::start(' ) ),
-	'WPCPM_Duplicate_Vault::still_in_airtable()' => array( 'includes/tools/class-wpcpm-duplicate-vault.php', 'still_in_airtable', 'WPCPM_People::on_site()', array( 'WPCPM_Settings::get(', 'WPCPM_Airtable', 'get_record(' ) ),
 	'WPCPM_Track_Builder::schema_line()' => array( 'includes/tools/class-wpcpm-track-builder.php', 'schema_line', 'WPCPM_People::on_site()', array( 'WPCPM_Settings::get(', 'WPCPM_Airtable', 'cached_schema(' ) ),
-	'WPCPM_Duplicates_Scan::run_tick()' => array( 'includes/tools/class-wpcpm-duplicates-scan.php', 'run_tick', 'self::site_mode()', array_merge( $airtable_tokens, array( 'get_option(', 'wp_schedule_single_event(' ) ) ),
-	'WPCPM_Duplicates_Scan::schedule()' => array( 'includes/tools/class-wpcpm-duplicates-scan.php', 'schedule', 'self::site_mode()', array( 'wp_schedule_event(', 'wp_clear_scheduled_hook(' ) ),
-	'WPCPM_Duplicate_Delete::run()'     => array( 'includes/tools/class-wpcpm-duplicate-delete.php', 'run', 'WPCPM_People::on_site()', array( 'WPCPM_People_Freeze::holds()', 'WPCPM_Settings::get(', 'acquire_lock(', 'run_locked(' ) ),
 );
 
 foreach ( $entries as $entry => $spec ) {

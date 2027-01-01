@@ -213,11 +213,7 @@ here();
 $page    = opened( 'create', array( 'alder' ) );
 $nonce   = array( '_wpnonce' => wp_create_nonce( 'wpcpm_sponsors_bulk_check' ) );
 $refused = array( press( 'handle_check', array() ), press( 'handle_check', $nonce, 201 ), carry_out( $page, 'Create 1 account', array( '_wpnonce' => 'x' ) ), carry_out( $page, 'Create 1 account', array(), 201 ) );
-$GLOBALS['moved'] = false;
-$refused[]        = press( 'handle_check', $nonce );
-$refused[]        = carry_out( $page, 'Create 1 account' );
-ck( 'no nonce, nobody but an Administrator, and nothing before the sponsors have moved', $refused, array( 'die:The link you followed has expired.', 'die:You do not have permission to manage the program.', 'die:The link you followed has expired.', 'die:You do not have permission to manage the program.', 'die:Companies are changed here only once the sponsors have moved to the site.', 'die:Companies are changed here only once the sponsors have moved to the site.' ) );
-$GLOBALS['moved'] = true;
+ck( 'no nonce, and nobody but an Administrator', $refused, array( 'die:The link you followed has expired.', 'die:You do not have permission to manage the program.', 'die:The link you followed has expired.', 'die:You do not have permission to manage the program.' ) );
 ck( 'another Administrator\'s page is not theirs to press', array( carry_out( $page, 'Create 1 account', array(), 11 ), made() ), array( 'redirect:' . HERE . '&wpcpm_sponsors_show=all', array() ) );
 
 echo "\n=== More than one page ===\n";

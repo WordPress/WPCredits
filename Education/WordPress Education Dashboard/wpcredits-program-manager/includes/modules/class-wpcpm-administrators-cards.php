@@ -24,8 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * holds the card's items, and to the card's own place on that tab where it has one, on every draw, an
  * empty card's too, until that screen has moved here. Nothing is printed after the fold (task V1, ruling 2). The foot carries the card's
  * title after its words for a screen reader alone, so links that read alike on the page still say
- * which card each comes from. The Duplicated students card's home is the Student Duplicate Finder:
- * its foot leads there in the finder's own words.
+ * which card each comes from.
  *
  * The two queues of students, waiting for a decision and waiting to graduate, draw the self::SHOWN
  * who have waited longest, and their foot opens all of them on the Students view.
@@ -254,8 +253,6 @@ final class WPCPM_Administrators_Cards {
 			// Pools under their own threshold, what sponsors said lately, and the sponsors'
 			// figures (Sponsors module, S6): read through the owning classes, never their rows.
 			'offers_low'           => self::offers_low(),
-			// The Student Duplicate Finder's last scan (1.102.0): its counts, never its rows.
-			'duplicates'           => self::duplicates(),
 			'interests'            => self::interests(),
 			'sponsors'             => self::sponsors(),
 			// Approved sponsors whose term ends within the next sixty days (Sponsors module,
@@ -320,7 +317,7 @@ final class WPCPM_Administrators_Cards {
 	 * Administrator Dashboard draws no strip of them since Task 18b: its menu reads the mentor
 	 * applications' number here, and the abilities answer with them. What follows still
 	 * calls them the strip's tiles, the order and the words they keep. Every card waiting for a decision has a tile, and so have
-	 * the offers running low, Duplicated students and Syncs and health, which has two, the syncs
+	 * the offers running low and Syncs and health, which has two, the syncs
 	 * that need a look, counted as its row counts them, and the locked accounts it lists. New
 	 * interests, Sponsor terms ending and the program's numbers have none. A count at zero draws no
 	 * tile, so the strip says nothing is waiting only on a day the Syncs and health card says no
@@ -491,13 +488,6 @@ final class WPCPM_Administrators_Cards {
 				'label' => __( 'Offers running low', 'wpcredits-program-manager' ),
 				'n'     => isset( $data['offers_low'] ) ? count( (array) $data['offers_low'] ) : 0,
 				'card'  => 'offers-low',
-			),
-			// The students the Student Duplicate Finder's last scan listed, Ready or not: the
-			// number its own screen opens with (1.102.0).
-			'duplicates'         => array(
-				'label' => __( 'Duplicated students', 'wpcredits-program-manager' ),
-				'n'     => isset( $data['duplicates']['addresses'] ) ? (int) $data['duplicates']['addresses'] : 0,
-				'card'  => 'duplicates',
 			),
 			// The syncs that need a look, the count the Syncs and health card's row gives, so the
 			// strip's sentence that nothing is waiting never sits over a card that says one does.
@@ -1313,93 +1303,6 @@ final class WPCPM_Administrators_Cards {
 
 		/* translators: %s: the company's name, linked. */
 		return WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'Its company on the site: %s.', 'wpcredits-program-manager' ), $link ) );
-	}
-
-	/**
-	 * Duplicated students: how many the Student Duplicate Finder lists, how many of them are
-	 * Ready, as of when, and the way to the finder, where the names are (1.102.0). Nothing once the site keeps the
-	 * students' record, when the finder is retired.
-	 *
-	 * @param array $facts duplicates()'s answer.
-	 */
-	public static function render_duplicates( array $facts ) {
-		// Not drawn once the site keeps the students' record: its home, the Student Duplicate Finder, is retired.
-		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
-			return;
-		}
-
-		$facts = array_merge(
-			array(
-				'addresses' => 0,
-				'ready'     => 0,
-				'read'      => 0,
-				'url'       => '',
-			),
-			$facts
-		);
-
-		$count  = (int) $facts['addresses'];
-		$action = null;
-
-		// The finder is where the names are and where the rows are deleted; with no address for it
-		// the row offers no link, as the card's body offers none.
-		if ( '' !== (string) $facts['url'] ) {
-			$action = array(
-				'label' => __( 'Open the Student Duplicate Finder', 'wpcredits-program-manager' ),
-				'href'  => (string) $facts['url'],
-			);
-		}
-
-		WPCPM_Dashboard_Card::open(
-			array_merge(
-				self::SHELL,
-				array(
-					'key'    => 'duplicates',
-					'title'  => __( 'Duplicated students', 'wpcredits-program-manager' ),
-					'help'   => WPCPM_Guide_Jobs::link( 'duplicates', __( 'Duplicated students', 'wpcredits-program-manager' ) ),
-					'count'  => $count,
-					'open'   => false,
-					'state'  => self::duplicates_phrase( $count, (int) $facts['read'] ),
-					'action' => $action,
-				)
-			)
-		);
-
-		self::render_duplicates_parts( $facts, $action );
-		WPCPM_Dashboard_Card::close();
-	}
-
-	/**
-	 * Duplicated students' body on the shared parts (design 2.5, 2.3, 4.1): before the first scan and after a clean one, today's sentence as the parts' muted line; otherwise today's
-	 * sentence as the parts' intro line. The way to the finder ends the body as a card's way to its home does,
-	 * the fold's foot (`render_screen_line()`), in today's words and to today's address, in place of today's
-	 * bordered button; nothing is printed after the fold (task V1, ruling 2). With no address for the finder there is
-	 * no foot.
-	 *
-	 * @param array      $facts  duplicates()'s answer, merged with its defaults.
-	 * @param array|null $action The card's row action, null with no address for the finder.
-	 */
-	private static function render_duplicates_parts( array $facts, $action ) {
-		if ( empty( $facts['read'] ) ) {
-			self::empty_line( __( 'The Student Duplicate Finder has not scanned Airtable yet.', 'wpcredits-program-manager' ) );
-		} elseif ( 0 === (int) $facts['addresses'] ) {
-			/* translators: %s: date and time of the scan. */
-			self::empty_line( sprintf( __( 'No duplicated students in Airtable, as of %s.', 'wpcredits-program-manager' ), self::when( (int) $facts['read'] ) ) );
-		} else {
-			$words = sprintf(
-				/* translators: 1: duplicated students, 2: how many of them are ready to delete, 3: date and time of the scan. */
-				_n( '%1$s duplicated student in Airtable, %2$s ready to delete, as of %3$s.', '%1$s duplicated students in Airtable, %2$s ready to delete, as of %3$s.', (int) $facts['addresses'], 'wpcredits-program-manager' ),
-				number_format_i18n( (int) $facts['addresses'] ),
-				number_format_i18n( (int) $facts['ready'] ),
-				self::when( (int) $facts['read'] )
-			);
-
-			echo WPCPM_UI::intro( $words ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
-		}
-
-		if ( is_array( $action ) ) {
-			self::render_screen_line( $action );
-		}
 	}
 
 	/**
@@ -2268,36 +2171,6 @@ final class WPCPM_Administrators_Cards {
 		// No page, no link ('' from card_url()): a link that reloads the Administrator Dashboard says nothing. At
 		// the view that draws the card since the Sponsor Dashboard's views (1.123.78).
 		return (string) WPCPM_Sponsors_Dashboard::card_url( (string) $card, (string) $record );
-	}
-
-	/**
-	 * The Student Duplicate Finder's last scan, as the tile and its card read it (1.102.0).
-	 *
-	 * Through the scan's own `report()`, as every card reads through the class that owns its data,
-	 * and the counts only: the names and addresses in the report stay on the finder's screen.
-	 *
-	 * @return array{addresses: int, ready: int, read: int, url: string}
-	 */
-	public static function duplicates() {
-		// Once the site keeps the students' record the finder is retired: the card would send an Administrator to a
-		// tool that no longer runs, so it counts nothing, links nowhere and reads no report.
-		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
-			return array(
-				'addresses' => 0,
-				'ready'     => 0,
-				'read'      => 0,
-				'url'       => '',
-			);
-		}
-
-		$report = class_exists( 'WPCPM_Duplicates_Scan' ) ? WPCPM_Duplicates_Scan::report() : array();
-
-		return array(
-			'addresses' => isset( $report['counts']['addresses'] ) ? (int) $report['counts']['addresses'] : 0,
-			'ready'     => isset( $report['counts']['ready'] ) ? (int) $report['counts']['ready'] : 0,
-			'read'      => isset( $report['read'] ) ? (int) $report['read'] : 0,
-			'url'       => admin_url( 'admin.php?page=wpcpm-tool-duplicate-finder' ),
-		);
 	}
 
 	/**
@@ -5732,29 +5605,6 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * The phrase on Duplicated students' row: how many students the Student Duplicate Finder's last
-	 * scan listed, as of the day of that scan. Before the first scan there is no day to count as of,
-	 * and the row says nothing rather than a phrase with a hole in it.
-	 *
-	 * @param int $n    The card's count.
-	 * @param int $read When the last scan was read, or 0 before the first.
-	 * @return string
-	 */
-	private static function duplicates_phrase( $n, $read ) {
-		if ( empty( $read ) ) {
-			return '';
-		}
-
-		return sprintf(
-			/* translators: 1: how many duplicated students the Student Duplicate Finder's last scan listed, 2: the day of that scan. */
-			_n( '%1$s duplicated student as of %2$s', '%1$s duplicated students as of %2$s', (int) $n, 'wpcredits-program-manager' ),
-			number_format_i18n( (int) $n ),
-			// The card head's phrase: its date whole (Task 18f, fix round 2).
-			self::whole_text( self::site_day( (int) $read ) )
-		);
-	}
-
-	/**
 	 * The phrase on New interests' row: how many lines sponsors wrote on their dashboards in the
 	 * last thirty days.
 	 *
@@ -5938,8 +5788,7 @@ final class WPCPM_Administrators_Cards {
 	 * action's words and to its address. Printed on every draw of every card whose home there is a
 	 * tab of the Institutions, the Sponsors or the Mentors screen, an empty card's too: the row action
 	 * shows only while the card is folded, and once the card is open its body is what an Administrator
-	 * reads. The Duplicated students card, whose home is the Student Duplicate Finder, ends with this
-	 * line to the finder. It comes after the line under a list this page cut (`render_more_line()`),
+	 * reads. It comes after the line under a list this page cut (`render_more_line()`),
 	 * which says how many more there are and links nowhere, on a card that prints both. The words that
 	 * name the card by its title, where the action carries them, follow the link's words inside the
 	 * link for a screen reader alone, as they do in the row action, with the space before them inside

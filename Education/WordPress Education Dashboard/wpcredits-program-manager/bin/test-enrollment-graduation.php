@@ -504,6 +504,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-students.php';
 // The whole rebuild of the views runs for real in the daily run: the readers it calls.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-wporg-profile.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-profile.php';

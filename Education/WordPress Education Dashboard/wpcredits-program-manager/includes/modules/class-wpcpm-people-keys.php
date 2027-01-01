@@ -118,6 +118,31 @@ final class WPCPM_People_Keys {
 	}
 
 	/**
+	 * Whether a value is a country's key: an ID the list was given with, or one the site made.
+	 *
+	 * @param mixed $value The value to test.
+	 * @return bool
+	 */
+	public static function is_country( $value ): bool {
+		return is_string( $value ) && WPCPM_Mentors_Sync::is_record_id( $value );
+	}
+
+	/**
+	 * The key of a country an Administrator adds: `recSite` and 10 random characters, as an institution's. Drawn again
+	 * until no country has it.
+	 *
+	 * @return string
+	 * @throws Exception From `random_int()`, when the system has no source of randomness.
+	 */
+	public static function mint_country(): string {
+		do {
+			$key = 'recSite' . substr( self::tail(), 0, 10 );
+		} while ( '' !== WPCPM_Countries::name_of( $key ) );
+
+		return $key;
+	}
+
+	/**
 	 * Fourteen characters, each drawn from the 62 letters and digits.
 	 *
 	 * @return string

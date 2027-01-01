@@ -350,24 +350,6 @@
 			"Airtable returned no current students.",
 			"Airtable returned no mentors."
 		],
-		"includes/tools/class-wpcpm-duplicate-finder-screen.php": [
-			"%1$s row will be deleted from Airtable: Students %2$s, Students Reports %3$s, Feedback %4$s. A sealed copy of each row is kept on this site for 30 days.",
-			"%1$s rows will be deleted from Airtable: Students %2$s, Students Reports %3$s, Feedback %4$s. A sealed copy of each row is kept on this site for 30 days.",
-			"Airtable did not confirm this delete; the daily run checks it again.",
-			"Airtable stopped the delete part of the way through: %2$s %1$s Rows it did not confirm are checked again by the daily run.",
-			"Delete %s row from Airtable",
-			"Delete %s rows from Airtable",
-			"Erased after 30 days. Airtable never confirmed this delete, so the row may still be there.",
-			"Has Notes in Airtable.",
-			"It is no longer in Airtable under this address.",
-			"Nothing was deleted: Airtable could not be read to check the rows again (%s).",
-			"Reads Students, Students Reports and Feedback every three hours and lists every student with more than one row in any of them. A scan writes nothing to Airtable.",
-			"Record %1$s, created %2$s, as it was when it was deleted. There is no automatic restore: re-creating a Students row can make the Airtable automation build a new report and feedback pair, so type back only what is needed."
-		],
-		"includes/tools/class-wpcpm-duplicates-scan.php": [
-			"Add an Airtable Personal Access Token and Base ID before scanning.",
-			"Airtable returned no rows for %s, so the last list is kept."
-		],
 		"includes/tools/class-wpcpm-mentor-checker-runner.php": [
 			"Already %s in Airtable; left unchanged."
 		],
@@ -499,12 +481,6 @@
 	"not-drawn": {
 		"includes/class-wpcpm-outcome-figures.php": [
 			"The site keeps the students' and mentors' record, so the figures are counted from it and no Airtable field is read."
-		],
-		"includes/modules/class-wpcpm-administrators-cards.php": [
-			"%1$s duplicated student in Airtable, %2$s ready to delete, as of %3$s.",
-			"%1$s duplicated students in Airtable, %2$s ready to delete, as of %3$s.",
-			"No duplicated students in Airtable, as of %s.",
-			"The Student Duplicate Finder has not scanned Airtable yet."
 		],
 		"includes/modules/class-wpcpm-enrollments.php": [
 			"Changed in Airtable",

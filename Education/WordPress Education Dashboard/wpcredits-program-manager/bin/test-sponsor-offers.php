@@ -669,10 +669,9 @@ ck( 'seed() tolerates a row without the four legacy keys, raising no warning',
 );
 
 echo "\n=== Seeding with legacy values ===\n";
-// The migration (class-wpcpm-sponsors-migration.php, seed_offer()) is the one caller left that
-// ever has these four: it reads them off the row it held before the store dropped them, and
-// hands them to seed() as $legacy, never as a row seed() goes and reads for itself. This is the
-// only way left to prove seed() still applies today's rules to them, sheet-hosts rule included.
+// A sponsor's row no longer carries these four: seed() takes them only as $legacy, handed to it by
+// its caller, never from a row it reads for itself. This proves it still applies today's rules to
+// them, sheet-hosts rule included.
 $F        = 'recSPONSOR0000006';
 WPCPM_Sponsors_Index::insert( array_merge( WPCPM_Sponsors_Index::empty_row(), array( 'record_id' => $F, 'name' => 'Mango Legacy', 'status' => 'Approved' ) ) );
 $f_legacy = array( 'offer' => 'One year of the premium plugin', 'instructions' => 'Enter the code at checkout.', 'more_info' => 'https://plugins.mango-example.com/wpcredits', 'coupon_link' => 'https://docs.google.com/spreadsheets/d/abc/edit' );

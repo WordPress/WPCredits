@@ -624,11 +624,8 @@ WPCPM_Sponsor_Posts::set_posting( $S, false, 1 );
 $html = card( $S, 20 );
 ck( 'with posting off the member reads one sentence instead of Write a post, and no wp-admin link', array( false !== strpos( $html, 'The program has not enabled posting for this sponsor.' ), strpos( $html, 'post-new.php' ), strpos( $html, 'edit.php' ) ), array( true, false, false ) );
 $html = card( $S, 1 );
-if ( ! class_exists( 'WPCPM_Sponsors_Migration' ) ) {
-	class WPCPM_Sponsors_Migration { public static function report() { return array( 'complete' => ! empty( $GLOBALS['sponsors_here'] ) ); } }
-}
 if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
-	class WPCPM_Administrators_Dashboard { public static function page_url() { return 'https://example.test/administrator-dashboard/'; } }
+	class WPCPM_Administrators_Dashboard { public static function page_url() { return empty( $GLOBALS['sponsors_here'] ) ? '' : 'https://example.test/administrator-dashboard/'; } }
 }
 $GLOBALS['sponsors_here'] = true;
 $off_moved                = card( $S, 1 );
