@@ -204,5 +204,12 @@ ck( 'no message has a colored edge', preg_match( '/border-left(-width)?:\s*[2-9]
 ck( 'each tone has its tint and its border', array( false !== strpos( $band( '.login .message' ), 'background: var( --wpc-brand-tint );' ), false !== strpos( $band( '.login #login_error' ), 'background: #fff6f5;' ), false !== strpos( $band( '.login .success' ), 'background: #ebffed;' ), false !== strpos( $band( '.login .wpc-login__signed-in' ), 'background: #ebffed;' ) ), array( true, true, true, true ) );
 ck( 'its words begin where the fields begin, on a phone too', array( false !== strpos( $band( '.login .message' ), 'padding: 12px 32px;' ), false !== strpos( $band( '.login .message', true ), 'padding-left: 20px;' ), false !== strpos( $band( '.login #login_error', true ), 'padding-left: 20px;' ) ), array( true, true, true ) );
 
+// A refused sign-in: what has to be typed again has a red edge, under the red band that says why. WordPress sends the
+// password back empty, and the name too unless the password was what was wrong; the lost password screen keeps its name.
+$red = array_values( array_filter( $rules, static function ( $rule ) { return false !== strpos( $rule['selector'], '#login_error ~' ); } ) );
+ck( 'after a refusal the fields to fill again have a red edge: the empty ones, and the name on the lost password screen', $red, array( array( 'at' => array(), 'selector' => '.login #login_error ~ form .input[value=""], .login #login_error ~ #lostpasswordform .input', 'body' => 'border-color: var( --wpc-red );' ) ) );
+ck( '  and the red is the dashboards\' own', false !== strpos( (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/css/login.css' ), '--wpc-red: #cc1818;' ), true );
+ck( '  the focus ring stays: it is an outline, not the edge', 1 === preg_match( '/outline: 2px solid var\( --wpc-brand \);/', $band( '.login form .input:focus' ) ), true );
+
 echo "\n" . ( $fail ? "$fail of $total checks failed" : "ALL PASS ($total checks)" ) . "\n";
 exit( $fail ? 1 : 0 );

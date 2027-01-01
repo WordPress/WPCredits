@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.47
+Stable tag: 1.32.48
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -218,6 +218,12 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.48 =
+
+* On a phone a box to tick is at least 44 pixels high, as everything else that is pressed.
+* After a refused login the field to fill in again has a red edge, under the message that says why.
+* The five stars, the edge of a code to copy and the list to view the site as somebody else stand out more.
 
 = 1.32.47 =
 

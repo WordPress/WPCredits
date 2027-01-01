@@ -407,6 +407,49 @@ ck( 'the label rule and the box rule leave the parts\' choice out, keep the repo
 		),
 	) );
 
+// On a phone a tick is 44px high, as the plugin's own rule for what a finger presses has it (parts.css); the padding above
+// would keep that rule out. The box that selects a row takes its room round itself, so it is left out and no row grows.
+$finger_rules = array();
+
+foreach ( $sheet as $rule ) {
+	if ( false !== strpos( $rule['at'], 'pointer: coarse' ) ) {
+		$finger_rules[] = array( $rule['at'], substr_count( $rule['selector'], ':not( .wpcpm-ui-pick )' ), $rule['declarations'] );
+	}
+}
+
+ck( 'on a phone a label holding a tick is 44px high, but the box that selects a row', $finger_rules, array( array( '@media (max-width: 782px), (pointer: coarse)', 2, array( 'min-height: 44px;' ) ) ) );
+
+// The words for one and for five stars are read, so they take the page's ink at full strength.
+$ends = array();
+
+foreach ( $sheet as $rule ) {
+	if ( '.wpc-dashboard-page .wpcpm-rating__end' === $rule['selector'] ) {
+		$ends[] = $rule['declarations'];
+	}
+}
+
+ck( 'the words at the two ends of the stars are in the page\'s ink', $ends, array( array( 'color: var( --wpc-ink );', 'font: 14px/20px var( --wpc-font );' ) ) );
+
+// What is pressed or filled in has an edge of 3 to 1 at least with its ground: a star to choose (it was 2.82), the box and the
+// button on the switcher's blue ground (2.97), a claimed code to copy (1.17).
+$edges = array();
+
+foreach ( $sheet as $rule ) {
+	foreach ( array( '.wpc-dashboard-page .wpcpm-rating__step', '.wpc-dashboard-page .wpcpm-tools__code', '.wpcpm-dashboard__switcher .wpcpm-button', '.wpcpm-dashboard__switcher select' ) as $control ) {
+		if ( $control === $rule['selector'] || ( 'select' === substr( $control, -6 ) && false !== strpos( $rule['selector'], 'input[type="search"]' ) && false !== strpos( $rule['selector'], $control ) ) ) {
+			$edges[ $control ] = array_values( preg_grep( '/^(border|border-color|color): .*var\(/', $rule['declarations'] ) );
+		}
+	}
+}
+ksort( $edges );
+
+ck( 'the edge of a control is the control gray, and the muted gray on the switcher\'s blue ground', $edges, array(
+	'.wpc-dashboard-page .wpcpm-rating__step'     => array( 'color: var( --wpc-control-border );' ),
+	'.wpc-dashboard-page .wpcpm-tools__code'      => array( 'border-color: var( --wpc-control-border );' ),
+	'.wpcpm-dashboard__switcher .wpcpm-button'    => array( 'border-color: var( --wpc-ink-60 );' ),
+	'.wpcpm-dashboard__switcher select'           => array( 'border: 1px solid var( --wpc-ink-60 );' ),
+) );
+
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 
 exit( $fail ? 1 : 0 );

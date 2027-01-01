@@ -215,6 +215,11 @@
 	color: var( --wpc-ink );
 }
 
+/* On the switcher's blue ground the controls' gray edge is 2.97 to 1, so the edge there is the muted gray (4.88 to 1). */
+.wpcpm-dashboard__switcher .wpcpm-button {
+	border-color: var( --wpc-ink-60 );
+}
+
 .wpcpm-dashboard__bulk .wpcpm-button:hover,
 .wpcpm-dashboard__switcher .wpcpm-button:hover {
 	background: var( --wpc-line-soft );
@@ -274,7 +279,7 @@
 .wpcpm-dashboard__switcher .wpcpm-dashboard__switcher-input,
 .wpcpm-dashboard__switcher select {
 	background: var( --wpc-surface );
-	border: 1px solid var( --wpc-control-border );
+	border: 1px solid var( --wpc-ink-60 );
 	border-radius: var( --wpc-radius-control );
 	font: 14px/20px var( --wpc-font );
 	min-width: 230px;
@@ -1912,7 +1917,7 @@
 
 .wpc-dashboard-page .wpcpm-tools__code {
 	background: var( --wpc-surface-soft );
-	border-color: var( --wpc-line-soft );
+	border-color: var( --wpc-control-border );
 	font-size: 14px;
 }
 
@@ -3901,6 +3906,16 @@
 	padding: 3px 0;
 }
 
+/* On a phone, and wherever the pointer is a finger, 44px: the height the plugin's own rule gives everything a finger
+   presses (parts.css, "What a finger presses"), which these labels' padding here would keep out. The box that selects a row has its room round it, so its row does not
+   grow. */
+@media (max-width: 782px), (pointer: coarse) {
+	.wpc-dashboard-page label:has( > input[type="checkbox"] ):not( .wpcpm-report__check ):not( .wpcpm-rating__step ):not( .wpcpm-ui-choice ):not( .wpcpm-ui-pick ),
+	.wpc-dashboard-page label:has( > input[type="radio"] ):not( .wpcpm-report__check ):not( .wpcpm-rating__step ):not( .wpcpm-ui-choice ):not( .wpcpm-ui-pick ) {
+		min-height: 44px;
+	}
+}
+
 .wpc-dashboard-page input[type="checkbox"]:not( .wpcpm-rating__step input ):not( .wpcpm-report__check input ):not( .wpcpm-ui-choice input ),
 .wpc-dashboard-page input[type="radio"]:not( .wpcpm-rating__step input ):not( .wpcpm-report__check input ):not( .wpcpm-ui-choice input ) {
 	height: 16px;
@@ -4351,7 +4366,7 @@
 .wpc-dashboard-page .wpcpm-rating__step {
 	background: none;
 	border: 0;
-	color: var( --wpc-ink-50 );
+	color: var( --wpc-control-border );
 	justify-content: center;
 	min-height: 36px;
 	transition: color .12s ease;
@@ -4375,7 +4390,7 @@
    rather than as something waiting to be filled in. */
 .wpc-dashboard-page .wpcpm-report--readonly .wpcpm-rating__step:hover,
 .wpc-dashboard-page .wpcpm-report--readonly .wpcpm-rating__step:has( ~ .wpcpm-rating__step:hover ) {
-	color: var( --wpc-ink-50 );
+	color: var( --wpc-control-border );
 }
 
 .wpc-dashboard-page .wpcpm-report--readonly .wpcpm-rating__step:has( input:checked ),
@@ -4401,7 +4416,7 @@
 }
 
 .wpc-dashboard-page .wpcpm-rating__end {
-	color: var( --wpc-ink-70 );
+	color: var( --wpc-ink );
 	font: 14px/20px var( --wpc-font );
 }
 

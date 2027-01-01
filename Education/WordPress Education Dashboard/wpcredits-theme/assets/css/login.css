@@ -20,6 +20,7 @@
 	--wpc-surface: #fff;
 	--wpc-surface-soft: #fcfcfc;
 	--wpc-control-border: #8d8d8d;
+	--wpc-red: #cc1818;
 	--wpc-font: -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
 }
 
@@ -351,6 +352,13 @@ body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc
 	box-shadow: none;
 	outline: 2px solid var( --wpc-brand );
 	outline-offset: 1px;
+}
+
+/* After a refusal, what has to be typed again has a red edge, under the band that says why. WordPress sends a password
+   back empty, and the name too unless only the password was wrong; the lost password screen keeps its one name. */
+.login #login_error ~ form .input[value=""],
+.login #login_error ~ #lostpasswordform .input {
+	border-color: var( --wpc-red );
 }
 
 .login label {
