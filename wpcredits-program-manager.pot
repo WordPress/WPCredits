@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T05:59:12+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.168\n"
+"POT-Creation-Date: 2027-01-01T11:12:12+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.169\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -95,7 +95,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-request.php:579
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:636
 #: includes/modules/class-wpcpm-people-move-card.php:570
-#: includes/modules/class-wpcpm-settings-cards.php:1970
+#: includes/modules/class-wpcpm-settings-cards.php:1992
 #: includes/modules/class-wpcpm-sponsor-offers.php:3015
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1196
 #: includes/modules/class-wpcpm-sponsors.php:1460
@@ -189,11 +189,11 @@ msgid "with the page you are on"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:57
-#: includes/mail/class-wpcpm-mail-templates.php:1426
+#: includes/mail/class-wpcpm-mail-templates.php:1427
 #: includes/modules/class-wpcpm-enrollment-card.php:659
 #: includes/modules/class-wpcpm-institution-student-view.php:926
 #: includes/modules/class-wpcpm-settings-cards.php:95
-#: includes/modules/class-wpcpm-settings-cards.php:943
+#: includes/modules/class-wpcpm-settings-cards.php:960
 #: includes/modules/class-wpcpm-start-pages.php:256
 #: includes/modules/class-wpcpm-students-dashboard.php:153
 #: includes/modules/class-wpcpm-students-dashboard.php:795
@@ -204,37 +204,37 @@ msgid "Student Report Card"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:69
-#: includes/mail/class-wpcpm-mail-templates.php:1427
+#: includes/mail/class-wpcpm-mail-templates.php:1428
 #: includes/modules/class-wpcpm-mentor-card.php:1390
 #: includes/modules/class-wpcpm-mentors-dashboard.php:139
 #: includes/modules/class-wpcpm-mentors-dashboard.php:287
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1195
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3674
-#: includes/modules/class-wpcpm-settings-cards.php:1046
+#: includes/modules/class-wpcpm-settings-cards.php:1076
 #: blocks/mentor-dashboard/editor.js:48
 msgid "Mentor Report Card"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:88
-#: includes/mail/class-wpcpm-mail-templates.php:1428
+#: includes/mail/class-wpcpm-mail-templates.php:1429
 #: includes/modules/class-wpcpm-institutions-dashboard.php:240
 #: includes/modules/class-wpcpm-institutions-dashboard.php:427
 #: includes/modules/class-wpcpm-institutions-dashboard.php:3606
-#: includes/modules/class-wpcpm-settings-cards.php:1106
+#: includes/modules/class-wpcpm-settings-cards.php:1136
 #: blocks/institution-dashboard/editor.js:48
 msgid "Institution Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:104
-#: includes/mail/class-wpcpm-mail-templates.php:1429
-#: includes/modules/class-wpcpm-settings-cards.php:1174
+#: includes/mail/class-wpcpm-mail-templates.php:1430
+#: includes/modules/class-wpcpm-settings-cards.php:1196
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:172
 #: blocks/sponsor-dashboard/editor.js:48
 msgid "Sponsor Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:119
-#: includes/mail/class-wpcpm-mail-templates.php:1430
+#: includes/mail/class-wpcpm-mail-templates.php:1431
 #: includes/modules/class-wpcpm-administrators-dashboard.php:254
 #: blocks/administrator-dashboard/editor.js:48
 msgid "Administrator Dashboard"
@@ -502,7 +502,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks-view.php:1113
 #: includes/modules/class-wpcpm-mentor-activity-view.php:636
 #: includes/modules/class-wpcpm-mentor-activity-view.php:691
-#: includes/modules/class-wpcpm-mentor-applications-view.php:790
+#: includes/modules/class-wpcpm-mentor-applications-view.php:815
 #: includes/modules/class-wpcpm-mentor-engagement.php:369
 #: includes/modules/class-wpcpm-mentor-impact-view.php:784
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2613
@@ -522,8 +522,8 @@ msgid "All"
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:83
-#: includes/mail/class-wpcpm-mail-templates.php:1426
-#: includes/modules/class-wpcpm-administrators-cards.php:2981
+#: includes/mail/class-wpcpm-mail-templates.php:1427
+#: includes/modules/class-wpcpm-administrators-cards.php:2982
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1156
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1217
 #: includes/modules/class-wpcpm-enrollment-card.php:491
@@ -557,10 +557,10 @@ msgid "Students"
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:84
-#: includes/mail/class-wpcpm-mail-templates.php:1427
-#: includes/modules/class-wpcpm-administrators-cards.php:2990
-#: includes/modules/class-wpcpm-administrators-cards.php:4335
-#: includes/modules/class-wpcpm-administrators-cards.php:4447
+#: includes/mail/class-wpcpm-mail-templates.php:1428
+#: includes/modules/class-wpcpm-administrators-cards.php:2991
+#: includes/modules/class-wpcpm-administrators-cards.php:4337
+#: includes/modules/class-wpcpm-administrators-cards.php:4449
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1161
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1218
 #: includes/modules/class-wpcpm-mentor-activity-view.php:814
@@ -585,8 +585,8 @@ msgid "Mentors"
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:85
-#: includes/mail/class-wpcpm-mail-catalog.php:76
-#: includes/modules/class-wpcpm-administrators-cards.php:2999
+#: includes/mail/class-wpcpm-mail-catalog.php:77
+#: includes/modules/class-wpcpm-administrators-cards.php:3000
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1172
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1219
 #: includes/modules/class-wpcpm-cohort-timeline-view.php:829
@@ -598,7 +598,7 @@ msgid "Institutions"
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:86
-#: includes/mail/class-wpcpm-mail-catalog.php:78
+#: includes/mail/class-wpcpm-mail-catalog.php:79
 #: includes/modules/class-wpcpm-administrators-cards.php:1487
 #: includes/modules/class-wpcpm-administrators-cards.php:1493
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1220
@@ -616,12 +616,12 @@ msgstr ""
 #: includes/class-wpcpm-notices.php:87
 #: includes/class-wpcpm-settings-choices.php:682
 #: includes/class-wpcpm-settings-screen.php:1978
-#: includes/mail/class-wpcpm-mail-templates.php:1430
+#: includes/mail/class-wpcpm-mail-templates.php:1431
 #: includes/modules/class-wpcpm-administrators.php:42
 #: includes/modules/class-wpcpm-mentor-activity-view.php:635
 #: includes/modules/class-wpcpm-mentor-engagement.php:376
 #: includes/modules/class-wpcpm-resources-view.php:166
-#: includes/modules/class-wpcpm-settings-cards.php:1777
+#: includes/modules/class-wpcpm-settings-cards.php:1799
 msgid "Administrators"
 msgstr ""
 
@@ -836,8 +836,8 @@ msgid "Not sure which contribution team to join? Answer a few short questions an
 msgstr ""
 
 #: includes/class-wpcpm-roles.php:54
-#: includes/mail/class-wpcpm-mail-catalog.php:99
-#: includes/modules/class-wpcpm-administrators-cards.php:4724
+#: includes/mail/class-wpcpm-mail-catalog.php:101
+#: includes/modules/class-wpcpm-administrators-cards.php:4726
 #: includes/modules/class-wpcpm-emails-codes-card.php:458
 #: includes/modules/class-wpcpm-institution-export.php:174
 #: includes/modules/class-wpcpm-institution-request.php:2621
@@ -879,9 +879,9 @@ msgstr ""
 msgid "Required"
 msgstr ""
 
-#: includes/class-wpcpm-settings.php:1921
+#: includes/class-wpcpm-settings.php:1932
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2099
-#: includes/modules/class-wpcpm-settings-cards.php:825
+#: includes/modules/class-wpcpm-settings-cards.php:842
 msgid "Currently mentoring"
 msgstr ""
 
@@ -1179,8 +1179,8 @@ msgid "%s selected"
 msgstr ""
 
 #: includes/class-wpcpm-ui.php:2645 includes/mail/class-wpcpm-mail-log.php:599
-#: includes/modules/class-wpcpm-administrators-cards.php:4730
-#: includes/modules/class-wpcpm-administrators-cards.php:6377
+#: includes/modules/class-wpcpm-administrators-cards.php:4732
+#: includes/modules/class-wpcpm-administrators-cards.php:6438
 #: includes/modules/class-wpcpm-email-log-view.php:521
 #: includes/modules/class-wpcpm-email-log-view.php:537
 #: includes/modules/class-wpcpm-enrollment-card.php:572
@@ -1280,12 +1280,12 @@ msgstr ""
 msgid "Clear the search"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:75
+#: includes/mail/class-wpcpm-mail-catalog.php:76
 #: includes/modules/class-wpcpm-mentor-calls.php:143
 msgid "Mentor calls"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:85
+#: includes/mail/class-wpcpm-mail-catalog.php:87
 #: includes/modules/class-wpcpm-mentor-notes.php:1178
 #: includes/modules/class-wpcpm-settings-cards.php:107
 #: includes/tools/class-wpcpm-handbook-assistant.php:623
@@ -1297,8 +1297,8 @@ msgstr ""
 msgid "Need help?"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:88
-#: includes/mail/class-wpcpm-mail-catalog.php:105
+#: includes/mail/class-wpcpm-mail-catalog.php:90
+#: includes/mail/class-wpcpm-mail-catalog.php:107
 #: includes/modules/class-wpcpm-semester-report-screen.php:2456
 #: includes/modules/class-wpcpm-student-feedback.php:197
 msgid "Other"
@@ -1324,12 +1324,13 @@ msgstr ""
 msgid "Email"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1363
+#: includes/mail/class-wpcpm-mail-templates.php:1364
+#: includes/mail/templates/all-applications.php:43
 #: includes/mail/templates/calls.php:48 includes/mail/templates/events.php:53
 #: includes/mail/templates/institutions.php:119
 #: includes/mail/templates/invitations.php:35
 #: includes/mail/templates/invitations.php:280
-#: includes/mail/templates/mentor-applications.php:38
+#: includes/mail/templates/mentor-applications.php:41
 #: includes/mail/templates/reports.php:20
 #: includes/mail/templates/sponsors.php:55
 #: includes/mail/templates/student-interests.php:27
@@ -1774,7 +1775,9 @@ msgstr ""
 #. translators: %s: the mentor's first name.
 #. translators: %s: the student's name, as they typed it.
 #: includes/mail/templates/enrollments.php:126
-#: includes/mail/templates/mentor-applications.php:167
+#: includes/mail/templates/mentor-applications.php:176
+#: includes/mail/templates/mentor-applications.php:216
+#: includes/mail/templates/mentor-applications.php:251
 #: includes/mail/templates/need-help.php:35
 #: includes/mail/templates/student-interests.php:90
 #: includes/mail/templates/student-registrations.php:110
@@ -1804,18 +1807,18 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/mail/templates/institutions.php:135
-#: includes/mail/templates/mentor-applications.php:55
+#: includes/mail/templates/mentor-applications.php:58
 msgid "The link that confirms the applicant's address. It carries a secret, so the email needs it, in its body."
 msgstr ""
 
 #: includes/mail/templates/institutions.php:153
-#: includes/mail/templates/mentor-applications.php:69
+#: includes/mail/templates/mentor-applications.php:72
 #: includes/mail/templates/sponsors.php:71
 msgid "The address the application gave, which this email is sent to, as the applicant typed it. It goes in the body, never in the subject, which the mail log keeps."
 msgstr ""
 
 #: includes/mail/templates/institutions.php:470
-#: includes/mail/templates/mentor-applications.php:148
+#: includes/mail/templates/mentor-applications.php:157
 msgid "Please follow this link: we cannot take your application further until you do."
 msgstr ""
 
@@ -2118,210 +2121,274 @@ msgstr ""
 msgid "Your Sponsor Dashboard:"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:44
+#: includes/mail/templates/mentor-applications.php:47
 msgid "The applicant's name, as they typed it on the form. It goes in the body, never in the subject, which the mail log keeps."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:49
+#: includes/mail/templates/mentor-applications.php:52
 msgid "The application's reference, such as MAPP-2026-0007."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:74
+#: includes/mail/templates/mentor-applications.php:77
 msgid "The mentors' course, as the Mentor Status Checker's settings name it."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:80
+#: includes/mail/templates/mentor-applications.php:83
 msgid "The mentors' course invitation link, from Settings, under Mentor applications. It is the email's point, so the email needs it, in its body."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:91
-msgid "The address in Contact address in emails, which a selected applicant writes to when the course is done. Empty leaves its sentence out."
+#: includes/mail/templates/mentor-applications.php:94
+msgid "The day the application closes if the course does not show by then, written out in the language of the email."
 msgstr ""
 
 #: includes/mail/templates/mentor-applications.php:100
+msgid "The address in Contact address in emails, which a selected applicant writes to when the course is done. Empty leaves its sentence out."
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:109
 msgid "The applicant's WordPress.org profile. It goes in the body, never in the subject, which the mail log keeps."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:105
+#: includes/mail/templates/mentor-applications.php:114
 msgid "The application's own page on the Administrator Dashboard, where an Administrator reads it and decides."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:137
+#: includes/mail/templates/mentor-applications.php:146
 msgid "When somebody applies to mentor through the form on the site: to the address the application gives."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:138
+#: includes/mail/templates/mentor-applications.php:147
 msgid "Mentor application received - WordPress Credits Program"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:141
+#: includes/mail/templates/mentor-applications.php:150
 msgid "Hi!"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:142
+#: includes/mail/templates/mentor-applications.php:151
 msgid "Thank you for submitting your application to become a mentor in the WordPress Credits Program. We truly appreciate your willingness to contribute your time and expertise to support our students."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:143
+#: includes/mail/templates/mentor-applications.php:152
 msgid "Please note that it may take several weeks before we are able to review all applications. Once the selection process is complete, we will contact you to let you know whether you have been chosen as a mentor."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:144
+#: includes/mail/templates/mentor-applications.php:153
 msgid "We are grateful for your patience and interest in being part of this program."
 msgstr ""
 
 #. translators: 1: the address the message went to, 2: site name.
-#: includes/mail/templates/mentor-applications.php:152
+#: includes/mail/templates/mentor-applications.php:161
 #, php-format
 msgid "This message went to %1$s because that address was given on the mentor application form at %2$s. If it was not you, you can ignore it: nothing happens until the address is confirmed."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:161
+#: includes/mail/templates/mentor-applications.php:170
 msgid "When an Administrator presses Select on a mentor application: to the address the application gives."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:162
+#: includes/mail/templates/mentor-applications.php:171
 msgid "WordPress Credits Program - Mentor welcome and mandatory course"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:170
+#: includes/mail/templates/mentor-applications.php:179
 msgid "Congratulations! You have been selected as a mentor for the WordPress Credits Program."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:171
+#: includes/mail/templates/mentor-applications.php:180
 msgid "Please remember that we cannot ensure sponsorship for mentors. Please move forward with the next steps only if you are sure you can commit at least two hours each week to the program's students."
 msgstr ""
 
 #. translators: 1: the name of the mentors' course, 2: its invitation link.
-#: includes/mail/templates/mentor-applications.php:174
+#: includes/mail/templates/mentor-applications.php:183
 #, php-format
 msgid "As the next step, please access the %1$s through this invitation link: %2$s"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:178
+#: includes/mail/templates/mentor-applications.php:187
 msgid "Inside, you will find all the guidance, materials, and examples you need to support your students effectively throughout the WordPress Credits program."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:185
+#: includes/mail/templates/mentor-applications.php:194
 msgid "When you finish the course, please reply to this email to let us know."
 msgstr ""
 
 #. translators: %s: the program's contact address.
-#: includes/mail/templates/mentor-applications.php:188
+#: includes/mail/templates/mentor-applications.php:197
+#: includes/mail/templates/mentor-applications.php:237
+#: includes/mail/templates/mentor-applications.php:269
 #, php-format
 msgid "You can also write to %s."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:193
+#: includes/mail/templates/mentor-applications.php:202
 msgid "Once we receive your message, we will review your course report and confirm when you are officially ready to start mentoring in the WordPress Credits program."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:194
+#: includes/mail/templates/mentor-applications.php:203
 msgid "If you experience any issues accessing the course, just reply to this email and we will assist you right away."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:195
+#: includes/mail/templates/mentor-applications.php:204
 msgid "Thank you for joining the WordPress Credits mentor community. Your support makes a real difference!"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:201
+#: includes/mail/templates/mentor-applications.php:210
+msgid "Once, from 14 days after a selected applicant's days for the mentors' course started, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications."
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:211
+msgid "WordPress Credits Program - Your mentors' course"
+msgstr ""
+
+#. translators: %s: the name of the mentors' course.
+#: includes/mail/templates/mentor-applications.php:221
+#, php-format
+msgid "You were selected as a mentor for the WordPress Credits Program. The next step is the %s. It does not show on your WordPress.org profile yet."
+msgstr ""
+
+#. translators: %s: the mentors' course invitation link.
+#: includes/mail/templates/mentor-applications.php:226
+#, php-format
+msgid "Open the course: %s"
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:229
+msgid "If you have finished it, reply to this email and we will check."
+msgstr ""
+
+#. translators: %s: the day the application closes.
+#: includes/mail/templates/mentor-applications.php:232
+#, php-format
+msgid "If you can no longer mentor, reply and tell us, and we will close your application. Otherwise it stays open until %s."
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:245
+msgid "Once, from 14 days before a selected applicant's application closes, while the course does not show on their WordPress.org profile: to the address the application gives. Only while the reminders are on in Settings, under Mentor applications."
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:246
+msgid "WordPress Credits Program - Your mentor application closes soon"
+msgstr ""
+
+#. translators: 1: the day the application closes, 2: the name of the mentors' course.
+#: includes/mail/templates/mentor-applications.php:256
+#, php-format
+msgid "Your application to mentor in the WordPress Credits Program closes on %1$s. The %2$s does not show on your WordPress.org profile yet."
+msgstr ""
+
+#. translators: %s: the mentors' course invitation link.
+#: includes/mail/templates/mentor-applications.php:262
+#, php-format
+msgid "To keep your place, finish the course before that day: %s"
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:265
+msgid "If you have finished it, or if something is in the way, reply to this email."
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:266
+msgid "If you do not have the time now, you do not need to do anything. You can apply again later."
+msgstr ""
+
+#: includes/mail/templates/mentor-applications.php:277
 msgid "When an Administrator presses Ask for more information on a mentor application: to the address the application gives."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:202
+#: includes/mail/templates/mentor-applications.php:278
 msgid "WordPress mentorship application - request for further details"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:205
+#: includes/mail/templates/mentor-applications.php:281
 #: includes/mail/templates/students.php:160
 #: includes/mail/templates/students.php:210
 #: includes/mail/templates/students.php:232
 msgid "Hello,"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:206
+#: includes/mail/templates/mentor-applications.php:282
 msgid "Thank you for your interest in contributing to the WordPress project as a mentor, and for taking the time to submit your application."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:207
+#: includes/mail/templates/mentor-applications.php:283
 msgid "As part of the review process carried out by the WordPress Credits team, we aim to better understand each applicant's involvement with the WordPress project and its community. After reviewing your profile and the information you shared with us, we would appreciate a bit more detail to help us clearly identify your contributions and connection to WordPress."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:208
+#: includes/mail/templates/mentor-applications.php:284
 msgid "Could you please provide additional information about your participation in the WordPress ecosystem? For example, this could include (but is not limited to):"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:212
+#: includes/mail/templates/mentor-applications.php:288
 msgid "- Contributions to WordPress, like core, themes, plugins, documentation, translations, or any of the WordPress contribution teams"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:213
+#: includes/mail/templates/mentor-applications.php:289
 msgid "- Involvement in WordPress community activities (meetups, WordCamps, organizing, speaking, volunteering, etc.)"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:214
+#: includes/mail/templates/mentor-applications.php:290
 msgid "- Mentorship, teaching, or support roles related to WordPress"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:215
+#: includes/mail/templates/mentor-applications.php:291
 msgid "- Any other relevant experience that demonstrates your engagement with the WordPress project"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:218
+#: includes/mail/templates/mentor-applications.php:294
 msgid "This information will help us better understand your background and evaluate your application more accurately."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:219
+#: includes/mail/templates/mentor-applications.php:295
 msgid "Thank you very much for your time and your interest in supporting the WordPress community. We look forward to hearing from you."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:225
+#: includes/mail/templates/mentor-applications.php:301
 msgid "When an Administrator presses Decline on a mentor application: to the address the application gives."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:226
+#: includes/mail/templates/mentor-applications.php:302
 msgid "Thank you for your interest in the WordPress Credits Program"
 msgstr ""
 
 #. translators: %s: the applicant's name, as they typed it.
-#: includes/mail/templates/mentor-applications.php:231
+#: includes/mail/templates/mentor-applications.php:307
 #, php-format
 msgid "Dear %s,"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:234
+#: includes/mail/templates/mentor-applications.php:310
 msgid "Thank you sincerely for expressing your interest in supporting and educating students through the WordPress Credits program. We truly appreciate your enthusiasm and your commitment to fostering contributions within the WordPress community."
 msgstr ""
 
 #. translators: 1: the WordPress Credits Slack channel's address, 2: the GitHub repository's address.
-#: includes/mail/templates/mentor-applications.php:237
+#: includes/mail/templates/mentor-applications.php:313
 #, php-format
 msgid "While we would have been delighted to welcome you to the team, after reviewing your application, we found that the information available in your WordPress.org profile was not sufficient to confirm your eligibility to serve as a mentor at this time. We genuinely value the time and effort you invested, and we encourage you to stay involved with the WordPress Credits initiative by contributing in other ways, such as joining discussions in the WordPress Credits Slack channel (%1$s) or helping out with specific tasks in our GitHub repository (%2$s)."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:242
+#: includes/mail/templates/mentor-applications.php:318
 msgid "If you would like to appeal this decision or share additional details about your background, experience, and reasons why you'd be a great fit as a mentor, please reply to this email and provide more context about your involvement with WordPress and any mentoring or teaching experience you may have."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:243
+#: includes/mail/templates/mentor-applications.php:319
 msgid "We truly appreciate your willingness to contribute to this initiative and would be happy to review your application again once more information is available."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:244
+#: includes/mail/templates/mentor-applications.php:320
 msgid "Thank you once again for your time, interest, and support."
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:250
+#: includes/mail/templates/mentor-applications.php:326
 msgid "When a mentor application passes every check: to the people under Who is emailed, Mentor applications, in Settings, or, with none set, to every Administrator."
 msgstr ""
 
 #. translators: 1: site name, 2: the application reference.
-#: includes/mail/templates/mentor-applications.php:253
+#: includes/mail/templates/mentor-applications.php:329
 #, php-format
 msgid "[%1$s] New mentor application: %2$s"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:259
+#: includes/mail/templates/mentor-applications.php:335
 msgid "Somebody has applied to mentor through the form on the site, and the application passed every check."
 msgstr ""
 
@@ -2335,13 +2402,13 @@ msgstr ""
 #. translators: 1: student's name, 2: internship end date.
 #. translators: 1: an Administrator's name, 2: a date and time.
 #. translators: 1: what happened, 2: a date and time, then who did it.
-#: includes/mail/templates/mentor-applications.php:262
+#: includes/mail/templates/mentor-applications.php:338
 #: includes/mail/templates/sponsors.php:362
 #: includes/mail/templates/student-interests.php:117
 #: includes/modules/class-wpcpm-administrators-cards.php:1619
 #: includes/modules/class-wpcpm-institution-announce.php:401
 #: includes/modules/class-wpcpm-institution-panel.php:1777
-#: includes/modules/class-wpcpm-institutions.php:6182
+#: includes/modules/class-wpcpm-institutions.php:6201
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1882
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:442
 #: includes/tools/class-wpcpm-track-history-screen.php:248
@@ -2349,7 +2416,7 @@ msgstr ""
 msgid "%1$s, %2$s"
 msgstr ""
 
-#: includes/mail/templates/mentor-applications.php:266
+#: includes/mail/templates/mentor-applications.php:342
 msgid "Read it and decide here:"
 msgstr ""
 
@@ -2729,8 +2796,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:1750
 #: includes/modules/class-wpcpm-administrators-cards.php:1822
-#: includes/modules/class-wpcpm-administrators-cards.php:4339
-#: includes/modules/class-wpcpm-administrators-cards.php:4453
+#: includes/modules/class-wpcpm-administrators-cards.php:4341
+#: includes/modules/class-wpcpm-administrators-cards.php:4455
 #: includes/modules/class-wpcpm-institution-reports-view.php:571
 #: includes/modules/class-wpcpm-sponsor-record-view.php:1195
 #: includes/modules/class-wpcpm-students-dashboard.php:2745
@@ -2738,7 +2805,8 @@ msgid "Report"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:1856
-#: includes/modules/class-wpcpm-administrators-cards.php:5220
+#: includes/modules/class-wpcpm-administrators-cards.php:5225
+#: includes/modules/class-wpcpm-administrators-cards.php:5284
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1832
 #: includes/modules/class-wpcpm-institution-reports-view.php:1028
 #: includes/modules/class-wpcpm-semester-report-screen.php:532
@@ -2749,7 +2817,7 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
-#: includes/modules/class-wpcpm-administrators-cards.php:3808
+#: includes/modules/class-wpcpm-administrators-cards.php:3810
 #: includes/modules/class-wpcpm-semester-report-screen.php:835
 #: includes/modules/class-wpcpm-student-report-form.php:1696
 msgid "View"
@@ -2763,7 +2831,7 @@ msgstr ""
 #. translators: 1: start date and time, 2: end time, with its date only when the call crosses midnight. Joined by the word "to", not a hyphen: WordPress would texturize a spaced hyphen into an en dash once this renders on the page.
 #. translators: 1: the first day of the sponsor's term, 2: its last day, both in the site's date format.
 #. translators: 1: the internship's start date, 2: its end date.
-#: includes/modules/class-wpcpm-administrators-cards.php:4494
+#: includes/modules/class-wpcpm-administrators-cards.php:4496
 #: includes/modules/class-wpcpm-call-calendar.php:1290
 #: includes/modules/class-wpcpm-group-sessions.php:2877
 #: includes/modules/class-wpcpm-institution-roster-view.php:1371
@@ -2777,7 +2845,7 @@ msgstr ""
 msgid "%1$s to %2$s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-administrators-cards.php:4727
+#: includes/modules/class-wpcpm-administrators-cards.php:4729
 #: includes/modules/class-wpcpm-enrollment-card.php:584
 #: includes/modules/class-wpcpm-enrollments.php:3783
 #: includes/modules/class-wpcpm-institution-export.php:185
@@ -2788,8 +2856,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2878
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3114
 #: includes/modules/class-wpcpm-people-privacy.php:3479
-#: includes/modules/class-wpcpm-people-privacy.php:5974
-#: includes/modules/class-wpcpm-people-privacy.php:6033
+#: includes/modules/class-wpcpm-people-privacy.php:5977
+#: includes/modules/class-wpcpm-people-privacy.php:6036
 #: includes/modules/class-wpcpm-students-view.php:814
 #: includes/modules/class-wpcpm-students-view.php:1634
 #: includes/modules/class-wpcpm-track-certificate-view.php:291
@@ -2797,17 +2865,17 @@ msgstr ""
 msgid "Hours"
 msgstr ""
 
-#: includes/modules/class-wpcpm-administrators-cards.php:4835
+#: includes/modules/class-wpcpm-administrators-cards.php:4837
 #: includes/modules/class-wpcpm-enrollment-card.php:2331
 #: includes/modules/class-wpcpm-students-dashboard.php:1772
 msgid "Graduate"
 msgstr ""
 
 #. translators: %s: a number of guides or pages.
-#: includes/modules/class-wpcpm-administrators-cards.php:5001
-#: includes/modules/class-wpcpm-help-folds.php:98
-#: includes/modules/class-wpcpm-help-folds.php:220
-#: includes/modules/class-wpcpm-help-folds.php:487
+#: includes/modules/class-wpcpm-administrators-cards.php:5003
+#: includes/modules/class-wpcpm-help-folds.php:87
+#: includes/modules/class-wpcpm-help-folds.php:231
+#: includes/modules/class-wpcpm-help-folds.php:498
 #: includes/modules/class-wpcpm-help-settings.php:326
 #: includes/modules/class-wpcpm-institution-areas.php:470
 #: includes/modules/class-wpcpm-mentor-impact-view.php:679
@@ -3046,7 +3114,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-call-calendar.php:1572
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1079
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1737
-#: includes/modules/class-wpcpm-people-privacy.php:5711
+#: includes/modules/class-wpcpm-people-privacy.php:5714
 #: includes/modules/class-wpcpm-students-dashboard.php:597
 msgid "Group session"
 msgstr ""
@@ -3160,7 +3228,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-view.php:812
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2896
 #: includes/modules/class-wpcpm-people-privacy.php:3476
-#: includes/modules/class-wpcpm-people-privacy.php:5975
+#: includes/modules/class-wpcpm-people-privacy.php:5978
 #: includes/modules/class-wpcpm-students-dashboard.php:2473
 msgid "Tutor"
 msgstr ""
@@ -3171,7 +3239,7 @@ msgid "Not shown to school members"
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:761
-#: includes/modules/class-wpcpm-mentor-application-queue.php:2210
+#: includes/modules/class-wpcpm-mentor-application-queue.php:2220
 #: includes/modules/class-wpcpm-student-registration-form.php:477
 #: includes/modules/class-wpcpm-student-registrations-tab.php:1045
 msgid "Agreed"
@@ -3181,16 +3249,16 @@ msgstr ""
 #: includes/modules/class-wpcpm-group-sessions.php:2448
 #: includes/modules/class-wpcpm-group-sessions.php:3157
 #: includes/modules/class-wpcpm-institution-talks-view.php:1360
-#: includes/modules/class-wpcpm-mentor-application-queue.php:1378
+#: includes/modules/class-wpcpm-mentor-application-queue.php:1382
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:122
-#: includes/modules/class-wpcpm-mentor-applications-view.php:1400
+#: includes/modules/class-wpcpm-mentor-applications-view.php:1425
 #: includes/modules/class-wpcpm-mentor-card.php:1849
 #: includes/modules/class-wpcpm-mentors-bulk-view.php:147
 #: includes/modules/class-wpcpm-people-privacy.php:4696
-#: includes/modules/class-wpcpm-people-privacy.php:5000
-#: includes/modules/class-wpcpm-people-privacy.php:5703
-#: includes/modules/class-wpcpm-people-privacy.php:6088
-#: includes/modules/class-wpcpm-people-privacy.php:6123
+#: includes/modules/class-wpcpm-people-privacy.php:5003
+#: includes/modules/class-wpcpm-people-privacy.php:5706
+#: includes/modules/class-wpcpm-people-privacy.php:6091
+#: includes/modules/class-wpcpm-people-privacy.php:6126
 #: includes/modules/class-wpcpm-student-questions.php:243
 #: includes/modules/class-wpcpm-students-bulk-view.php:202
 msgid "Note"
@@ -3641,12 +3709,12 @@ msgid "Leaving…"
 msgstr ""
 
 #. translators: %s: the model's name.
-#: includes/modules/class-wpcpm-help-folds.php:80
+#: includes/modules/class-wpcpm-help-folds.php:116
 #: includes/modules/class-wpcpm-mentor-activity-view.php:480
 #: includes/modules/class-wpcpm-mentor-application-form.php:1393
 #: includes/modules/class-wpcpm-mentor-card.php:1266
 #: includes/modules/class-wpcpm-mentor-impact-view.php:1036
-#: includes/modules/class-wpcpm-people-privacy.php:4952
+#: includes/modules/class-wpcpm-people-privacy.php:4955
 #: includes/modules/class-wpcpm-student-feedback.php:176
 #: includes/modules/class-wpcpm-student-report-form.php:3242
 #: includes/modules/class-wpcpm-track-question-form.php:353
@@ -3655,9 +3723,9 @@ msgid "Yes"
 msgstr ""
 
 #. translators: %s: the model's name.
-#: includes/modules/class-wpcpm-help-folds.php:82
-#: includes/modules/class-wpcpm-help-folds.php:83
-#: includes/modules/class-wpcpm-help-folds.php:85
+#: includes/modules/class-wpcpm-help-folds.php:118
+#: includes/modules/class-wpcpm-help-folds.php:119
+#: includes/modules/class-wpcpm-help-folds.php:121
 #: includes/modules/class-wpcpm-mentor-activity-view.php:480
 #: includes/modules/class-wpcpm-mentor-application-form.php:1394
 #: includes/modules/class-wpcpm-mentor-card.php:1266
@@ -3669,7 +3737,7 @@ msgstr ""
 
 #. translators: %s: a number of questions.
 #. translators: %s: how many questions this group asks.
-#: includes/modules/class-wpcpm-help-folds.php:420
+#: includes/modules/class-wpcpm-help-folds.php:431
 #: includes/modules/class-wpcpm-mentor-application-form.php:1121
 #: includes/modules/class-wpcpm-track-questions-view.php:204
 #, php-format
@@ -3797,7 +3865,7 @@ msgid "They agreed as @%s. Their username changed after that, so they are not sh
 msgstr ""
 
 #: includes/modules/class-wpcpm-impact-consent.php:313
-#: includes/modules/class-wpcpm-mentor-application-queue.php:2210
+#: includes/modules/class-wpcpm-mentor-application-queue.php:2220
 #: includes/modules/class-wpcpm-student-registrations-tab.php:1045
 msgid "Not agreed"
 msgstr ""
@@ -3916,7 +3984,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks-view.php:1138
 #: includes/modules/class-wpcpm-institution-talks-view.php:1324
 #: includes/modules/class-wpcpm-institution-talks.php:637
-#: includes/modules/class-wpcpm-institutions.php:5631
+#: includes/modules/class-wpcpm-institutions.php:5650
 #: includes/modules/class-wpcpm-mentor-application-form.php:456
 #: includes/modules/class-wpcpm-mentor-card.php:1382
 #: includes/modules/class-wpcpm-mentor-card.php:1628
@@ -3925,7 +3993,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-view.php:981
 #: includes/modules/class-wpcpm-mentors-view.php:1226
 #: includes/modules/class-wpcpm-mentors-view.php:1375
-#: includes/modules/class-wpcpm-people-privacy.php:6030
+#: includes/modules/class-wpcpm-people-privacy.php:6033
 #: includes/modules/class-wpcpm-student-interest-form.php:427
 #: includes/modules/class-wpcpm-student-interest.php:961
 #: includes/modules/class-wpcpm-students-view.php:1481
@@ -3936,7 +4004,7 @@ msgstr ""
 #. translators: who sent a Collaboration Agreement back or revoked it, when the Administrator's account holds no name: "... by an Administrator, with this note:".
 #: includes/modules/class-wpcpm-institution-agreement.php:4909
 #: includes/modules/class-wpcpm-institution-agreement.php:4959
-#: includes/modules/class-wpcpm-mentor-application-queue.php:2272
+#: includes/modules/class-wpcpm-mentor-application-queue.php:2282
 #: includes/modules/class-wpcpm-mentor-calls.php:2185
 #: includes/modules/class-wpcpm-mentor-checker-press.php:276
 msgid "an Administrator"
@@ -3947,7 +4015,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-leads.php:1869
 #: includes/modules/class-wpcpm-institution-talks-view.php:1321
 #: includes/modules/class-wpcpm-institution-talks.php:633
-#: includes/modules/class-wpcpm-institutions.php:5632
+#: includes/modules/class-wpcpm-institutions.php:5651
 #: includes/modules/class-wpcpm-student-interest-form.php:433
 #: includes/modules/class-wpcpm-student-interest.php:962
 msgid "City"
@@ -4162,7 +4230,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-tracks.php:503
 #: includes/modules/class-wpcpm-mentor-application-form.php:1400
 #: includes/modules/class-wpcpm-mentor-card.php:1666
-#: includes/modules/class-wpcpm-settings-cards.php:1693
+#: includes/modules/class-wpcpm-settings-cards.php:1715
 msgid "None ticked"
 msgstr ""
 
@@ -4189,7 +4257,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-form.php:255
 #: includes/modules/class-wpcpm-institution-student-view.php:808
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2892
-#: includes/modules/class-wpcpm-people-privacy.php:5370
+#: includes/modules/class-wpcpm-people-privacy.php:5373
 #: includes/modules/class-wpcpm-students-dashboard.php:2469
 msgid "Field of study"
 msgstr ""
@@ -4484,7 +4552,7 @@ msgid "Anything else you'd like us to know?"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-form.php:540
-#: includes/modules/class-wpcpm-people-privacy.php:6254
+#: includes/modules/class-wpcpm-people-privacy.php:6257
 #: includes/modules/class-wpcpm-student-interest.php:1088
 msgid "Privacy policy"
 msgstr ""
@@ -4606,7 +4674,7 @@ msgstr ""
 msgid "Choose the institution you teach at."
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentor-applications-view.php:1222
+#: includes/modules/class-wpcpm-mentor-applications-view.php:1247
 #: includes/modules/class-wpcpm-student-feedback.php:1713
 #: includes/modules/class-wpcpm-student-feedback.php:2154
 #: includes/modules/class-wpcpm-student-registrations-view.php:1282
@@ -5658,7 +5726,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2141
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2156
-#: includes/modules/class-wpcpm-settings-cards.php:838
+#: includes/modules/class-wpcpm-settings-cards.php:855
 msgid "Past students"
 msgstr ""
 
@@ -5695,7 +5763,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2530
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3117
-#: includes/modules/class-wpcpm-people-privacy.php:5713
+#: includes/modules/class-wpcpm-people-privacy.php:5716
 #: includes/modules/class-wpcpm-sponsor-offers.php:2927
 msgid "Ends"
 msgstr ""
@@ -5739,7 +5807,7 @@ msgid "Educational institution"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2948
-#: includes/modules/class-wpcpm-people-privacy.php:6001
+#: includes/modules/class-wpcpm-people-privacy.php:6004
 msgid "Accessibility needs"
 msgstr ""
 
@@ -5828,7 +5896,7 @@ msgstr ""
 msgid "Value"
 msgstr ""
 
-#: includes/modules/class-wpcpm-mentors.php:937
+#: includes/modules/class-wpcpm-mentors.php:939
 #: includes/modules/class-wpcpm-people-owed.php:94
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:139
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1314
