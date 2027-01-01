@@ -8461,7 +8461,7 @@ msgid "Open your Student Report Card"
 msgstr ""
 
 #. translators: A link's name for screen readers. Start it with the words the link shows ("Open").
-#: blocks/sign-in/render.php:142 inc/login.php:121 patterns/cta.php:43
+#: blocks/sign-in/render.php:142 inc/login.php:121 patterns/cta.php:39
 msgid "Open your Mentor Report Card"
 msgstr ""
 
