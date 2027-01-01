@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T11:37:23+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.170\n"
+"POT-Creation-Date: 2027-01-01T12:06:44+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.171\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -54,7 +54,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks.php:2737
 #: includes/modules/class-wpcpm-institution-tracks.php:912
 #: includes/modules/class-wpcpm-mentor-card.php:1533
-#: includes/modules/class-wpcpm-notices-view.php:258
+#: includes/modules/class-wpcpm-notices-view.php:352
 #: includes/modules/class-wpcpm-resources-view.php:510
 #: includes/modules/class-wpcpm-resources-view.php:590
 #: includes/modules/class-wpcpm-semester-report-screen.php:1405
@@ -66,7 +66,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1036
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1102
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1666
-#: includes/modules/class-wpcpm-sponsors.php:4062
+#: includes/modules/class-wpcpm-sponsors.php:4100
 #: includes/modules/class-wpcpm-student-checklist.php:368
 #: includes/modules/class-wpcpm-student-checklist.php:430
 #: includes/modules/class-wpcpm-student-flags.php:1383
@@ -98,7 +98,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-settings-cards.php:2067
 #: includes/modules/class-wpcpm-sponsor-offers.php:3015
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1196
-#: includes/modules/class-wpcpm-sponsors.php:1460
+#: includes/modules/class-wpcpm-sponsors.php:1477
 #: includes/modules/class-wpcpm-students-dashboard.php:1471
 #: includes/modules/class-wpcpm-track-certificate-view.php:363
 #: includes/tools/class-wpcpm-track-certificate-press.php:288
@@ -521,7 +521,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:83
+#: includes/class-wpcpm-notices.php:104
 #: includes/mail/class-wpcpm-mail-templates.php:1427
 #: includes/modules/class-wpcpm-administrators-cards.php:2982
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1156
@@ -556,7 +556,7 @@ msgstr ""
 msgid "Students"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:84
+#: includes/class-wpcpm-notices.php:105
 #: includes/mail/class-wpcpm-mail-templates.php:1428
 #: includes/modules/class-wpcpm-administrators-cards.php:2991
 #: includes/modules/class-wpcpm-administrators-cards.php:4346
@@ -584,7 +584,7 @@ msgstr ""
 msgid "Mentors"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:85
+#: includes/class-wpcpm-notices.php:106
 #: includes/mail/class-wpcpm-mail-catalog.php:77
 #: includes/modules/class-wpcpm-administrators-cards.php:3000
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1172
@@ -597,7 +597,7 @@ msgstr ""
 msgid "Institutions"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:86
+#: includes/class-wpcpm-notices.php:107
 #: includes/mail/class-wpcpm-mail-catalog.php:79
 #: includes/modules/class-wpcpm-administrators-cards.php:1487
 #: includes/modules/class-wpcpm-administrators-cards.php:1493
@@ -608,12 +608,12 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-posts.php:848
 #: includes/modules/class-wpcpm-sponsors-view.php:922
 #: includes/modules/class-wpcpm-sponsors.php:231
-#: includes/modules/class-wpcpm-sponsors.php:2933
-#: includes/modules/class-wpcpm-sponsors.php:4798 blocks/sponsors/editor.js:80
+#: includes/modules/class-wpcpm-sponsors.php:2971
+#: includes/modules/class-wpcpm-sponsors.php:4836 blocks/sponsors/editor.js:80
 msgid "Sponsors"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:87
+#: includes/class-wpcpm-notices.php:108
 #: includes/class-wpcpm-settings-choices.php:682
 #: includes/class-wpcpm-settings-screen.php:2003
 #: includes/mail/class-wpcpm-mail-templates.php:1431
@@ -625,7 +625,7 @@ msgstr ""
 msgid "Administrators"
 msgstr ""
 
-#: includes/class-wpcpm-notices.php:559
+#: includes/class-wpcpm-notices.php:1009
 msgid "Program notices"
 msgstr ""
 
@@ -811,9 +811,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1235
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1978
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1407
-#: includes/modules/class-wpcpm-notices-view.php:112
-#: includes/modules/class-wpcpm-notices-view.php:135
-#: includes/modules/class-wpcpm-notices-view.php:170
+#: includes/modules/class-wpcpm-notices-view.php:137
+#: includes/modules/class-wpcpm-notices-view.php:160
+#: includes/modules/class-wpcpm-notices-view.php:195
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:752
 #: includes/modules/class-wpcpm-students-dashboard.php:945
 msgid "Program updates"
@@ -868,8 +868,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1380
 #: includes/modules/class-wpcpm-sponsor-application.php:4512
 #: includes/modules/class-wpcpm-sponsor-offers.php:3094
-#: includes/modules/class-wpcpm-sponsors.php:4387
-#: includes/modules/class-wpcpm-sponsors.php:5317
+#: includes/modules/class-wpcpm-sponsors.php:4425
+#: includes/modules/class-wpcpm-sponsors.php:5355
 #: includes/modules/class-wpcpm-student-interest-form.php:1164
 #: includes/modules/class-wpcpm-student-registration-form.php:1706
 #: includes/modules/class-wpcpm-student-registration-form.php:1778
@@ -1053,7 +1053,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-call-calendar.php:1723
 #: includes/modules/class-wpcpm-email-page-view.php:558
 #: includes/modules/class-wpcpm-mentor-hours-card.php:443
-#: includes/modules/class-wpcpm-sponsors.php:4078
+#: includes/modules/class-wpcpm-sponsors.php:4116
 #: includes/modules/class-wpcpm-tutor-card.php:663
 #: includes/tools/class-wpcpm-handbook-assistant.php:163
 msgid "Cancel"
@@ -2851,7 +2851,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1971
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:593
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:971
-#: includes/modules/class-wpcpm-sponsors.php:3654
+#: includes/modules/class-wpcpm-sponsors.php:3692
 #: includes/modules/class-wpcpm-students-dashboard.php:841
 msgid "Events"
 msgstr ""
@@ -2871,7 +2871,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:4350
 #: includes/modules/class-wpcpm-administrators-cards.php:4464
 #: includes/modules/class-wpcpm-institution-reports-view.php:571
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1195
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1238
 #: includes/modules/class-wpcpm-students-dashboard.php:2745
 msgid "Report"
 msgstr ""
@@ -2959,7 +2959,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-form.php:386
 #: includes/modules/class-wpcpm-sponsors-bulk-view.php:244
 #: includes/modules/class-wpcpm-sponsors-view.php:825
-#: includes/modules/class-wpcpm-sponsors.php:4949
+#: includes/modules/class-wpcpm-sponsors.php:4987
 #: includes/modules/class-wpcpm-track-question-form.php:570
 #: includes/modules/class-wpcpm-track-questions-view.php:513
 #: includes/modules/class-wpcpm-track-view.php:73
@@ -3286,7 +3286,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-hours-card.php:433
 #: includes/modules/class-wpcpm-resources-view.php:578
 #: includes/modules/class-wpcpm-settings-cards.php:508
-#: includes/modules/class-wpcpm-sponsors.php:4076
+#: includes/modules/class-wpcpm-sponsors.php:4114
 #: includes/modules/class-wpcpm-track-view.php:275
 msgid "Save"
 msgstr ""
@@ -3352,7 +3352,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-form.php:511
 #: includes/modules/class-wpcpm-sponsors.php:844
 #: includes/modules/class-wpcpm-sponsors.php:850
-#: includes/modules/class-wpcpm-sponsors.php:4507
+#: includes/modules/class-wpcpm-sponsors.php:4545
 msgid "Notes"
 msgstr ""
 
@@ -3632,7 +3632,7 @@ msgstr ""
 #. translators: 1: "1 session", 2: its date.
 #: includes/modules/class-wpcpm-group-sessions.php:2092
 #: includes/modules/class-wpcpm-group-sessions.php:2200
-#: includes/modules/class-wpcpm-sponsor-record-view.php:1370
+#: includes/modules/class-wpcpm-sponsor-record-view.php:1413
 #, php-format
 msgid "%1$s, on %2$s"
 msgstr ""
@@ -4105,8 +4105,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-profile.php:102
 #: includes/modules/class-wpcpm-sponsor-record-form.php:153
 #: includes/modules/class-wpcpm-sponsor-record-form.php:456
-#: includes/modules/class-wpcpm-sponsors.php:4357
-#: includes/modules/class-wpcpm-sponsors.php:4399
+#: includes/modules/class-wpcpm-sponsors.php:4395
+#: includes/modules/class-wpcpm-sponsors.php:4437
 #: includes/modules/class-wpcpm-students-dashboard.php:3000
 msgid "Website"
 msgstr ""
@@ -4292,7 +4292,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-semester-report-screen.php:2135
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:596
 #: includes/modules/class-wpcpm-sponsor-mentors.php:522
-#: includes/modules/class-wpcpm-sponsor-record-view.php:773
+#: includes/modules/class-wpcpm-sponsor-record-view.php:771
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:696
 #: includes/modules/class-wpcpm-sponsor-tools.php:903
 #: includes/modules/class-wpcpm-tutor-card.php:664
@@ -4354,8 +4354,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-people.php:771
 #: includes/modules/class-wpcpm-institution-tutors.php:642
 #: includes/modules/class-wpcpm-mentor-days-away.php:602
-#: includes/modules/class-wpcpm-sponsor-record-view.php:820
-#: includes/modules/class-wpcpm-sponsors.php:3264
+#: includes/modules/class-wpcpm-notices-view.php:425
+#: includes/modules/class-wpcpm-sponsor-record-view.php:818
+#: includes/modules/class-wpcpm-sponsors.php:3302
 #: includes/modules/class-wpcpm-student-report-form.php:3158
 #: includes/modules/class-wpcpm-student-report-form.php:3172
 #: includes/tools/class-wpcpm-track-editor-screen.php:880
@@ -4403,6 +4404,7 @@ msgstr ""
 #. translators: %s: end date.
 #: includes/modules/class-wpcpm-institution-roster-view.php:1381
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3500
+#: includes/modules/class-wpcpm-notices-view.php:542
 #: includes/modules/class-wpcpm-students-dashboard.php:2300
 #, php-format
 msgid "Until %s"
@@ -4940,7 +4942,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-availability.php:1778
 #: includes/modules/class-wpcpm-sponsor-tools.php:1034
 #: includes/modules/class-wpcpm-sponsors-view.php:1273
-#: includes/modules/class-wpcpm-sponsors.php:4858
+#: includes/modules/class-wpcpm-sponsors.php:4896
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:858
 msgid "Copy"
 msgstr ""
@@ -5444,7 +5446,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:482
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:1331
 #: includes/modules/class-wpcpm-sponsor-offers.php:3245
-#: includes/modules/class-wpcpm-sponsors.php:2703
+#: includes/modules/class-wpcpm-sponsors.php:2741
 msgid "Last day"
 msgstr ""
 
@@ -6238,6 +6240,17 @@ msgstr ""
 msgid "mentors"
 msgstr ""
 
+#: includes/modules/class-wpcpm-notices-view.php:422
+#: includes/modules/class-wpcpm-resources-view.php:605
+#: includes/modules/class-wpcpm-sponsor-logo.php:416
+#: includes/modules/class-wpcpm-sponsor-record-view.php:808
+#: includes/modules/class-wpcpm-sponsor-report-screen.php:851
+#: includes/modules/class-wpcpm-sponsor-report-screen.php:1560
+#: includes/modules/class-wpcpm-sponsors.php:3292
+#: includes/modules/class-wpcpm-student-report-form.php:975
+msgid "Removing"
+msgstr ""
+
 #. translators: %s: what needs a look, as "1 scheduled task needs a look".
 #. translators: %s: the student's track and/or contributed hours.
 #: includes/modules/class-wpcpm-overview-lines.php:249
@@ -6252,27 +6265,17 @@ msgstr ""
 msgid "students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-resources-view.php:605
-#: includes/modules/class-wpcpm-sponsor-logo.php:416
-#: includes/modules/class-wpcpm-sponsor-record-view.php:810
-#: includes/modules/class-wpcpm-sponsor-report-screen.php:851
-#: includes/modules/class-wpcpm-sponsor-report-screen.php:1560
-#: includes/modules/class-wpcpm-sponsors.php:3254
-#: includes/modules/class-wpcpm-student-report-form.php:975
-msgid "Removing"
-msgstr ""
-
 #: includes/modules/class-wpcpm-sponsor-badge.php:660
 #: includes/modules/class-wpcpm-sponsor-tools.php:1035
 #: includes/modules/class-wpcpm-sponsors-view.php:1278
-#: includes/modules/class-wpcpm-sponsors.php:4856
+#: includes/modules/class-wpcpm-sponsors.php:4894
 msgid "Copied."
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-badge.php:661
 #: includes/modules/class-wpcpm-sponsor-tools.php:1036
 #: includes/modules/class-wpcpm-sponsors-view.php:1279
-#: includes/modules/class-wpcpm-sponsors.php:4857
+#: includes/modules/class-wpcpm-sponsors.php:4895
 msgid "Selected. Copy it with your keyboard."
 msgstr ""
 
