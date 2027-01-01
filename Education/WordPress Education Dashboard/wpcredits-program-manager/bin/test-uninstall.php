@@ -946,7 +946,7 @@ $trashed_bulk = a_post( 'wpcpm_bulk_change', 'trash' );
 // A mentor record and a person note (People release 1), each with the meta it holds, and one of each an
 // Administrator removed (the status wpcpm_removed, which nothing in this file registers): each class's
 // delete_all() names both statuses, so the clean-up must take the removed one with it.
-$mentor_rec         = a_post( 'wpcpm_mentor_rec', 'private', array( '_wpcpm_mrec_key' => 'mntSEED0000000001', '_wpcpm_mrec_name' => 'Mentor A', '_wpcpm_mrec_email' => 'mentor-a@example.test', '_wpcpm_mrec_given' => array( '2026-11' => array( 'hours' => 3.5, 'areas' => array(), 'at' => 1 ) ), '_wpcpm_mrec_before' => array( 'author' => 0, 'meta' => array() ) ) );
+$mentor_rec         = a_post( 'wpcpm_mentor_rec', 'private', array( '_wpcpm_mrec_key' => 'mntSEED0000000001', '_wpcpm_mrec_name' => 'Mentor A', '_wpcpm_mrec_email' => 'mentor-a@example.test', '_wpcpm_mrec_given' => array( '2026-11' => array( 'hours' => 3.5, 'areas' => array(), 'at' => 1 ) ), '_wpcpm_mrec_places' => 4, '_wpcpm_mrec_before' => array( 'author' => 0, 'meta' => array() ) ) );
 $removed_mentor_rec = a_post( 'wpcpm_mentor_rec', 'wpcpm_removed', array( '_wpcpm_mrec_key' => 'mntSEED0000000002', '_wpcpm_mrec_name' => 'Mentor B' ) );
 $person_note        = a_post( 'wpcpm_person_note', 'private', array( '_wpcpm_pnote_for' => 'enrSEED0000000001', '_wpcpm_pnote_author' => 1, '_wpcpm_pnote_text' => 'Asked about the next session.' ) );
 $removed_note       = a_post( 'wpcpm_person_note', 'wpcpm_removed', array( '_wpcpm_pnote_for' => 'mntSEED0000000002', '_wpcpm_pnote_author_name' => 'An imported name', '_wpcpm_pnote_text' => 'Moved to another track.' ) );

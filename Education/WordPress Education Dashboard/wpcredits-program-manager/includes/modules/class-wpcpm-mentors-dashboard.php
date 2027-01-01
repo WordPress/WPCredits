@@ -1961,9 +1961,14 @@ class WPCPM_Mentors_Dashboard {
 	 * @param string  $viewing    The Administrator's compact Viewing as mentor control for the head's first row, or ''.
 	 */
 	private static function render_view( string $view, WP_User $mentor, WP_User $viewer, bool $can_manage, array $mentees, string $viewing = '' ): void {
-		$hours = (int) $viewer->ID === (int) $mentor->ID
-			? __( 'The hours students can pick for a call, and your days away.', 'wpcredits-program-manager' )
-			: __( 'The hours students can pick for a call, and the mentor\'s days away.', 'wpcredits-program-manager' );
+		if ( (int) $viewer->ID !== (int) $mentor->ID ) {
+			$hours = __( 'The hours students can pick for a call, and the mentor\'s days away.', 'wpcredits-program-manager' );
+		} elseif ( self::VIEW_AVAILABILITY === $view && class_exists( 'WPCPM_Mentor_Places' ) && WPCPM_Mentor_Places::shown( $mentor ) ) {
+			$hours = __( 'The hours students can pick for a call, your days away, and how many students you can take.', 'wpcredits-program-manager' );
+		} else {
+			$hours = __( 'The hours students can pick for a call, and your days away.', 'wpcredits-program-manager' );
+		}
+
 		$heads = array(
 			self::VIEW_STUDENTS     => array( __( 'My students', 'wpcredits-program-manager' ), __( 'Current and past students, with the notes on each.', 'wpcredits-program-manager' ) ),
 			self::VIEW_CALLS        => array( __( 'Calls', 'wpcredits-program-manager' ), __( 'Upcoming calls and group sessions, and the planner for new sessions.', 'wpcredits-program-manager' ) ),

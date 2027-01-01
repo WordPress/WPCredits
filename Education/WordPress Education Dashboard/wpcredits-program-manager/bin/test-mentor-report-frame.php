@@ -181,6 +181,10 @@ class WPCPM_Students_Dashboard {
 	public static function card_gate( $gate, $id = null ) { return self::is_student( $id ); }
 }
 // The site's record: off unless a check turns it on; the mentor's list is read from the copies either way.
+/** The card where a mentor says how many students they can take. */
+class WPCPM_Mentor_Places {
+	public static function shown( $mentor ) { return ! empty( $GLOBALS['places_card'] ); }
+}
 class WPCPM_People {
 	public static function on_site() { return ! empty( $GLOBALS['site'] ); }
 	public static function mentees_of( $id ) { return WPCPM_Mentors_Dashboard::mentees_copy( $id ); }
@@ -608,6 +612,9 @@ keep( 'Mentor Report Card in the frame: Calls', $calls );
 $availability = page( 100, array( 'wpcpm_view' => 'availability' ) );
 ck( 'Availability draws the editor and not the calls', array( has( $availability, 'id="wpcpm-availability"' ), has( $availability, 'id="wpcpm-calls"' ) ), array( true, false ) );
 ck( 'its head says what it holds', array( has( $availability, '>The hours students can pick for a call, and your days away.<' ), has( $availability, 'the mentor&#039;s days away' ) ), array( true, false ) );
+$GLOBALS['places_card'] = true;
+ck( 'with the card Students you can take on the page, its head names that too', has( page( 100, array( 'wpcpm_view' => 'availability' ) ), '>The hours students can pick for a call, your days away, and how many students you can take.<' ) );
+$GLOBALS['places_card'] = false;
 keep( 'Mentor Report Card in the frame: Availability', $availability );
 
 $events_page = page( 100, array( 'wpcpm_view' => 'events' ) );

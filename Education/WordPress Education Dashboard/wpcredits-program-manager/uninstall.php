@@ -188,6 +188,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-impact.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-hours.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-hours-card.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-places.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-partner-places-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-airtable-row.php';

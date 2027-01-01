@@ -605,6 +605,8 @@ The site deletes spam after 30 days, and declined or closed applications after a
 1. On the Administrator Dashboard, choose **All mentors** and press the name. Press **All** to include inactive mentors.
 2. Open **Change the details**, make the change and press **Save the details**. The lists of languages and expertise open when you press the line that names them.
 
+**Students they can take** is the number the mentor says on their Mentor Report Card, under **Availability**. 0 means none for now.
+
 To see what the mentor sees, press **Open the Mentor Report Card** on the same page.
 
 ### Invite mentors
@@ -670,7 +672,9 @@ The public Mentor impact page shows totals only. Nobody is named there.
 3. Open **Month by month** and read **Outlook**. **Short** means too few places for confirmed students. **Tight** means places for them, but not for everybody in review.
 4. To see which institutions and tracks the new students come from, open **Intakes**.
 
-The number of places counts the active mentors with an account, not Administrators who also mentor. Make mentors who have stopped inactive.
+**Mentor places** adds up how many students each active mentor can take, and a mentor away for more than half of a month gives no places that month. Make mentors who have stopped inactive.
+
+Under the outlook you see how many applicants take the mentors' course and how many applications wait for a decision. Press a number to open the list.
 
 ## Sponsors
 
@@ -2007,8 +2011,10 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 ### The cohort timeline's figures
 
-- **Mentor places** is the number of active mentors times **Students per mentor** in Settings, which is 3 at first. Administrators who also mentor, and mentors with no account yet, are not counted.
-- A student with no end date counts for four months. A student with no start date does not count.
+- **Mentor places** adds up how many students each active mentor can take. A mentor who has not said a number counts as **Students per mentor** in Settings, which is 3 at first. A mentor away for more than half of a month gives no places that month.
+- **Free now** and **mentors full** compare this month's places with the students each mentor has today. A mentor who is away this month, or takes no students for now, is counted as full too. The month table sets all places against all students, so it can show fewer free places.
+- **Mentors to recruit** is the widest gap between students and places in the next six months, divided by **Students per mentor** and rounded up.
+- A student with no end date counts for four months. A student with no start date is in no month, and neither is one who only waits for graduation.
 
 See [Read the cohort timeline: do we need more mentors?](#read-the-cohort-timeline-do-we-need-more-mentors).
 

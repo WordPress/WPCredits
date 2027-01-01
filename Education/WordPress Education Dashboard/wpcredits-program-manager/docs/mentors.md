@@ -15,7 +15,7 @@ The program makes your account and sends you an email, **Your mentor account is 
 | **Overview** | Start here. **Waiting for you** lists the students who need you |
 | **My students** | Read a student's details and report, and add notes |
 | **Calls** | See your calls and plan group sessions |
-| **Availability** | Choose the hours when students can book you, and your days away |
+| **Availability** | Choose the hours when students can book you, add your days away and say how many students you can take |
 | **Events** | Join an event, when there is one |
 | **Program updates** | Read the program's news |
 | **Tools and resources** | Find the mentors' Slack channel, the guide and the offers from sponsors |
@@ -143,6 +143,14 @@ If your language is not in the list, or a sentence could be better, help us tran
 Students cannot book a call on these days. While you are away, they read until when, or your next free time. To take the days back, press **Remove** beside them.
 
 If you do not want new students for now, tell the Administrators.
+
+### Say how many students you can take
+
+1. Open **Availability** and find **Students you can take**.
+2. Type a number from 0 to 20. Count the students you have now too. 0 means none for now.
+3. Press **Save**.
+
+The program uses the number to plan how many mentors it needs. A smaller number takes no student away from you. To take your answer back, empty the field and press **Save**.
 
 ## Tips for your calls
 

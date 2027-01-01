@@ -1997,6 +1997,7 @@
 
 .wpcpm-frame .wpcpm-agenda,
 .wpcpm-frame .wpcpm-days-away,
+.wpcpm-frame .wpcpm-mentor-places,
 .wpcpm-frame .wpcpm-hourscard {
 	background: var( --wpcpm-f-surface );
 	border: 1px solid var( --wpcpm-f-line );
@@ -2143,7 +2144,8 @@
 }
 
 .wpcpm-frame .wpcpm-hourscard + .wpcpm-availability,
-.wpcpm-frame .wpcpm-days-away {
+.wpcpm-frame .wpcpm-days-away,
+.wpcpm-frame .wpcpm-mentor-places {
 	margin-top: 16px;
 }
 
@@ -2194,6 +2196,7 @@
 @container wpcpm-main ( max-width: 560px ) {
 	.wpcpm-frame .wpcpm-agenda,
 	.wpcpm-frame .wpcpm-days-away,
+	.wpcpm-frame .wpcpm-mentor-places,
 	.wpcpm-frame .wpcpm-hourscard {
 		padding: 16px;
 	}

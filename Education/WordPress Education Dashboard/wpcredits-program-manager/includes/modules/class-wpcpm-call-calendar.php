@@ -1202,6 +1202,7 @@ class WPCPM_Call_Calendar {
 
 		WPCPM_Mentor_Availability::render_editor( $mentor );
 		WPCPM_Mentor_Days_Away::render( $mentor );
+		echo WPCPM_Mentor_Places::render( $mentor ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Mentor_Places::render().
 	}
 
 	/**
@@ -1225,6 +1226,7 @@ class WPCPM_Call_Calendar {
 
 		WPCPM_Mentor_Availability::render_editor( $mentor );
 		WPCPM_Mentor_Days_Away::render( $mentor );
+		echo WPCPM_Mentor_Places::render( $mentor ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Mentor_Places::render().
 	}
 
 	/**

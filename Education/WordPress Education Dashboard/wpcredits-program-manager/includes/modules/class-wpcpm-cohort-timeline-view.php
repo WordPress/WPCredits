@@ -237,7 +237,7 @@ final class WPCPM_Cohort_Timeline_View {
 	}
 
 	/**
-	 * Chart: the outlook, then the chart.
+	 * Chart: the outlook, the mentors on the way, then the chart.
 	 *
 	 * @param array $report The report.
 	 */
@@ -250,9 +250,87 @@ final class WPCPM_Cohort_Timeline_View {
 			WPCPM_UI::intro( self::outlook_text( $report['summary'] ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		);
 
+		echo self::coming_line( (array) ( $report['coming'] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in coming_line().
+
 		echo '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-chart-title">' . WPCPM_UI::heading( __( 'Students on the program each month', 'wpcredits-program-manager' ), 'h3', 'wpcpm-timeline-chart-title' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 		self::render_chart( $report );
 		echo '</section>';
+	}
+
+	/**
+	 * The mentors on the way, in words alone: nobody can say when one of them is made active, so no month counts them.
+	 *
+	 * @param array $coming What `WPCPM_Cohort_Timeline::report()` counted: `course`, `done` and `waiting`.
+	 * @return string Escaped markup, '' with nobody on the way.
+	 */
+	private static function coming_line( array $coming ): string {
+		$course  = (int) ( $coming['course'] ?? 0 );
+		$waiting = (int) ( $coming['waiting'] ?? 0 );
+		$done    = (int) ( $coming['done'] ?? 0 );
+		$parts   = array();
+
+		if ( $course > 0 ) {
+			/* translators: %s: applicants. Part of a list: "Mentors on the way: 19 applicants take the mentors' course and 2 applications wait for a decision." */
+			$parts[] = self::link( self::applications_url( WPCPM_Mentor_Applications_View::COURSE ), sprintf( _n( '%s applicant takes the mentors\' course', '%s applicants take the mentors\' course', $course, 'wpcredits-program-manager' ), number_format_i18n( $course ) ) );
+		}
+
+		if ( $waiting > 0 ) {
+			/* translators: %s: applications. Part of a list: "Mentors on the way: 19 applicants take the mentors' course and 2 applications wait for a decision." */
+			$parts[] = self::link( self::applications_url( WPCPM_Mentor_Applications_View::NEEDS ), sprintf( _n( '%s application waits for a decision', '%s applications wait for a decision', $waiting, 'wpcredits-program-manager' ), number_format_i18n( $waiting ) ) );
+		}
+
+		if ( array() === $parts ) {
+			return '';
+		}
+
+		/* translators: %s: a list of one or two parts, each a link. */
+		$lines = array( sprintf( esc_html__( 'Mentors on the way: %s.', 'wpcredits-program-manager' ), wp_sprintf( '%l', $parts ) ) );
+
+		if ( $done > 0 ) {
+			/* translators: %s: applicants. */
+			$lines[] = esc_html( sprintf( _n( '%s applicant has completed the course and waits to be made active.', '%s applicants have completed the course and wait to be made active.', $done, 'wpcredits-program-manager' ), number_format_i18n( $done ) ) );
+		}
+
+		$lines[] = esc_html__( 'No places are counted for them.', 'wpcredits-program-manager' );
+
+		return WPCPM_UI::intro( '', '', '', implode( ' ', $lines ), 'wpcpm-timeline-coming' );
+	}
+
+	/**
+	 * A list of the mentor applications: on the Administrator Dashboard once the site keeps the record, on the Mentors
+	 * screen until then, as the menu has it.
+	 *
+	 * @param string $set `WPCPM_Mentor_Applications_View::COURSE` or `NEEDS`.
+	 * @return string Not escaped; '' while there is no page.
+	 */
+	private static function applications_url( $set ): string {
+		if ( WPCPM_Mentor_Applications_View::shown() ) {
+			return WPCPM_Mentor_Applications_View::list_url( $set );
+		}
+
+		return (string) WPCPM_Mentor_Application_Queue::view_url( WPCPM_Mentor_Applications_View::COURSE === $set ? 'selected' : 'waiting' );
+	}
+
+	/**
+	 * The list of the students who wait for graduation, in the place each mode has it.
+	 *
+	 * @return string Not escaped.
+	 */
+	private static function graduating_url(): string {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+			? WPCPM_Students_View::queue_url( 'pending' )
+			: (string) WPCPM_Admin_Redirects::students( '', array( 'wpcpm_student_status' => WPCPM_Program::STATUS_PENDING ) );
+	}
+
+	/**
+	 * Words that lead somewhere, or the words alone while there is no address.
+	 *
+	 * @param string $url   The address, not escaped.
+	 * @param string $words The words.
+	 * @return string Escaped markup.
+	 */
+	private static function link( $url, $words ): string {
+		return '' === $url ? esc_html( $words ) : sprintf( '<a href="%1$s">%2$s</a>', esc_url( $url ), esc_html( $words ) );
 	}
 
 	/**
@@ -360,7 +438,7 @@ final class WPCPM_Cohort_Timeline_View {
 				. WPCPM_UI::cell( $finish, esc_html( number_format_i18n( (int) $month['ending'] ) ) )
 				. WPCPM_UI::cell( $total, esc_html( number_format_i18n( (int) $month['total'] ) ) )
 				. WPCPM_UI::cell( $alone, esc_html( number_format_i18n( (int) $month['unassigned'] ) ) )
-				. WPCPM_UI::cell( $places, esc_html( number_format_i18n( (int) $month['places'] ) ) )
+				. WPCPM_UI::cell( $places, esc_html( number_format_i18n( (int) $month['places'] ) ) . ( (int) $month['away'] > 0 ? WPCPM_UI::cell_sub( self::away_words( (int) $month['away'] ) ) : '' ) )
 				. WPCPM_UI::cell( $balance, esc_html( self::balance_words( (int) $month['balance_total'] ) ) )
 				. WPCPM_UI::cell( $outlook, WPCPM_UI::tag( self::state_word( $state ), self::tone( $state ) ) )
 				. WPCPM_UI::row_close();
@@ -370,8 +448,8 @@ final class WPCPM_Cohort_Timeline_View {
 	}
 
 	/**
-	 * The four figures: students starting in the next six months, active mentors, places, mentors to
-	 * recruit for the peak.
+	 * The four figures: students starting in the next six months, active mentors, this month's places, mentors to
+	 * recruit for the month with the widest gap.
 	 *
 	 * @param array $summary The report's summary.
 	 */
@@ -394,20 +472,20 @@ final class WPCPM_Cohort_Timeline_View {
 				'label' => __( 'Active mentors', 'wpcredits-program-manager' ),
 				'value' => (int) $summary['mentors'],
 				'note'  => sprintf(
-					/* translators: %s: students per mentor. */
-					_n( '%s student each', '%s students each', (int) $summary['ratio'], 'wpcredits-program-manager' ),
-					number_format_i18n( (int) $summary['ratio'] )
+					/* translators: %s: how many of the active mentors are sponsored. */
+					_n( '%s sponsored', '%s sponsored', (int) $summary['sponsored'], 'wpcredits-program-manager' ),
+					number_format_i18n( (int) $summary['sponsored'] )
 				),
 				'tone'  => '',
 			),
 			array(
 				'label' => __( 'Mentor places', 'wpcredits-program-manager' ),
 				'value' => (int) $summary['places'],
-				'note'  => '' === $summary['peak_month'] ? __( 'No students in the next 6 months', 'wpcredits-program-manager' ) : sprintf(
-					/* translators: 1: students, 2: a month and year. */
-					__( 'Peak: %1$s students in %2$s', 'wpcredits-program-manager' ),
-					number_format_i18n( (int) $summary['peak_load'] ),
-					self::month_long( $summary['peak_month'] )
+				'note'  => sprintf(
+					/* translators: 1: places with no student now, 2: mentors with no place left. */
+					_n( '%1$s free now, %2$s mentor full', '%1$s free now, %2$s mentors full', (int) $summary['full'], 'wpcredits-program-manager' ),
+					number_format_i18n( (int) $summary['free'] ),
+					number_format_i18n( (int) $summary['full'] )
 				),
 				'tone'  => '',
 			),
@@ -415,11 +493,16 @@ final class WPCPM_Cohort_Timeline_View {
 				'label' => __( 'Mentors to recruit', 'wpcredits-program-manager' ),
 				'value' => $recruit,
 				'note'  => 0 === $recruit
-					? __( 'Enough for the peak', 'wpcredits-program-manager' )
+					? sprintf(
+						/* translators: %s: how many months. */
+						__( 'Enough places for the next %s months', 'wpcredits-program-manager' ),
+						number_format_i18n( (int) $summary['horizon'] )
+					)
 					: sprintf(
-						/* translators: %s: how many mentors cover the peak. */
-						_n( '%s mentor covers the peak', '%s mentors cover the peak', (int) $summary['needed'], 'wpcredits-program-manager' ),
-						number_format_i18n( (int) $summary['needed'] )
+						/* translators: 1: the places missing in the month with the widest gap, 2: that month and its year. */
+						_n( '%1$s place short in %2$s', '%1$s places short in %2$s', (int) $summary['gap'], 'wpcredits-program-manager' ),
+						number_format_i18n( (int) $summary['gap'] ),
+						self::month_long( $summary['gap_month'] )
 					),
 				'tone'  => 0 === $recruit ? 'ok' : ( (int) $summary['recruit_confirmed'] > 0 ? 'short' : 'tight' ),
 			),
@@ -459,20 +542,22 @@ final class WPCPM_Cohort_Timeline_View {
 
 		if ( WPCPM_Cohort_Timeline::STATE_SHORT === $state ) {
 			// The how-many is the Mentors to recruit figure above, so the sentence says only when (1.123.83).
-			$text = sprintf(
-				/* translators: %s: a month and year. */
-				__( 'From %s the confirmed students alone need more places than the mentors have.', 'wpcredits-program-manager' ),
-				self::month_long( $summary['first_short'] )
-			);
+			$text = 1 === (int) $summary['short_months']
+				/* translators: %s: the only month, with its year, that is short of places. */
+				? __( 'In %s the confirmed students alone need more places than the mentors have.', 'wpcredits-program-manager' )
+				/* translators: %s: the first month, with its year, that is short of places. */
+				: __( 'From %s the confirmed students alone need more places than the mentors have.', 'wpcredits-program-manager' );
+			$text = sprintf( $text, self::month_long( $summary['first_short'] ) );
 		} elseif ( WPCPM_Cohort_Timeline::STATE_TIGHT === $state ) {
-			$text = sprintf(
-				/* translators: 1: a month and year, 2: how many more mentors. */
-				_n( 'The confirmed students fit. From %1$s the registrations in review would need more places: %2$s more mentor covers them.', 'The confirmed students fit. From %1$s the registrations in review would need more places: %2$s more mentors cover them.', (int) $summary['recruit'], 'wpcredits-program-manager' ),
-				self::month_long( $summary['first_tight'] ),
-				number_format_i18n( (int) $summary['recruit'] )
-			);
+			$more = (int) $summary['recruit'];
+			$text = 1 === (int) $summary['tight_months']
+				/* translators: 1: the only month, with its year, that is short of places, 2: how many more mentors. */
+				? _n( 'The confirmed students fit. In %1$s the registrations in review would need more places: %2$s more mentor covers them.', 'The confirmed students fit. In %1$s the registrations in review would need more places: %2$s more mentors cover them.', $more, 'wpcredits-program-manager' )
+				/* translators: 1: the first month, with its year, that is short of places, 2: how many more mentors. */
+				: _n( 'The confirmed students fit. From %1$s the registrations in review would need more places: %2$s more mentor covers them.', 'The confirmed students fit. From %1$s the registrations in review would need more places: %2$s more mentors cover them.', $more, 'wpcredits-program-manager' );
+			$text = sprintf( $text, self::month_long( $summary['first_tight'] ), number_format_i18n( $more ) );
 		} else {
-			$text = __( 'The active mentors have places for every student in the next six months, the registrations in review included.', 'wpcredits-program-manager' );
+			$text = __( 'The active mentors have places for every student who needs one in the next six months, the registrations in review included.', 'wpcredits-program-manager' );
 		}
 
 		return $text;
@@ -485,8 +570,11 @@ final class WPCPM_Cohort_Timeline_View {
 	 */
 	private static function render_chart( array $report ) {
 		$months = $report['months'];
-		$places = (int) $report['places'];
-		$peak   = $places;
+		$places = array_map( 'intval', array_column( $months, 'places' ) );
+		$least  = min( $places );
+		$most   = max( $places );
+		$last   = (int) end( $places );
+		$peak   = $most;
 
 		// The longest flag's characters: no column is narrower than its flag (cohort-timeline.css), so a flag
 		// never spills over the next month's.
@@ -503,12 +591,20 @@ final class WPCPM_Cohort_Timeline_View {
 
 		$places_label = sprintf(
 			/* translators: %s: the mentor places. */
-			_n( '%s place', '%s places', $places, 'wpcredits-program-manager' ),
-			number_format_i18n( $places )
+			_n( '%s place', '%s places', $last, 'wpcredits-program-manager' ),
+			number_format_i18n( $last )
 		);
 
 		// The longest flag's characters and the places label's: the columns are never narrower than the flag
 		// over them, and the room past the last month holds the label (cohort-timeline.css).
+		if ( $least === $most ) {
+			/* translators: 1: how many months, 2: the places. */
+			$caption = __( 'Students on the program for the next %1$s months against %2$s mentor places. The month table holds every number.', 'wpcredits-program-manager' );
+		} else {
+			/* translators: 1: how many months, 2: the fewest places of a month, 3: the most. */
+			$caption = __( 'Students on the program for the next %1$s months against the mentor places, %2$s to %3$s. The month table holds every number.', 'wpcredits-program-manager' );
+		}
+
 		printf(
 			'<figure class="wpcpm-timeline" style="--wpcpm-timeline-months: %1$d; --wpcpm-timeline-flag: %3$d; --wpcpm-timeline-places: %4$d;" aria-labelledby="%2$s-caption">',
 			count( $months ),
@@ -522,15 +618,15 @@ final class WPCPM_Cohort_Timeline_View {
 			esc_attr( $id ),
 			esc_html(
 				sprintf(
-					/* translators: 1: how many months, 2: the places. */
-					__( 'Students on the program for the next %1$s months against %2$s mentor places. The month table holds every number.', 'wpcredits-program-manager' ),
+					$caption,
 					number_format_i18n( count( $months ) ),
-					number_format_i18n( $places )
+					number_format_i18n( $least ),
+					number_format_i18n( $most )
 				)
 			)
 		);
 
-		self::render_legend( $places );
+		self::render_legend( $least, $most );
 
 		// A tab stop and a named region, as every box that scrolls sideways on this site: a keyboard
 		// reaches it and its arrow keys scroll it, and a screen reader says what scrolls. `data-wpcpm-scrolls`
@@ -592,13 +688,9 @@ final class WPCPM_Cohort_Timeline_View {
 
 		echo '</div>';
 
-		echo '</div><div class="wpcpm-timeline__overlay wpcpm-timeline__overlay--places">';
-
-		printf(
-			'<div class="wpcpm-timeline__places" style="bottom: %1$s%%;" aria-hidden="true"><span class="wpcpm-timeline__places-label">%2$s</span></div>',
-			esc_attr( self::pct( $places, $top ) ),
-			esc_html( $places_label )
-		);
+		echo '</div><div class="wpcpm-timeline__overlay wpcpm-timeline__overlay--places" aria-hidden="true">';
+		self::render_places( $places, $top );
+		printf( '<span class="wpcpm-timeline__places-label" style="bottom: %1$s%%;">%2$s</span>', esc_attr( self::pct( $last, $top ) ), esc_html( $places_label ) );
 
 		echo '</div><ol class="wpcpm-timeline__months">';
 
@@ -607,6 +699,48 @@ final class WPCPM_Cohort_Timeline_View {
 		}
 
 		echo '</ol></div></div></div></figure>';
+	}
+
+	/**
+	 * The places line, in the columns of the months: a piece for each run of months with the same places. Where the number
+	 * changes, the piece begins with the step, drawn from the lower of the two numbers up to the higher.
+	 *
+	 * @param int[] $places Each month's places, in order.
+	 * @param int   $top    The scale's top.
+	 */
+	private static function render_places( array $places, $top ) {
+		$runs = array();
+
+		foreach ( $places as $i => $number ) {
+			$last = count( $runs ) - 1;
+
+			if ( $last >= 0 && $runs[ $last ]['places'] === $number ) {
+				++$runs[ $last ]['span'];
+				continue;
+			}
+
+			$runs[] = array(
+				'places' => $number,
+				'from'   => 0 === $i ? $number : $places[ $i - 1 ],
+				'span'   => 1,
+			);
+		}
+
+		echo '<div class="wpcpm-timeline__places">';
+
+		foreach ( $runs as $run ) {
+			$side = $run['places'] === $run['from'] ? '' : ( $run['places'] > $run['from'] ? ' wpcpm-timeline__places-run--up' : ' wpcpm-timeline__places-run--down' );
+
+			printf(
+				'<span class="wpcpm-timeline__places-run%1$s" style="grid-column: span %2$d; bottom: %3$s%%; --wpcpm-timeline-step: %4$s%%;"></span>',
+				esc_attr( $side ),
+				(int) $run['span'],
+				esc_attr( self::pct( min( $run['places'], $run['from'] ), $top ) ),
+				esc_attr( self::pct( abs( $run['places'] - $run['from'] ), $top ) )
+			);
+		}
+
+		echo '</div>';
 	}
 
 	/**
@@ -739,15 +873,28 @@ final class WPCPM_Cohort_Timeline_View {
 			),
 		);
 
+		if ( (int) $month['away'] > 0 ) {
+			$lines[] = self::away_words( (int) $month['away'] );
+		}
+
 		return $lines;
 	}
 
 	/**
 	 * The legend: the three kinds and the places line.
 	 *
-	 * @param int $places The places.
+	 * @param int $least The fewest places of a month.
+	 * @param int $most  The most.
 	 */
-	private static function render_legend( $places ) {
+	private static function render_legend( $least, $most ) {
+		if ( (int) $least === (int) $most ) {
+			/* translators: %s: the mentor places. */
+			$places = __( 'Mentor places (%s)', 'wpcredits-program-manager' );
+		} else {
+			/* translators: 1: the fewest places of a month, 2: the most. */
+			$places = __( 'Mentor places (%1$s to %2$s)', 'wpcredits-program-manager' );
+		}
+
 		$items = array(
 			WPCPM_Cohort_Timeline::KIND_CONTINUING => __( 'Already on the program', 'wpcredits-program-manager' ),
 			WPCPM_Cohort_Timeline::KIND_STARTING   => __( 'Confirmed, starting', 'wpcredits-program-manager' ),
@@ -768,9 +915,9 @@ final class WPCPM_Cohort_Timeline_View {
 			'<li><span class="wpcpm-timeline__key wpcpm-timeline__key--places" aria-hidden="true"></span>%s</li>',
 			esc_html(
 				sprintf(
-					/* translators: %s: the mentor places. */
-					__( 'Mentor places (%s)', 'wpcredits-program-manager' ),
-					number_format_i18n( (int) $places )
+					$places,
+					number_format_i18n( (int) $least ),
+					number_format_i18n( (int) $most )
 				)
 			)
 		);
@@ -872,27 +1019,56 @@ final class WPCPM_Cohort_Timeline_View {
 	}
 
 	/**
-	 * The notes' lines: sentences, the first with the way to the setting inside it.
+	 * The notes' lines: sentences, two with the way to what they name after them.
 	 *
 	 * @param array $summary The report's summary.
 	 */
 	private static function render_note_lines( array $summary ) {
+		$ratio = (int) $summary['ratio'];
+
+		printf( '<li>%s</li>', esc_html__( 'Places are how many students each active mentor can take at a time, added up. A mentor away for more than half of a month gives none that month. The site cannot know who will join or leave, so every month counts today\'s mentors.', 'wpcredits-program-manager' ) );
+
 		printf(
 			'<li>%1$s %2$s</li>',
 			esc_html(
 				sprintf(
-					/* translators: 1: active mentors, 2: students per mentor, 3: the places. */
-					__( 'Places are the %1$s active mentors times %2$s students each: %3$s. The site cannot know who will join or leave, so the places are the same every month.', 'wpcredits-program-manager' ),
-					number_format_i18n( (int) $summary['mentors'] ),
-					number_format_i18n( (int) $summary['ratio'] ),
-					number_format_i18n( (int) $summary['places'] )
+					/* translators: 1: students per mentor, from the setting, 2: mentors who have not said a number, 3: active mentors. */
+					_n( 'A mentor who has not said a number counts as %1$s student. Not said yet by %2$s of %3$s active mentors.', 'A mentor who has not said a number counts as %1$s students. Not said yet by %2$s of %3$s active mentors.', $ratio, 'wpcredits-program-manager' ),
+					number_format_i18n( $ratio ),
+					number_format_i18n( (int) $summary['unsaid'] ),
+					number_format_i18n( (int) $summary['mentors'] )
 				)
 			),
 			WPCPM_Settings_View::link( 'mentors-on-program', __( 'Change students per mentor', 'wpcredits-program-manager' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		);
 
-		// WPCPM_Mentor_Engagement's count of the active ones, which All mentors does not share.
-		printf( '<li>%s</li>', esc_html__( 'Administrators who also mentor, and mentors with no account yet, are not among the active mentors.', 'wpcredits-program-manager' ) );
+		printf( '<li>%s</li>', esc_html__( 'Free now is what is left of this month\'s places after the students each mentor has today. The month table sets all places against all students, so it can show fewer free places.', 'wpcredits-program-manager' ) );
+		printf( '<li>%s</li>', esc_html__( 'A mentor with no place left is full. A mentor who is away this month, or takes no students for now, is counted as full too.', 'wpcredits-program-manager' ) );
+
+		printf(
+			'<li>%s</li>',
+			esc_html(
+				sprintf(
+					/* translators: %s: students per mentor, from the setting. */
+					_n( 'Mentors to recruit cover the widest gap between students and places in the next six months, at %s student each.', 'Mentors to recruit cover the widest gap between students and places in the next six months, at %s students each.', $ratio, 'wpcredits-program-manager' ),
+					number_format_i18n( $ratio )
+				)
+			)
+		);
+
+		if ( (int) $summary['graduating'] > 0 ) {
+			printf(
+				'<li>%1$s %2$s</li>',
+				esc_html(
+					sprintf(
+						/* translators: %s: students. */
+						_n( '%s student only waits for graduation. They need no mentor place and are not counted.', '%s students only wait for graduation. They need no mentor place and are not counted.', (int) $summary['graduating'], 'wpcredits-program-manager' ),
+						number_format_i18n( (int) $summary['graduating'] )
+					)
+				),
+				self::link( self::graduating_url(), __( 'Open Pending graduation', 'wpcredits-program-manager' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
+			);
+		}
 
 		printf(
 			'<li>%s</li>',
@@ -1002,6 +1178,17 @@ final class WPCPM_Cohort_Timeline_View {
 
 		/* translators: %s: places short. */
 		return sprintf( __( '%s short', 'wpcredits-program-manager' ), number_format_i18n( - (int) $balance ) );
+	}
+
+	/**
+	 * How many mentors are away in a month.
+	 *
+	 * @param int $away Mentors.
+	 * @return string
+	 */
+	private static function away_words( $away ) {
+		/* translators: %s: mentors. */
+		return sprintf( _n( '%s mentor away', '%s mentors away', (int) $away, 'wpcredits-program-manager' ), number_format_i18n( (int) $away ) );
 	}
 
 	/**

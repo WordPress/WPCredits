@@ -207,6 +207,12 @@ function get_post_meta( $id, $key = '', $single = false ) {
 	$facts = WPCPM_Mentor_Calls::details( new WP_Post( $id ) );
 	return array( '_start' => $facts['start'], '_mentor' => $facts['mentor_id'] )[ $key ] ?? '';
 }
+/** The card about how many students a mentor can take has its own suite (test-mentor-places.php); here, where it stands. */
+class WPCPM_Mentor_Places {
+	public static $card = '';
+	public static function render( WP_User $mentor ): string { return '' === self::$card ? '' : self::$card . $mentor->ID; }
+}
+
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-icons.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-form-errors.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-ui.php';
@@ -984,6 +990,15 @@ ck( 'days away: a first and a last day with Add days away, in place of the lines
 	strpos( drawing( 'render_mentor_availability', $mentor ), 'Days off' ),
 	strpos( drawing( 'render_mentor_availability', $mentor ), 'availability[blocked]' ),
 ), array( true, true, true, true, true, false, false ) );
+WPCPM_Mentor_Places::$card = '<!-- places -->';
+$places_after = array();
+foreach ( array( true, false ) as $on_parts ) {
+	if ( ! $on_parts ) { WPCPM_UI::leave(); }
+	$places_after[] = substr( drawing( 'render_mentor_availability', $mentor ), -26 );
+	if ( ! $on_parts ) { WPCPM_UI::enter( 'report-cards' ); }
+}
+WPCPM_Mentor_Places::$card = '';
+ck( 'the card about the students a mentor can take stands after the days away, the last of the page, on the parts and off them', $places_after, array_fill( 0, 2, '</section><!-- places -->7' ) );
 ck( 'days away: with none it says so, and posts its own action, nonce and mentor', array( false !== strpos( $card, '<p class="wpcpm-ui-list__empty">No days away are planned.</p>' ), form_contracts( $card ) ), array( true, array( array( 'action' => 'wpcpm_add_days_away', '_wpnonce' => 'nonce_wpcpm_add_days_away_7', 'mentor' => '7' ) ) ) );
 ck( 'days away: the days are the mentor\'s own, and the card names their zone', substr_count( $card, 'Students cannot book a call on these days. The days are in your time zone, Europe / Riga.' ), 1 );
 $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();

@@ -2189,6 +2189,17 @@ ck( 'an institution with nobody in progress is counted, not listed', $programs['
 // by the stalest roster on the page, not the freshest one (final review, 7h). Institution A
 // read 1756900000, B read 1756800000 - B is older.
 ck( 'the read time is the oldest roster read, not the newest', $programs['read'], 1756800000 );
+// An empty list says nothing about the numbers, so its time does not count, until no list holds a student (1.123.183).
+$rd_kept                       = $GLOBALS['rosters'];
+$rd_second                     = key( array_filter( $rd_kept, static function ( $one ) { return 1756800000 === ( $one['read'] ?? 0 ); } ) );
+$GLOBALS['rosters'][ $rd_second ]['rows'] = array();
+$rd_one                        = WPCPM_Administrators_Cards::programs()['read'];
+foreach ( array_keys( $rd_kept ) as $rd_school ) {
+	$GLOBALS['rosters'][ $rd_school ]['rows'] = array();
+}
+$rd_none                       = WPCPM_Administrators_Cards::programs()['read'];
+$GLOBALS['rosters']            = $rd_kept;
+ck( 'an empty list\'s time does not count; with every list empty it is the oldest of them all', array( $rd_one, $rd_none ), array( 1756900000, 1756800000 ) );
 // This used to hold no matter what the NEVER_SHOWN skip did, because 'SPAM' also failed the
 // active-status test on its own; the stub above now makes 'SPAM' an active status too (a
 // status WPCPM_Program::track() still answers '' for, so signed_up is unaffected), so this
@@ -11327,7 +11338,7 @@ echo "\n=== One page (1.123.148): every old address leads somewhere, with the re
 // line there is can be on the page at once.
 if ( ! class_exists( 'WPCPM_Cohort_Timeline' ) ) {
 	class WPCPM_Cohort_Timeline {
-		public static function report() { return array( 'read' => 1757000000, 'months' => array( '2027-03' => array() ), 'summary' => array( 'first_short' => '2027-03', 'first_tight' => '', 'recruit_confirmed' => 4 ) ); }
+		public static function report() { return array( 'read' => 1757000000, 'months' => array( '2027-03' => array() ), 'summary' => array( 'first_short' => '2027-03', 'first_tight' => '', 'recruit' => 4 ) ); }
 	}
 }
 if ( ! class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {

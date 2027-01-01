@@ -88,6 +88,8 @@ The site deletes spam after 30 days, and declined or closed applications after a
 1. On the Administrator Dashboard, choose **All mentors** and press the name. Press **All** to include inactive mentors.
 2. Open **Change the details**, make the change and press **Save the details**. The lists of languages and expertise open when you press the line that names them.
 
+**Students they can take** is the number the mentor says on their Mentor Report Card, under **Availability**. 0 means none for now.
+
 To see what the mentor sees, press **Open the Mentor Report Card** on the same page.
 
 ### Invite mentors
@@ -153,4 +155,6 @@ The public Mentor impact page shows totals only. Nobody is named there.
 3. Open **Month by month** and read **Outlook**. **Short** means too few places for confirmed students. **Tight** means places for them, but not for everybody in review.
 4. To see which institutions and tracks the new students come from, open **Intakes**.
 
-The number of places counts the active mentors with an account, not Administrators who also mentor. Make mentors who have stopped inactive.
+**Mentor places** adds up how many students each active mentor can take, and a mentor away for more than half of a month gives no places that month. Make mentors who have stopped inactive.
+
+Under the outlook you see how many applicants take the mentors' course and how many applications wait for a decision. Press a number to open the list.

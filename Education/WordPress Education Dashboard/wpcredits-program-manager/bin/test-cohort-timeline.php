@@ -100,6 +100,13 @@ ck( 'Interested is a lead and left out', $kind( trow( 'Interested', '2027-02-01'
 ck( 'SPAM is left out', $kind( trow( 'SPAM', '2027-02-01', '2027-06-30' ) ), null );
 ck( 'Duplicated is left out', $kind( trow( 'Duplicated', '2027-02-01', '2027-06-30' ) ), null );
 ck( 'a past status is left out', $kind( trow( 'Graduate', '2026-02-01', '2026-06-30' ) ), null );
+ck( 'a student waiting for graduation is of a kind of their own, whatever their dates and whatever statuses are followed', array(
+	$kind( trow( 'Pending graduation', '2026-02-01', '2026-06-30' ) ),
+	$kind( trow( 'Pending graduation', '2027-02-01', '2027-06-30' ) ),
+	$kind( trow( 'Pending graduation', '' ) ),
+	WPCPM_Cohort_Timeline::classify_row( trow( 'Pending graduation', '2026-02-01', '2027-06-30' ), array_merge( $active, array( 'Pending graduation' ) ), $today )['kind'],
+	in_array( 'graduating', WPCPM_Cohort_Timeline::KINDS, true ),
+), array( 'graduating', 'graduating', 'graduating', 'graduating', false ) );
 ck( 'Not moving forward is left out', $kind( trow( 'Not moving forward', '2027-02-01', '2027-06-30' ) ), null );
 ck( 'no usable start date is left out', $kind( trow( 'In Sensei', '', '2027-06-30' ) ), null );
 ck( 'a review row whose window is over is left out', $kind( trow( '', '2025-02-01', '2025-06-30', false ) ), null );
@@ -156,7 +163,7 @@ foreach ( $out['months'] as $month ) {
 }
 
 ck( 'twelve months, the current one first', array( count( $out['months'] ), $out['months'][0]['key'], $out['months'][11]['key'] ), array( 12, '2026-11', '2027-10' ) );
-ck( 'places are mentors times the ratio, the same every month', array( $out['places'], $m['2027-06']['places'] ), array( 6, 6 ) );
+ck( 'with no list of mentors the places are their number times the ratio, the same every month', array( $out['places'], $m['2027-06']['places'] ), array( 6, 6 ) );
 ck( 'November: the three in progress', array( $m['2026-11']['load'], $m['2026-11']['total'] ), array( array( 'continuing' => 3, 'starting' => 0, 'review' => 0 ), 3 ) );
 ck( 'November fits', $m['2026-11']['state'], 'ok' );
 ck( 'January: two finish', $m['2027-01']['ending'], 2 );
@@ -180,7 +187,7 @@ ck( 'summary: six months ahead', $s['horizon'], 6 );
 ck( 'summary: four confirmed starts and three in review in the next six months', array( $s['starting_confirmed'], $s['starting_review'] ), array( 4, 3 ) );
 ck( 'summary: the peak is March with eight', array( $s['peak_month'], $s['peak_load'] ), array( '2027-03', 8 ) );
 ck( 'summary: tight from February, never short', array( $s['state'], $s['first_tight'], $s['first_short'] ), array( 'tight', '2027-02', '' ) );
-ck( 'summary: three mentors cover the peak of eight, one more than the two', array( $s['needed'], $s['recruit'], $s['recruit_confirmed'] ), array( 3, 1, 0 ) );
+ck( 'summary: one more mentor covers the peak of eight, two over the six places', array( $s['recruit'], $s['recruit_confirmed'] ), array( 1, 0 ) );
 ck( 'summary: one estimated end date counted', $s['estimated'], 1 );
 
 // With a single mentor, the confirmed load is short.
@@ -199,6 +206,65 @@ ck( 'a ratio of 99 is read as 20', WPCPM_Cohort_Timeline::compute( array(), 1, 9
 
 // A malformed student is ignored.
 ck( 'a malformed student is ignored', WPCPM_Cohort_Timeline::compute( array( array( 'kind' => 'nope' ), 'x' ), 1, 3, $today )['months'][0]['total'], 0 );
+
+// With no list of mentors the months, the peak and the places are what 1.123.182 answered, recorded from it: `away` came
+// after it, and is 0.
+$pin = static function ( array $of ) {
+	$months = array_map( static function ( $month ) { unset( $month['away'] ); return $month; }, $of['months'] );
+	return array( md5( json_encode( array( $months, $of['bands'], $of['summary']['peak_month'], $of['summary']['peak_load'], $of['places'], $of['mentors'] ) ) ), array_sum( array_column( $of['months'], 'away' ) ) );
+};
+ck( 'without the mentors the months, the bands, the peak and the places are as before they were read', array( $pin( $out ), $pin( $short ) ), array( array( '4d0c6f0a20ee844b8d47bbf698543049', 0 ), array( 'a2883186892e67aac953a12e4c85f74a', 0 ) ) );
+
+// ---------------------------------------------------------------------------------------------
+// The mentors as they are (1.123.183).
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * A mentor, as `read()` gives one: what they said (null for nothing), the students they have now, the days away.
+ */
+function tmentor( $places, $now = 0, array $away = array(), $sponsored = false ) {
+	return array( 'places' => $places, 'now' => $now, 'away' => $away, 'sponsored' => $sponsored );
+}
+function tdays( $first, $last ) { return array( 'first' => $first, 'last' => $last ); }
+$with = static function ( array $people, $ratio = 3, $of = null ) use ( $students, $today ) {
+	return WPCPM_Cohort_Timeline::compute( null === $of ? $students : $of, 99, $ratio, $today, WPCPM_Cohort_Timeline::MONTHS, $people );
+};
+$by = static function ( array $of, $key ) { return array_column( $of['months'], $key, 'key' ); };
+
+// One who has not said, one who takes 5, one who takes none, one with more students than they said.
+$four = $with( array( tmentor( null, 1, array(), true ), tmentor( 5, 2 ), tmentor( 0, 0, array(), true ), tmentor( 2, 6 ) ) );
+ck( 'each mentor gives the number they said, and the setting\'s where they said none: 3, 5, 0 and 2', array( $four['mentors'], $four['places'], array_unique( array_values( $by( $four, 'places' ) ) ), $four['summary']['places'] ), array( 4, 10, array( 10 ), 10 ) );
+ck( 'the summary counts who is sponsored and who has not said a number; a 0 is a number', array( $four['summary']['mentors'], $four['summary']['sponsored'], $four['summary']['unsaid'] ), array( 4, 2, 1 ) );
+ck( 'free now is what is left of each mentor\'s places, 2 and 3; one over their number takes none from the others, and with the one who takes none is full', array( $four['summary']['free'], $four['summary']['full'] ), array( 5, 2 ) );
+ck( 'what a mentor can take is the setting\'s number where they have not said, whatever it is', array( $with( array( tmentor( null ), tmentor( 4 ) ), 7 )['places'], $with( array( tmentor( '' ), tmentor( '4' ) ), 7 )['places'] ), array( 11, 11 ) );
+ck( 'with no active mentor there are no places, and nobody is free or full', array( $with( array() )['places'], $with( array() )['summary']['free'], $with( array() )['summary']['full'], $with( array() )['summary']['state'] ), array( 0, 0, 0, 'short' ) );
+
+// Away: more than half of a month's days. February 2027 has 28 of them, March 31.
+$away_in = static function ( array $days ) use ( $with, $by ) {
+	$of = $with( array( tmentor( 4, 1, $days ), tmentor( null ) ) );
+	return array( $by( $of, 'places' )['2027-02'], $by( $of, 'away' )['2027-02'], $by( $of, 'places' )['2027-03'], $by( $of, 'away' )['2027-03'] );
+};
+ck( 'away for 14 of February\'s 28 days is half, not more: the places stay', $away_in( array( tdays( '2027-02-01', '2027-02-14' ) ) ), array( 7, 0, 7, 0 ) );
+ck( 'away for 15 of them is more: no place from that mentor in February, and March is as it was', $away_in( array( tdays( '2027-02-01', '2027-02-15' ) ) ), array( 3, 1, 7, 0 ) );
+ck( 'March has 31 days: 15 are not more than half, 16 are', array( $away_in( array( tdays( '2027-03-01', '2027-03-15' ) ) ), $away_in( array( tdays( '2027-03-01', '2027-03-16' ) ) ) ), array( array( 7, 0, 7, 0 ), array( 7, 0, 3, 1 ) ) );
+ck( 'days on two entries are counted once, and entries add up', array( $away_in( array( tdays( '2027-02-01', '2027-02-10' ), tdays( '2027-02-05', '2027-02-14' ) ) ), $away_in( array( tdays( '2027-02-01', '2027-02-08' ), tdays( '2027-02-20', '2027-02-26' ) ) ) ), array( array( 7, 0, 7, 0 ), array( 3, 1, 7, 0 ) ) );
+ck( 'an entry over the end of a month is counted in each month by its own days', $away_in( array( tdays( '2027-02-10', '2027-03-20' ) ) ), array( 3, 1, 3, 1 ) );
+ck( 'an entry that is no pair of dates is passed over', $away_in( array( tdays( '2027-02-01', 'soon' ), tdays( '', '2027-02-28' ), 'x', tdays( '2027-02-28', '2027-02-01' ) ) ), array( 7, 0, 7, 0 ) );
+$gone = $with( array( tmentor( 4, 1, array( tdays( '2026-11-01', '2026-11-30' ) ) ), tmentor( 3, 1 ) ) );
+ck( 'a mentor away this month has no place left now: none of theirs is among the free, and they are full', array( $gone['places'], $gone['summary']['places'], $by( $gone, 'places' )['2026-12'], $gone['summary']['free'], $gone['summary']['full'] ), array( 3, 3, 7, 2, 1 ) );
+
+// The balance, the state and the widest gap follow the month's own places.
+$late = $with( array( tmentor( 8 ), tmentor( 8, 0, array( tdays( '2027-02-01', '2027-02-28' ) ) ) ) );
+ck( 'a month\'s balance and state are its own places\': February, with one of two away, still holds its seven; nobody to recruit', array( $by( $late, 'balance_total' )['2027-02'], $by( $late, 'state' )['2027-02'], $late['summary']['recruit'] ), array( 1, 'ok', 0 ) );
+$wide = $with( array( tmentor( 7 ), tmentor( 2, 0, array( tdays( '2027-01-25', '2027-03-05' ) ) ), tmentor( 0 ), tmentor( 6, 0, array( tdays( '2027-02-01', '2027-02-28' ) ) ) ), 1 );
+ck( 'February, with both away, has 7 places for 7 students and March all 15 for 8', array( $by( $wide, 'places' )['2027-02'], $by( $wide, 'places' )['2027-03'], $wide['summary']['state'] ), array( 7, 15, 'ok' ) );
+$gap = $with( array( tmentor( 7 ), tmentor( 3, 0, array( tdays( '2027-02-01', '2027-02-28' ) ) ), tmentor( 0 ) ), 2, array_merge( $students, array_slice( $students, 3, 4 ) ) );
+ck( 'mentors to recruit is the widest gap of the six months by the setting, rounded up: February\'s 11 students over 7 places are 4, March\'s 12 over 10 are 2, so 2 mentors at 2 each, though March is the peak', array( $by( $gap, 'balance_total' )['2027-02'], $by( $gap, 'balance_total' )['2027-03'], $gap['summary']['recruit'], $gap['summary']['recruit_confirmed'], $gap['summary']['peak_month'] ), array( -4, -2, 2, 1, '2027-03' ) );
+
+// Students waiting for graduation.
+$waits = array( WPCPM_Cohort_Timeline::classify_row( trow( 'Pending graduation', '2026-02-01', '2026-12-31' ), $active, $today ), WPCPM_Cohort_Timeline::classify_row( trow( 'Pending graduation', '', '' ), $active, $today ) );
+$grads = WPCPM_Cohort_Timeline::compute( array_merge( $students, $waits ), 2, 3, $today );
+ck( 'students waiting for graduation are in no month, in no peak and in no balance; the summary says how many they are', array( $pin( $grads ) === $pin( $out ), $grads['summary']['graduating'], $out['summary']['graduating'], $grads['summary']['estimated'] ), array( true, 2, 0, 1 ) );
 
 // The state rule.
 ck( 'state: equal to the places fits', WPCPM_Cohort_Timeline::state( 6, 6, 6 ), 'ok' );
@@ -231,6 +297,24 @@ class WPCPM_Administrators_Cards {
 	const SHELL = array( 'prefix' => 'wpcpm-', 'section_class' => 'wpcpm-administrator__card', 'details_class' => 'wpcpm-administrator__disclosure', 'id_on' => 'section', 'title_id' => true );
 	public static function tracks() { return array( 'dev' => 'Developer Track', '150h' => '150-hour track' ); }
 }
+
+// The lists the view links to, each where the menu of its mode leads.
+class WPCPM_Students_View {
+	public static function queue_url( string $show, array $work = array(), string $sort = '' ): string { return 'https://example.test/administrator-dashboard/?wpcpm_view=students&show=' . $show; }
+}
+class WPCPM_Admin_Redirects {
+	public static function students( $tab = '', array $args = array() ) { return 'https://example.test/wp-admin/students?' . http_build_query( $args ); }
+}
+class WPCPM_Mentor_Applications_View {
+	const NEEDS  = 'needs';
+	const COURSE = 'course';
+	public static function shown(): bool { return WPCPM_People::on_site(); }
+	public static function list_url( string $show = '', string $find = '' ): string { return 'https://example.test/administrator-dashboard/?wpcpm_view=mentor-applications&show=' . $show; }
+}
+class WPCPM_Mentor_Application_Queue {
+	public static function view_url( $view = 'waiting' ) { return 'https://example.test/wp-admin/mentors?queue=' . $view; }
+}
+function wp_sprintf( $pattern, $list ) { return 2 === count( $list ) ? implode( ' and ', $list ) : implode( ', ', $list ); }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 function current_user_can( $cap ) { return true; }
@@ -348,6 +432,11 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 		public static function on_site(): bool {
 			return self::$on;
 		}
+
+		// The mentors while the copies hold the record: the accounts that carry a record ID.
+		public static function mentors( $state = '' ): array {
+			return array_values( array_filter( $GLOBALS['copied_mentors'], static function ( $row ) use ( $state ) { return '' === $state || $row['state'] === $state; } ) );
+		}
 	}
 }
 
@@ -403,7 +492,7 @@ ck( 'no style carries a comma for a decimal', preg_match( '/style="[^"]*\d,\d/',
 
 if ( ! class_exists( 'WP_Post' ) ) {
 	class WP_Post {
-		public $ID = 0, $post_status = 'publish', $post_name = 'administrator-guide';
+		public $ID = 0, $post_status = 'publish', $post_name = 'administrator-guide', $state = '', $shows = false;
 	}
 }
 $GLOBALS['wpcpm_guide_page'] = new WP_Post();
@@ -424,8 +513,6 @@ $short_report['read'] = $report['read'];
 $none = WPCPM_Cohort_Timeline::compute( array(), 4, 3, $today );
 $none['read'] = $report['read'];
 ck( 'nothing ahead: Intakes says no intakes yet, and the row says 0', array( false !== strpos( draw_page( $none, 'intakes' ), 'No students start in the next twelve months yet.' ), pages_row( draw_page( $none ) )[3][1] ), array( true, '0' ) );
-
-ck( 'how the numbers are made names the mentors who are not among the active ones, since All mentors holds them too', substr_count( $view, '<li>Administrators who also mentor, and mentors with no account yet, are not among the active mentors.</li>' ), 1 );
 
 // A month less those finishing, and with those starting in the next, is the next month's number, but for the two kinds that
 // Finishing leaves out. The page says so only when the numbers of its table show it.
@@ -476,9 +563,16 @@ $ct_views          = static function () use ( $short_report, $none, $ct_unread )
 	}
 	return $out + array( 'view unread' => draw_page( $ct_unread, '', '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' ) );
 };
+// The mentors as they are: places that step down and up, mentors away, students who wait for graduation and mentors on
+// the way. One mentor is away from 20 January to 31 March, one all of February.
+$ct_people = array( tmentor( 3, 1, array( tdays( '2027-01-20', '2027-03-31' ) ), true ), tmentor( null, 2, array( tdays( '2027-02-01', '2027-02-28' ) ) ), tmentor( 2, 4, array(), true ), tmentor( 0 ) );
+$ct_steps  = array( 'read' => $report['read'], 'coming' => array( 'course' => 19, 'done' => 1, 'waiting' => 2 ) ) + WPCPM_Cohort_Timeline::compute( array_merge( $students, $waits ), 99, 3, $today, 12, $ct_people );
 WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
 $cv_on = $ct_views();
+foreach ( array( '' => '', ' months' => 'months', ' intakes' => 'intakes' ) as $name => $page ) {
+	$cv_on[ 'view mentors' . $name ] = draw_page( $ct_steps, $page, '<h1 class="wpcpm-head__eyebrow">Administrator Dashboard</h1>' );
+}
 parts_inventory_add( $cv_on );
 WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
@@ -488,7 +582,7 @@ foreach ( array( '', ' months', ' intakes' ) as $name ) {
 // The layout harness's cases (bin/ui/layout/, the census of 19 Nov 2026): the view in each state on the Administrator
 // Dashboard's parts.
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
-	foreach ( array( 'view tight' => 'tight', 'view tight months' => 'tight, Month by month', 'view tight intakes' => 'tight, Intakes', 'view short' => 'short', 'view short months' => 'short, Month by month', 'view short intakes' => 'short, Intakes', 'view none' => 'nothing ahead', 'view none intakes' => 'nothing ahead, Intakes', 'view unread' => 'no roster read yet' ) as $lk_key => $lk_name ) {
+	foreach ( array( 'view tight' => 'tight', 'view tight months' => 'tight, Month by month', 'view tight intakes' => 'tight, Intakes', 'view short' => 'short', 'view short months' => 'short, Month by month', 'view short intakes' => 'short, Intakes', 'view none' => 'nothing ahead', 'view none intakes' => 'nothing ahead, Intakes', 'view mentors' => 'mentors away', 'view mentors months' => 'mentors away, Month by month', 'view unread' => 'no roster read yet' ) as $lk_key => $lk_name ) {
 		wpcpm_layout_keep( 'Administrator Dashboard, Cohort timeline: ' . $lk_name, $cv_on[ $lk_key ], 'administrator/cohort-timeline' );
 	}
 }
@@ -546,17 +640,17 @@ $cv_pins = array(
 	'head view short'     => '85c4c41ca04bb8ff457531857b249338',
 	'head view none'      => '85c4c41ca04bb8ff457531857b249338',
 	'head view unread'    => '47121837b1685b7343f07f3a1e10f252',
-	'stats view tight'    => 'f426572e322b04b4ac50d6559d37f7a8',
-	'stats view short'    => '13657bb44f8f1f3694dc9c2740a383f4',
-	'stats view none'     => '89e708b9778d2bc2f46a198a6da3b379',
-	'chart view tight'    => '2e2585e52ee36ec2d3adbb03daa62d1b',
-	'chart view short'    => '401389e1f439123794d4524f598feb5d',
-	'chart view none'     => 'e999e39314f6945b5b0deb0cd4b28893',
+	'stats view tight'    => '48d3da5224321db025b6bd83b7c62eab',
+	'stats view short'    => '3d3d4221aa46917a2d948ed4931970db',
+	'stats view none'     => '1061ad3b08f434e54f75ed9f83c8144a',
+	'chart view tight'    => '18445cd3c3ef0fdf6b830b861b546145',
+	'chart view short'    => '23be4b49d657a5ee5e3d70cafa61f8f0',
+	'chart view none'     => 'acc1beb225a3ca7665f7d702bbc2eee5',
 	'intakes view tight'  => '95dff237cab11185712df66934ad76d3',
 	'intakes view short'  => '95dff237cab11185712df66934ad76d3',
-	'notes view tight'    => '2eedf195421f091ae7cd8e96de6edc71',
-	'notes view short'    => '304218fc4a4e16157da2d756752d1556',
-	'notes view none'     => '185392c38752ad26fa6c2b85cfa884a2',
+	'notes view tight'    => 'a693b624f22a088fed6282f4d52205e9',
+	'notes view short'    => 'e8437fce20de37e7ee5e94b1347161d5',
+	'notes view none'     => '6da0e7d22494322ee7e4d9f4371b89e8',
 );
 $cv_moved = array();
 foreach ( array( -86400, 86400, -400 * 86400 ) as $shift ) {
@@ -587,7 +681,7 @@ $cv_t = $cv_on['view tight'];
 ck( 'on, the outlook is the state as the parts\' tag, its tone the state\'s (Short red, Tight amber, Covered green), then today\'s sentence word for word as the parts\' plain line, still a status for a screen reader; no box, no icon', array(
 	ct_has( $cv_t, '</ul><div role="status"><span class="wpcpm-status wpcpm-status--amber">Tight</span><p class="wpcpm-ui-intro">The confirmed students fit. From February 2027 the registrations in review would need more places: 1 more mentor covers them.</p></div><section ' ),
 	ct_has( $cv_on['view short'], '</ul><div role="status"><span class="wpcpm-status wpcpm-status--red">Short</span><p class="wpcpm-ui-intro">From February 2027 the confirmed students alone need more places than the mentors have.</p></div><section ' ),
-	ct_has( $cv_on['view none'], '</ul><div role="status"><span class="wpcpm-status wpcpm-status--green">Covered</span><p class="wpcpm-ui-intro">The active mentors have places for every student in the next six months, the registrations in review included.</p></div><section ' ),
+	ct_has( $cv_on['view none'], '</ul><div role="status"><span class="wpcpm-status wpcpm-status--green">Covered</span><p class="wpcpm-ui-intro">The active mentors have places for every student who needs one in the next six months, the registrations in review included.</p></div><section ' ),
 	strpos( implode( '', $cv_on ), 'wpcpm-timeline-outlook' ),
 	// Today's outlook put its word in bold; the chart's tooltips keep their own bold month names.
 	strpos( implode( '', $cv_on ), '<p><strong>' ),
@@ -641,6 +735,93 @@ ck( 'on, with nothing ahead the intakes say so in today\'s words as the parts\' 
 	substr( $cv_on['view unread'], (int) strpos( $cv_on['view unread'], '</header>' ) ),
 ), array( true, false, false, '</header><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Nothing to show yet: the students sync has not read the Students table.</p></div>' ) );
 
+// The mentors as they are, drawn (1.123.183).
+$cv_s     = $cv_on['view mentors'];
+$cv_stat  = static function ( $html ) {
+	preg_match_all( '#stats__label">([^<]*)</span><span class="wpcpm-timeline-stats__value">([^<]*).*?stats__note">([^<]*)<#', $html, $m, PREG_SET_ORDER );
+	return array_map( static function ( $one ) { return array_slice( $one, 1 ); }, $m );
+};
+ck( 'the four figures: the mentors and how many are sponsored, this month\'s places with the free ones and the mentors who are full, and the mentors to recruit with the widest gap and its month, or that there are enough', array( $cv_stat( $cv_s ), array_slice( $cv_stat( $cv_on['view none'] ), 1 ) ), array(
+	array( array( 'Starting in the next 6 months', '8', '4 confirmed, 4 in review' ), array( 'Active mentors', '4', '2 sponsored' ), array( 'Mentor places', '8', '3 free now, 2 mentors full' ), array( 'Mentors to recruit', '2', '6 places short in February 2027' ) ),
+	array( array( 'Active mentors', '4', '0 sponsored' ), array( 'Mentor places', '12', '12 free now, 0 mentors full' ), array( 'Mentors to recruit', '0', 'Enough places for the next 6 months' ) ),
+) );
+// The month with the widest gap is not the one with the most students: March has 9 and is 4 short, February 8 and 6 short.
+ck( 'the gap, its month, and how many months are short or tight', array_intersect_key( $ct_steps['summary'], array_flip( array( 'peak_month', 'gap', 'gap_month', 'short_months', 'tight_months' ) ) ), array( 'peak_month' => '2027-03', 'gap' => 6, 'gap_month' => '2027-02', 'short_months' => $ct_steps['summary']['short_months'], 'tight_months' => $ct_steps['summary']['tight_months'] ) );
+ck( 'the months counted are those of the next six whose state is short, and those not covered', array( $ct_steps['summary']['short_months'], $ct_steps['summary']['tight_months'] ), array(
+	count( array_filter( array_slice( $ct_steps['months'], 0, 6 ), static function ( $m ) { return 'short' === $m['state']; } ) ),
+	count( array_filter( array_slice( $ct_steps['months'], 0, 6 ), static function ( $m ) { return 'ok' !== $m['state']; } ) ),
+) );
+$cv_one = static function ( array $report, array $summary ) { return draw_page( array_replace_recursive( $report, array( 'summary' => $summary ) ) ); };
+ck( 'a shortage of one month alone is said of that month', array(
+	ct_has( $cv_one( $short_report, array( 'short_months' => 1 ) ), '>In February 2027 the confirmed students alone need more places than the mentors have.<' ),
+	ct_has( $cv_one( $report, array( 'tight_months' => 1 ) ), '>The confirmed students fit. In February 2027 the registrations in review would need more places: 1 more mentor covers them.<' ),
+), array( true, true ) );
+ck( 'one place short is one', $cv_stat( $cv_one( $short_report, array( 'gap' => 1, 'gap_month' => '2027-02' ) ) )[3][2], '1 place short in February 2027' );
+ck( 'one full mentor is one', $cv_stat( draw_page( array( 'read' => 1 ) + WPCPM_Cohort_Timeline::compute( array(), 0, 3, $today, 12, array( tmentor( 1, 1 ), tmentor( 2 ) ) ) ) )[2][2], '2 free now, 1 mentor full' );
+
+// The places line: a run of months with the same places is one piece of it, as wide as its months, at its number; where the
+// number changes the next piece begins with the step. The scale's top is 10.
+$cv_line = static function ( $html ) {
+	preg_match_all( '#<span class="wpcpm-timeline__places-run( wpcpm-timeline__places-run--(?:up|down))?" style="grid-column: span (\d+); bottom: ([\d.]+)%; --wpcpm-timeline-step: ([\d.]+)%;"></span>#', $html, $m, PREG_SET_ORDER );
+	return array_map( static function ( $one ) { return array( strstr( $one[1], '--' ) ?: '', (int) $one[2], $one[3], $one[4] ); }, $m );
+};
+ck( 'the places line steps where the number changes: 8 for November to January, 2 in February, 5 in March, 8 again from April; its words at the end are the last month\'s', array( $ct_steps['summary']['places'], array_values( array_column( $ct_steps['months'], 'places' ) ), $cv_line( $cv_s ), ct_has( $cv_s, '<span class="wpcpm-timeline__places-label" style="bottom: 80%;">8 places</span>' ) ), array(
+	8,
+	array( 8, 8, 8, 2, 5, 8, 8, 8, 8, 8, 8, 8 ),
+	array( array( '', 3, '80', '0' ), array( '--down', 1, '20', '60' ), array( '--up', 1, '20', '30' ), array( '--up', 7, '50', '30' ) ),
+	true,
+) );
+ck( 'and is one straight piece over the twelve months while it does not change', array( $cv_line( $cv_t ), $cv_line( $cv_on['view none'] ) ), array( array( array( '', 12, '60', '0' ) ), array( array( '', 12, '80', '0' ) ) ) );
+ck( 'the scale reaches the month with the most places, though this month has few', $cv_line( draw_page( array( 'read' => 1 ) + WPCPM_Cohort_Timeline::compute( array(), 0, 3, $today, 12, array( tmentor( 9, 0, array( tdays( '2026-11-01', '2026-11-30' ) ) ) ) ) ) ), array( array( '', 1, '0', '0' ), array( '--up', 11, '0', '90' ) ) );
+ck( 'the legend and the chart\'s name say the fewest and the most places when they change, and the one number when they do not', array(
+	ct_has( $cv_s, '</span>Mentor places (2 to 8)</li>' ),
+	ct_has( $cv_s, '>Students on the program for the next 12 months against the mentor places, 2 to 8. The month table holds every number.</figcaption>' ),
+	ct_has( $cv_t, '</span>Mentor places (6)</li>' ),
+	ct_has( $cv_t, '>Students on the program for the next 12 months against 6 mentor places. The month table holds every number.</figcaption>' ),
+), array( true, true, true, true ) );
+ck( 'a month with mentors away says how many: in the tooltip, in the spoken line and in the month table, and no other month does', array(
+	ct_has( $cv_s, ' starting, 0 finishing, 2 places, 6 short, 2 mentors away."' ),
+	ct_has( $cv_s, '<span>2 places, 6 short</span><span>2 mentors away</span></span></li>' ),
+	ct_has( $cv_s, '<span>5 places, 4 short</span><span>1 mentor away</span></span></li>' ),
+	substr_count( strstr( $cv_s, 'How these numbers are made', true ), 'away' ),
+	ct_has( $cv_on['view mentors months'], 'data-label="Places">2 <span class="wpcpm-ui-cell__sub">2 mentors away</span></td>' ),
+	ct_has( $cv_on['view mentors months'], 'data-label="Places">5 <span class="wpcpm-ui-cell__sub">1 mentor away</span></td>' ),
+	substr_count( $cv_on['view mentors months'], 'mentors away</span>' ) + substr_count( $cv_on['view mentors months'], 'mentor away</span>' ),
+), array( true, true, true, 4, true, true, 2 ) );
+
+// How the numbers are made, in the order the page gives them.
+$cv_notes = static function ( $html ) {
+	preg_match( '#<ul>((?:<li>(?:(?!</?ul>).)*</li>)+)</ul></div></details></aside>#s', $html, $m );
+	return explode( '|', html_entity_decode( strip_tags( str_replace( '</li><li>', '|', $m[1] ?? '' ) ), ENT_QUOTES ) );
+};
+ck( 'how the numbers are made: how places are counted, how many have not said a number, what is free and full, the mentors to recruit, and the students who wait for graduation', array_slice( $cv_notes( $cv_s ), 0, 6 ), array(
+	'Places are how many students each active mentor can take at a time, added up. A mentor away for more than half of a month gives none that month. The site cannot know who will join or leave, so every month counts today\'s mentors.',
+	'A mentor who has not said a number counts as 3 students. Not said yet by 1 of 4 active mentors. Change students per mentor',
+	'Free now is what is left of this month\'s places after the students each mentor has today. The month table sets all places against all students, so it can show fewer free places.',
+	'A mentor with no place left is full. A mentor who is away this month, or takes no students for now, is counted as full too.',
+	'Mentors to recruit cover the widest gap between students and places in the next six months, at 3 students each.',
+	'2 students only wait for graduation. They need no mentor place and are not counted. Open Pending graduation',
+) );
+ck( 'nobody waiting for graduation is no note, and the Administrators and the mentors with no account are left out of nothing any more', array( count( preg_grep( '/graduation/', $cv_notes( $cv_t ) ) ), strpos( implode( '', $cv_on ), 'Administrators who also mentor' ) ), array( 0, false ) );
+$cv_grad = static function () use ( $ct_steps ) { return preg_match( '#are not counted\. <a href="([^"]*)">Open Pending graduation</a></li>#', draw_page( $ct_steps ), $m ) ? html_entity_decode( $m[1] ) : ''; };
+$cv_both = static function ( $of ) { $off = $of(); WPCPM_People::$on = true; $on = $of(); WPCPM_People::$on = false; return array( $off, $on ); };
+ck( 'the note\'s link opens the students it counts, on the list of the mode', $cv_both( $cv_grad ), array( 'https://example.test/wp-admin/students?wpcpm_student_status=Pending+graduation', 'https://example.test/administrator-dashboard/?wpcpm_view=students&show=pending' ) );
+
+// The mentors on the way, under the outlook.
+$cv_way = static function ( array $coming ) use ( $ct_steps ) {
+	return static function () use ( $ct_steps, $coming ) { return preg_match( '#</div><p class="wpcpm-ui-intro wpcpm-timeline-coming">(.*?)</p><section #', draw_page( array( 'coming' => $coming ) + $ct_steps ), $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; };
+};
+ck( 'the mentors on the way: who takes the course and how many applications wait, each a link to its list, who waits to be made active, and that no place is counted for them', $cv_both( $cv_way( $ct_steps['coming'] ) ), array(
+	'Mentors on the way: <a href="https://example.test/wp-admin/mentors?queue=selected">19 applicants take the mentors\' course</a> and <a href="https://example.test/wp-admin/mentors?queue=waiting">2 applications wait for a decision</a>. 1 applicant has completed the course and waits to be made active. No places are counted for them.',
+	'Mentors on the way: <a href="https://example.test/administrator-dashboard/?wpcpm_view=mentor-applications&show=course">19 applicants take the mentors\' course</a> and <a href="https://example.test/administrator-dashboard/?wpcpm_view=mentor-applications&show=needs">2 applications wait for a decision</a>. 1 applicant has completed the course and waits to be made active. No places are counted for them.',
+) );
+ck( 'with none of one kind only the other is named, and with nobody on the way there is no line', array( $cv_way( array( 'course' => 1, 'done' => 0, 'waiting' => 0 ) )(), $cv_way( array( 'course' => 0, 'done' => 0, 'waiting' => 1 ) )(), $cv_way( array( 'course' => 0, 'done' => 0, 'waiting' => 0 ) )(), strpos( $cv_t, 'Mentors on the way' ) ), array(
+	'Mentors on the way: <a href="https://example.test/wp-admin/mentors?queue=selected">1 applicant takes the mentors\' course</a>. No places are counted for them.',
+	'Mentors on the way: <a href="https://example.test/wp-admin/mentors?queue=waiting">1 application waits for a decision</a>. No places are counted for them.',
+	'',
+	false,
+) );
+
 // No part outside the switch: the dashboard's root prints `wpcpm-ui-on` around the view while it is on, as the
 // Administrator Dashboard's suite's parts_outside_switch() walks it.
 $cv_outside = static function ( $html ) use ( $cv_doc ) {
@@ -667,6 +848,85 @@ $cv_outside = static function ( $html ) use ( $cv_doc ) {
 	return array( array_values( array_unique( $outside ) ), $all > 0 );
 };
 ck( 'on, inside the dashboard\'s root every part of the view is under the switch\'s class', array_map( static function ( $html ) use ( $cv_outside ) { return $cv_outside( '<div class="wpcpm-dashboard wpcpm-administrator wpcpm-ui-on">' . $html . '</div>' ); }, $cv_on ), array_fill_keys( array_keys( $cv_on ), array( array(), true ) ) );
+
+// ---------------------------------------------------------------------------------------------
+// What the site is read for (`read()` and `report()`), last, since the stand-ins below are its alone.
+// ---------------------------------------------------------------------------------------------
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-days-away.php';
+function _prime_post_caches( $ids, $terms = true, $meta = true ) { $GLOBALS['primed'][] = array( 'posts', array_values( $ids ) ); }
+function cache_users( $ids ) { $GLOBALS['primed'][] = array( 'users', array_values( $ids ) ); }
+function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['places_said'][ $id ] ?? ''; }
+class WPCPM_Institutions_Index { public static function rows() { return $GLOBALS['schools']; } }
+class WPCPM_Test_Institutions { public static function test_ids() { return array( 'recTESTSCHOOL0001' ); } }
+class WPCPM_Mentors_Sync {
+	public static function is_record_id( $id ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', (string) $id ); }
+	public static function tracked_statuses() { return array( 'active' => array( 'In Sensei', 'Paused', 'Pending graduation' ) ); }
+	public static function sponsorship() { return $GLOBALS['sponsorship']; }
+}
+class WPCPM_Mentor_Records { const ACTIVE = 'active'; const META_PLACES = '_wpcpm_mrec_places'; }
+class WPCPM_People_Views { public static function list_view(): array { return $GLOBALS['list_view']; } }
+class WPCPM_Mentors_Dashboard { public static function mentees_copy( $user_id ) { return $GLOBALS['mentees'][ $user_id ] ?? array(); } }
+class WPCPM_Mentor_Availability {
+	public static function get( $user_id ) { return array( 'blocked' => $GLOBALS['blocked'][ $user_id ] ?? array() ); }
+	public static function date_string( $value ) { return WPCPM_Cohort_Timeline::day( $value ); }
+}
+class WPCPM_Settings { public static function get_value( $key, $default = '' ) { return 'students_per_mentor' === $key ? 4 : $default; } }
+class WPCPM_Mentor_Application {
+	const STATE_SELECTED = 'selected';
+	public static function open_states() { return array( 'new', 'held', 'info', 'second' ); }
+	public static function listed( array $states ) { return array_values( array_filter( $GLOBALS['applications'], static function ( $post ) use ( $states ) { return in_array( $post->state, $states, true ); } ) ); }
+	public static function count_listed( array $states ) { return count( self::listed( $states ) ); }
+	public static function course_shows( WP_Post $post ): bool { return ! empty( $post->shows ); }
+}
+$rd_list = static function ( $read, array $rows ) { return array( 'v' => WPCPM_Roster_Index::VERSION, 'read' => $read, 'rows' => $rows ); };
+$rd_row  = static function ( $id, $status ) { return array( 'record_id' => $id, 'status' => $status, 'start' => '2026-09-01', 'end' => '2027-01-31', 'has_mentor' => true, 'reports' => array() ); };
+$GLOBALS['schools'] = array( 'recSCHOOLEXAMPLEA' => array( 'name' => 'Example A' ), 'recSCHOOLEXAMPLEB' => array( 'name' => 'Example B' ), 'recSCHOOLEXAMPLEC' => array( 'name' => 'Example C' ), 'recTESTSCHOOL0001' => array( 'name' => 'Example Test' ) );
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEA'] = $rd_list( 3000, array( $rd_row( 'recSTUDENT0000001', 'In Sensei' ), $rd_row( 'recSTUDENT0000002', 'Pending graduation' ) ) );
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEB'] = $rd_list( 2000, array( $rd_row( 'recSTUDENT0000003', 'Paused' ) ) );
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEC'] = $rd_list( 1000, array() );
+$GLOBALS['opts']['wpcpm_roster_recTESTSCHOOL0001'] = $rd_list( 500, array( $rd_row( 'recSTUDENT0000009', 'In Sensei' ) ) );
+
+// Six mentors: one who has said 2 and is away, one Administrator with an account, one with no account who said 0, one
+// inactive, one who has not said, and one whose only current students do not count.
+$rd_mentor = static function ( $key, $post, $user, $state = 'active' ) { return array( 'key' => $key, 'post_id' => $post, 'user_id' => $user, 'name' => 'Example', 'email' => '', 'state' => $state, 'country' => '', 'since' => '' ); };
+$rd_has    = static function ( $mentor, $state, $school = 'recSCHOOLEXAMPLEA' ) { return array( 'mentor' => $mentor, 'state' => $state, 'institution' => $school ); };
+$GLOBALS['list_view'] = array(
+	'mentors'     => array( 'mA' => $rd_mentor( 'mA', 11, 21 ), 'mB' => $rd_mentor( 'mB', 12, 22 ), 'mC' => $rd_mentor( 'mC', 13, 0 ), 'mD' => $rd_mentor( 'mD', 14, 24, 'inactive' ), 'mE' => $rd_mentor( 'mE', 15, 25 ) ),
+	'enrollments' => array( $rd_has( 'mA', 'enrolled' ), $rd_has( ' mA ', 'paused' ), $rd_has( 'mA', 'pending' ), $rd_has( 'mA', 'graduated' ), $rd_has( 'mB', 'registered' ), $rd_has( 'mD', 'enrolled' ), $rd_has( 'mE', 'pending' ), $rd_has( 'mE', 'enrolled', 'recTESTSCHOOL0001' ), $rd_has( '', 'enrolled' ) ),
+);
+$GLOBALS['places_said']  = array( 11 => '2', 13 => '0', 14 => '9' );
+$GLOBALS['blocked']      = array( 21 => array( '2026-12-02', '2026-12-01', '2026-12-24' ), 24 => array( '2026-12-01' ) );
+$GLOBALS['sponsorship']  = array( 'mB' => array( 'sponsored' => true ), 'mC' => array( 'sponsored' => false ), 'mD' => array( 'sponsored' => true ) );
+$rd_app                  = static function ( $state, $shows = false ) { $post = new WP_Post(); $post->state = $state; $post->shows = $shows; return $post; };
+$GLOBALS['applications'] = array( $rd_app( 'new' ), $rd_app( 'held' ), $rd_app( 'selected' ), $rd_app( 'selected', true ), $rd_app( 'selected' ), $rd_app( 'active', true ), $rd_app( 'declined' ) );
+$GLOBALS['primed']       = array();
+WPCPM_People::$on        = true;
+$rd = WPCPM_Cohort_Timeline::read();
+ck( 'read(): every active mentor, those with no account and the Administrators among them, and no inactive one: what each said, the students they have now, the days away and whether they are sponsored', $rd['mentors'], array(
+	array( 'places' => 2, 'now' => 2, 'away' => array( array( 'first' => '2026-12-01', 'last' => '2026-12-02' ), array( 'first' => '2026-12-24', 'last' => '2026-12-24' ) ), 'sponsored' => false ),
+	array( 'places' => null, 'now' => 1, 'away' => array(), 'sponsored' => true ),
+	array( 'places' => 0, 'now' => 0, 'away' => array(), 'sponsored' => false ),
+	array( 'places' => null, 'now' => 0, 'away' => array(), 'sponsored' => false ),
+) );
+ck( 'read(): the records and the accounts of the active ones are fetched in one go each, before they are read', $GLOBALS['primed'], array( array( 'posts', array( 11, 12, 13, 15 ) ), array( 'users', array( 21, 22, 25 ) ) ) );
+ck( 'read(): the date is the oldest list\'s with students on it: neither an empty list\'s nor a test institution\'s', $rd['read'], 2000 );
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEA']['rows'] = array();
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEB']['rows'] = array();
+ck( 'read(): while no list holds a student it is the oldest of them all, so the page does not say that nothing was read', WPCPM_Cohort_Timeline::read()['read'], 1000 );
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEA']['rows'] = array( $rd_row( 'recSTUDENT0000001', 'In Sensei' ), $rd_row( 'recSTUDENT0000002', 'Pending graduation' ) );
+$GLOBALS['opts']['wpcpm_roster_recSCHOOLEXAMPLEB']['rows'] = array( $rd_row( 'recSTUDENT0000003', 'Paused' ) );
+$rd_report = WPCPM_Cohort_Timeline::report();
+ck( 'report(): the four mentors, 2 and 0 and twice the setting\'s 4, for the two students who need a place; the one who waits for graduation is apart', array( $rd_report['mentors'], $rd_report['places'], $rd_report['months'][0]['total'], $rd_report['summary']['graduating'], $rd_report['summary']['free'], $rd_report['summary']['full'], $rd_report['summary']['sponsored'], $rd_report['summary']['unsaid'], $rd_report['read'] ), array( 4, 10, 2, 1, 7, 2, 1, 2, 2000 ) );
+ck( 'report(): the mentors on the way: who takes the course, whose course shows as completed, and the applications that wait for a decision', $rd_report['coming'], array( 'course' => 3, 'done' => 1, 'waiting' => 2 ) );
+
+// While the copies hold the record: the accounts' own lists, and no number from anybody.
+WPCPM_People::$on          = false;
+$GLOBALS['copied_mentors'] = array( $rd_mentor( 'recMENTOR00000001', 0, 21 ), $rd_mentor( 'recMENTOR00000002', 0, 22, 'inactive' ) );
+$GLOBALS['mentees']        = array( 21 => array( array( 'status' => 'In Sensei', 'is_past' => false, 'institution' => 'Example A' ), array( 'status' => 'Pending graduation', 'is_past' => false, 'institution' => 'Example A' ), array( 'status' => 'Graduate', 'is_past' => true, 'institution' => 'Example A' ), array( 'status' => 'In Sensei', 'is_past' => false, 'institution' => 'Example Test' ) ) );
+$GLOBALS['places_said'][0] = '7';
+ck( 'read(), while the copies hold the record: the active mentors\' accounts, the students on each one\'s list by the same rules, and no number', WPCPM_Cohort_Timeline::read()['mentors'], array( array( 'places' => null, 'now' => 1, 'away' => array( array( 'first' => '2026-12-01', 'last' => '2026-12-02' ), array( 'first' => '2026-12-24', 'last' => '2026-12-24' ) ), 'sponsored' => false ) ) );
 
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.

@@ -2232,6 +2232,7 @@ final class WPCPM_Administrators_Cards {
 		$rows     = array();
 		$quiet    = 0;
 		$read     = 0;
+		$read_any = 0;
 		// Read once: a test institution's row is listed in place and its figures stay out of every total.
 		$tests = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
 
@@ -2243,11 +2244,18 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		foreach ( WPCPM_Institutions_Index::rows() as $record => $institution ) {
-			$record   = (string) $record;
-			$counted  = ! isset( $tests[ $record ] );
-			$envelope = WPCPM_Roster_Index::read( $record );
-			$roster   = isset( $envelope['rows'] ) && is_array( $envelope['rows'] ) ? $envelope['rows'] : array();
+			$record    = (string) $record;
+			$counted   = ! isset( $tests[ $record ] );
+			$envelope  = WPCPM_Roster_Index::read( $record );
+			$roster    = isset( $envelope['rows'] ) && is_array( $envelope['rows'] ) ? $envelope['rows'] : array();
+			$this_read = isset( $envelope['read'] ) ? (int) $envelope['read'] : 0;
 
+			if ( $counted && $this_read > 0 ) {
+				$read_any = 0 === $read_any ? $this_read : min( $read_any, $this_read );
+			}
+
+			// An empty list says nothing about the numbers, so its time counts only while every list is empty, as on
+			// the cohort timeline.
 			if ( empty( $roster ) ) {
 				continue;
 			}
@@ -2256,8 +2264,6 @@ final class WPCPM_Administrators_Cards {
 			// supposed to answer how stale the numbers on this page might be, and the newest
 			// roster hides exactly the institution that answer is about - the one nobody has
 			// synced in a while.
-			$this_read = isset( $envelope['read'] ) ? (int) $envelope['read'] : 0;
-
 			if ( $counted && $this_read > 0 && ( 0 === $read || $this_read < $read ) ) {
 				$read = $this_read;
 			}
@@ -2383,7 +2389,7 @@ final class WPCPM_Administrators_Cards {
 			'finished' => $finished,
 			'rows'     => $rows,
 			'quiet'    => $quiet,
-			'read'     => $read,
+			'read'     => $read > 0 ? $read : $read_any,
 			'semester' => $semester,
 		);
 	}

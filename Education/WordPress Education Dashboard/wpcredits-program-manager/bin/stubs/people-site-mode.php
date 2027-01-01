@@ -143,6 +143,7 @@ function wp_safe_remote_request( $url, $args = array() ) { return wp_remote_requ
 
 
 function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+function cache_users( $ids ) {}
 function update_meta_cache( $type, $ids ) {}
 function clean_post_cache( $id ) {}
 function wp_cache_get_last_changed( $group ) { return '1'; }

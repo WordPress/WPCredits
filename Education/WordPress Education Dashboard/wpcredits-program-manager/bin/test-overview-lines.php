@@ -117,14 +117,15 @@ ck( 'a list that was not made yet says nothing', line( array( 'quiet_students' =
 
 /* The cohorts. */
 $cohorts = static function ( array $summary ) {
-	return array( 'cohort_timeline' => array( 'read' => 1, 'months' => array( '2027-03' => array() ), 'summary' => $summary + array( 'first_short' => '', 'first_tight' => '', 'recruit_confirmed' => 0 ) ) );
+	return array( 'cohort_timeline' => array( 'read' => 1, 'months' => array( '2027-03' => array() ), 'summary' => $summary + array( 'first_short' => '', 'first_tight' => '', 'recruit' => 0, 'recruit_confirmed' => 0 ) ) );
 };
 ck( 'mentors who cover every month are no line', line( $cohorts( array() ) ), null );
 ck( 'a month that is only tight is one, as early as the timeline knows it, so there is time to find somebody; the sentence says it is about mentors, as the timeline\'s heading does there', line( $cohorts( array( 'first_tight' => '2027-03' ) ) ), array( 'key' => 'cohort-timeline', 'id' => 'wpcpm-cohort-timeline', 'words' => "Mentors run out of places from March\u{00A0}2027 if the registrations in review are placed.", 'href' => 'https://example.org/admin/?wpcpm_view=cohort-timeline', 'link' => 'Open Cohort timeline', 'context' => '', 'tag' => null ) );
-ck( 'never both: with a short month the line says the shortage, though an earlier month is tight', array_column( WPCPM_Overview_Lines::lines( $cohorts( array( 'first_tight' => '2027-01', 'first_short' => '2027-03', 'recruit_confirmed' => 2 ) ), array() ), 'words' ), array( "2 more mentors are needed by March\u{00A0}2027." ) );
-ck( 'one more mentor', line( $cohorts( array( 'first_short' => '2027-03', 'recruit_confirmed' => 1 ) ) ), array( 'key' => 'cohort-timeline', 'id' => 'wpcpm-cohort-timeline', 'words' => "1 more mentor is needed by March\u{00A0}2027.", 'href' => 'https://example.org/admin/?wpcpm_view=cohort-timeline', 'link' => 'Open Cohort timeline', 'context' => '', 'tag' => null ) );
-ck( 'many more', words( $cohorts( array( 'first_short' => '2027-03', 'recruit_confirmed' => 12 ) ) ), "12 more mentors are needed by March\u{00A0}2027." );
-ck( 'a short month always asks for one, as the timeline says it', words( $cohorts( array( 'first_short' => '2027-03' ) ) ), "1 more mentor is needed by March\u{00A0}2027." );
+ck( 'never both: with a short month the line says the shortage, though an earlier month is tight', array_column( WPCPM_Overview_Lines::lines( $cohorts( array( 'first_tight' => '2027-01', 'first_short' => '2027-03', 'recruit' => 2 ) ), array() ), 'words' ), array( "Mentors run out of places from March\u{00A0}2027: 2 more mentors are needed." ) );
+ck( 'one more mentor', line( $cohorts( array( 'first_short' => '2027-03', 'recruit' => 1 ) ) ), array( 'key' => 'cohort-timeline', 'id' => 'wpcpm-cohort-timeline', 'words' => "Mentors run out of places from March\u{00A0}2027: 1 more mentor is needed.", 'href' => 'https://example.org/admin/?wpcpm_view=cohort-timeline', 'link' => 'Open Cohort timeline', 'context' => '', 'tag' => null ) );
+ck( 'many more, and the number is the one under Mentors to recruit on the timeline, the registrations in review among the students', words( $cohorts( array( 'first_short' => '2027-03', 'recruit_confirmed' => 7, 'recruit' => 12 ) ) ), "Mentors run out of places from March\u{00A0}2027: 12 more mentors are needed." );
+ck( 'one month alone is said of that month', array( words( $cohorts( array( 'first_short' => '2027-03', 'short_months' => 1, 'recruit' => 4 ) ) ), words( $cohorts( array( 'first_tight' => '2027-03', 'tight_months' => 1 ) ) ) ), array( "In March\u{00A0}2027 there are more students than mentor places: 4 more mentors are needed.", "In March\u{00A0}2027 there are more students than mentor places if the registrations in review are placed." ) );
+ck( 'a short month always asks for one, as the timeline says it', words( $cohorts( array( 'first_short' => '2027-03' ) ) ), "Mentors run out of places from March\u{00A0}2027: 1 more mentor is needed." );
 ck( 'a roster that was never read says nothing, short or tight', array( line( array( 'cohort_timeline' => array( 'read' => 0, 'months' => array( '2027-03' => array() ), 'summary' => array( 'first_short' => '2027-03', 'first_tight' => '', 'recruit_confirmed' => 3 ) ) ) ), line( array( 'cohort_timeline' => array( 'read' => 0, 'months' => array( '2027-03' => array() ), 'summary' => array( 'first_short' => '', 'first_tight' => '2027-03', 'recruit_confirmed' => 0 ) ) ) ) ), array( null, null ) );
 
 /* The sponsors' three. */
@@ -166,7 +167,7 @@ ck( 'no freeze is no line', line( array( 'frozen' => '' ) ), null );
 ck( 'beside it the emails and codes have an anchor of their own, so no two lines share one', array_column( WPCPM_Overview_Lines::lines( $freeze + $mails( 1, 0, 0 ), $nobody ), 'id' ), array( 'wpcpm-people-move', 'wpcpm-emails-codes' ) );
 
 /* All of them, and a choice. */
-$all = $quiet( 3 ) + $cohorts( array( 'first_short' => '2027-03', 'recruit_confirmed' => 2 ) ) + array( 'offers_low' => rows( 1 ), 'interests' => rows( 1 ), 'tiers_ending' => rows( 1 ), 'health' => array( 'tasks' => 1, 'state' => '1 scheduled task needs a look' ) ) + $mails( 1, 0, 0 );
+$all = $quiet( 3 ) + $cohorts( array( 'first_short' => '2027-03', 'recruit' => 2 ) ) + array( 'offers_low' => rows( 1 ), 'interests' => rows( 1 ), 'tiers_ending' => rows( 1 ), 'health' => array( 'tasks' => 1, 'state' => '1 scheduled task needs a look' ) ) + $mails( 1, 0, 0 );
 $lines = WPCPM_Overview_Lines::lines( $all, $nobody );
 ck( 'the lines in their order: students, mentors, sponsors, the site itself', array_column( $lines, 'key' ), array( 'quiet-students', 'cohort-timeline', 'offers-low', 'interests', 'tiers-ending', 'health', 'emails-codes' ) );
 ck( 'what is red stands first, and the rest keep their order: a failed storage test over everything, a task whose last run failed where it was', array(

@@ -734,6 +734,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-wporg-profile.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-profile.php';
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-places.php';
 
 // ------------------------------------------------------------------ what the view reads of WordPress and the parts
 define( 'DAY_IN_SECONDS', 86400 );
@@ -1358,7 +1360,7 @@ if ( class_exists( 'WPCPM_Mentor_Card' ) ) {
 		preg_match( '/WPCPM_Mentor_Assigned|WPCPM_People_Accounts|wpcpm_mentees_owed|wpcpm_mentees_told/', $code ),
 	) );
 	ck( 'two forms of its own, the details form and the note form, and no button of its own: the button is the part\'s', array( 2, 0 ), array( substr_count( $code, '<form' ), substr_count( strtolower( $code ), '<button' ) ) );
-	ck( 'the posted names the card reads are the seven of the form and their drawn values, the key and the direction of a decision, and the record\'s other fields are never read from a post', array( array( 'country', 'expertise', 'hours', 'key', 'languages', 'sponsor', 'sponsor_list', 'sponsored', 'to', 'was_' ), 0 ), array(
+	ck( 'the posted names the card reads are the eight of the form and their drawn values, the key and the direction of a decision, and the record\'s other fields are never read from a post', array( array( 'country', 'expertise', 'hours', 'key', 'languages', 'places', 'sponsor', 'sponsor_list', 'sponsored', 'to', 'was_' ), 0 ), array(
 		( static function () use ( $code ) {
 			preg_match_all( '/WPCPM_Request::posted_(?:text|names|list)\(\s*\'([a-z_]+)\'|self::posted_names\(\s*\'([a-z_]+)\'/', $code, $m );
 			$names = array_unique( array_filter( array_merge( $m[1], $m[2] ) ) );
@@ -1436,7 +1438,7 @@ ck(
 	true
 );
 ck(
-	'the table: fourteen rows in order, each label a row header',
+	'the table: fifteen rows in order, each label a row header',
 	array( kv_rows( $site ), substr_count( $site, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--token" role="cell"><a href="mailto:padure@example.org">padure@example.org</a></td>#', $site ) ),
 	array(
 		array(
@@ -1446,6 +1448,7 @@ ck(
 			array( 'Languages', 'Română, English' ),
 			array( 'Expertise', 'Core, Polyglots' ),
 			array( 'Available hours per week', '4' ),
+			array( 'Students they can take', 'Not said' ),
 			array( 'Sponsored', 'Yes' ),
 			array( 'Sponsor', 'Firma Przykład' ),
 			array( 'Looking for a sponsor', 'Not recorded' ),
@@ -1455,11 +1458,11 @@ ck(
 			array( 'Invitation sent', 'Never' ),
 			array( 'Mentor key', $m1 ),
 		),
-		14,
+		15,
 		true,
 	)
 );
-ck( 'the value of a row the record leaves empty is "Not recorded", and of a mentor never seen "Not on record", both muted, and nothing else is muted', array( substr_count( $site, 'wpcpm-ui-cell--empty' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not recorded</td>#', $site ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not on record</td>#', $site ) ), array( 2, true, true ) );
+ck( 'the value of a row the record leaves empty is "Not recorded", of a mentor never seen "Not on record", and of one who has not said how many students they can take "Not said", all three muted, and nothing else is muted', array( substr_count( $site, 'wpcpm-ui-cell--empty' ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not recorded</td>#', $site ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not on record</td>#', $site ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty" role="cell">Not said</td>#', $site ) ), array( 3, true, true, true ) );
 ck( 'four links in the table: the address opens the reader\'s mail, the username the WordPress.org profile, the application\'s reference the application, and the Mentor Report Card opens as this mentor; the heading is no link', array( 1 === preg_match( '#<table.*?</table>#s', $site, $table ) ? array( substr_count( $table[0], '<a ' ), false !== strpos( html_entity_decode( $table[0] ), '<a href="https://example.org/administrator-dashboard/?wpcpm_view=mentor-applications&wpcpm_mentor_applications_one=901">MAPP-2026-0001</a>' ), false !== strpos( $table[0], '<a href="https://example.org/mentor-report-card/?wpcpm_mentor=' . (int) WPCPM_People::mentor( $m1, WPCPM_People::SOURCE_RECORD )['user_id'] . '">Open the Mentor Report Card</a>' ) ) : array(), 0 === preg_match( '#<h2[^>]*><a #', $site ) ), array( array( 4, true, true ), true ) );
 $GLOBALS['gate_open'] = false;
 $shut_card            = kv_rows( draw( $m1 ) );
@@ -1538,7 +1541,7 @@ ck(
 		'<a href="mailto:odd%3Fname%2Btag@example.org">odd?name+tag@example.org</a>. The record has another one: padure@example.org',
 	)
 );
-ck( 'with no start, no "Since" in the facts; the empty rows say "Not recorded", and what is not known of the account in its own words; an empty list of students says so', array( false === strpos( $two, 'Since' ), array_column( kv_rows( $two ), 1 ), null !== $two_folds[0] ? $two_folds[0]['second'] : null, null !== $two_folds[0] ? $two_folds[0]['body'] : null ), array( true, array_merge( array( 'zdzblo@example.org' ), array_fill( 0, 9, 'Not recorded' ), array( 'Open the Mentor Report Card', 'Not on record', 'Never', $m2 ) ), '0 current students', '<p class="wpcpm-ui-list__empty">No student has this mentor.</p>' ) );
+ck( 'with no start, no "Since" in the facts; the empty rows say "Not recorded", and what is not known of the account in its own words; an empty list of students says so', array( false === strpos( $two, 'Since' ), array_column( kv_rows( $two ), 1 ), null !== $two_folds[0] ? $two_folds[0]['second'] : null, null !== $two_folds[0] ? $two_folds[0]['body'] : null ), array( true, array_merge( array( 'zdzblo@example.org' ), array_fill( 0, 5, 'Not recorded' ), array( 'Not said' ), array_fill( 0, 4, 'Not recorded' ), array( 'Open the Mentor Report Card', 'Not on record', 'Never', $m2 ) ), '0 current students', '<p class="wpcpm-ui-list__empty">No student has this mentor.</p>' ) );
 $two_rows = null !== $two_folds[1] ? list_rows( $two_folds[1]['body'] ) : array();
 ck( 'fifty history rows, the latest first (Entry 51 to Entry 2), and the oldest not drawn', array( count( $two_rows ), $two_rows[0]['name'] ?? '', $two_rows[49]['name'] ?? '', false === strpos( $two, 'Entry 1.' ) ), array( 50, 'Entry 51.', 'Entry 2.', true ) );
 ck( 'and the muted line "Showing the latest 50." right after the list, once', array( substr_count( $two, 'Showing the latest 50.' ), null !== $two_folds[1] && 1 === preg_match( '#</ul><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Showing the latest 50\.</p>$#', $two_folds[1]['body'] ) ), array( 1, true ) );
@@ -1927,7 +1930,7 @@ ck( 'the languages and the expertise each stand in a closed fold whose line name
 	false !== strpos( $site_now, 'data-wpcpm-ticks-words>English, Română</span>' ),
 	false !== strpos( $site_now, 'data-wpcpm-ticks-words>Core, Polyglots</span>' ),
 ), array( 2, true, true ) );
-ck( 'the ids of the fields end in the mentor\'s key', array( 'country', 'languages', 'expertise', 'hours', 'sponsored', 'sponsor', 'sponsor-list' ) === array_values( array_filter( array( 'country', 'languages', 'expertise', 'hours', 'sponsored', 'sponsor', 'sponsor-list' ), static function ( $f ) use ( $site_now, $m1 ) { return false !== strpos( $site_now, 'id="wpcpm-mrec-' . $f . '-' . $m1 ); } ) ), true );
+ck( 'the ids of the fields end in the mentor\'s key', array( 'country', 'languages', 'expertise', 'hours', 'places', 'sponsored', 'sponsor', 'sponsor-list' ) === array_values( array_filter( array( 'country', 'languages', 'expertise', 'hours', 'places', 'sponsored', 'sponsor', 'sponsor-list' ), static function ( $f ) use ( $site_now, $m1 ) { return false !== strpos( $site_now, 'id="wpcpm-mrec-' . $f . '-' . $m1 ); } ) ), true );
 ck( 'the country is a combo with "Not recorded" first and the find and none words', array( 1 === preg_match( '#<select[^>]*name="country"[^>]*><option value="">Not recorded</option><option value="Poland">Poland</option><option value="Romania" selected=\'selected\'>Romania</option></select>#', $site_now ), false !== strpos( $site_now, 'placeholder="Type to find a country"' ), false !== strpos( $site_now, 'data-wpcpm-none="No country has that name."' ) ), array( true, true, true ) );
 ck( 'the sponsor is a combo: "No sponsor" first, then the approved sponsors A to Z, the chosen one selected', array( 1 === preg_match( '#<select[^>]*name="sponsor"[^>]*><option value="">No sponsor</option><option value="spoSITE0000000002">Druga Firma</option><option value="spoSITE0000000001" selected=\'selected\'>Firma Przykład</option></select>#', $site_now ), false !== strpos( $site_now, 'placeholder="Type to find a sponsor"' ), false !== strpos( $site_now, 'data-wpcpm-none="No sponsor has that name."' ) ), array( true, true, true ) );
 $btns = array();
@@ -2003,6 +2006,10 @@ $refusals = array(
 	'hours of 41'                       => array( array( 'hours' => '41' ), 'Write a whole number of hours from 1 to 40.', 'hours' ),
 	'hours of "abc"'                    => array( array( 'hours' => 'abc' ), 'Write a whole number of hours from 1 to 40.', 'hours' ),
 	'hours of 2.5'                      => array( array( 'hours' => '2.5' ), 'Write a whole number of hours from 1 to 40.', 'hours' ),
+	'-1 students'                       => array( array( 'places' => '-1' ), 'Write a whole number from 0 to 20, or leave it empty.', 'places' ),
+	'21 students'                       => array( array( 'places' => '21' ), 'Write a whole number from 0 to 20, or leave it empty.', 'places' ),
+	'2.5 students'                      => array( array( 'places' => '2.5' ), 'Write a whole number from 0 to 20, or leave it empty.', 'places' ),
+	'"many" students'                   => array( array( 'places' => 'many' ), 'Write a whole number from 0 to 20, or leave it empty.', 'places' ),
 	'a sponsor the site does not offer' => array( array( 'sponsor' => 'spoSITE0000000009' ), 'Choose a sponsor from the list.', 'sponsor' ),
 	'a sponsor that is no key'          => array( array( 'sponsor' => 'Firma' ), 'Choose a sponsor from the list.', 'sponsor' ),
 );
@@ -2071,10 +2078,31 @@ submit( form_post( $m1, array( 'hours' => '7' ) ), $m1 );
 ck( 'an outcome kept for one mentor is not drawn on another\'s card', array( outcome_of( draw( $m2 ) ), outcome_of( draw( $m1 ) ) ), array( null, null ) );
 put_back_m1();
 
+// --- how many students the mentor can take (1.123.183): the number the mentor says on the Mentor Report Card
+$pl_say = static function ( $typed ) use ( $m1, $p1 ) {
+	$rows = history_of( $m1 );
+	submit( form_post( $m1, array( 'places' => $typed ) ), $m1 );
+	$page = draw( $m1 );
+	return array( get_post_meta( $p1, WPCPM_Mentor_Records::META_PLACES, true ), array_values( rows_since( $rows, $m1 ) ), array_column( kv_rows( $page ), 1, 0 )['Students they can take'] ?? null, drawn_post( $page )['places'], outcome_of( $page ) );
+};
+ck( 'an Administrator writes the number, 0 included, and empties it, and the history has the value before and after', array( $pl_say( '5' ), $pl_say( '0' ), $pl_say( '0' ), $pl_say( '' ) ), array(
+	array( '5', array( 'Number of students the mentor can take changed from not said to 5.' ), '5', '5', 'The details are saved.' ),
+	array( '0', array( 'Number of students the mentor can take changed from 5 to 0.' ), '0', '0', 'The details are saved.' ),
+	array( '0', array(), '0', '0', 'Nothing was changed: the details were already as given.' ),
+	array( '', array( 'Number of students the mentor can take changed from 0 to not said.' ), 'Not said', '', 'The details are saved.' ),
+) );
+$pl_say( '5' );
+$old_form = form_post( $m1, array( 'hours' => '9' ) );
+unset( $old_form['places'], $old_form['was_places'] );
+submit( $old_form, $m1 );
+ck( 'a form drawn before the site had this field leaves the mentor\'s number alone', array( get_post_meta( $p1, WPCPM_Mentor_Records::META_PLACES, true ), stored( $p1, 'hours' ) ), array( '5', '9' ) );
+$pl_say( '' );
+ck( 'the field takes 0 to 20 and says what 0 and an empty one mean', array( 1 === preg_match( '#<input type="number"[^>]* id="wpcpm-mrec-places-' . $m1 . '" name="places"[^>]* min="0" max="20" step="1" inputmode="numeric"#', draw( $m1 ) ), substr_count( draw( $m1 ), 'From 0 to 20; 0 means none for now. Empty counts as 3.' ) ), array( true, 1 ) );
+
 // --- a page drawn before another Administrator's save never writes its old values back
 put_back_m1();
 $page = form_post( $m1 );
-ck( 'the form carries each field as drawn, hidden, for the seven fields', array( 'was_country', 'was_languages', 'was_expertise', 'was_hours', 'was_sponsored', 'was_sponsor', 'was_sponsor_list' ) === array_values( array_filter( array( 'was_country', 'was_languages', 'was_expertise', 'was_hours', 'was_sponsored', 'was_sponsor', 'was_sponsor_list' ), static function ( $n ) use ( $page ) { return isset( $page[ $n ] ); } ) ), true );
+ck( 'the form carries each field as drawn, hidden, for the eight fields', array( 'was_country', 'was_languages', 'was_expertise', 'was_hours', 'was_places', 'was_sponsored', 'was_sponsor', 'was_sponsor_list' ) === array_values( array_filter( array( 'was_country', 'was_languages', 'was_expertise', 'was_hours', 'was_places', 'was_sponsored', 'was_sponsor', 'was_sponsor_list' ), static function ( $n ) use ( $page ) { return isset( $page[ $n ] ); } ) ), true );
 $GLOBALS['pmeta'][ $p1 ][ WPCPM_Mentor_Records::FIELDS['country'] ]     = array( 'Poland' );
 $GLOBALS['pmeta'][ $p1 ][ WPCPM_Mentor_Records::FIELDS['hours'] ]       = array( '8' );
 $GLOBALS['pmeta'][ $p1 ][ WPCPM_Mentor_Records::FIELDS['languages'] ]   = array( array( 'English' ) );

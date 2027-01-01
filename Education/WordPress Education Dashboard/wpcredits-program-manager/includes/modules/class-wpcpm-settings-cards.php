@@ -1342,7 +1342,7 @@ final class WPCPM_Settings_Cards {
 		self::number(
 			'students_per_mentor',
 			__( 'Students per mentor', 'wpcredits-program-manager' ),
-			__( 'From 1 to 20. The cohort timeline counts this many places for each active mentor. You can still assign more.', 'wpcredits-program-manager' ),
+			__( 'From 1 to 20. The cohort timeline counts this many places for a mentor who has not said how many students they can take. You can still assign more.', 'wpcredits-program-manager' ),
 			1,
 			20,
 			isset( $settings['students_per_mentor'] ) ? (int) $settings['students_per_mentor'] : 3

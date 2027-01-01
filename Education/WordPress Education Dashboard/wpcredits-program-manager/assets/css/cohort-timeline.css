@@ -185,6 +185,11 @@
 	margin: 0;
 }
 
+/* The mentors on the way, a line of words under the outlook, in its column. */
+.wpcpm-ui-intro.wpcpm-timeline-coming {
+	margin: 12px 0 0;
+}
+
 .wpcpm-timeline-outlook .wpcpm-timeline-icon {
 	flex: none;
 	margin-top: 1px;
@@ -286,8 +291,7 @@
    label sat on November's flag). The plot scrolls sideways when the screen is narrower than that. */
 .wpcpm-timeline__plot {
 	min-width: calc( var( --wpcpm-timeline-months, 12 ) * max( 60px, var( --wpcpm-timeline-flag, 0 ) * 8.5px + 26px ) + var( --wpcpm-tl-gutter ) + var( --wpcpm-tl-room ) );
-	padding-left: var( --wpcpm-tl-gutter );
-	padding-right: var( --wpcpm-tl-room );
+	padding-inline: var( --wpcpm-tl-gutter ) var( --wpcpm-tl-room );
 	position: relative;
 }
 
@@ -325,8 +329,8 @@
 /* The area reaches into the room past the last month (its margin and padding cancel, so the columns keep their
    width): the places label stands inside every box it belongs to. */
 .wpcpm-timeline__area {
-	margin-right: calc( -1 * var( --wpcpm-tl-room ) );
-	padding-right: var( --wpcpm-tl-room );
+	margin-inline-end: calc( -1 * var( --wpcpm-tl-room ) );
+	padding-inline-end: var( --wpcpm-tl-room );
 	position: relative;
 }
 
@@ -342,7 +346,7 @@
 
 /* Behind the columns: the gridlines. In front of them: the places line. */
 .wpcpm-timeline__overlay--grid {
-	right: var( --wpcpm-tl-room );
+	inset-inline-end: var( --wpcpm-tl-room );
 	z-index: 0;
 }
 
@@ -350,55 +354,88 @@
 	z-index: 4;
 }
 
-/* Gridlines: hairline, solid, recessive; the tick values ride the left gutter. */
+/* Gridlines: hairline, solid, recessive; the tick values ride the gutter before the first month. */
 .wpcpm-timeline__axis {
 	bottom: 0;
-	left: calc( -1 * var( --wpcpm-tl-gutter ) );
+	inset-inline: calc( -1 * var( --wpcpm-tl-gutter ) ) 0;
 	position: absolute;
-	right: 0;
 	top: 0;
 }
 
 .wpcpm-timeline__tick {
 	border-top: 1px solid var( --wpcpm-tl-band );
-	left: var( --wpcpm-tl-gutter );
+	inset-inline: var( --wpcpm-tl-gutter ) 0;
 	position: absolute;
-	right: 0;
 }
 
 .wpcpm-timeline__tick span {
 	color: var( --wpcpm-tl-ink-60 );
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
-	left: calc( -1 * var( --wpcpm-tl-gutter ) );
+	inset-inline-start: calc( -1 * var( --wpcpm-tl-gutter ) );
 	line-height: 1;
 	position: absolute;
-	text-align: right;
+	text-align: end;
 	top: -6px;
 	width: calc( var( --wpcpm-tl-gutter ) - 8px );
 }
 
-/* The places: one 2px line across the months, its value just past the line's end, in the room. */
+/* The places: a 2px line in the months' own columns, one piece for each run of months with the same places. Its bottom
+   is the lower of its number and the one before it, and it is as high as the step between them
+   (`--wpcpm-timeline-step`): the line is its top edge after a step up, its bottom edge else, and the step is its edge
+   at the start, in the middle of the gap between two months. */
 .wpcpm-timeline__places {
-	background: linear-gradient( var( --wpcpm-tl-ink ), var( --wpcpm-tl-ink ) ) no-repeat left top / calc( 100% - var( --wpcpm-tl-room ) ) 2px;
-	height: 2px;
-	left: 0;
-	margin-bottom: -1px;
+	display: grid;
+	gap: 0 4px;
+	grid-template-columns: repeat( var( --wpcpm-timeline-months, 12 ), 1fr );
+	grid-template-rows: 100%;
+	height: 100%;
+	inset-inline: 0 var( --wpcpm-tl-room );
 	position: absolute;
-	right: 0;
+	top: 0;
 }
 
+.wpcpm-timeline__places-run {
+	align-self: end;
+	border: 0 solid var( --wpcpm-tl-ink );
+	border-bottom-width: 2px;
+	box-sizing: border-box;
+	height: calc( var( --wpcpm-timeline-step, 0% ) + 2px );
+	margin-bottom: -1px;
+	margin-inline: -2px;
+	position: relative;
+}
+
+.wpcpm-timeline__places-run:first-child {
+	margin-inline-start: 0;
+}
+
+.wpcpm-timeline__places-run:last-child {
+	margin-inline-end: 0;
+}
+
+.wpcpm-timeline__places-run--up,
+.wpcpm-timeline__places-run--down {
+	border-inline-start-width: 2px;
+}
+
+.wpcpm-timeline__places-run--up {
+	border-bottom-width: 0;
+	border-top-width: 2px;
+}
+
+/* Just past the line's end, in the room, at the last month's height. */
 .wpcpm-timeline__places-label {
 	background: var( --wpcpm-tl-surface );
 	border-radius: 3px;
 	color: var( --wpcpm-tl-ink );
 	font-size: 12px;
 	font-weight: 600;
-	left: calc( 100% - var( --wpcpm-tl-room ) + 6px );
+	inset-inline-start: calc( 100% - var( --wpcpm-tl-room ) + 6px );
 	line-height: 1;
+	margin-bottom: -7px;
 	padding: 2px 4px;
 	position: absolute;
-	top: -8px;
 	white-space: nowrap;
 }
 
@@ -591,13 +628,12 @@
 }
 
 .wpcpm-timeline__month--start .wpcpm-timeline__tip {
-	left: 0;
+	inset-inline: 0 auto;
 	transform: translate( 0, 4px );
 }
 
 .wpcpm-timeline__month--end .wpcpm-timeline__tip {
-	left: auto;
-	right: 0;
+	inset-inline: auto 0;
 	transform: translate( 0, 4px );
 }
 

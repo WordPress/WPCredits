@@ -152,6 +152,13 @@ final class WPCPM_Mentor_Records {
 	 */
 	const META_GIVEN = '_wpcpm_mrec_given';
 
+	/**
+	 * Post meta: how many students the mentor can take at a time, as they said it: a whole number, where 0 is none for
+	 * now, or '' while they have not said (`WPCPM_Mentor_Places`). For planning alone: no one is given or refused a
+	 * student by it.
+	 */
+	const META_PLACES = '_wpcpm_mrec_places';
+
 	/** Post meta: the Mentors record ID it came from, read-only. */
 	const META_AIRTABLE = '_wpcpm_mrec_airtable';
 
@@ -182,6 +189,7 @@ final class WPCPM_Mentor_Records {
 		'help_desk'   => self::META_HELP_DESK,
 		'since'       => self::META_SINCE,
 		'given'       => self::META_GIVEN,
+		'places'      => self::META_PLACES,
 		'airtable'    => self::META_AIRTABLE,
 		'source'      => self::META_SOURCE,
 	);
@@ -193,7 +201,7 @@ final class WPCPM_Mentor_Records {
 	private const LOCK_TTL = 30;
 
 	/** The fields whose history keeps the value before and after; every other field keeps only that it changed. */
-	private const HISTORY_FROM_TO = array( 'state', 'hours', 'application', 'since' );
+	private const HISTORY_FROM_TO = array( 'state', 'hours', 'application', 'since', 'places' );
 
 	/** The fields a patch may not write: the key and the Airtable ID are fixed, the state moves by `set_state()`. */
 	private const NOT_PATCHED = array( 'key', 'state', 'airtable', 'source' );
@@ -208,6 +216,7 @@ final class WPCPM_Mentor_Records {
 		'help_desk'   => '',
 		// '', as a record with no answers reads: one erased before the hours were kept has no row of them, and is erased.
 		'given'       => '',
+		'places'      => '',
 	);
 
 	/** The statuses a record is read in. */
@@ -1748,7 +1757,8 @@ final class WPCPM_Mentor_Records {
 	}
 
 	/**
-	 * The history's sentence for a patch: "%s changed." for each field written, by its words, which never show a value.
+	 * The history's sentence for a patch: "%s changed." for each field written, by its words, which never show a value, but
+	 * for the number of students a mentor can take: the value before and after is what an Administrator looks for there.
 	 *
 	 * @param array $diff Field => `array( 'from', 'to' )`.
 	 * @return string
@@ -1772,11 +1782,33 @@ final class WPCPM_Mentor_Records {
 		$sentences = array();
 
 		foreach ( array_keys( $diff ) as $field ) {
+			if ( 'places' === $field ) {
+				$sentences[] = sprintf(
+					/* translators: 1: the number before, 2: the number now. Either can be the words "not said". */
+					__( 'Number of students the mentor can take changed from %1$s to %2$s.', 'wpcredits-program-manager' ),
+					self::places_words( $diff[ $field ]['from'] ),
+					self::places_words( $diff[ $field ]['to'] )
+				);
+				continue;
+			}
+
 			/* translators: %s: what changed on a mentor record, such as "Country". */
 			$sentences[] = sprintf( __( '%s changed.', 'wpcredits-program-manager' ), isset( $words[ $field ] ) ? $words[ $field ] : $field );
 		}
 
 		return implode( ' ', $sentences );
+	}
+
+	/**
+	 * How many students a mentor can take, as the history says it.
+	 *
+	 * @param mixed $value A value of `META_PLACES`.
+	 * @return string
+	 */
+	private static function places_words( $value ): string {
+		$value = self::as_stored( $value );
+
+		return '' === $value ? __( 'not said', 'wpcredits-program-manager' ) : (string) $value;
 	}
 
 	/**

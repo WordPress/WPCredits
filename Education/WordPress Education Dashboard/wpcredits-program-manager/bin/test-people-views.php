@@ -3620,6 +3620,10 @@ $GLOBALS['people_on_site'] = true;
 person_record();
 person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'given' => array( 'from' => '', 'to' => array( '2026-11' => array( 'hours' => 2, 'areas' => array(), 'at' => 1 ) ) ) ), 200001 );
 ck( 'a mentor\'s own hours rebuild nothing: no write, no lock, no query', array( $GLOBALS['write_log'], $GLOBALS['lock_log'], count( queries_since() ) ), array( array(), array(), 0 ) );
+// Nor does the number of students they can take, which the cohort timeline reads from the record itself (1.123.183).
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'places' => array( 'from' => '', 'to' => 4 ) ), 200001 );
+ck( 'the number of students a mentor can take rebuilds nothing either', array( $GLOBALS['write_log'], $GLOBALS['lock_log'], count( queries_since() ) ), array( array(), array(), 0 ) );
 
 // A move of a School 1 student to Paused.
 $person_list          = get_option( WPCPM_People_Views::OPT_LIST );

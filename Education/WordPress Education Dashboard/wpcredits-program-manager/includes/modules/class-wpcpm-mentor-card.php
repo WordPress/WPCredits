@@ -113,8 +113,8 @@ final class WPCPM_Mentor_Card {
 	/** The most characters a mentor's key can have; a post with a longer one keeps nothing. */
 	private const KEY_MAX = 64;
 
-	/** The seven values of the form, each drawn once more as a hidden field named `was_` and the field's name. */
-	private const FIELDS = array( 'country', 'languages', 'expertise', 'hours', 'sponsored', 'sponsor', 'sponsor_list' );
+	/** The eight values of the form, each drawn once more as a hidden field named `was_` and the field's name. */
+	private const FIELDS = array( 'country', 'languages', 'expertise', 'hours', 'places', 'sponsored', 'sponsor', 'sponsor_list' );
 
 	/** The fields of `FIELDS` that hold a list of names. */
 	private const LISTS = array( 'languages', 'expertise' );
@@ -682,7 +682,7 @@ final class WPCPM_Mentor_Card {
 	 * Nothing else the post holds is read. A language is read as the list spells it, so on a record that has it in another
 	 * spelling it counts as changed, and any save of the form writes it as the list has it.
 	 *
-	 * @return array{country: string, languages: string[], expertise: string[], hours: string, sponsored: string, sponsor: string, sponsor_list: string}
+	 * @return array{country: string, languages: string[], expertise: string[], hours: string, places: string, sponsored: string, sponsor: string, sponsor_list: string}
 	 */
 	private static function posted(): array {
 		return array(
@@ -690,6 +690,7 @@ final class WPCPM_Mentor_Card {
 			'languages'    => WPCPM_Spoken_Languages::spelled( self::posted_names( 'languages' ) ),
 			'expertise'    => self::posted_names( 'expertise' ),
 			'hours'        => (string) WPCPM_Request::posted_text( 'hours' ),
+			'places'       => (string) WPCPM_Request::posted_text( 'places' ),
 			'sponsored'    => '1' === WPCPM_Request::posted_text( 'sponsored' ) ? '1' : '',
 			'sponsor'      => (string) WPCPM_Request::posted_text( 'sponsor' ),
 			'sponsor_list' => '1' === WPCPM_Request::posted_text( 'sponsor_list' ) ? '1' : '',
@@ -717,7 +718,7 @@ final class WPCPM_Mentor_Card {
 	}
 
 	/**
-	 * What the form drew for each of its seven fields, from the record: the value a field starts with.
+	 * What the form drew for each of its eight fields, from the record: the value a field starts with.
 	 *
 	 * A list is in a stable order. The hours are the stored text when it is a whole number of hours, else empty (the
 	 * field cannot show other text, and leaving it alone keeps the stored text).
@@ -738,6 +739,7 @@ final class WPCPM_Mentor_Card {
 			'languages'    => $languages,
 			'expertise'    => $expertise,
 			'hours'        => 1 === preg_match( self::hours_pattern(), $hours ) ? $hours : '',
+			'places'       => (string) $record['places'],
 			'sponsored'    => 'Yes' === self::sponsorship( $record, 'sponsored' ) ? '1' : '',
 			'sponsor'      => self::sponsor_value( $record ),
 			'sponsor_list' => 'Yes' === self::sponsorship( $record, 'sponsor_list' ) ? '1' : '',
@@ -807,6 +809,11 @@ final class WPCPM_Mentor_Card {
 		$changed = array();
 
 		foreach ( self::FIELDS as $field ) {
+			// A form drawn before the site had this field posts nothing for it: that is no wish to empty it.
+			if ( 'places' === $field && null === WPCPM_Request::posted_text( $field, null ) ) {
+				continue;
+			}
+
 			if ( ! isset( $was[ $field ] ) || self::comparable( $field, $posted[ $field ] ) !== $was[ $field ] ) {
 				$changed[] = $field;
 			}
@@ -914,6 +921,17 @@ final class WPCPM_Mentor_Card {
 				$changes['hours'] = $posted['hours'];
 			} else {
 				$problems['hours'] = __( 'Write a whole number of hours from 1 to 40.', 'wpcredits-program-manager' );
+			}
+		}
+
+		// How many students the mentor can take: nothing, or a whole number, as the mentor's own card reads it.
+		if ( in_array( 'places', $changed, true ) ) {
+			$places = WPCPM_Mentor_Places::read( $posted['places'] );
+
+			if ( null === $places ) {
+				$problems['places'] = WPCPM_Mentor_Places::problem();
+			} else {
+				$changes['places'] = $places;
 			}
 		}
 
@@ -1384,6 +1402,7 @@ final class WPCPM_Mentor_Card {
 			array( __( 'Languages', 'wpcredits-program-manager' ), $text, self::listed( $record['languages'] ) ),
 			array( __( 'Expertise', 'wpcredits-program-manager' ), $text, self::listed( $record['expertise'] ) ),
 			array( __( 'Available hours per week', 'wpcredits-program-manager' ), $text, is_scalar( $record['hours'] ) ? trim( (string) $record['hours'] ) : '' ),
+			array( __( 'Students they can take', 'wpcredits-program-manager' ), $text, (string) $record['places'], __( 'Not said', 'wpcredits-program-manager' ) ),
 			array( __( 'Sponsored', 'wpcredits-program-manager' ), $text, self::yes_no( self::sponsorship( $record, 'sponsored' ) ) ),
 			array( __( 'Sponsor', 'wpcredits-program-manager' ), $text, self::sponsor( $record ) ),
 			array( __( 'Looking for a sponsor', 'wpcredits-program-manager' ), $text, self::yes_no( self::sponsorship( $record, 'sponsor_list' ) ) ),
@@ -1489,7 +1508,8 @@ final class WPCPM_Mentor_Card {
 	}
 
 	/**
-	 * The fold "Change the details": the form that changes the mentor's country, languages, expertise, hours and sponsorship.
+	 * The fold "Change the details": the form that changes the mentor's country, languages, expertise, hours, the
+	 * students they can take and sponsorship.
 	 *
 	 * Closed, unless the last save asked for it open or its typing is kept for the form. The typing a refusal kept is drawn
 	 * in place of the stored values, with each refusal's sentence at its field.
@@ -1559,6 +1579,23 @@ final class WPCPM_Mentor_Card {
 					'max'  => self::HOURS_MAX,
 					'step' => 1,
 				),
+			)
+		);
+		$out .= WPCPM_UI::field(
+			array(
+				'type'    => 'number',
+				'id'      => $id( 'places' ),
+				'name'    => 'places',
+				'label'   => __( 'Students they can take', 'wpcredits-program-manager' ),
+				'value'   => $text( 'places', $drawn['places'] ),
+				'problem' => $say( 'places' ),
+				'hint'    => sprintf(
+					/* translators: 1: the most students a mentor can say, 20, 2: the setting Students per mentor. */
+					__( 'From 0 to %1$s; 0 means none for now. Empty counts as %2$s.', 'wpcredits-program-manager' ),
+					number_format_i18n( WPCPM_Mentor_Places::MOST ),
+					number_format_i18n( WPCPM_Cohort_Timeline::ratio() )
+				),
+				'attrs'   => WPCPM_Mentor_Places::attrs(),
 			)
 		);
 		$out .= self::tick( $id( 'sponsored' ), 'sponsored', __( 'Sponsored', 'wpcredits-program-manager' ), $tick( 'sponsored', 'Yes' === self::sponsorship( $record, 'sponsored' ) ) );

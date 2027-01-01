@@ -140,6 +140,9 @@ class WPCPM_Mentor_Availability {
 class WPCPM_Mentor_Days_Away {
 	public static function init() {}
 }
+class WPCPM_Mentor_Places {
+	public static function init() {}
+}
 class WPCPM_Mentor_Calls {
 	public static function init() {}
 	public static function schedule() {}

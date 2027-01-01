@@ -3846,6 +3846,23 @@ ck( 'the eraser takes them, and nothing of them is left on the post', array( WPC
 unset( $GLOBALS['pmeta'][ $given_id ]['_wpcpm_mrec_given'] );
 ck( 'a record erased before the hours were kept still reads as erased', WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( $given_id ), true ), true );
 
+echo "\n=== How many students a mentor can take (1.123.183) ===\n";
+
+$places_line = static function ( $value ) {
+	mentor( 'mntSITE0000PLACES', 0, 'places@example.org', 'Example Places', '' === $value ? array() : array( 'places' => $value ) );
+	return array_values( array_filter( lines( item_of( export_all( 'places@example.org' )['items'], 'wpcpm-people-mentor-mntSITE0000PLACES' ) ), static function ( $line ) { return false !== strpos( $line, 'Students the mentor can take' ); } ) );
+};
+ck( 'the export names nothing for a mentor who has not said', $places_line( '' ), array() );
+$places_id = WPCPM_Mentor_Records::find_by_key( 'mntSITE0000PLACES' );
+update_post_meta( $places_id, '_wpcpm_mrec_places', 0 );
+ck( 'the export holds the number the mentor gave, a 0 as well', array_values( array_filter( lines( item_of( export_all( 'places@example.org' )['items'], 'wpcpm-people-mentor-mntSITE0000PLACES' ) ), static function ( $line ) { return false !== strpos( $line, 'Students the mentor can take' ); } ) ), array( 'Students the mentor can take: 0' ) );
+WPCPM_People_Privacy::erase( 'places@example.org', 1 );
+ck( 'the eraser takes it, and the record reads as erased', array( WPCPM_Mentor_Records::get( $places_id )['places'], WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( $places_id ), true ) ), array( '', true ) );
+update_post_meta( $places_id, '_wpcpm_mrec_places', 0 );
+ck( 'a record that still holds a number, a 0 too, does not read as erased', WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( $places_id ), true ), false );
+unset( $GLOBALS['pmeta'][ $places_id ]['_wpcpm_mrec_places'] );
+ck( 'a record erased before the number was kept still reads as erased', WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( $places_id ), true ), true );
+
 echo "\n=== The eraser: what \"erased\" means ===\n";
 
 ck( 'is_erased() takes a record and whether it is a mentor record, an enrollment when not given', array_map( static function ( $p ) { return $p->getName() . ( $p->isDefaultValueAvailable() ? '=' . var_export( $p->getDefaultValue(), true ) : '' ); }, ( new ReflectionMethod( 'WPCPM_People_Privacy', 'is_erased' ) )->getParameters() ), array( 'record', 'mentor=false' ) );

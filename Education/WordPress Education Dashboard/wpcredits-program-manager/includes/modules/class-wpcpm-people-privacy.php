@@ -141,6 +141,7 @@ final class WPCPM_People_Privacy {
 		'answers'     => array(),
 		'help_desk'   => '',
 		'given'       => '',
+		'places'      => '',
 	);
 
 	/** The option that holds when these tools first ran, which the switch's guard reads. */
@@ -6044,6 +6045,8 @@ final class WPCPM_People_Privacy {
 		$rows = array_merge( $rows, self::columns( __( 'Sponsorship: %s', 'wpcredits-program-manager' ), $record['sponsorship'] ) );
 
 		$rows[] = array( __( 'Help desk link', 'wpcredits-program-manager' ), $record['help_desk'] );
+
+		$rows[] = array( __( 'Students the mentor can take', 'wpcredits-program-manager' ), $record['places'] );
 
 		foreach ( is_array( $record['given'] ) ? $record['given'] : array() as $month => $answer ) {
 			$answer = is_array( $answer ) ? $answer : array();

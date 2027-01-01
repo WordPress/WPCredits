@@ -1544,13 +1544,16 @@
 	margin: 0;
 }
 
-/* A mentor's days away: its card is the weekly hours' (dashboard-frame.css), what it holds 16px apart. The calls booked
-   on an entry's days stand on the quiet ground a row's form has, after the entry's own Remove at every width, so no
-   press reads as another's. */
+/* A mentor's days away, and how many students they can take: each card is the weekly hours' (dashboard-frame.css), what
+   it holds 16px apart. The calls booked on an entry's days stand on the quiet ground a row's form has, after the entry's
+   own Remove at every width, so no press reads as another's. */
 .wpcpm-days-away > .wpcpm-dashboard__message,
 .wpcpm-days-away > .wpcpm-errors,
 .wpcpm-days-away > .wpcpm-days-away__form,
-.wpcpm-days-away > .wpcpm-ui-list {
+.wpcpm-days-away > .wpcpm-ui-list,
+.wpcpm-mentor-places > .wpcpm-dashboard__message,
+.wpcpm-mentor-places > .wpcpm-errors,
+.wpcpm-mentor-places > .wpcpm-mentor-places__form {
 	margin-top: 16px;
 }
 

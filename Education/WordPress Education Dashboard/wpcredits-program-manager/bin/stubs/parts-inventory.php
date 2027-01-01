@@ -304,6 +304,9 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-head__title',
 			// The cohort chart: cohort-timeline.css (ruling 6).
 			'wpcpm-timeline',
+			// The mentors on the way, the parts' line with its room under the outlook: cohort-timeline.css `.wpcpm-timeline-coming`.
+			'wpcpm-timeline-coming',
+			// An icon of the view: cohort-timeline.css `.wpcpm-timeline-icon` (ruling 6).
 			'wpcpm-timeline-icon',
 			// The intakes: cohort-timeline.css (ruling 6).
 			'wpcpm-timeline-intakes',
@@ -365,6 +368,9 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-timeline__overlay--places',
 			'wpcpm-timeline__places',
 			'wpcpm-timeline__places-label',
+			'wpcpm-timeline__places-run',
+			'wpcpm-timeline__places-run--down',
+			'wpcpm-timeline__places-run--up',
 			'wpcpm-timeline__plot',
 			'wpcpm-timeline__scroll',
 			'wpcpm-timeline__seg',

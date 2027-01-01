@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.182
+Stable tag: 1.123.183
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.183 =
+
+The **Cohort timeline** counts how many students each mentor can take. Before, every mentor counted as three.
+
+* Mentors say how many students they can take on their Mentor Report Card, under **Availability**. An Administrator can change the number on the mentor's page. A mentor who has not said a number counts as **Students per mentor** in Settings.
+* A mentor who is away for more than half of a month gives no places that month.
+* Students who only wait for graduation need no mentor, so they are no longer counted. The page says how many they are.
+* All active mentors count, the Administrators who mentor among them.
+* The figures show how many places are free, how many mentors are full and how many are sponsored. Below them stands how many applicants take the mentors' course and how many applications wait for a decision.
+* The date at the top is the day the students were last read. An empty list of students no longer holds it back.
+* In a right-to-left language the chart runs from right to left.
 
 = 1.123.182 =
 

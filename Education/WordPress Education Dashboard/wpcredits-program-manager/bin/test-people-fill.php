@@ -2881,12 +2881,13 @@ ck( 'one mentor_rec_changed row each, actor 0 on the system ground', array_map( 
 // began to name the track of a code that is another track's (`code_column_track()`): with that line off, this digest
 // and the three below it (the two of `record_state()` and the whole fill's) are the ones from before. And again when
 // the record gained the hours a mentor gave (1.123.164), which no fill writes: the two recordings, printed and compared,
-// differ in `fill_hash` alone, a digest over every field's rows.
+// differ in `fill_hash` alone, a digest over every field's rows. And again, with the same difference alone, when it gained
+// how many students a mentor can take (1.123.183).
 $is_mrec_lock     = static function ( $entry ) {
 	return in_array( $entry[0], array( 'take', 'release' ), true ) && ( 0 === strpos( $entry[1], 'wpcpm_mrec_' ) || 0 === strpos( $entry[1], 'wpcpm_account_delete_' ) );
 };
 $without_mrec     = array_values( array_filter( fix7_rows_as_before( $first_recording ), static function ( $entry ) use ( $is_mrec_lock ) { return ! $is_mrec_lock( $entry ); } ) );
-ck( 'the first apply writes what it wrote before the mentor\'s lock, value for value and in the same order, but for the wpcpm_mrec_ takes and releases', array( count( $without_mrec ), md5( serialize( $without_mrec ) ) ), array( 164, '9363b4b2637ca1980f6cb9bb2d94844e' ) );
+ck( 'the first apply writes what it wrote before the mentor\'s lock, value for value and in the same order, but for the wpcpm_mrec_ takes and releases', array( count( $without_mrec ), md5( serialize( $without_mrec ) ) ), array( 164, 'dd8717de57dd9e335686d39f110e618d' ) );
 
 /**
  * Where a mentor key's lock is taken and let go in a recording, where the first and the last write of its record are,
@@ -3232,7 +3233,7 @@ $nt_apply = WPCPM_People_Fill::apply( $nt_plan );
 $GLOBALS['meta_fails_key'] = '';
 $nt_post = WPCPM_Mentor_Records::find_by_key( $nt_key );
 $nt_rows = WPCPM_Institution_Audit::entries_for_mentor_rec( $nt_key, 0 );
-ck( 'a new mentor whose stamp write is refused stays readable and unstamped, with its one "made" row naming every field a fill writes but the stamp', array( $nt_apply['refused'], $nt_apply['mentors_written'], WPCPM_Mentor_Records::get( (int) $nt_post )['name'] ?? null, get_post_meta( (int) $nt_post, '_wpcpm_mrec_source', true ), count( $nt_rows ), $nt_rows[0]['data']['fields'] ?? null ), array( array( $nt_key => 'wpcpm_mrec_write' ), 0, 'Mentor T', '', 1, array_values( array_diff( array_keys( WPCPM_Mentor_Records::FIELDS ), array( 'source', 'given' ) ) ) ) );
+ck( 'a new mentor whose stamp write is refused stays readable and unstamped, with its one "made" row naming every field a fill writes but the stamp', array( $nt_apply['refused'], $nt_apply['mentors_written'], WPCPM_Mentor_Records::get( (int) $nt_post )['name'] ?? null, get_post_meta( (int) $nt_post, '_wpcpm_mrec_source', true ), count( $nt_rows ), $nt_rows[0]['data']['fields'] ?? null ), array( array( $nt_key => 'wpcpm_mrec_write' ), 0, 'Mentor T', '', 1, array_values( array_diff( array_keys( WPCPM_Mentor_Records::FIELDS ), array( 'source', 'given', 'places' ) ) ) ) );
 $nt_retry = WPCPM_People_Fill::apply( $nt_plan );
 $nt_posts = get_posts( array( 'post_type' => WPCPM_Mentor_Records::POST_TYPE, 'post_status' => WPCPM_Mentor_Records::ALL_STATUSES, 'title' => $nt_key, 'fields' => 'ids', 'numberposts' => -1 ) );
 ck( 'and a retry finishes it on the same post, stamped, with no second row', array( $nt_retry['mentors_written'], $nt_retry['refused'], $nt_posts, get_post_meta( (int) $nt_post, '_wpcpm_mrec_source', true )['hash'] ?? null, count( WPCPM_Institution_Audit::entries_for_mentor_rec( $nt_key, 0 ) ) ), array( 1, array(), array( $nt_post ), $nt_plan['mentors'][ $nt_key ]['hash'], 1 ) );
@@ -6822,7 +6823,7 @@ function cmp_record_stop() {
 // code as it stood before run() learned to compare, so a fill with no compare option is pinned to make the same writes
 // in the same order. It was taken again when each mentor's completion stamp moved after its history row: the recording
 // differs from the one before only in that stamp's place and in the row's `fill_hash`. And again when the record gained
-// the hours a mentor gave (1.123.164): it differs in `fill_hash` alone.
+// the hours a mentor gave (1.123.164), and how many students they can take (1.123.183): it differs in `fill_hash` alone.
 a17b_world();
 cmp_record_start();
 $off_one                  = a17b_run();
@@ -6854,7 +6855,7 @@ $without_files_lock = static function ( $value ) use ( &$without_files_lock ) {
 };
 ck( 'a whole fill with no compare option makes the writes, reads and lines it made before the comparing fill was added, in the same order, bar the file list\'s own lock',
 	hash( 'sha256', (string) json_encode( $without_files_lock( array_merge( $off_recorded, array( 'recording' => fix7_rows_as_before( $off_recorded['recording'] ), 'writes' => fix7_rows_as_before( $off_recorded['writes'] ) ) ) ) ) ),
-	'8927e833d96642bef05b9fb09b12f6752421050d4ad87cf29221d8341510c783' );
+	'ffb6e4e61be89fe6cd73a2b5815019a184665b542ddd34dc04b9085bb5a99368' );
 ck( 'and the file list\'s lock is taken and let go in that recording, once each',
 	array(
 		count( array_filter( $off_recorded['recording'], static function ( $e ) { return is_array( $e ) && 'take' === $e[0] && WPCPM_People_Files::LOCK === $e[1]; } ) ),

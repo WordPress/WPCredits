@@ -138,7 +138,8 @@ final class WPCPM_Overview_Lines {
 
 	/**
 	 * The mentors missing for the intakes to come, or, while no month is short, the first month that is tight if the
-	 * registrations in review are placed: said early, so there is time to find somebody. Never both.
+	 * registrations in review are placed: said early, so there is time to find somebody. Never both. How many are missing
+	 * is the timeline's figure Mentors to recruit.
 	 *
 	 * @param array $report `WPCPM_Cohort_Timeline::report()`.
 	 * @return array|null
@@ -154,14 +155,22 @@ final class WPCPM_Overview_Lines {
 
 		// The month and its year stay on one line.
 		$month = str_replace( ' ', "\u{00A0}", (string) WPCPM_Cohort_Timeline_View::month_long( $first ) );
-		$n     = max( 1, (int) ( $summary['recruit_confirmed'] ?? 0 ) );
+		$n     = max( 1, (int) ( $summary['recruit'] ?? 0 ) );
 
 		if ( '' !== $short ) {
-			/* translators: 1: how many more mentors, 2: a month and year, as "March 2027". */
-			$words = sprintf( _n( '%1$s more mentor is needed by %2$s.', '%1$s more mentors are needed by %2$s.', $n, 'wpcredits-program-manager' ), number_format_i18n( $n ), $month );
+			$words = 1 === (int) ( $summary['short_months'] ?? 0 )
+				/* translators: 1: how many more mentors, 2: the only month short of places, as "March 2027". */
+				? _n( 'In %2$s there are more students than mentor places: %1$s more mentor is needed.', 'In %2$s there are more students than mentor places: %1$s more mentors are needed.', $n, 'wpcredits-program-manager' )
+				/* translators: 1: how many more mentors, 2: the first month short of places, as "March 2027". */
+				: _n( 'Mentors run out of places from %2$s: %1$s more mentor is needed.', 'Mentors run out of places from %2$s: %1$s more mentors are needed.', $n, 'wpcredits-program-manager' );
+			$words = sprintf( $words, number_format_i18n( $n ), $month );
 		} else {
-			/* translators: %s: a month and year, as "March 2027". */
-			$words = sprintf( __( 'Mentors run out of places from %s if the registrations in review are placed.', 'wpcredits-program-manager' ), $month );
+			$words = 1 === (int) ( $summary['tight_months'] ?? 0 )
+				/* translators: %s: the only month short of places, as "March 2027". */
+				? __( 'In %s there are more students than mentor places if the registrations in review are placed.', 'wpcredits-program-manager' )
+				/* translators: %s: the first month short of places, as "March 2027". */
+				: __( 'Mentors run out of places from %s if the registrations in review are placed.', 'wpcredits-program-manager' );
+			$words = sprintf( $words, $month );
 		}
 
 		return self::line(
