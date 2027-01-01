@@ -824,6 +824,24 @@ ck( 'on the parts the row\'s quiet Add a note has no side padding; the old small
 	preg_match_all( '/\.wpcpm-roster__action \.wpcpm-btn \{/', $roster_css ),
 	preg_match_all( '/\.wpcpm-roster__action \.wpcpm-btn--secondary \{/', $roster_css ),
 ), array( true, 0, 3 ) );
+// 1 January 2027: Add a note stands beside its row's fold, not in the summary (WCAG 4.1.2), and is drawn where the facts
+// end: an empty box there holds its words unseen, so the row keeps its room, and the link is laid on that box. A browser
+// that cannot lay one thing on another gives it a line of its own under the facts.
+// Where it is drawn, both ways, is measured in test-ui-layout.
+$note_act  = '\.wpcpm-frame--mentor\.wpcpm-ui-on \.wpcpm-mentor--students \.wpcpm-roster__action';
+$note_room = '\.wpcpm-frame--mentor\.wpcpm-ui-on \.wpcpm-mentor--students \.wpcpm-roster__room';
+ck( 'the row\'s Add a note is laid on the box that keeps its room in the facts, and on a line under them where that cannot be done', array(
+	(bool) preg_match( '/' . $note_act . ' \{[^}]*inset: anchor\( --wpcpm-note top \) auto auto anchor\( --wpcpm-note left \);\s*margin: 0;[^}]*position: absolute;/', $roster_css ),
+	(bool) preg_match( '/' . $note_room . ' \{\s*anchor-name: --wpcpm-note;\s*font: 600 14px\/20px[^}]*visibility: hidden;[^}]*white-space: nowrap;/', $roster_css ),
+	(bool) preg_match( '/' . $note_room . '\[data-words\]::before \{\s*content: attr\( data-words \);\s*display: block;\s*padding-block: 10px;\s*\}/', $roster_css ),
+	(bool) preg_match( '/\.wpcpm-mentee \{\s*anchor-scope: --wpcpm-note;\s*position: relative;\s*\}/', $roster_css ),
+	(bool) preg_match( '/@supports not \( anchor-scope: --wpcpm-note \) \{\s*' . $note_room . ' \{\s*display: none;\s*\}\s*' . $note_act . ' \{\s*inset: auto;\s*margin-block-start: -10px;\s*margin-inline-start: 80px;\s*position: relative;/', $roster_css ),
+), array( true, true, true, true, true ) );
+ck( 'an opened row keeps it, as on a phone the note\'s form is far below; it goes only where it would stand under the whole card; a closed row keeps its band while the pointer is on it', array(
+	preg_match_all( '/\.wpcpm-mentee__disclosure\[open\] ~/', $roster_css ),
+	(bool) preg_match( '/@supports not \( anchor-scope: --wpcpm-note \) \{(?:(?!\n\}).)*\.wpcpm-mentee__disclosure\[open\] ~ \.wpcpm-roster__action \{\s*display: none;/s', $roster_css ),
+	(bool) preg_match( '/\.wpcpm-mentee:hover > \.wpcpm-mentee__disclosure:not\( \[open\] \) > \.wpcpm-mentee__summary \{\s*background: var\( --wpcpm-f-band \);/', $roster_css ),
+), array( 1, true, true ) );
 ck( 'and the theme\'s hover surface gives way to the frame\'s band', (bool) preg_match( '/\.wpcpm-frame--mentor \.wpcpm-mentor \.wpcpm-mentee__summary:hover \{\s*background: var\( --wpcpm-f-band \);/', $roster_css ), true );
 preg_match( '/\.wpcpm-frame--mentor \.wpcpm-mentor \.wpc-dash__count,\s*\.wpcpm-frame--mentor \.wpcpm-mentor \.wpc-dash__hint \{([^}]*)\}/', $roster_css, $roster_count );
 ck( 'the match count and the hint have their own look on any page, muted and small, the empty count taking no room', array( has( $roster_count[1] ?? '', 'color: var( --wpcpm-f-muted );' ), has( $roster_count[1] ?? '', 'margin: 0;' ), (bool) preg_match( '/\.wpcpm-frame--mentor \.wpcpm-mentor \.wpc-dash__count:empty \{\s*display: none;/', $roster_css ) ), array( true, true, true ) );

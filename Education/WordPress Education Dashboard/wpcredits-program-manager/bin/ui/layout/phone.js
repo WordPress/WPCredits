@@ -6,7 +6,8 @@
  *   TARGET <kind> <px>: "<words>": something to press whose target is under 44px high.
  *   NEAR <kind> and <kind> <px>: "<words>" "<words>": two targets less than 8px apart (the page answers by whole pixels,
  *     so 7 is the least that is read for 8). Two heads that open, or two boxes of a list whose rows are 44px high and
- *     stand on each other, are two rows, and a row's target is the row.
+ *     stand on each other, are two rows, and a row's target is the row. An action laid on its own row's head, as Add a
+ *     note is in My students, is part of that row; its distance to every other row is read.
  *   STARS "<words>": a scale of stars whose five do not stand on one line, or whose word for the first or the last star
  *     is not on the line under them at that star's edge, or is faded.
  *   REFUSED <kind>: a refused control (`aria-invalid`, or a choice of a refused group) with no red edge: its border, the
@@ -157,6 +158,11 @@
 		return { e, top, bottom: top + up + down, left: start, right: start + left + right, high: up + down };
 	}
 
+	/** Whether a row's action is laid on that same row's head, as Add a note in My students: a press beside it opens the row. */
+	function onItsRow( head, action ) {
+		return head.matches( 'summary.wpcpm-mentee__summary' ) && action.matches( '.wpcpm-roster__action > a' ) && head.parentElement.parentElement === action.parentElement.parentElement;
+	}
+
 	function targets( box ) {
 		const out = [];
 		const all = [ ...box.querySelectorAll( PRESSED ) ].filter( e => drawn( e ) && ! e.closest( LEFT_OUT ) && e.getBoundingClientRect().height > 2 && e.getBoundingClientRect().width > 2 ).map( target );
@@ -169,7 +175,7 @@
 		for ( let i = 0; i < all.length; i++ ) {
 			for ( const u of [ ...all.slice( i + 1 ), ...( all[ i ].e.matches( '.wpcpm-ui-pick' ) ? names : [] ) ] ) {
 				const t = all[ i ];
-				if ( t.e.contains( u.e ) || u.e.contains( t.e ) || [ 'summary', '.wpcpm-ui-pick' ].some( rows => t.e.matches( rows ) && u.e.matches( rows ) ) ) {
+				if ( t.e.contains( u.e ) || u.e.contains( t.e ) || onItsRow( t.e, u.e ) || onItsRow( u.e, t.e ) || [ 'summary', '.wpcpm-ui-pick' ].some( rows => t.e.matches( rows ) && u.e.matches( rows ) ) ) {
 					continue;
 				}
 				const across = Math.max( t.left, u.left ) - Math.min( t.right, u.right );

@@ -1270,6 +1270,15 @@
 	white-space: nowrap;
 }
 
+/* Where it stands by itself it is a target 24px high (WCAG 2.5.8): 2px over and under its 20px line, which the layout
+   gets back. */
+
+.wpcpm-ui-fold__help .wpcpm-ui-fold__help-link {
+	display: inline-block;
+	margin-block: -2px;
+	padding-block: 2px;
+}
+
 .wpcpm-job-link:hover,
 .wpcpm-ui-fold__help .wpcpm-ui-fold__help-link:hover {
 	color: var( --wpcpm-f-primary-hover );
@@ -1545,6 +1554,64 @@
 .wpcpm-ui-fold--inner > .wpcpm-ui-fold__body {
 	border-top: 0;
 	padding: 12px 0 16px;
+}
+
+/* A title that is a link, such as a student's name (`inner_open()` with an address). The head is a button itself, so the
+   link stands beside the fold, first in the row, and this grid lays it over the head, where the head's own copy of the
+   words, read and not seen, keeps their room. Only the link takes a press; the rest of the row opens the fold. */
+
+.wpcpm-ui-fold-named {
+	display: grid;
+	grid-template-columns: minmax( 0, 1fr );
+	isolation: isolate;
+}
+
+.wpcpm-ui-fold-named > .wpcpm-ui-fold--inner {
+	border: 0;
+	grid-column: 1;
+	grid-row: 1;
+	margin: 0;
+}
+
+.wpcpm-ui-fold-named > .wpcpm-ui-fold__name {
+	align-items: flex-start;
+	align-self: start;
+	display: flex;
+	gap: var( --wpcpm-f-gap );
+	grid-column: 1;
+	grid-row: 1;
+	margin-block-start: 12px;
+	margin-inline-end: calc( 20px + var( --wpcpm-f-gap ) );
+	overflow-wrap: break-word;
+	pointer-events: none;
+	z-index: 1;
+}
+
+/* A target of 24px (WCAG 2.5.8) in the room of the 20px line. */
+
+.wpcpm-ui-fold-named > .wpcpm-ui-fold__name > a {
+	margin-block: -2px;
+	min-width: 24px;
+	padding-block: 2px;
+	pointer-events: auto;
+}
+
+/* The tag's words in the tag's own look, unseen: a long name wraps before the tag as it does in the head. */
+
+.wpcpm-ui-fold-named > .wpcpm-ui-fold__name > .wpcpm-ui-fold__room {
+	flex: none;
+	margin-inline-start: auto;
+	visibility: hidden;
+}
+
+.wpcpm-ui-fold-named > .wpcpm-ui-fold__name > .wpcpm-ui-fold__room::before {
+	content: attr( data-words );
+}
+
+.wpcpm-ui-fold__title--said {
+	-webkit-user-select: none;
+	opacity: 0;
+	user-select: none;
 }
 
 /* The phone: a card head is two lines (the title and the chevron, then the phrase and the tag) and an inner
@@ -4379,6 +4446,20 @@ blockquote.wpcpm-ui-note {
 	text-align: center;
 }
 
+/* A name beside its fold starts after the photo. In the one-row form the name and the line under it stand in the middle
+   of the photo's 44px, and so does a name with no line under it, on however many lines. */
+
+.wpcpm-ui-fold-named--portrait > .wpcpm-ui-fold__name {
+	margin-block-start: 13px;
+	margin-inline-start: 56px;
+}
+
+.wpcpm-ui-fold-named--portrait > .wpcpm-ui-fold__name--alone {
+	align-items: center;
+	margin-block-start: 12px;
+	min-height: 44px;
+}
+
 /* An item header that leads with a person's photo (Institution Dashboard, Task 16: a student's card, design 6.1): the
    photo's 44px box, as an inner fold's, then the name and its facts in the column beside it, 12px away, top-aligned, at
    every width; the name and the facts keep their own rules. What follows the header stands 16px under it, as a block
@@ -4459,6 +4540,16 @@ blockquote.wpcpm-ui-note {
 		grid-column: 3;
 		grid-row: 1;
 	}
+
+	.wpcpm-ui-fold-named--portrait > .wpcpm-ui-fold__name {
+		align-items: flex-start;
+		margin-block-start: 12px;
+		min-height: 0;
+	}
+
+	.wpcpm-ui-fold-named > .wpcpm-ui-fold__name > .wpcpm-ui-fold__room {
+		display: none;
+	}
 }
 
 @container wpcpm-main ( max-width: 799.98px ) {
@@ -4514,6 +4605,16 @@ blockquote.wpcpm-ui-note {
 	.wpcpm-ui-fold--portrait > .wpcpm-ui-fold__head > .wpcpm-ui-fold__chev {
 		grid-column: 3;
 		grid-row: 1;
+	}
+
+	.wpcpm-ui-fold-named--portrait > .wpcpm-ui-fold__name {
+		align-items: flex-start;
+		margin-block-start: 12px;
+		min-height: 0;
+	}
+
+	.wpcpm-ui-fold-named > .wpcpm-ui-fold__name > .wpcpm-ui-fold__room {
+		display: none;
 	}
 }
 

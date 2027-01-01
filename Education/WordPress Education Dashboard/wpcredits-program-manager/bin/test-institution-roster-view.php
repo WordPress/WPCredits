@@ -713,7 +713,15 @@ $ada = group_rows( $html, 'current' );
 
 // The avatar sits before the name, the same 44px photo the mentor page draws (consistency pass, 1.94.7).
 ck( 'a student row carries the same 44px avatar as the mentor page, before the name',
-	preg_match( '#<summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><img class="wpcpm-avatar" src="[^"]*adaexample[^"]*" srcset="[^"]*" width="44" height="44" alt="" title="[^"]*" loading="lazy" decoding="async" /></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a [^>]*>Ada Example#', $html ) === 1, true );
+	preg_match( '#<summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><img class="wpcpm-avatar" src="[^"]*adaexample[^"]*" srcset="[^"]*" width="44" height="44" alt="" title="[^"]*" loading="lazy" decoding="async" /></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__title--said">Ada Example#', $html ) === 1, true );
+// 1 January 2027: the name as a link stood in the row's summary, one control in another. It is the first thing in the
+// row now, before the fold; a student without an account has no card to open, so their row has no link and no wrapper.
+ck( 'a student with an account has the name as a link before the fold, one without has the fold alone', array(
+	substr_count( $html, '<li class="wpcpm-ui-folds__item"><div class="wpcpm-ui-fold--inner wpcpm-ui-fold-named wpcpm-ui-fold-named--portrait"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__name"><a href="/institution-dashboard/?wpcpm_institution_student=' ) > 0,
+	1 === preg_match( '#<a href="/institution-dashboard/\?wpcpm_institution_student=\d+">Ada Example</a>(?:<span class="wpcpm-status wpcpm-ui-fold__room" data-words="[^"]*"></span>)?</span><details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait"><summary#', $html ),
+	1 === preg_match( '#<li class="wpcpm-ui-folds__item"><details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><span class="wpcpm-ui-fold__initials" aria-hidden="true">B</span></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Bo Example<#', $html ),
+	preg_match( '#<summary\b(?:(?!</summary>).)*<a\b#s', $html ),
+), array( true, true, true, 0 ) );
 ck( 'a row with neither a username nor an account email prints no avatar, the name\'s first letter in its place',
 	preg_match( '#<summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><span class="wpcpm-ui-fold__initials" aria-hidden="true">B</span></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Bo Example#', $html ) === 1, true );
 // Lu has an account email and no username: the case the old fallback used to draw a Gravatar
@@ -1626,7 +1634,7 @@ function parts_phrase( $html, $key ) {
 
 /** The students' names a roster draws, in order, the break opportunities taken out. */
 function names_drawn( $html ) {
-	$new = preg_match_all( '/<span class="wpcpm-ui-fold__title">(?:<a [^>]*>)?(.*?)(?:<\/a>)?<\/span>/', $html, $n ) ? $n[1] : array();
+	$new = preg_match_all( '/<span class="wpcpm-ui-fold__title(?: wpcpm-ui-fold__title--said)?">(.*?)<\/span>/', $html, $n ) ? $n[1] : array();
 	return array_map( static function ( $name ) { return str_replace( '<wbr>', '', $name ); }, $new );
 }
 
@@ -1867,9 +1875,9 @@ ck( 'ruling 1: thirteen current students start their group closed, the count in 
 $w6_group = parts_group( $long_on, 'current' );
 ck( 'a group\'s students are one list whose items are their folds, after the group\'s sentence and nothing after it', array(
 	substr_count( $w6_group, '<ul class="wpcpm-ui-folds" role="list">' ),
-	substr_count( $w6_group, '<li class="wpcpm-ui-folds__item"><details class="wpcpm-ui-fold wpcpm-ui-fold--inner' ),
-	substr_count( $w6_group, '</details></li>' ),
-	1 === preg_match( '#<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">[^<]+</p><ul class="wpcpm-ui-folds" role="list"><li class="wpcpm-ui-folds__item">.*</details></li></ul></div></details>$#s', $w6_group ),
+	preg_match_all( '#<li class="wpcpm-ui-folds__item">(?:<div class="wpcpm-ui-fold--inner [^"]*"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__name[^"]*"><a [^>]*>[^<]*</a>(?:<span [^>]*></span>)?</span>)?<details class="wpcpm-ui-fold wpcpm-ui-fold--inner#', $w6_group ),
+	preg_match_all( '#</details>(?:</div>)?</li>#', $w6_group ),
+	1 === preg_match( '#<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">[^<]+</p><ul class="wpcpm-ui-folds" role="list"><li class="wpcpm-ui-folds__item">.*</details>(?:</div>)?</li></ul></div></details>$#s', $w6_group ),
 ), array( 1, 13, 13, true ) );
 ck( 'every student is an inner fold with the photo or the initials as its media, closed in a group of thirteen', array(
 	substr_count( $long_on, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait">' ),
@@ -1878,10 +1886,11 @@ ck( 'every student is an inner fold with the photo or the initials as its media,
 ), array( 13, true, true ) );
 $ama = parts_student( $long_on, 'Ama ' . $long_stu );
 ck( 'the name links to the student\'s card as plain words (the sheet breaks them, no `<wbr>`, Task 22b), the dates whole and the mentor, said to be the mentor, its second piece, the program a green tag', array(
-	has( $ama, '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a href="/institution-dashboard/?wpcpm_institution_student=701">Ama ' . $long_stu . '</a></span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026-02-16</span> to <span class="wpcpm-ui-whole">2026-09-30</span> · Mentor: Mia ' . $long_men . ' · Documentation Team · Hours: 12 of 150</span></span>' ),
+	has( $long_on, '<span class="wpcpm-ui-fold__title wpcpm-ui-fold__name"><a href="/institution-dashboard/?wpcpm_institution_student=701">Ama ' . $long_stu . '</a><span class="wpcpm-status wpcpm-ui-fold__room" data-words="WordPress Credits Program 150h"></span></span><details' ),
+	has( $ama, '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__title--said">Ama ' . $long_stu . '</span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026-02-16</span> to <span class="wpcpm-ui-whole">2026-09-30</span> · Mentor: Mia ' . $long_men . ' · Documentation Team · Hours: 12 of 150</span></span>' ),
 	has( $ama, '<span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--green">WordPress Credits Program 150h</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' ),
 	substr_count( $ama, '<wbr>' ),
-), array( true, true, 0 ) );
+), array( true, true, true, 0 ) );
 ck( 'its body is a key and value table of the permitted columns, the name not repeated', array(
 	has( $ama, '<div class="wpcpm-ui-fold__body"><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue wpcpm-ui-table--two" role="table"><caption class="screen-reader-text">Program details for Ama ' . $long_stu . '</caption><tbody role="rowgroup">' ),
 	columns_drawn( $ama ),
@@ -2377,7 +2386,9 @@ $old_note = static function ( $html ) { return str_replace( '<p class="wpcpm-ui-
 
 // Sort by, and how many a search found, are what 1.123.137 adds to them: without the two, and without "Mentor:" before the mentor's name (1 January 2027), each drawing is the one it was.
 $before_sorts = static function ( $html ) { return str_replace( ' · Mentor: ', ' · ', (string) preg_replace( array( '~ wpcpm-ui-table--two~', '~<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">.*?</select></div>~s', '~(?<=</form>)<p[^>]*>\d+ students? found for [^<]*</p>~' ), '', $html ) ); };
-ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', array_map( $before_sorts, array_map( $old_note, $off ) ) ), array(
+// A name that is a link stood in its row's summary until 1 January 2027: it is put back there, and the rest of the row is the one it was.
+$old_row = static function ( $html ) { return (string) preg_replace( '~<div class="wpcpm-ui-fold--inner wpcpm-ui-fold-named[^"]*"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__name[^"]*">(<a [^>]*>)[^<]*</a>(?:<span class="wpcpm-status wpcpm-ui-fold__room" [^>]*></span>)?</span>(<details .*?<span class="wpcpm-ui-fold__title) wpcpm-ui-fold__title--said(">)([^<]*)(</span>.*?</details>)</div>~s', '$2$3$1$4</a>$5', $html ); };
+ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', array_map( $before_sorts, array_map( $old_note, array_map( $old_row, $off ) ) ) ), array(
 	'member'  => '15075690b099964a3f21128c4b4417af328325d2',
 	'manager' => '6c4762810961a0d6850d48d81d86037f4ba1732e',
 	'search'  => 'a4685cb7880bc89b171e7c05b66c2cc1870c9160',
@@ -2515,7 +2526,7 @@ $none_waits = array(
 	'school B' => parts( array(), $school_b ),
 );
 $GLOBALS['index'][ $school_a ]['rows'] = $waits_rows;
-ck( 'once the site keeps the record, a school in which nobody waits for a decision sees the bytes it saw before', array_map( 'sha1', str_replace( ' · Mentor: ', ' · ', array_map( $old_note, $none_waits ) ) ), array(
+ck( 'once the site keeps the record, a school in which nobody waits for a decision sees the bytes it saw before', array_map( 'sha1', str_replace( ' · Mentor: ', ' · ', array_map( $old_note, array_map( $old_row, $none_waits ) ) ) ), array(
 	'member'   => 'f8f112234dbb053118bf4a0851869f3fd316f58a',
 	'manager'  => 'cdb54dac40f257ad29b3bebfd6b5c1863a2396b4',
 	'search'   => '5a60537f4a7be017ac2c928c86655e70af62c93f',

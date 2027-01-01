@@ -151,6 +151,11 @@ foreach ( array( 'Turkey', 'Czech Republic', 'Congo (DRC)', 'China', 'Korea (Sou
 }
 ck( 'while brackets that tell one place from another, or say what it belongs to, make no two places one', array_map( array( 'WPCPM_Countries_Added', 'known' ), array( 'Congo', 'Congo (Brazzaville)', 'Republic of the Congo', 'Hong Kong (China)', 'Korea (North)' ) ), array( '', '', '', '', '' ) );
 given();
+foreach ( array( 'Democratic Republic of the Congo', 'Republic of the Congo' ) as $name ) {
+	WPCPM_Countries_Added::add( $name, 'africa' );
+}
+ck( 'the Democratic Republic of the Congo is known by the short ways to write it, and Congo alone is neither of the two', array_map( array( 'WPCPM_Countries_Added', 'known' ), array( 'Congo (Democratic Republic)', 'Congo, Dem. Rep.', 'Congo (DR)', 'Congo' ) ), array( 'Democratic Republic of the Congo', 'Democratic Republic of the Congo', 'Democratic Republic of the Congo', '' ) );
+given();
 ck( 'a country whose name only begins like another is its own', array( WPCPM_Countries_Added::known( 'Congo Example' ), WPCPM_Countries_Added::known( 'United' ) ), array( '', '' ) );
 given();
 WPCPM_Countries_Added::add( 'Djibouti', 'africa' );

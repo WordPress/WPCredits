@@ -100,13 +100,32 @@ function names_it( $name, $class ) {
 	return 1 === preg_match( '/\.' . preg_quote( $class, '/' ) . '(?![\w-])[^{}]*\{/', sheet( $name ) );
 }
 
+/** The classes a script puts on, in the three ways a script does it. */
+function put_on( $code ) {
+	preg_match_all( '/(?:classList\.(?:add|toggle)\(|className\s*\+?=|setAttribute\(\s*\'class\',)\s*\'([^\']+)\'/', $code, $put );
+
+	return array_values( array_unique( array_filter( explode( ' ', implode( ' ', $put[1] ) ) ) ) );
+}
+
+/** What a sheet says of one selector: every rule that lists it, joined. */
+function says( $name, $selector ) {
+	preg_match_all( '/([^{}]+)\{([^{}]*)\}/', sheet( $name ), $rules, PREG_SET_ORDER );
+	$out = '';
+	foreach ( $rules as $rule ) {
+		$out .= in_array( $selector, array_map( 'trim', explode( ',', $rule[1] ) ), true ) ? $rule[2] : '';
+	}
+
+	return trim( (string) preg_replace( '/\s+/', ' ', $out ) );
+}
+
 // The scripts every dashboard loads, and the classes they put on by themselves: no page's code names those.
 $late = array();
+$puts = array();
 foreach ( array( 'forms', 'parts', 'dashboard-open', 'dashboard-frame', 'copy', 'switcher', 'presence' ) as $script ) {
 	$path = $root . 'assets/js/' . $script . '.js';
 	ck( $script . '.js is there', is_file( $path ), true );
-	preg_match_all( '/(?:classList\.(?:add|toggle)\(|className\s*\+?=)\s*\'([^\']+)\'/', is_file( $path ) ? (string) file_get_contents( $path ) : '', $put );
-	foreach ( array_filter( explode( ' ', implode( ' ', $put[1] ) ) ) as $class ) {
+	$puts[ $script ] = put_on( is_file( $path ) ? (string) file_get_contents( $path ) : '' );
+	foreach ( $puts[ $script ] as $class ) {
 		$at = array_filter( array( 'student', 'institution', 'administrator', 'sponsor', 'triage', 'calendar' ), static function ( $name ) use ( $class ) { return names_it( $name, $class ); } );
 		if ( $at && ! array_filter( $shared, static function ( $name ) use ( $class ) { return names_it( $name, $class ); } ) ) {
 			$late[] = $class . ', put on by ' . $script . '.js, stands only in ' . implode( ' and ', $at );
@@ -114,7 +133,13 @@ foreach ( array( 'forms', 'parts', 'dashboard-open', 'dashboard-frame', 'copy', 
 	}
 }
 ck( 'every one that has a look has it in a sheet every dashboard loads', $late, array() );
-ck( 'a form that is being sent is one of them: its other buttons fade, the pointer waits', array( names_it( 'dashboard', 'is-sending' ), names_it( 'calendar', 'is-sending' ) ), array( true, false ) );
+ck( 'a class set with setAttribute() is read too: the lines of the switcher\'s list', array_values( array_intersect( array( 'wpcpm-dashboard__switcher-option', 'wpcpm-dashboard__switcher-add', 'wpcpm-dashboard__switcher-empty' ), $puts['switcher'] ) ), array( 'wpcpm-dashboard__switcher-option', 'wpcpm-dashboard__switcher-add', 'wpcpm-dashboard__switcher-empty' ) );
+ck( 'a form that is being sent is one of them', array( names_it( 'dashboard', 'is-sending' ), names_it( 'calendar', 'is-sending' ) ), array( true, false ) );
+ck(
+	'its other buttons fade, the one that was pressed does not, and the pointer waits',
+	array( says( 'dashboard', '.is-sending' ), says( 'dashboard', '.is-sending button[disabled]' ), says( 'dashboard', '.is-sending input[disabled]' ), says( 'dashboard', '.is-sending button[data-wpcpm-label]' ) ),
+	array( 'cursor: progress;', 'cursor: progress; opacity: 0.5;', 'cursor: progress; opacity: 0.5;', 'opacity: 1;' )
+);
 
 echo "\n=== Two rules of one weight do not wait for the order of the sheets ===\n";
 

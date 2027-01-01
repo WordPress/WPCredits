@@ -200,13 +200,15 @@ export function collect(W) {
   }
   // Folds 10 apart: a fold (or a card) to the next one beside it.
   for (const f of all('.wpcpm-ui-fold-card, .wpcpm-ui-fold:not(.wpcpm-ui-fold-card .wpcpm-ui-fold--row), details.wpcpm-group__disclosure')) {
-    let n = sib(f, 1);
+    // A fold whose title is a link beside it (`inner_open()` with an address) is its row's wrapper here, which holds the hairline.
+    const row = f.parentElement && f.parentElement.matches('.wpcpm-ui-fold-named') ? f.parentElement : f;
+    let n = sib(row, 1);
     // A run as a list (Task 28, W6): a fold alone in its item takes the next item's fold as its neighbor.
-    const item = !n && f.matches('.wpcpm-ui-fold--inner') && f.parentElement && f.parentElement.matches('.wpcpm-ui-folds__item') ? sib(f.parentElement, 1) : null;
+    const item = !n && row.matches('.wpcpm-ui-fold--inner') && row.parentElement && row.parentElement.matches('.wpcpm-ui-folds__item') ? sib(row.parentElement, 1) : null;
     if (item && item.matches('.wpcpm-ui-folds__item')) n = item.querySelector(':scope > .wpcpm-ui-fold--inner');
     // A run of inner folds shares its hairlines, 0 apart (design 2.3): a kind of its own.
     const run = f.matches('.wpcpm-ui-fold--inner') && n && n.matches('.wpcpm-ui-fold--inner');
-    if (n && n.matches('.wpcpm-ui-fold-card, .wpcpm-ui-fold, details.wpcpm-group__disclosure')) out.gaps.push({ kind: run ? 'inner-fold-run' : 'fold-fold', px: Math.round(box(n).top - box(f).bottom), el: desc(f) });
+    if (n && n.matches('.wpcpm-ui-fold-card, .wpcpm-ui-fold, .wpcpm-ui-fold-named, details.wpcpm-group__disclosure')) out.gaps.push({ kind: run ? 'inner-fold-run' : 'fold-fold', px: Math.round(box(n).top - box(row).bottom), el: desc(f) });
   }
   // Row actions: one border per row action; a quiet one measures border 0, a transparent fill, no side padding.
   for (const b of all('.wpcpm-ui-list__act button, .wpcpm-ui-list__act a, .wpcpm-p-list__act button, .wpcpm-p-list__act a')) {

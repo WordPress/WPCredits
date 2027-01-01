@@ -2806,6 +2806,8 @@ class WPCPM_Mentors_Dashboard {
 		// The student's step, read once: for the row, and for the opened card, where a phone shows it.
 		$step = self::shows_steps() && $student instanceof WP_User ? self::step_html( $student, $status ) : '';
 
+		$action = self::note_action( $record, (int) $mentor_id, $name );
+
 		// A native <details> rather than a scripted toggle: it collapses without
 		// JavaScript, is keyboard operable and screen-reader announced for free, and
 		// a mentor with sixty students gets a list they can actually scan. Opened by
@@ -2815,7 +2817,7 @@ class WPCPM_Mentors_Dashboard {
 		// "We've already talked" was just pressed for them, for the same reason.
 		if ( self::roster_parts() ) {
 			ob_start();
-			self::render_mentee_summary( $mentee, $student, (int) $mentor_id, $step, true );
+			self::render_mentee_summary( $mentee, $student, $action, $step, true );
 			$facts = (string) ob_get_clean();
 			$fold  = WPCPM_UI::inner_open(
 				array(
@@ -2829,7 +2831,7 @@ class WPCPM_Mentors_Dashboard {
 		} else {
 			printf( '<details class="wpcpm-mentee__disclosure"%s>', ( 1 === (int) $total || $focused || $said ) ? ' open' : '' );
 			echo '<summary class="wpcpm-mentee__summary' . ( self::shows_steps() ? ' wpcpm-mentee__summary--steps' : '' ) . '">';
-			self::render_mentee_summary( $mentee, $student, (int) $mentor_id, $step );
+			self::render_mentee_summary( $mentee, $student, $action, $step );
 			echo '</summary>';
 		}
 
@@ -3046,7 +3048,42 @@ class WPCPM_Mentors_Dashboard {
 		}
 		echo '</div>'; // .wpcpm-mentee__body
 		echo self::roster_parts() ? WPCPM_UI::inner_close() : '</details>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static closing markup.
+
+		// The row's action stands beside the fold: its head is a button itself, and a screen reader may never say a link
+		// that stands in one. The sheet lays it where the facts end.
+		if ( self::roster_parts() && '' !== $action ) {
+			echo '<span class="wpcpm-roster__action">' . $action . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button().
+		}
+
 		echo '</article>';
+	}
+
+	/**
+	 * A row's Add a note, which opens the row and puts the cursor in its note's field; without the script, a link to it.
+	 *
+	 * @param string $record    The student's record ID.
+	 * @param int    $mentor_id Mentor whose list is open.
+	 * @param string $name      The student's name.
+	 * @return string Escaped markup, or '' for a reader who may not add one.
+	 */
+	private static function note_action( string $record, int $mentor_id, string $name ): string {
+		if ( '' === $record || ! WPCPM_Mentor_Notes::can_add_note( $record, $mentor_id ) ) {
+			return '';
+		}
+
+		// On the parts the row's action is the quiet button, as in every list row (the parts' design 2.1, the row
+		// action rule; Gate B, 18 December): the 40px box of every button there, its words in line with the row's.
+		return WPCPM_UI::button(
+			array(
+				'side'       => 'front',
+				'kind'       => self::roster_parts() ? 'quiet' : 'secondary',
+				'href'       => '#wpcpm-note-' . sanitize_html_class( $record ),
+				'label'      => __( 'Add a note', 'wpcredits-program-manager' ),
+				/* translators: %s: student's name. */
+				'aria_label' => sprintf( __( 'Add a note for %s', 'wpcredits-program-manager' ), $name ),
+				'data'       => array( 'wpcpm-note-link' => true ),
+			)
+		);
 	}
 
 	/**
@@ -3054,11 +3091,11 @@ class WPCPM_Mentors_Dashboard {
 	 *
 	 * @param array        $mentee   Stored student row.
 	 * @param WP_User|null $student  Linked account, when one exists.
-	 * @param int          $mentor_id Mentor whose list is open.
+	 * @param string       $action    The row's Add a note, escaped markup, '' for none.
 	 * @param string       $step      The student's step, escaped markup, '' for none.
 	 * @param bool         $facts_only Omit the identity already printed by the fold.
 	 */
-	private static function render_mentee_summary( array $mentee, $student, int $mentor_id, string $step, bool $facts_only = false ): void {
+	private static function render_mentee_summary( array $mentee, $student, string $action, string $step, bool $facts_only = false ): void {
 		$name   = (string) ( $mentee['name'] ?? '' );
 		$status = (string) ( $mentee['status'] ?? '' );
 		$record = (string) ( $mentee['record_id'] ?? '' );
@@ -3120,24 +3157,14 @@ class WPCPM_Mentors_Dashboard {
 		self::render_mentee_calls( $record );
 		$end = ! empty( $mentee['end'] ) ? strtotime( $mentee['end'] ) : false;
 		self::render_mentee_cell( __( 'Ends', 'wpcredits-program-manager' ), false !== $end ? WPCPM_UI::whole( date_i18n( 'j M Y', $end ) ) : '' );
-		echo '<span class="wpcpm-roster__action">';
-		if ( '' !== $record && WPCPM_Mentor_Notes::can_add_note( $record, $mentor_id ) ) {
-			// On the parts the row's action is the quiet button, as in every list row (the parts' design 2.1, the row
-			// action rule; Gate B, 18 December): the 40px box of every button there, its words in line with the row's.
-			$button = WPCPM_UI::button(
-				array(
-					'side'       => 'front',
-					'kind'       => self::roster_parts() ? 'quiet' : 'secondary',
-					'href'       => '#wpcpm-note-' . sanitize_html_class( $record ),
-					'label'      => __( 'Add a note', 'wpcredits-program-manager' ),
-					/* translators: %s: student's name. */
-					'aria_label' => sprintf( __( 'Add a note for %s', 'wpcredits-program-manager' ), $name ),
-					'data'       => array( 'wpcpm-note-link' => true ),
-				)
-			);
-			echo $button; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared part escapes the action.
+
+		if ( $facts_only ) {
+			// The link stands beside the fold (render_mentee()); its words, drawn unseen by the sheet, keep its room here.
+			echo '<span class="wpcpm-roster__room"' . ( '' !== $action ? ' data-words="' . esc_attr__( 'Add a note', 'wpcredits-program-manager' ) . '"' : '' ) . '></span>';
+			return;
 		}
-		echo '</span>';
+
+		echo '<span class="wpcpm-roster__action">' . $action . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button().
 	}
 
 	/**

@@ -1329,12 +1329,13 @@ export async function still(context, now) {
 }
 
 /**
- * Press a fold's head. A head whose middle is a link (a student's name on the roster, which opens the student's card) is
- * pressed on its chevron, in the page, and never on the link; any other head is clicked where it is, as before.
+ * Press a fold's head. A head whose middle lies under a link (a student's name on the roster, which stands beside the
+ * head and opens the student's card) is pressed on its chevron, in the page, and never on the link; any other head is
+ * clicked where it is, as before.
  */
 async function pressHead(h) {
   await h.scrollIntoViewIfNeeded().catch(() => {});
-  const onLink = await h.evaluate(s => { const r = s.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); const a = e && e.closest('a'); return !!(a && s.contains(a)); });
+  const onLink = await h.evaluate(s => { const r = s.getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(e && e.closest('a')); });
   if (onLink) return h.evaluate(s => { const c = s.querySelector('.wpcpm-ui-fold__chev') || s.querySelector('.wpcpm-ui-fold__end') || s; c.click(); });
   return h.click({ timeout: 3000 });
 }

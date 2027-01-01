@@ -1340,11 +1340,12 @@ final class WPCPM_UI {
 	 * @param string $icon     The chevron's (or the leaving icon's) markup.
 	 * @param string $portrait The portrait's markup, escaped, or ''.
 	 * @param string $tag      tag()'s markup, or ''.
+	 * @param bool   $said     Whether the title is seen as a link beside the fold: here it keeps its room, and is read.
 	 * @return string Markup.
 	 */
-	private static function inner_head( string $title, string $second, string $icon, string $portrait = '', string $tag = '' ): string {
+	private static function inner_head( string $title, string $second, string $icon, string $portrait = '', string $tag = '', bool $said = false ): string {
 		return ( '' !== $portrait ? '<span class="wpcpm-ui-fold__portrait">' . $portrait . '</span>' : '' )
-			. '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">' . $title . '</span>'
+			. '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title' . ( $said ? ' wpcpm-ui-fold__title--said' : '' ) . '">' . $title . '</span>'
 			. ( '' !== $second ? '<span class="wpcpm-ui-fold__second">' . $second . '</span>' : '' )
 			. '</span>' . ( '' !== $tag ? '<span class="wpcpm-ui-fold__end">' . $tag . '</span>' : '' ) . $icon;
 	}
@@ -1381,11 +1382,16 @@ final class WPCPM_UI {
 	 * @param array $args Plain text, escaped here: title, second, initials (drawn in the portrait's box when there is no
 	 *                    portrait; WPCPM_UI::initials() gives them from a name). Printed as given, so the caller must
 	 *                    escape them: portrait (a 44px photo's markup, before the text column), title_html and
-	 *                    second_html (in place of title and second: a name as a link through breakable(), dates whole),
-	 *                    tag (tag()'s markup, at the head's end). Also open (bool), id and data (the plugin's own data
-	 *                    attributes on the disclosure, as button() takes them: the Student Report Card's fetch hook,
-	 *                    Task 16). With none of portrait, initials, title_html, second_html, tag and data (or each
-	 *                    empty), the fold prints exactly what it printed before (Institution Dashboard, Task 15).
+	 *                    second_html (in place of title and second: a name through breakable(), dates whole), tag
+	 *                    (tag()'s markup, at the head's end). None of them may hold a link, a button or a field: the
+	 *                    head is a button itself, and a screen reader may never say one that stands in it. Also open
+	 *                    (bool), id and data (the plugin's own data attributes on the disclosure, as button() takes
+	 *                    them: the Student Report Card's fetch hook, Task 16). With none of portrait, initials,
+	 *                    title_html, second_html, tag and data (or each empty), the fold prints exactly what it printed
+	 *                    before (Institution Dashboard, Task 15).
+	 *                    href: the address of a title that is a link, such as a student's name. The link then stands
+	 *                    first, beside the fold, drawn where the title is (`parts.css`, a tag without an icon), and the
+	 *                    head says the title to a screen reader. Close such a fold with inner_close( true ).
 	 * @return string Escaped markup, given the caller escaped the markup it passed.
 	 */
 	public static function inner_open( array $args ): string {
@@ -1395,16 +1401,30 @@ final class WPCPM_UI {
 		if ( '' === $portrait && '' !== $initials ) {
 			$portrait = '<span class="wpcpm-ui-fold__initials" aria-hidden="true">' . esc_html( $initials ) . '</span>';
 		}
-		$title_html  = (string) ( $args['title_html'] ?? '' );
-		$second_html = (string) ( $args['second_html'] ?? '' );
+		$title  = (string) ( $args['title_html'] ?? '' );
+		$title  = '' !== $title ? $title : esc_html( (string) ( $args['title'] ?? '' ) );
+		$second = (string) ( $args['second_html'] ?? '' );
+		$second = '' !== $second ? $second : esc_html( (string) ( $args['second'] ?? '' ) );
+		$tag    = (string) ( $args['tag'] ?? '' );
+		$href   = (string) ( $args['href'] ?? '' );
+		$name   = '';
 
-		return '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner' . ( '' !== $portrait ? ' wpcpm-ui-fold--portrait' : '' ) . '"' . ( ! empty( $args['open'] ) ? ' open' : '' ) . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . self::data_attrs( $args['data'] ?? array() ) . '>'
+		if ( '' !== $href ) {
+			// The tag's words again, kept empty for a reader and drawn unseen by the sheet: a long name wraps before the tag.
+			$words = trim( wp_strip_all_tags( $tag ) );
+			$name  = '<div class="wpcpm-ui-fold--inner wpcpm-ui-fold-named' . ( '' !== $portrait ? ' wpcpm-ui-fold-named--portrait' : '' ) . '">'
+				. '<span class="wpcpm-ui-fold__title wpcpm-ui-fold__name' . ( '' === $second ? ' wpcpm-ui-fold__name--alone' : '' ) . '"><a href="' . esc_url( $href ) . '">' . $title . '</a>'
+				. ( '' !== $words ? '<span class="wpcpm-status wpcpm-ui-fold__room" data-words="' . esc_attr( $words ) . '"></span>' : '' ) . '</span>';
+		}
+
+		return $name . '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner' . ( '' !== $portrait ? ' wpcpm-ui-fold--portrait' : '' ) . '"' . ( ! empty( $args['open'] ) ? ' open' : '' ) . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . self::data_attrs( $args['data'] ?? array() ) . '>'
 			. '<summary class="wpcpm-ui-fold__head">' . self::inner_head(
-				'' !== $title_html ? $title_html : esc_html( (string) ( $args['title'] ?? '' ) ),
-				'' !== $second_html ? $second_html : esc_html( (string) ( $args['second'] ?? '' ) ),
+				$title,
+				$second,
 				'<span class="wpcpm-ui-fold__chev" aria-hidden="true">' . WPCPM_Icons::ui( 'chevron', 20 ) . '</span>',
 				$portrait,
-				(string) ( $args['tag'] ?? '' )
+				$tag,
+				'' !== $href
 			) . '</summary><div class="wpcpm-ui-fold__body">';
 	}
 
@@ -1482,10 +1502,11 @@ final class WPCPM_UI {
 	/**
 	 * Close an inner fold.
 	 *
+	 * @param bool $named Whether it was opened with an address, its title a link beside the fold.
 	 * @return string Markup.
 	 */
-	public static function inner_close(): string {
-		return '</div></details>';
+	public static function inner_close( bool $named = false ): string {
+		return '</div></details>' . ( $named ? '</div>' : '' );
 	}
 
 	/**

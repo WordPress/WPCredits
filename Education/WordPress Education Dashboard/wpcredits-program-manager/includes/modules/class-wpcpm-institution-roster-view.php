@@ -1107,7 +1107,7 @@ class WPCPM_Institution_Roster_View {
 
 	/**
 	 * One student on the parts (design 6.1): an inner fold, its media the 44px photo or the name's first letter, its
-	 * title the name (a link to the student's card when there is an account) as it is, its second
+	 * title the name (when there is an account a link to the student's card, beside the fold) as it is, its second
 	 * piece the dates whole and the mentor, the program's status a tag at its end; its body a key and value table of the
 	 * permitted columns.
 	 *
@@ -1130,9 +1130,7 @@ class WPCPM_Institution_Roster_View {
 		// Decoration beside the name the head already says: an empty alt, so the name is not heard twice.
 		$portrait = (string) preg_replace( '/ alt="[^"]*"/', ' alt=""', trim( (string) ob_get_clean() ), 1 );
 
-		$title = $user_id > 0
-			? '<a href="' . esc_url( add_query_arg( self::ARG_STUDENT, $user_id, $here ) ) . '">' . esc_html( $name ) . '</a>'
-			: esc_html( $name );
+		$card = $user_id > 0 ? add_query_arg( self::ARG_STUDENT, $user_id, $here ) : '';
 
 		// The closed row's second piece: the dates and the mentor's name, as today's preview line holds them, then the
 		// team and the hours, so nobody has to open each row to compare them (WordPress/WPCredits#335). Both are the
@@ -1175,7 +1173,7 @@ class WPCPM_Institution_Roster_View {
 		$fold = WPCPM_UI::inner_open(
 			array(
 				'title'       => $name,
-				'title_html'  => $title,
+				'href'        => $card,
 				'second_html' => implode( ' · ', $second ),
 				'portrait'    => $portrait,
 				'initials'    => WPCPM_UI::initials( $name ),
@@ -1184,7 +1182,7 @@ class WPCPM_Institution_Roster_View {
 			)
 		);
 
-		// The markup inner_open() is given is escaped above: render_avatar(), esc_url(), esc_html(), dates_line(), tag().
+		// The markup inner_open() is given is escaped above: render_avatar(), esc_html(), dates_line(), tag().
 		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open() and above.
 
 		$label = array(
@@ -1235,7 +1233,7 @@ class WPCPM_Institution_Roster_View {
 		}
 
 		// The field for the track comes first: it is what a school opens the row of a student who waits for.
-		echo $track['form'] . $table . WPCPM_UI::table_close() . WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts and in WPCPM_Institution_Student_Track::row(); each value built by cells_parts(), which escapes what it interpolates.
+		echo $track['form'] . $table . WPCPM_UI::table_close() . WPCPM_UI::inner_close( '' !== $card ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts and in WPCPM_Institution_Student_Track::row(); each value built by cells_parts(), which escapes what it interpolates.
 	}
 
 	/**

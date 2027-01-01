@@ -922,6 +922,39 @@ ck( 'phone: the link in the head\'s slot is hidden, and its copy is the body\'s 
 // The rules the phone copy needs come after the rules they override: the head's one class that hides the help
 // link on a phone, and the desktop rule that hides the copy.
 $raw_at = static function ( $needle ) use ( $raw ) { $p = strpos( $raw, $needle ); return false === $p ? -1 : $p; };
+// A name that is a link stands beside its fold, never in the summary (WCAG 4.1.2, 1 January 2027; the markup is in
+// test-ui-parts). This grid lays it over the head, in normal flow: 24px high, it alone takes a press there, and the head's
+// own copy of the name is not seen but still read, so no display or visibility hides it. Where it is drawn is measured in
+// test-ui-layout.
+$nf = '.wpcpm-ui-fold-named';
+$nn = $nf . ' > .wpcpm-ui-fold__name';
+$np = $nf . '--portrait > .wpcpm-ui-fold__name';
+ck( 'a name beside its fold: one cell for both, the fold with no hairline of its own, the name over the head', array(
+	$sel_decls( $nf ),
+	$sel_decls( $nf . ' > .wpcpm-ui-fold--inner' ),
+	$has( $nn, 'grid-column: 1' ) && $has( $nn, 'grid-row: 1' ) && $has( $nn, 'align-self: start' ) && $has( $nn, 'z-index: 1' ),
+	array_values( preg_grep( '/^position:/', array_merge( $sel_decls( $nf ), $sel_decls( $nn ), $sel_decls( $nn . ' > a' ) ) ) ),
+), array(
+	array( 'display: grid', 'grid-template-columns: minmax( 0, 1fr )', 'isolation: isolate' ),
+	array( 'border: 0', 'grid-column: 1', 'grid-row: 1', 'margin: 0' ),
+	true,
+	array(),
+) );
+ck( '  the link is 24px high and at least as wide, in the room of its 20px line, and the rest of the row is the head\'s', array(
+	$sel_decls( $nn . ' > a' ),
+	$has( $nn, 'pointer-events: none' ),
+), array( array( 'margin-block: -2px', 'min-width: 24px', 'padding-block: 2px', 'pointer-events: auto' ), true ) );
+ck( '  the head\'s copy of the name is not seen and is read, and the tag\'s room beside the link is neither', array(
+	$has( '.wpcpm-ui-fold__title--said', 'opacity: 0' ),
+	array_values( preg_grep( '/^(display|visibility|clip|position|height|width)/', $sel_decls( '.wpcpm-ui-fold__title--said' ) ) ),
+	$has( $nn . ' > .wpcpm-ui-fold__room', 'visibility: hidden' ),
+	$has( $nn . ' > .wpcpm-ui-fold__room::before', 'content: attr( data-words )' ),
+), array( true, array(), true, true ) );
+ck( '  it starts after the portrait, and in the stacked form stands at the head\'s top with no tag beside it', array(
+	$has( $np, 'margin-inline-start: 56px' ),
+	$in( $m6, $np, 'margin-block-start: 12px' ) && $in( $narrow, $np, 'margin-block-start: 12px' ),
+	$in( $m6, $nn . ' > .wpcpm-ui-fold__room', 'display: none' ) && $in( $narrow, $nn . ' > .wpcpm-ui-fold__room', 'display: none' ),
+), array( true, true, true ) );
 // An inner fold, or a run of them, as the body's first block behind the phone's copy stands at the body's padding as any
 // first block does: its own 16px is for a block before it, and the copy is hidden at desktop widths. The trial of
 // 18 Dec 2026 measured a list's group rows 37px under the Requests card's head, every other card's first block 21px.
@@ -1140,8 +1173,11 @@ ck( 'V1 ruling 1: phone: the tag in any card head\'s end group keeps its width, 
 // weight against a theme's own links, for the part's class; no other sheet of the plugin has a word about it.
 $hl    = '.wpcpm-ui-fold__help .wpcpm-ui-fold__help-link';
 $looks = array( 'color: var( --wpcpm-f-brand )', 'font: 400 14px/20px var( --wpcpm-f-sans )', 'text-decoration: underline', 'text-decoration-color: currentColor', 'text-decoration-thickness: 1px', 'text-underline-offset: 3px', 'white-space: nowrap' );
-foreach ( array( '.wpcpm-job-link', $hl ) as $one ) {
-	ck( "How to do this, $one: Blueberry, 400 14px/20px, underlined 1px in its own colour 3px under the words, on one line; Deep Blueberry on hover; the focus ring", array( $sel_decls( $one ), $sel_decls( $one . ':hover' ), $sel_decls( $one . ':focus-visible' ) ), array( $looks, array( 'color: var( --wpcpm-f-primary-hover )' ), array( 'outline: 2px solid var( --wpcpm-f-brand )', 'outline-offset: 2px' ) ) );
+// A target of 24px (WCAG 2.5.8; 1 January 2027): the words' line is 20px, so in a head and in an open card, where the link
+// stands by itself, it takes 2px over and under it and gives them back to the layout. In a sentence it stays a word.
+$room = array( 'display: inline-block', 'margin-block: -2px', 'padding-block: 2px' );
+foreach ( array( '.wpcpm-job-link' => $looks, $hl => array_merge( $looks, $room ) ) as $one => $has_look ) {
+	ck( "How to do this, $one: Blueberry, 400 14px/20px, underlined 1px in its own colour 3px under the words, on one line; Deep Blueberry on hover; the focus ring", array( $sel_decls( $one ), $sel_decls( $one . ':hover' ), $sel_decls( $one . ':focus-visible' ) ), array( $has_look, array( 'color: var( --wpcpm-f-primary-hover )' ), array( 'outline: 2px solid var( --wpcpm-f-brand )', 'outline-offset: 2px' ) ) );
 }
 ck( '  it is one rule: nothing else in the sheet names the link but the size of wp-admin\'s words, and the phone\'s copy in an open card has no look of its own', array_values( array_unique( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) { return 1 === preg_match( '/wpcpm-job-link|fold__help-link/', $sel ); } ) ) ), array( '.wpcpm-job-link', $hl, '.wpcpm-job-link:hover', $hl . ':hover', '.wpcpm-job-link:focus-visible', $hl . ':focus-visible', '.wpcpm-wrap .wpcpm-job-link' ) );
 ck( '  and no other sheet of the plugin dresses it', array_values( array_filter( array_map( 'basename', glob( __DIR__ . '/../assets/css/*.css' ) ), static function ( $file ) { return 'parts.css' !== $file && 1 === preg_match( '/\.wpcpm-job-link(?!-)/', (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( __DIR__ . '/../assets/css/' . $file ) ) ); } ) ), array() );

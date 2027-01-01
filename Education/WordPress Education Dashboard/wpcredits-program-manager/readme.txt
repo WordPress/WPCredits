@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.180
+Stable tag: 1.123.181
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.181 =
+
+Three accessibility points on the dashboards. The lists look as they did.
+
+* In an institution's list of students the name is a link of its own, beside the line that opens the row. Before, it stood inside that line, where a screen reader may not say it. **Add a note** in **My students** has the same change.
+* Names in that list and the "How to do this" links are easier to press: at least 24 pixels high.
+* The words of the **Question waiting** tag are darker.
+* A new check looks for a link, a button or a field inside a line that opens and closes, on every page the tests draw.
+* "Congo (Democratic Republic)", "Congo, Dem. Rep." and "Congo (DR)" no longer add that country a second time.
 
 = 1.123.180 =
 

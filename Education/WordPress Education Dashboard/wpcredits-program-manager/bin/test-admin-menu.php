@@ -781,8 +781,8 @@ $details_src   = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/module
 $resend_src    = str_replace( "\\'", "'", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-resend.php' ) );
 
 ck( 'a student\'s name opens their card only when the student has an account on the site',
-    false !== strpos( $roster_src, "\$title = \$user_id > 0\n\t\t\t? '<a href=\"' . esc_url( add_query_arg( self::ARG_STUDENT, \$user_id, \$here ) ) . '\">' . esc_html( \$name ) . '</a>'\n\t\t\t: esc_html( \$name );" ),
-    true );
+    array( false !== strpos( $roster_src, "\$card = \$user_id > 0 ? add_query_arg( self::ARG_STUDENT, \$user_id, \$here ) : '';" ), 1 === preg_match( "/'href'\s+=> \\\$card,/", $roster_src ) ),
+    array( true, true ) );
 
 ck( 'the program contact\'s links are conditional: a link to write to them when there is an address, Book a call when there is a booking link',
     array(

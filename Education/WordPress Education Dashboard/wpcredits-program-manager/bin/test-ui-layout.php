@@ -28,6 +28,10 @@
  * - **The search field of the bar**, on the filter suite's kept bars, measured at main 960, 800, 358 and 288: the button
  *   beside the box with their bottoms level and 12px between them, or 12px under it at its own width where the words
  *   are long; the label 6px over the box; the box 320px from main 800 up and filling its line under it.
+ * - **No control in a fold's head** (WCAG 4.1.2), on every page a suite keeps: a `<summary>` is a button itself, so a
+ *   link, a button or a field in it is one control in another, and a screen reader may never say the inner one. What
+ *   belongs to the row stands beside the summary: a student's name and a mentor's Add a note, drawn where the head keeps
+ *   their room, each a target of 24px (WCAG 2.5.8).
  *
  * Nothing here touches a site, Docker or the network.
  *
@@ -60,6 +64,20 @@ function read_layout( $path ) {
 	return is_file( $path ) ? (string) file_get_contents( $path ) : '';
 }
 
+/** What a reader can press or type in inside a page's `<summary>`s, each as its tag, its class and its words. */
+function controls_in_summaries( $html ) {
+	$found = array();
+	preg_match_all( '#<summary\b[^>]*>(.*?)</summary>#s', (string) $html, $heads );
+	foreach ( $heads[1] as $head ) {
+		preg_match_all( '#<(a(?=[^>]*\shref)|button|select|textarea|input(?![^>]*\stype="hidden")|[a-z0-9]+(?=[^>]*\s(?:tabindex="\d|contenteditable|role="(?:button|link|checkbox|switch|tab)")))\b([^>]*)>([^<]*)#', $head, $controls, PREG_SET_ORDER );
+		foreach ( $controls as $control ) {
+			$class   = preg_match( '/\sclass="([^"]*)"/', $control[2], $m ) ? '.' . implode( '.', preg_split( '/\s+/', trim( $m[1] ) ) ) : '';
+			$found[] = $control[1] . $class . ' "' . trim( $control[3] ) . '"';
+		}
+	}
+	return array_values( array_unique( $found ) );
+}
+
 /** A #rrggbb color as Chrome computes it, rgb(r, g, b). */
 function rgb_of( $hex ) {
 	$hex = ltrim( trim( (string) $hex ), '#' );
@@ -78,6 +96,17 @@ if ( '' !== $node_options ) {
 	exec( escapeshellarg( $node_options ) . ' ' . escapeshellarg( $option_script ) . ' 2>&1', $option_lines, $option_status );
 	ck( 'the live override selects only the two report-card surfaces and requires 1', array( $option_status, $option_lines ), array( 0, array( '[true,true,true,false,false]', '[false,false]', '[false,false]' ) ) );
 }
+
+// The reader of summaries finds each kind of control in one, and nothing beside one.
+ck( 'what can be pressed or typed in inside a <summary> is found, and only that', array(
+	controls_in_summaries( '<summary class="h"><a class="x y" href="/">Ada Example</a> 2026</summary><p><a href="/">Beside</a></p>' ),
+	controls_in_summaries( '<summary>A <button type="button">Go</button><input type="text"><select><option>1</option></select><textarea></textarea><span tabindex="0">B</span></summary>' ),
+	controls_in_summaries( '<a href="/">Ada Example</a><details><summary><span>Ada Example</span><abbr>A</abbr><input type="hidden" name="n"><a id="anchor"></a></summary><a href="/">In the body</a></details>' ),
+), array(
+	array( 'a.x.y "Ada Example"' ),
+	array( 'button "Go"', 'input ""', 'select ""', 'textarea ""', 'span "B"' ),
+	array(),
+) );
 
 // ------------------------------------------------------------------ the fixture
 echo "--- the fixture\n";
@@ -961,6 +990,125 @@ if ( '' === $node_run ) {
 		}
 	}
 	file_put_contents( $census_dir . 'all.json', json_encode( (object) $all_cases ) );
+	// 1 January 2027: a student's name was a link in its row's summary on the Institution Dashboard, and Add a note a link
+	// in the one on My students. Each page that breaks the rule is named with what stands in its heads.
+	$in_heads = array();
+	foreach ( $all_cases as $case_name => $case ) {
+		$controls = controls_in_summaries( $case['html'] );
+		if ( array() !== $controls ) {
+			$in_heads[ $case_name ] = $controls;
+		}
+	}
+	ck( 'no link, button or field stands in a <summary>, on any page a suite keeps', $in_heads, array() );
+	// And what was taken out of a head is drawn where it was, on every kept page that has it, its rows closed, at main 960,
+	// 700 and 358. The name's link lies on the head's own copy of the name, line for line; Add a note lies on the box that
+	// keeps its room in the facts, and with the sheet read as an older browser reads it, on a line under them, over nothing
+	// of the row. Both take a press over 24px, and a press on the rest of the row is the head's. An opened row
+	// keeps its Add a note in the same place; only an older browser, where it would stand under the whole card, drops it.
+	$beside_cases = array_filter( $all_cases, static function ( $case ) { return false !== strpos( (string) $case['html'], 'wpcpm-ui-fold-named' ) || false !== strpos( (string) $case['html'], 'wpcpm-roster__room' ); } );
+	file_put_contents( $census_dir . 'beside.json', json_encode( (object) $beside_cases ) );
+	$beside_js = <<<'JS'
+import { pathToFileURL } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+const [plugin, dir] = process.argv.slice(2);
+const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).href);
+const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
+const all = Object.entries(JSON.parse(readFileSync(join(dir, 'beside.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'institution' }));
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
+const got = { names: 0, notes: 0, laid: false, faults: {} };
+for (const surface of [...new Set(all.map(c => c.surface))]) {
+	for (const [w, win] of [[960, 1280], [700, 760], [358, 390]]) {
+		const f = join(dir, `beside-${surface.replace(/[^a-z]/g, '-')}-${w}.html`);
+		writeFileSync(f, mod.page(all.filter(c => c.surface === surface), [w], { pluginDir: plugin, surface }));
+		const r = await browser.newPage({ viewport: { width: win, height: 1000 } });
+		await r.goto(pathToFileURL(f).href, { waitUntil: 'load' });
+		await r.evaluate(() => document.fonts.ready);
+		const seen = await r.evaluate(() => {
+			const out = { names: 0, notes: 0, laid: CSS.supports('anchor-scope: --wpcpm-note'), old: false, faults: [] };
+			document.querySelectorAll('details').forEach(d => { d.open = !d.matches('.wpcpm-ui-fold--portrait'); });
+			const near = (a, b) => ['left', 'top', 'right', 'bottom'].every(k => Math.abs(a[k] - b[k]) <= 1.01);
+			const box = e => e.getBoundingClientRect();
+			const lines = e => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()].filter(q => q.width > 0); };
+			const drawn = e => e.getClientRects().length > 0;
+			const hit = (e, x, y) => { const at = document.elementFromPoint(x, y); return !!at && (at === e || e.contains(at)); };
+			const fault = (kind, e) => out.faults.push(`${kind}: ${e.closest('.h-case').dataset.name}, ${e.textContent.trim().slice(0, 30)}`);
+			const pressed = (kind, e) => {
+				e.scrollIntoView({ block: 'center' });
+				const q = box(e), x = q.left + q.width / 2, y = q.top + q.height / 2;
+				if (q.width < 24 || q.height < 24 || ![-11.5, 0, 11.5].every(d => hit(e, x, y + d))) { fault(kind + ' takes no press of 24px', e); }
+			};
+			for (const row of document.querySelectorAll('.wpcpm-ui-fold-named')) {
+				if (!drawn(row)) { continue; }
+				const a = row.querySelector(':scope > .wpcpm-ui-fold__name > a'), head = row.querySelector(':scope > details > summary');
+				const said = lines(head.querySelector('.wpcpm-ui-fold__title')), link = lines(a);
+				out.names++;
+				if (said.length !== link.length || !said.every((q, i) => near(q, link[i]))) { fault('name off its place', a); }
+				pressed('name', a);
+				const h = box(head), q = box(a);
+				for (const [x, y] of [[h.left + 4, h.top + 4], [h.left + 22, h.top + h.height / 2], [h.right - 10, h.top + 22], [q.left + 4, h.bottom - 4], [q.left + 4, h.top + 4]]) {
+					if (!hit(head, x, y)) { fault('head covered', a); break; }
+				}
+			}
+			const actions = [...document.querySelectorAll('article > .wpcpm-roster__action')].filter(drawn);
+			const notes = kind => {
+				for (const act of actions) {
+					const a = act.firstElementChild, row = act.parentElement, q = box(a), h = box(row);
+					pressed('note' + kind, a);
+					const over = [...row.querySelectorAll('.wpcpm-ui-fold__portrait, .wpcpm-ui-fold__title, .wpcpm-ui-fold__chev, .wpcpm-roster__cell, .wpcpm-roster__school, .wpcpm-question-tag')].filter(drawn).some(e => { const now = box(a); return lines(e).concat(e.matches('.wpcpm-ui-fold__portrait, .wpcpm-ui-fold__chev') ? [box(e)] : []).some(b => b.left < now.right - 1 && b.right > now.left + 1 && b.top < now.top + 29 && b.bottom > now.top + 11); });
+					if (over) { fault('note' + kind + ' over the facts', a); }
+					if (q.left < h.left || q.right > h.right || q.top < h.top || q.bottom > h.bottom + 1) { fault('note' + kind + ' outside its row', a); }
+				}
+			};
+			out.notes = actions.length;
+			const roomy = kind => {
+				for (const act of out.laid ? actions : []) {
+					// On a phone the box is as wide as its column, so where it starts and its height are asked, not its end.
+					const room = box(act.parentElement.querySelector('.wpcpm-roster__room'));
+					if (!near(box(act), { left: room.left, top: room.top, bottom: room.bottom, right: box(act).right })) { fault('note off its room' + kind, act); }
+				}
+			};
+			const rows = open => document.querySelectorAll('.wpcpm-mentee > details').forEach(d => { d.open = open; });
+			roomy('');
+			notes('');
+			if (out.laid) {
+				rows(true);
+				roomy(' on an opened row');
+				notes(' on an opened row');
+				rows(false);
+			}
+			for (const sheet of document.styleSheets) {
+				for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+					const rule = sheet.cssRules[i];
+					if (rule.conditionText && rule.conditionText.includes('anchor-scope')) { [...rule.cssRules].reverse().forEach(own => sheet.insertRule(own.cssText, i + 1)); out.old = true; }
+				}
+			}
+			if (!out.old && actions.length) { out.faults.push('no rules for an older browser'); }
+			notes(' in an older browser');
+			rows(true);
+			actions.filter(drawn).forEach(act => fault('note under an opened card in an older browser', act));
+			return out;
+		});
+		got.names += seen.names;
+		got.notes += seen.notes;
+		got.laid = seen.laid;
+		if (seen.faults.length) { got.faults[`${surface} ${w}`] = [...new Set(seen.faults)].slice(0, 12); }
+		await r.close();
+	}
+}
+await browser.close();
+console.log(JSON.stringify(got));
+JS;
+	file_put_contents( $census_dir . 'beside.mjs', $beside_js );
+	$beside_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'beside.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) );
+	$beside_got = json_decode( $beside_out, true );
+	if ( ! is_array( $beside_got ) ) {
+		echo 'skip the rows with a control beside their head were not drawn: ' . $beside_out . "\n";
+	} else {
+		ck( 'a name that is a link and Add a note, both beside their row\'s head, are drawn where the head keeps their room and take a press of 24px, the rest of the row is the head\'s, at 960, 700 and 358 (' . $beside_got['names'] . ' names, ' . $beside_got['notes'] . ' notes)', array( $beside_got['names'] > 0, $beside_got['notes'] > 0, $beside_got['faults'] ), array( true, true, array() ) );
+	}
 	// Gate B round 3, R2: F10's tick rule on the real markup. The signer's tick in the Agreement's upload form, as the
 	// panel's own renderer draws it (the panel suite's kept cases). Since 1.123.145 it opens the second of two columns: its
 	// top is level with the kind's choice group at main 960, and it stands 14px under that group at 358.
@@ -1416,7 +1564,7 @@ JS;
 	$net_launch = explode( 'chromium.' . 'launch(', (string) file_get_contents( __FILE__ ) );
 	array_shift( $net_launch );
 	$net_refuse = '.refuse' . 'Network(browser)';
-	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (seven scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 7, 0 ) );
+	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (eight scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 8, 0 ) );
 	// Phones and looks: every kept case on a phone of 375 and of 320px (phone.mjs, phone.js).
 	$phone_got = json_decode( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/phone.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' 2>/dev/null' ), true );
 	if ( ! is_array( $phone_got ) ) {

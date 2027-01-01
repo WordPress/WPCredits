@@ -375,6 +375,7 @@
 @media print {
 	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-ui-bar,
 	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__action,
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__room,
 	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-dashboard__bulk {
 		display: none;
 	}
@@ -457,6 +458,42 @@
 	gap: 6px;
 }
 
+/* Add a note stands beside the row's fold, whose head is a button itself, and is seen where the facts end: a box there
+   holds its words unseen, in the button's font and height, and the link is laid on that box. An opened row keeps it: on a
+   phone the note's form stands far below the details. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee {
+	anchor-scope: --wpcpm-note;
+	position: relative;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__room {
+	anchor-name: --wpcpm-note;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	visibility: hidden;
+	white-space: nowrap;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__room[data-words]::before {
+	content: attr( data-words );
+	display: block;
+	padding-block: 10px;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action {
+	inset: anchor( --wpcpm-note top ) auto auto anchor( --wpcpm-note left );
+	margin: 0;
+	position: absolute;
+}
+
+/* The link is not in the head, so the row it stands on keeps the head's own look under the pointer. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee:hover > .wpcpm-mentee__disclosure:not( [open] ) > .wpcpm-mentee__summary {
+	background: var( --wpcpm-f-band );
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee:hover > .wpcpm-mentee__disclosure:not( [open] ) .wpcpm-ui-fold__title {
+	color: var( --wpcpm-f-brand );
+}
+
 /* The opened card's table stands in a box of its own, so its outer cells keep their room from the box's edge, which the
    parts take away from a table in a card. */
 .wpcpm-ui-fold__body .wpcpm-mentee__table .wpcpm-ui-table tr > :first-child {
@@ -493,12 +530,37 @@
 		justify-self: start;
 	}
 
-	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action {
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__room {
 		margin-block: -2px -8px;
 	}
 
-	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action:empty {
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__room:not( [data-words] ) {
 		display: none;
+	}
+}
+
+/* A browser that cannot lay one thing on another: the link takes a line of its own under the facts, in line with the name,
+   and the box takes no room. In an opened row that line would be under the whole card, so there the link goes. */
+@supports not ( anchor-scope: --wpcpm-note ) {
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__room {
+		display: none;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action {
+		inset: auto;
+		margin-block-start: -10px;
+		margin-inline-start: 80px;
+		position: relative;
+	}
+
+	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee__disclosure[open] ~ .wpcpm-roster__action {
+		display: none;
+	}
+
+	@container wpcpm-main ( max-width: 799.98px ) {
+		.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__action {
+			margin-inline-start: 72px;
+		}
 	}
 }
 

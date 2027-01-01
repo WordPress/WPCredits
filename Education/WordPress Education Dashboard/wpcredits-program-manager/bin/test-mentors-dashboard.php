@@ -529,6 +529,40 @@ $tagged             = card_of( page_for( 30 ), 'Ada Example' );
 ck( 'a student with a question waiting has one tag "Question waiting", its own wpcpm-question-tag and no wpcpm-badge (the theme hides the badges in the summary on wide screens)', 1 === substr_count( $tagged, '<span class="wpcpm-question-tag">Question waiting</span>' ) && false === strpos( $tagged, 'wpcpm-badge--question' ) );
 $css_dash = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard.css' );
 ck( 'the stylesheet draws the tag with its own rule, not grouped with .wpcpm-badge', 1 === preg_match( '/^\.wpcpm-question-tag \{[^}]*border-radius: var\( --wpc-radius-control \);[^}]*white-space: nowrap;[^}]*\}/m', $css_dash ) && 1 !== preg_match( '/\.wpcpm-badge[^{]*\.wpcpm-question-tag|\.wpcpm-question-tag[^{]*\.wpcpm-badge/', $css_dash ) );
+// WCAG 1.4.3 (1 January 2027): the tag took the gray of the line it stands in, 4.31 to 1 on a row in the brand's tint. Its
+// own ink is read here, and its tint is laid over each ground a row has: white, the band under the pointer, the tint.
+preg_match( '/^\.wpcpm-question-tag \{([^}]*)\}/m', $css_dash, $tag_rule );
+preg_match( '/(?<![\w-])color: var\( (--wpcpm-f-[\w-]+) \)/', $tag_rule[1] ?? '', $tag_ink );
+preg_match( '/background: rgba\( (\d+), (\d+), (\d+), ([\d.]+) \)/', $tag_rule[1] ?? '', $tag_tint );
+$token = static function ( $name ) {
+	$found = preg_match( '/' . preg_quote( $name, '/' ) . ': (?:var\( --[\w-]+, )?#([0-9a-f]{6})/', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/parts.css' ), $m );
+	return $found ? array_map( 'hexdec', str_split( $m[1], 2 ) ) : array();
+};
+$light = static function ( array $color ) {
+	$sum = 0;
+	foreach ( array( 0.2126, 0.7152, 0.0722 ) as $i => $part ) {
+		$v    = $color[ $i ] / 255;
+		$sum += $part * ( $v <= 0.04045 ? $v / 12.92 : pow( ( $v + 0.055 ) / 1.055, 2.4 ) );
+	}
+	return $sum;
+};
+$pale = array();
+foreach ( array( '--wpcpm-f-surface', '--wpcpm-f-band', '--wpcpm-f-brand-tint' ) as $ground ) {
+	$under = $token( $ground );
+	$ink   = $token( $tag_ink[1] ?? 'no ink of its own' );
+	$ratio = 0;
+	if ( array() !== $under && array() !== $ink && isset( $tag_tint[4] ) ) {
+		$over = array();
+		foreach ( $under as $i => $part ) {
+			$over[] = (float) $tag_tint[ $i + 1 ] * (float) $tag_tint[4] + $part * ( 1 - (float) $tag_tint[4] );
+		}
+		$ratio = ( $light( $over ) + 0.05 ) / ( $light( $ink ) + 0.05 );
+	}
+	if ( $ratio < 4.5 ) {
+		$pale[ $ground ] = round( $ratio, 2 );
+	}
+}
+ck( 'the words of the tag stand out by 4.5 to 1 at least on every ground a row has', $pale, array() );
 ck( 'the question tag stays beside the identity before the labeled values', strpos( $tagged, 'Question waiting' ) < strpos( $tagged, 'wpcpm-roster__label' ) && strpos( $tagged, 'Question waiting' ) < strpos( $tagged, '</summary>' ) );
 ck( 'and another student\'s row carries none', false === strpos( card_of( page_for( 30 ), 'Bo Example' ), 'Question waiting' ) );
 ck( 'the list is drawn once, inside the notes container (the theme\'s grid places that block), first, before the notes heading', 1 === substr_count( $tagged, '<!-- questions recREP00000000001 -->' ) && 1 === substr_count( $tagged, '<section class="wpcpm-notes"><!-- questions recREP00000000001 --><h4 class="wpcpm-notes__title">' ) && strpos( $tagged, '</summary>' ) < strpos( $tagged, '<!-- questions' ) );
@@ -915,6 +949,24 @@ ck( 'on the parts each row\'s Add a note is the quiet row action; off the parts 
 	preg_match_all( '#<a class="wpcpm-btn wpcpm-btn--quiet" href="\#wpcpm-note-[^"]*"[^>]*data-wpcpm-note-link#', $parts_page ),
 	preg_match_all( '#<a class="wpcpm-btn wpcpm-btn--secondary" href="\#wpcpm-note-[^"]*"[^>]*data-wpcpm-note-link#', $off_page ),
 ), array( 4, 4, 4 ) );
+// 1 January 2027: the link stood in the row's summary, one control in another (WCAG 4.1.2). It stands after the fold, in the
+// same row; the facts end in an empty box that holds its words, so the row keeps its room and the sheet lays it there.
+$in_row = static function ( $html, $name ) {
+	$at = strpos( $html, '<span class="wpcpm-ui-fold__title">' . $name . '</span>' );
+	return false === $at ? '' : substr( $html, $at, strpos( $html, '</article>', $at ) - $at );
+};
+$note_row = $in_row( $parts_page, 'Ada Example' );
+$note_cut = (int) strpos( $note_row, '</summary>' );
+ck( 'on the parts Add a note stands after the row\'s fold, never in its summary, and the facts end in its room', array(
+	1 === preg_match( '#</details><span class="wpcpm-roster__action"><a class="wpcpm-btn wpcpm-btn--quiet" href="\#wpcpm-note-recREP00000000001" aria-label="Add a note for Ada Example"[^>]*>Add a note</a></span>$#', $note_row ),
+	preg_match_all( '#<(?:a|button|input|select|textarea)\b#', substr( $note_row, 0, $note_cut ) ),
+	1 === preg_match( '#<span class="wpcpm-roster__room" data-words="Add a note"></span></span></span><span class="wpcpm-ui-fold__chev"#', substr( $note_row, 0, $note_cut ) ),
+	substr_count( $parts_page, '<span class="wpcpm-roster__room" data-words="Add a note"></span>' ),
+), array( true, 0, true, 4 ) );
+$GLOBALS['deny_note'] = true;
+$no_notes = page_for( 30 );
+ck( 'on the parts a reader without note permission gets no link and no words for one', array( substr_count( $no_notes, 'data-wpcpm-note-link' ), substr_count( $no_notes, 'wpcpm-roster__action' ), substr_count( $no_notes, 'data-words' ) ), array( 0, 0, 0 ) );
+unset( $GLOBALS['deny_note'] );
 $question_record = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['record_id'];
 $GLOBALS['waiting'][ $question_record ] = 1;
 $identity_row = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0];

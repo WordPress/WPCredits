@@ -48,6 +48,7 @@ function esc_attr( $s ) { return esc_html( $s ); }
 // entity as it is and the box would show the character instead of what was typed. Recorded, so a check can ask
 // which one a box's value went through.
 function esc_textarea( $s ) { $GLOBALS['esc_textarea'][] = (string) $s; return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
+function wp_strip_all_tags( $text ) { return trim( strip_tags( (string) $text ) ); }
 function esc_url( $url ) {
 	$url = str_replace( ' ', '%20', ltrim( (string) $url ) );
 	$url = (string) preg_replace( '|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\\x80-\\xff]|i', '', $url );
@@ -398,6 +399,19 @@ ck( 'inner_open: a portrait, a title and a second piece as markup, and a tag, in
 	'<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait" open><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><img src="p" alt=""></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a href="x">Ada</a></span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026</span></span></span><span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--green">On</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' . $chev . '</span></summary><div class="wpcpm-ui-fold__body">',
 	'<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><span class="wpcpm-ui-fold__initials" aria-hidden="true">B&lt;</span></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">B &lt;b&gt;</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' . $chev . '</span></summary><div class="wpcpm-ui-fold__body">',
 ) );
+
+// A name that is a link of its own (WCAG 4.1.2, 1 January 2027): with an address the name stands before the fold, never in
+// its summary, which a press opens and a screen reader calls a button. The head keeps the name in words, so it says whose
+// details it opens and the row keeps its room; the tag's words are kept beside the link, so a long name wraps before the tag.
+$named = static function ( array $more ) { return WPCPM_UI::inner_open( $more + array( 'title' => 'Ada & Example', 'href' => 'https://example.org/?student=7' ) ) . 'BODY' . WPCPM_UI::inner_close( true ); };
+ck( 'inner_open with an address: the name is a link before the fold, and the head says it in words', array(
+	$named( array( 'second' => '2026', 'initials' => 'A', 'tag' => WPCPM_UI::tag( 'On the way', 'green' ), 'open' => true, 'id' => 'f-2' ) ),
+	$named( array() ),
+), array(
+	'<div class="wpcpm-ui-fold--inner wpcpm-ui-fold-named wpcpm-ui-fold-named--portrait"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__name"><a href="https://example.org/?student=7">Ada &amp; Example</a><span class="wpcpm-status wpcpm-ui-fold__room" data-words="On the way"></span></span><details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait" open id="f-2"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__portrait"><span class="wpcpm-ui-fold__initials" aria-hidden="true">A</span></span><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__title--said">Ada &amp; Example</span><span class="wpcpm-ui-fold__second">2026</span></span><span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--green">On the way</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' . $chev . '</span></summary><div class="wpcpm-ui-fold__body">BODY</div></details></div>',
+	'<div class="wpcpm-ui-fold--inner wpcpm-ui-fold-named"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__name wpcpm-ui-fold__name--alone"><a href="https://example.org/?student=7">Ada &amp; Example</a></span><details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title wpcpm-ui-fold__title--said">Ada &amp; Example</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' . $chev . '</span></summary><div class="wpcpm-ui-fold__body">BODY</div></details></div>',
+) );
+ck( 'and with an empty one the fold prints what it did, its foot too', array( WPCPM_UI::inner_open( array( 'title' => 'Ada', 'href' => '' ) ), WPCPM_UI::inner_close( false ) ), array( WPCPM_UI::inner_open( array( 'title' => 'Ada' ) ), '</div></details>' ) );
 
 ck( 'a heading is never printed inside a span (it is a direct child of the summary)', array(
 	1 === preg_match( '/<span[^>]*>(?:(?!<\/span>).)*<h[1-6]/s', $h ), 1 === preg_match( '/<span[^>]*>(?:(?!<\/span>).)*<h[1-6]/s', $hc ), 0 === strpos( $h, '<h3 ' ),
