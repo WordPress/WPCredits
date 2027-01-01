@@ -285,6 +285,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-start-pages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
 
 // The switch with every surface on but the Report Cards: the old branch of each view, which the checks of the old

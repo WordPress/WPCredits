@@ -2424,7 +2424,7 @@ $a  = draw( $m1 );
 $ad = (string) decide_of( $a );
 ck( 'the active mentor: one Decide area, its id by the key, an h3, after the details fold and before the folds', array( 1 === substr_count( $a, '<div class="wpcpm-ui-decide"' ), 1 === substr_count( $a, 'id="wpcpm-decide-mrec-' . $m1 . '"' ), 1 === preg_match( '#<h3[^>]*>Decide</h3>#', $ad ), strpos( $a, 'Change the details' ) < strpos( $a, 'wpcpm-decide-mrec-' ), strpos( $a, 'wpcpm-decide-mrec-' ) < strpos( $a, '<ul class="wpcpm-ui-folds"' ) ), array( true, true, true, true, true ) );
 ck( 'one danger opener "Make inactive", its confirming button "Make the mentor inactive", the Cancel, and no primary button', array( buttons_of( $ad ), substr_count( $ad, 'class="wpcpm-btn"' ) ), array( array( array( 'wpcpm-btn wpcpm-btn--danger', 'Make inactive' ), array( 'wpcpm-btn wpcpm-btn--danger', 'Make the mentor inactive' ), array( 'wpcpm-btn wpcpm-btn--quiet', 'Cancel' ) ), 0 ) );
-ck( 'under them, before anything is pressed: that Make inactive asks first, and what becomes of the students', false !== strpos( $a, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Make inactive asks you to confirm first. The mentor&#039;s current students keep them as their mentor until you change it on each enrollment.</p>' ), true );
+ck( 'over them, before anything is pressed: that Make inactive asks first, and what becomes of the students', array( false !== strpos( $ad, 'Decide</h3><p class="wpcpm-ui-intro">Make inactive asks you to confirm first. The mentor&#039;s current students keep them as their mentor until you change it on each enrollment.</p><div class="wpcpm-ui-actions">' ), substr_count( $a, 'Make inactive asks you to confirm first.' ) ), array( true, 1 ) );
 $box = 1 === preg_match( '#<textarea[^>]*>#', $ad, $tag ) ? $tag[0] : '';
 ck(
 	'its panel: the box "Note", Optional, id and name, at most 5,000 characters, and the hint letter for letter',
@@ -2464,6 +2464,8 @@ $i  = draw( $m3 );
 $id = (string) decide_of( $i );
 ck( 'the inactive mentor: one primary "Make active" and nothing else, no panel, no box, no other decision', array( 1 === substr_count( $i, '<div class="wpcpm-ui-decide"' ), buttons_of( $id ), false === strpos( $id, 'wpcpm-ui-panel' ), false === strpos( $id, '<textarea' ), false === strpos( $id, 'Make inactive' ) ), array( true, array( array( 'wpcpm-btn', 'Make active' ) ), true, true, true ) );
 ck( 'it carries the question letter for letter, and posts to admin-post, once, with the nonce keyed to the mentor and the direction active', array( 1 === preg_match( '#<button type="submit" class="wpcpm-btn" data-wpcpm-confirm="Make this mentor active again\? Nobody is emailed\.">Make active</button>#', $id ), 1 === preg_match( '#^<div class="wpcpm-ui-decide" id="wpcpm-decide-mrec-' . $m3 . '">#', $id ), false !== strpos( form_of( $id, 'wpcpm_mentor_state' ), 'data-wpcpm-once' ), false !== strpos( $id, 'value="nonce-wpcpm_mentor_state_' . $m3 . '"' ), false !== strpos( $id, '<input type="hidden" name="to" value="active" />' ), false !== strpos( $id, '<input type="hidden" name="key" value="' . $m3 . '" />' ) ), array( true, true, true, true, true, true ) );
+
+ck( 'the inactive mentor: that Make active emails nobody stands over it', false !== strpos( $id, 'Decide</h3><p class="wpcpm-ui-intro">Make active emails nobody.</p><div class="wpcpm-ui-actions">' ), true );
 
 // --- the Notes fold
 $nf = fold_of( $a, 'Notes' );

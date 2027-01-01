@@ -780,13 +780,27 @@ ck( 'a badge request run in core\'s order is answered on parse_request, before t
 echo "\n=== The card ===\n";
 $GLOBALS['page_url'] = 'https://site.example/partners/';
 ob_start(); $B::render( 'spoBBBB0000000001', array() ); $card = ob_get_clean();
-ck( 'the card: the two badges on their grounds, the embed code, the Copy button and its status', array(
+ck( 'the card: the two badges on their grounds, a code, its Copy button and its status', array(
 	0 === strpos( $card, '<section class="wpcpm-sponsor__card"><details id="wpcpm-sponsor-badge" class="wpcpm-group wpcpm-group__disclosure"><summary class="wpcpm-group__summary"><h3 class="wpcpm-group__title">Badge</h3><span class="wpcpm-sponsor__state">Supporter badge for 2026</span><span class="wpcpm-mentee__toggle" aria-hidden="true"></span></summary>' ),
 	false !== strpos( $card, '<figure class="wpcpm-sponsor-badge__figure wpcpm-sponsor-badge__figure--light"><img src="https://site.example/sponsor-badge/acme-tools?v=supporter-2026" alt="WordPress Credits Supporter 2026 badge, for a light background" width="300" height="80" /><figcaption>On a light background</figcaption></figure>' ),
 	false !== strpos( $card, '<figure class="wpcpm-sponsor-badge__figure wpcpm-sponsor-badge__figure--dark"><img src="https://site.example/sponsor-badge/acme-tools-dark?v=supporter-2026" alt="WordPress Credits Supporter 2026 badge, for a dark background" width="300" height="80" /><figcaption>On a dark background</figcaption></figure>' ),
 	false !== strpos( $card, '<textarea id="wpcpm-sponsor-badge-embed" class="wpcpm-sponsor-badge__embed" rows="3" readonly="readonly">&lt;a href=&quot;https://site.example/partners/&quot;&gt;&lt;img src=&quot;https://site.example/sponsor-badge/acme-tools&quot; alt=&quot;WordPress Credits Supporter 2026&quot; width=&quot;300&quot; height=&quot;80&quot;&gt;&lt;/a&gt;</textarea>' ),
-	false !== strpos( $card, '<button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="#wpcpm-sponsor-badge-embed" data-wpcpm-copied="Copied." data-wpcpm-select-hint="Selected. Copy it with your keyboard.">Copy the embed code</button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span>' ),
+	false !== strpos( $card, '<button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="#wpcpm-sponsor-badge-embed" data-wpcpm-copied="Copied." data-wpcpm-select-hint="Selected. Copy it with your keyboard.">Copy the code for a light background</button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span>' ),
 ), array( true, true, true, true, true ) );
+// A code for each background, in the order of the two pictures, each with its own label and its own Copy button (1 January
+// 2027): a sponsor never edits the code. A label and a button name their background, so a screen reader tells them apart.
+$codes_at = strpos( $card, '</figure></div>' );
+$codes    = false === $codes_at ? '' : substr( $card, $codes_at + strlen( '</figure></div>' ) );
+$box      = static function ( $ground, $id, $slug ) {
+	return '<label for="' . $id . '" class="wpcpm-sponsor-badge__label">Code for a ' . $ground . ' background</label>'
+		. '<textarea id="' . $id . '" class="wpcpm-sponsor-badge__embed" rows="3" readonly="readonly">&lt;a href=&quot;https://site.example/partners/&quot;&gt;&lt;img src=&quot;https://site.example/sponsor-badge/' . $slug . '&quot; alt=&quot;WordPress Credits Supporter 2026&quot; width=&quot;300&quot; height=&quot;80&quot;&gt;&lt;/a&gt;</textarea>'
+		. '<p class="wpcpm-sponsor-badge__actions"><button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="#' . $id . '" data-wpcpm-copied="Copied." data-wpcpm-select-hint="Selected. Copy it with your keyboard.">Copy the code for a ' . $ground . ' background</button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span></p>';
+};
+ck( 'under the pictures: where to paste, then the light code and the dark one, each with its label, its button and its own status', 0 === strpos( $codes, '<p class="wpcpm-student__note">Paste one of these codes where your site takes HTML. In WordPress, that is a Custom HTML block.</p>' . $box( 'light', 'wpcpm-sponsor-badge-embed', 'acme-tools' ) . $box( 'dark', 'wpcpm-sponsor-badge-embed-dark', 'acme-tools-dark' ) . '</div></details></section>' ), true );
+ck( 'the dark code holds the address the dark badge is served at', $B::url( 'acme-tools', true ), 'https://site.example/sponsor-badge/acme-tools-dark' );
+$sheet = (string) file_get_contents( __DIR__ . '/../assets/css/sponsor.css' );
+ck( 'nobody is asked to change a code, and the rule for that sentence went with it', array( strpos( $card, 'in the code you pasted' ), strpos( $sheet, 'sponsor-badge-how' ) ), array( false, false ) );
+ck( 'the second code stands apart from the first one\'s button', 1 === preg_match( '/\.wpcpm-sponsor__card \.wpcpm-sponsor-badge__actions \+ \.wpcpm-sponsor-badge__label \{\s*margin-top: 1\.5em;/', $sheet ), true );
 // The previews are drawn at the versioned address, so the card shows a new level at once; the embed
 // code a sponsor copies keeps the plain one, so an embed pasted before keeps working (1.123.22).
 ck( 'the previews are drawn at the versioned address, and the embed code keeps the plain one', array( substr_count( $card, '?v=supporter-2026' ), false !== strpos( $card, '&lt;img src=&quot;https://site.example/sponsor-badge/acme-tools&quot; ' ), strpos( $card, '?v=supporter-2026&quot;' ) ), array( 2, true, false ) );
@@ -878,6 +892,8 @@ ck( 'copy.js tries the clipboard in a secure context and falls back to a selecti
 $say = substr( $js, (int) strpos( $js, 'function say(' ) );
 $say = substr( $say, 0, (int) strpos( $say, "\n\t}\n" ) );
 ck( 'copy.js empties the status before it says the outcome, so the same words are announced again', 1 === preg_match( "/status\\.textContent = '';\\s*window\\.setTimeout\\( function \\(\\) \\{\\s*status\\.textContent = text;/", $say ), true );
+// A sponsor whose tier has no badge finds no Badge under Your sponsorship, so the guide says so before its first step.
+ck( 'the Sponsor guide says for whom the badge is, as it does for events', 1 === preg_match( '/^### Show your badge on your website\n\nYou can do this when your sponsorship includes a badge\.\n\n1\. Open \*\*Your sponsorship\*\*, then \*\*Badge\*\*\.$/m', (string) file_get_contents( __DIR__ . '/../docs/sections/41-sponsor-sponsorship.md' ) ), true );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

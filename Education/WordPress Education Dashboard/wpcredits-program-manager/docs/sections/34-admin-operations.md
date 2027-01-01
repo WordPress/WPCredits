@@ -194,7 +194,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 | **To Administrators** | Who gets it | When |
 |---|---|---|
-| **New student registered** | The Administrator of the school's area, or all | A registration waits for a decision |
+| **New student registered** | The school's own Administrator, or its area's, or all | A registration waits for a decision |
 | **New student interest** | Administrators | The form passes the spam checks |
 | **Quiet students this week** | Each Administrator with quiet students | Mondays |
 | **New mentor application** | Administrators | The application passes the checks |

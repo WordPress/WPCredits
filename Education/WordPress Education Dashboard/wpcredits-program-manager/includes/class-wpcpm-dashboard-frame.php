@@ -361,15 +361,23 @@ final class WPCPM_Dashboard_Frame {
 			$carried .= WPCPM_Handbook_Assistant::nonce_field();
 		}
 
+		// Pressing Enter here asks the question at once, so where it goes is said above the box.
+		$where = is_callable( array( 'WPCPM_Handbook_Assistant', 'where_line' ) ) ? WPCPM_Handbook_Assistant::where_line() : '';
+
+		if ( '' !== $where ) {
+			printf( '<p class="wpcpm-frame__ask-note" id="wpcpm-frame-ask-note">%s</p>', esc_html( $where ) );
+		}
+
 		printf(
-			'<form class="wpcpm-frame__ask" role="search" method="get" action="%1$s"><label class="screen-reader-text" for="wpcpm-frame-ask">%2$s</label>%3$s<input id="wpcpm-frame-ask" type="search" name="%4$s" maxlength="%5$d" placeholder="%2$s" autocomplete="off">%7$s<button class="screen-reader-text" type="submit">%6$s</button></form>',
+			'<form class="wpcpm-frame__ask" role="search" method="get" action="%1$s"><label class="screen-reader-text" for="wpcpm-frame-ask">%2$s</label>%3$s<input id="wpcpm-frame-ask" type="search" name="%4$s" maxlength="%5$d" placeholder="%2$s" autocomplete="off"%8$s>%7$s<button class="screen-reader-text" type="submit">%6$s</button></form>',
 			esc_url( $url ),
 			esc_attr__( 'Ask about the program', 'wpcredits-program-manager' ),
 			WPCPM_Icons::svg( 'search', 18 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed icon from WPCPM_Icons.
 			esc_attr( WPCPM_Handbook_Assistant::ARG ),
 			(int) WPCPM_Handbook_Assistant::MAX_LENGTH,
 			esc_html__( 'Ask', 'wpcredits-program-manager' ),
-			$carried // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Hidden fields, each value escaped above.
+			$carried, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Hidden fields, each value escaped above.
+			'' !== $where ? ' aria-describedby="wpcpm-frame-ask-note"' : ''
 		);
 
 		printf(

@@ -509,6 +509,27 @@ ck( 'a form of an old tab, pressed after the release, writes nothing and comes t
 	array( WPCPM_Settings::get()['report_autodraft_grace_days'], $back, said( $html ) ),
 	array( WPCPM_Settings::defaults()['report_autodraft_grace_days'], SUBPAGE . '&wpcpm_settings=institutions', array( array( 'error', 'Nothing was saved: that page was opened before its settings moved here. Make your change in the card below and press its Save.' ) ) ) );
 
+echo "=== Areas: who follows a change ===\n";
+$areas = card( page( 'areas' ), 'areas' );
+$new   = 'A change counts for institutions that arrive from now on, and for those that have no Administrator yet. One that already has an Administrator keeps them';
+ck( 'over the regions, before anything is changed: an institution that has an Administrator keeps them; while there is no Partnerships page, no way there', array(
+	strpos( $areas, $new . '.</p>' ) > 0 && strpos( $areas, $new ) < strpos( $areas, '<form' ),
+	substr_count( $areas, 'from now on' ),
+	false !== strpos( $areas, 'wpcpm-ui-consequence' ),
+), array( true, 1, false ) );
+if ( true ) {
+	/** Partnerships, as the card asks for it. */
+	class WPCPM_Institution_Talks_View {
+		const ARG_WHO = 'wpcpm_talks_who';
+		const ALL     = 'all';
+		public static function shown() {
+			return true;
+		}
+	}
+}
+$areas = card( page( 'areas' ), 'areas' );
+ck( 'and with Partnerships the way to change those, all of them listed', strpos( $areas, $new . ': change that in <a href="https://example.test/administrator-dashboard/?wpcpm_view=talks&#038;wpcpm_talks_who=all">Partnerships</a>.</p>' ) > 0, true );
+
 echo "=== Who is emailed ===\n";
 // Mel has an account and is no Administrator; nobody has the other address.
 $lists = array( 'student_interest_notify' => 'office@example.org', 'mentor_notify' => 'mel@example.org', 'agreement_notify' => 'office@example.org', 'report_notify' => 'office@example.org', 'sponsor_notify' => 'bo@example.org' );

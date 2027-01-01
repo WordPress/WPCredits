@@ -24,7 +24,10 @@ function get_current_user_id() { return 0; }
 function user_can( $u, $c ) { return false; }
 function apply_filters( $tag, $value ) { return $value; }
 function __( $s, $d = null ) { return $s; }
-function get_post( $p = null ) { return null; }
+function get_post( $p = null ) { return $p instanceof WP_Post ? $p : $GLOBALS['current_post'] ?? null; }
+function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['levels'][ $id ] ?? ''; }
+function is_user_logged_in() { return ! empty( $GLOBALS['signed_in'] ); }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][] = $hook; }
 function add_filter( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][] = $hook; }
 
@@ -53,8 +56,14 @@ class WPCPM_Roles {
 	const CAP_MANAGE = 'wpcpm_manage_program';
 	const CAP_VIEW_STUDENT = 'wpcpm_view_student_content';
 	const CAP_VIEW_MENTOR  = 'wpcpm_view_mentor_content';
-	public static function custom_roles() { return array( 'wpcpm_student' => array( 'label' => 'Student', 'cap' => 'wpcpm_view_student_content' ) ); }
+	const ROLE_MENTOR      = 'wpcpm_mentor';
+	public static function custom_roles() { return array( 'wpcpm_student' => array( 'label' => 'Student', 'cap' => 'wpcpm_view_student_content' ), 'wpcpm_mentor' => array( 'label' => 'Mentor', 'cap' => 'wpcpm_view_mentor_content' ) ); }
 	public static function resolve_user( $u = null ) { return null; }
+}
+/** Whether the reader is a former mentor, and what one reads: the class has its own suites. */
+class WPCPM_Mentors_Dashboard {
+	public static function is_former_mentor( $user = null ) { return ! empty( $GLOBALS['former'] ); }
+	public static function not_active_line() { return 'Your mentor account is not active. If you think this is wrong, write to <a href="mailto:somebody@example.org">somebody@example.org</a>.'; }
 }
 
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-content-access.php';
@@ -116,6 +125,63 @@ ck( 'the Students and mentors level exists and grants on either marker capabilit
 	'cap'   => array( WPCPM_Roles::CAP_VIEW_STUDENT, WPCPM_Roles::CAP_VIEW_MENTOR ),
 ) );
 ck( 'it sits between the role levels and Administrators only', array_search( WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS, array_keys( $shared ), true ) === count( $shared ) - 2, true );
+
+echo "\n=== What a reader without the level is told ===\n";
+
+/** The notice in place of a post's body, for a signed-in reader who does not have its level. */
+function told( $level, $former ) {
+	$GLOBALS['signed_in']    = true;
+	$GLOBALS['former']       = $former;
+	$GLOBALS['levels'][9]    = $level;
+	$GLOBALS['current_post'] = new WP_Post( 9, 'page' );
+	return WPCPM_Content_Access::filter_content( '<p>The page.</p>' );
+}
+$ended = '<p class="wpcpm-restricted">Your mentor account is not active. If you think this is wrong, write to <a href="mailto:somebody@example.org">somebody@example.org</a>.</p>';
+ck( 'a former mentor on a page for mentors reads that the account is not active and whom to write to, on either level a mentor reads',
+	array( told( WPCPM_Roles::ROLE_MENTOR, true ), told( WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS, true ) ), array( $ended, $ended ) );
+ck( 'on a page that was never for mentors the level is what they read, as everybody else does',
+	array( told( WPCPM_Roles::ROLE_ADMIN, true ), told( WPCPM_Roles::ROLE_MENTOR, false ) ),
+	array(
+		'<p class="wpcpm-restricted">This content is limited to: Administrators only. Your account does not have that level of access.</p>',
+		'<p class="wpcpm-restricted">This content is limited to: Mentor level. Your account does not have that level of access.</p>',
+	) );
+
+echo "\n=== The login form says why it was opened ===\n";
+
+function esc_html__( $s, $d = null ) { return esc_html( $s ); }
+function wp_unslash( $v ) { return is_string( $v ) ? stripslashes( $v ) : $v; }
+function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
+function esc_url_raw( $u ) { return (string) $u; }
+function url_to_postid( $url ) { return 'https://example.test/guide/' === $url ? 9 : 0; }
+
+/** What the login form prints over its boxes, for a request with these arguments and a page of this level behind it. */
+function said_at_login( array $request, $level = 'wpcpm_mentor', $signed_in = false, $status = 'publish' ) {
+	$_REQUEST                = $request;
+	$GLOBALS['signed_in']    = $signed_in;
+	$GLOBALS['levels'][9]    = $level;
+	$GLOBALS['current_post'] = new WP_Post( 9, 'page', $status );
+	$said                    = WPCPM_Content_Access::login_reason( '<p>Before.</p>' );
+	$_REQUEST                = array();
+	return $said;
+}
+$to  = array( 'redirect_to' => 'https://example.test/guide/' );
+$why = '<p>Before.</p><p class="message">Only people with an account can open that page. Log in to continue.</p>';
+ck( 'somebody sent from a members\' page reads why, after what the form already says, and again after a wrong password',
+	array( said_at_login( $to ), said_at_login( $to + array( 'action' => 'login', 'log' => 'somebody' ) ) ), array( $why, $why ) );
+ck( 'and the words name no level: a page for Administrators only reads the same, so nobody is told it is for every member', said_at_login( $to, 'administrator' ), $why );
+ck( 'nobody else does: a login of its own, an address of no page here, a public page, a page not published, a lost password, somebody signed in',
+	array_unique( array(
+		said_at_login( array() ),
+		said_at_login( array( 'redirect_to' => 'https://example.test/wp-admin/' ) ),
+		said_at_login( array( 'redirect_to' => array( 'https://example.test/guide/' ) ) ),
+		said_at_login( $to, 'public' ),
+		said_at_login( $to, 'wpcpm_mentor', false, 'private' ),
+		said_at_login( $to + array( 'action' => 'lostpassword' ) ),
+		said_at_login( $to, 'wpcpm_mentor', true ),
+	) ), array( '<p>Before.</p>' ) );
+$GLOBALS['hooks'] = array();
+WPCPM_Content_Access::init();
+ck( 'and it is on the login form\'s own hook', in_array( 'login_message', $GLOBALS['hooks'], true ), true );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

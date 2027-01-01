@@ -5,7 +5,8 @@
 1. Open **Offers** and press **New offer**.
 2. Fill in the form. Under **Kind**, choose one code for each person, or one code or link for everyone.
 3. Add your codes, one on each line, or type the one code or link.
-4. Press **Create offer**, read it again and press **Send for review**.
+4. Press **Create offer**. It makes a draft, which opens in the list.
+5. Read the draft again and press **Send for review** there.
 
 When it is **Live**, students find it under **Tools and resources** on their Student Report Card.
 

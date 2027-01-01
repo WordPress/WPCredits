@@ -284,6 +284,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 
 $GLOBALS['users'][1]  = new WP_User( 1, 'Admin Example', array( 'administrator' ) );
 $GLOBALS['users'][20] = new WP_User( 20, 'Mentor Example', array( 'wpcpm_mentor' ) );
@@ -334,14 +335,19 @@ reset_world();
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 $html = render_mentor_view( 30, false );
 ck( 'no mentor: prints the card section with its heading and no legacy grid wrapper', array( has( $html, '<section class="wpcpm-student-mentor">' ), has( $html, '<h3 class="wpcpm-student-mentor__heading">My mentor</h3>' ), has( $html, 'wpcpm-student__grid' ) ), array( true, true, false ) );
-ck( 'no mentor: prints the existing empty sentence', has( $html, WPCPM_Students_Dashboard::no_mentor_sentence() ), true );
+ck( 'no mentor: prints the sentence of this page, which does not send the student to the page they are on', array( has( $html, 'No mentor is assigned to you yet. If an Administrator assigns you one, you see who it is here. To ask about a mentor, write to education@wordpressfoundation.org.' ), has( $html, 'under My mentor' ) ), array( true, false ) );
 ck( 'no mentor: prints no face, callout, book button, links line or legacy table', array( has( $html, 'wpcpm-face' ), has( $html, 'wpcpm-callout' ), has( $html, 'Book a call' ), has( $html, 'Book another call' ), has( $html, 'wpcpm-student-mentor__links' ), has( $html, 'wpcpm-student__table' ) ), array( false, false, false, false, false, false ) );
 $mentor_pos = strpos( $html, '<section class="wpcpm-student-mentor">' );
 $calls_pos  = strpos( $html, 'id="wpcpm-module-calls"' );
 ck( 'no mentor: the calendar follows the mentor card without sponsor events', array( false !== $mentor_pos && false !== $calls_pos && $mentor_pos < $calls_pos, $GLOBALS['calendar'] ), array( true, array( array( 30, false ) ) ) );
 // The layout harness measures the view as it draws under the real switch, on the shared parts.
 WPCPM_UI::set_live( null );
-keep( 'My mentor: no mentor assigned', render_mentor_view( 30, false ) );
+$none = render_mentor_view( 30, false );
+keep( 'My mentor: no mentor assigned', $none );
+ck( 'no mentor: one sentence, with the address as a link, and no line under the title about a calendar to book in', array(
+	has( $none, '<p class="wpcpm-ui-list__empty">No mentor is assigned to you yet. If an Administrator assigns you one, you see who it is here. To ask about a mentor, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p>' ),
+	has( $none, 'the calendar to book a call' ),
+), array( true, false ) );
 
 echo "\n=== Minimal mentor on record ===\n";
 reset_world();

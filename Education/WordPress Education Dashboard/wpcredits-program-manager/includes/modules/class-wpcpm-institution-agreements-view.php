@@ -1203,6 +1203,7 @@ final class WPCPM_Institution_Agreements_View {
 	 */
 	private static function render_decide( array $row ): void {
 		$name = self::name_of( $row );
+		$says = '';
 
 		if ( self::in_force( $row ) && (int) $row['summary']['agreement_id'] > 0 ) {
 			$post_id  = (int) $row['summary']['agreement_id'];
@@ -1245,6 +1246,7 @@ final class WPCPM_Institution_Agreements_View {
 				return;
 			}
 
+			$says     = __( 'This puts the agreement back in force at once and emails everybody with an account at the institution.', 'wpcredits-program-manager' );
 			$decision = array(
 				'key'     => 'reinstate',
 				'label'   => __( 'Reinstate this agreement', 'wpcredits-program-manager' ),
@@ -1260,6 +1262,7 @@ final class WPCPM_Institution_Agreements_View {
 				'id'        => 'wpcpm-decide-agreement-' . $post_id,
 				'level'     => 'h2',
 				'side'      => 'front',
+				'says'      => $says,
 				'decisions' => array( $decision ),
 			)
 		);

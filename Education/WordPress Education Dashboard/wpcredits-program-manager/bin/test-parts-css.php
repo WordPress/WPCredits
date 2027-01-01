@@ -400,6 +400,7 @@ foreach ( array( 'color: var( --wpcpm-f-ink-2 )', 'font: 400 14px/20px var( --wp
 	ck( "design 2.5: .wpcpm-ui-intro { $d }", $has( '.wpcpm-ui-intro', $d ), true );
 }
 ck( 'design 2.5: wp-admin intro is 13px', $has( '.wpcpm-wrap .wpcpm-ui-intro', 'font-size: 13px' ), true );
+ck( 'a line said over a button is a block of its own: 16px under the box or the row of boxes before it', array( $has( '.wpcpm-ui-field + .wpcpm-ui-intro', 'margin-top: var( --wpcpm-f-block )' ), $has( '.wpcpm-ui-fields + .wpcpm-ui-intro', 'margin-top: var( --wpcpm-f-block )' ) ), array( true, true ) );
 foreach ( array( 'display: flex', 'flex-wrap: wrap', 'gap: var( --wpcpm-f-gap )', 'margin-top: var( --wpcpm-f-block )' ) as $d ) {
 	ck( "design 2.5: .wpcpm-ui-actions { $d }", $has( '.wpcpm-ui-actions', $d ), true );
 }

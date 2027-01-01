@@ -104,12 +104,18 @@
 .wpcpm-sponsorship__lead { margin: 0 0 0.25em; }
 
 /* What follows a note on Your sponsorship: the line on what the sponsorship funds, the button to the program contact,
-   the first report, the badges. The note has no margin under it, so each stood right on its last line.
-   The card in front, so the theme's own `margin: 0` on these does not win. */
+   the first report, the badges, the label of their code. The note has no margin under it, so each stood right on its
+   last line. The card in front, so the theme's own `margin: 0` on these does not win. */
 .wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsorship__funded,
 .wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-inline-form,
 .wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-reports__list,
-.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair { margin-top: 1em; }
+.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair,
+.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__label { margin-top: 1em; }
+
+/* The dark badge's code follows the light one's button: its label stands apart from it. */
+.wpcpm-sponsor__card .wpcpm-sponsor-badge__actions + .wpcpm-sponsor-badge__label {
+	margin-top: 1.5em;
+}
 
 /* The Usage card's chart (1.96.8): a group of bars per month, one bar per offer, laid out with
    boxes so it takes the card's width at every size, the scale column on the left and the month

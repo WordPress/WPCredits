@@ -769,7 +769,7 @@ function switch_to_locale( $locale ) { $GLOBALS['locales'][] = $locale; return t
 function restore_previous_locale() { $GLOBALS['locales'][] = 'restored'; return true; }
 function get_current_user_id() { return 0; }
 function get_user_meta( $id, $key, $single = false ) { return ''; }
-function user_can( $user, $cap ) { return false; }
+function user_can( $user, $cap ) { return WPCPM_Roles::CAP_MANAGE === $cap && in_array( is_object( $user ) ? (int) $user->ID : (int) $user, $GLOBALS['administrators'] ?? array(), true ); }
 function apply_filters( $hook, $value, ...$args ) { return $value; }
 function add_filter( ...$args ) {}
 function wp_parse_args( $args, $defaults = array() ) { return array_merge( $defaults, (array) $args ); }
@@ -2034,6 +2034,13 @@ if ( ! class_exists( 'WPCPM_Institution_Areas' ) ) {
 		}
 	}
 }
+if ( ! class_exists( 'WPCPM_Institution_Record' ) ) {
+	/** What a school's record on the site holds, its own Administrator among it: the assignment class that reads it is the real one. */
+	class WPCPM_Institution_Record {
+		public static function get( $key ) { return $GLOBALS['school_records'][ $key ] ?? array(); }
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 if ( ! class_exists( 'WPCPM_Institutions' ) ) {
 	class WPCPM_Institutions {
 		public static function managers() { return $GLOBALS['manager_accounts']; }
@@ -2060,6 +2067,8 @@ function em_school_fixture() {
 	$GLOBALS['users'][7] = new WP_User( 7, 'Student B', ' Administrator.Seven@Example.org ' );
 	$GLOBALS['users'][8] = new WP_User( 8, 'Student C', 'administrator.eight@example.org' );
 	$GLOBALS['area_accounts'] = array( 'recCOUNTRY0000001' => 7 );
+	$GLOBALS['school_records'] = array();
+	$GLOBALS['administrators'] = array( 7, 8 );
 	$GLOBALS['manager_accounts'] = array( $GLOBALS['users'][7], $GLOBALS['users'][8] );
 }
 function em_registration( array $over = array() ) {
@@ -2131,6 +2140,29 @@ em_test( 'registration action routes once to the area Administrator with all val
 	$mail = $GLOBALS['mails'][0] ?? array(); $stamp = em_mailed( $id )['enrollment-registered'] ?? array();
 	em_made( 'enrSITE0000000001', 'registered', 'registration' );
 	return 1 === count( $GLOBALS['mails'] ) && 'administrator.seven@example.org' === ( $mail['to'] ?? '' ) && array() === em_copies( $mail ) && false !== strpos( $mail['body'], 'Źdźbło Łąkowe' ) && false !== strpos( $mail['body'], 'School A' ) && false !== strpos( $mail['body'], 'Track A' ) && false !== strpos( $mail['body'], 'wpcpm_view=students' ) && false !== strpos( $mail['body'], 'wpcpm_enrollment=enrSITE0000000001' ) && array( 'recCOUNTRY0000001' ) === $GLOBALS['area_calls'] && array( 'at', 'by', 'id', 'owed' ) === array_keys( $stamp ) && $stamp['at'] > 0 && 'site' === $stamp['by'] && 'enrollment-registered' === $stamp['id'] && false === $stamp['owed'];
+} );
+em_test( 'a registration goes to the school\'s own Administrator, not to the one of its area, and the areas are not asked', static function () {
+	em_school_fixture(); $GLOBALS['school_records'] = array( 'recSCHOOLA0000001' => array( 'assigned' => 8 ), 'recSCHOOLB0000001' => array( 'assigned' => 7 ) );
+	$GLOBALS['area_calls'] = array(); $id = em_registration();
+	return true === em_registered() && array( 'administrator.eight@example.org' ) === array_column( $GLOBALS['mails'], 'to' ) && array() === $GLOBALS['area_calls'] && isset( em_mailed( $id )['enrollment-registered'] );
+} );
+em_test( 'the school\'s own one is asked only while that account is an Administrator: else the area\'s, and with none of either every Administrator', static function () {
+	em_school_fixture(); $GLOBALS['school_records'] = array( 'recSCHOOLA0000001' => array( 'assigned' => 8 ) ); $GLOBALS['administrators'] = array( 7 );
+	$id = em_registration(); $record = WPCPM_Enrollments::get( $id );
+	$to = static function () use ( $record ) { return WPCPM_Enrollment_Emails::recipients( 'enrollment-registered', $record )['to']; };
+	$area = $to(); $GLOBALS['area_accounts'] = array(); $all = $to();
+	$GLOBALS['administrators'] = array( 7, 8 ); $own = $to();
+	$GLOBALS['school_records'] = array( 'recSCHOOLA0000001' => array( 'assigned' => 0 ) ); $nobody = $to();
+	return array( 'administrator.seven@example.org' ) === $area && array( 'administrator.seven@example.org', 'administrator.eight@example.org' ) === $all && array( 'administrator.eight@example.org' ) === $own && $all === $nobody;
+} );
+em_test( 'the Administrator guide says the same: in the list of emails and under Choose who is emailed', static function () {
+	$table = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/34-admin-operations.md' ); $steps = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/65-admin-steps-site.md' );
+	return false !== strpos( $table, '| **New student registered** | The school\'s own Administrator, or its area\'s, or all |' ) && false !== strpos( $steps, 'A student registration has no list. It goes to the school\'s own Administrator, or, if it has none, to the one of its country or region. If there is neither, every Administrator gets it.' );
+} );
+em_test( 'the school\'s own Administrator with no usable address: the area\'s is asked next', static function () {
+	em_school_fixture(); $GLOBALS['school_records'] = array( 'recSCHOOLA0000001' => array( 'assigned' => 8 ) ); $GLOBALS['users'][8]->user_email = 'invalid';
+	em_registration();
+	return true === em_registered() && array( 'administrator.seven@example.org' ) === array_column( $GLOBALS['mails'], 'to' );
 } );
 em_test( 'the notice of a registration says the track is what the student asked for', static function () {
 	em_school_fixture(); em_registration(); em_registered();

@@ -260,6 +260,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 // The forms the tracks compile to: the Hours row is drawn only where a student's form asks hours.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 
 // The four original tracks as the site runs them: 150 hours for In Sensei, none for the
 // Developer Track (bin/stubs/compiled-seeds.php).
@@ -308,6 +309,13 @@ $out = page_for( 7 );
 ck( 'a signed-in visitor with no student list is told so', false !== strpos( $out, 'This page is for program mentors.' ) );
 ck( 'and the page enqueued wpcpm-forms before it stopped there', in_array( 'wpcpm-forms', $GLOBALS['scripts'], true ) );
 ck( 'and only once', count( array_keys( $GLOBALS['scripts'], 'wpcpm-forms', true ) ), 1 );
+
+$GLOBALS['umeta'][7][ WPCPM_Mentors_Sync::META_RECORD_ID ] = 'recMEN00000000007';
+$GLOBALS['umeta'][7][ WPCPM_Mentors_Sync::META_ACTIVE ]    = '0';
+ck( 'a mentor whose mentoring has ended reads that the account is not active, and whom to write to',
+	WPCPM_Mentors_Dashboard::not_active_line(),
+	'Your mentor account is not active. If you think this is wrong, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.' );
+unset( $GLOBALS['umeta'][7] );
 
 page_for( 0 );
 ck( 'the script is registered from assets/js/forms.js, at the plugin version, in the footer, when no module has registered it yet',

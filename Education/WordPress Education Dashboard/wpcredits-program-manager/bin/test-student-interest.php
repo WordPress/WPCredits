@@ -165,6 +165,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interest.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interest-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interests-tab.php';
@@ -1223,7 +1224,7 @@ echo "\n--- The thank-you, and the page's other words ---\n";
 
 world();
 
-$thanks_html = '<div class="wpcpm-application" id="wpcpm-student-interest"><div class="wpcpm-application__done"><h3>Thank you. We have received your interest and will get in touch with the representative you named.</h3><p>Nothing else is needed from you now.</p></div></div>';
+$thanks_html = '<div class="wpcpm-application" id="wpcpm-student-interest"><div class="wpcpm-application__done"><h3>Thank you. We have received your interest and will get in touch with the representative you named.</h3><p>Nothing else is needed from you now. If you have a question, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div></div>';
 $outcomes    = WPCPM_Student_Interest_Form::outcomes();
 
 ck( 'the outcomes, in this form\'s words and the registration form\'s for the ones they share',

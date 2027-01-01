@@ -2680,7 +2680,7 @@ ck( 'one panel, printed open for a page with no script: label "What you did abou
 	1,
 	'What you did about it Optional',
 	'Optional',
-	'For the log. It is not sent to the institution.',
+	'For the log. It is not sent to the institution, and nobody is emailed.',
 	array( 'primary: Mark the request as handled', 'danger: Decline the request', 'quiet: Cancel (hidden)' ),
 	array( 'done', 'declined' ),
 	0,
@@ -2978,7 +2978,7 @@ ck( 'one Decide area, id wpcpm-decide-req-{ID}, headed "Decide": its row holds A
 	$det_x->query( $det_area . '/div[@class="wpcpm-ui-actions"]/form/button[@type="submit"][@name="decision"][@value="approve"]' )->length,
 	array_map( static function ( $b ) { return $b->getAttribute( 'type' ) . ' ' . $b->getAttribute( 'aria-controls' ) . ' ' . $b->getAttribute( 'aria-expanded' ) . ' ' . $b->getAttribute( 'data-wpcpm-for' ); }, iterator_to_array( $det_x->query( $det_area . '/div[@class="wpcpm-ui-actions"]/button' ) ) ),
 ), array( 1, 'Decide', array( 'primary: Approve and update the records', 'danger: Decline (hidden)' ), 1, array( 'button ' . $det_panel( $det_one ) . ' false ' ) ) );
-ck( 'Decline\'s panel, its own form, printed open for a page with no script: label "A note for the school" with Required, the hint "The school reads it.", the confirming "Decline the request" shown, and Cancel printed hidden', array(
+ck( 'Decline\'s panel, its own form, printed open for a page with no script: label "A note for the school" with Required, the hint that says the school reads it and who is emailed, the confirming "Decline the request" shown, and Cancel printed hidden', array(
 	$det_x->query( '//div[@data-wpcpm-panel]' )->length,
 	$det_x->query( '//div[@data-wpcpm-panel][@id="' . $det_panel( $det_one ) . '"][not(@hidden)]/form' )->length,
 	trim( (string) $det_x->evaluate( 'string(//label[@for="wpcpm-request-note-' . $det_one . '"])' ) ),
@@ -2986,7 +2986,13 @@ ck( 'Decline\'s panel, its own form, printed open for a page with no script: lab
 	req_buttons( $det_x, '//div[@id="' . $det_panel( $det_one ) . '"]//button' ),
 	$det_x->query( '//div[@id="' . $det_panel( $det_one ) . '"]//button[@data-wpcpm-for]' )->length,
 	$det_x->query( '//*[@data-wpcpm-open]' )->length,
-), array( 1, 1, 'A note for the school Required', 'The school reads it.', array( 'danger: Decline the request', 'quiet: Cancel (hidden)' ), 0, 0 ) );
+), array( 1, 1, 'A note for the school Required', 'The school reads it, and it is emailed to the person who asked.', array( 'danger: Decline the request', 'quiet: Cancel (hidden)' ), 0, 0 ) );
+ck( 'over the row it says who Approve emails', trim( (string) $det_x->evaluate( 'string(' . $det_area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Approve and update the records emails the person who asked.' );
+$det_asker = get_post_meta( $det_one, WPCPM_Institution_Request::META_ACTOR, true );
+update_post_meta( $det_one, WPCPM_Institution_Request::META_ACTOR, 987654 );
+$det_gone = req_doc( det_drawn( 61, $det_one ) );
+update_post_meta( $det_one, WPCPM_Institution_Request::META_ACTOR, $det_asker );
+ck( 'when the account that asked is gone, both say that nobody is emailed', array( trim( (string) $det_gone->evaluate( 'string(' . $det_area . '/p[@class="wpcpm-ui-intro"])' ) ), trim( (string) $det_gone->evaluate( 'string(//p[@id="wpcpm-request-note-' . $det_one . '-hint"])' ) ) ), array( 'Nobody is emailed: the account that asked is gone.', 'The school reads it.' ) );
 ck( 'the box keeps its id and name, wpcpm-request-note-{ID} and wpcpm_request_note, three rows, 20 to 2000 characters, Required, tied to its hint, empty, with no placeholder', array_map( static function ( $box ) {
 	return $box->getAttribute( 'id' ) . ' ' . $box->getAttribute( 'name' ) . ' ' . $box->getAttribute( 'rows' ) . ' ' . $box->getAttribute( 'minlength' ) . ' ' . $box->getAttribute( 'maxlength' ) . ' ' . ( $box->hasAttribute( 'required' ) ? 'required' : '' ) . ' ' . $box->getAttribute( 'aria-describedby' ) . ' ' . ( $box->hasAttribute( 'placeholder' ) ? 'placeholder' : '' ) . ' ' . json_encode( $box->textContent );
 }, iterator_to_array( $det_x->query( '//textarea' ) ) ), array( 'wpcpm-request-note-' . $det_one . ' wpcpm_request_note 3 20 2000 required wpcpm-request-note-' . $det_one . '-hint  "\n"' ) );
@@ -3931,7 +3937,7 @@ ck( 'its one form posts what the handler reads: admin-post.php, the once guard, 
 		'asks'    => '',
 	),
 ) );
-ck( 'the note box is Mark as handled\'s: its label and its hint, in a box of the group\'s own', array( has( $grp_html, 'What you did about it' ), has( $grp_html, 'For the log. It is not sent to the institution.' ), has( $grp_html, 'id="wpcpm-request-note-all-' . $l61[0] . '"' ) ), array( true, true, true ) );
+ck( 'the note box is Mark as handled\'s: its label and its hint, in a box of the group\'s own', array( has( $grp_html, 'What you did about it' ), has( $grp_html, 'For the log. It is not sent to the institution, and nobody is emailed.' ), has( $grp_html, 'id="wpcpm-request-note-all-' . $l61[0] . '"' ) ), array( true, true, true ) );
 
 // The policy is asked of an account `current_user_can()` lets through: the capability's flag on, account 9, which acts
 // for another school.

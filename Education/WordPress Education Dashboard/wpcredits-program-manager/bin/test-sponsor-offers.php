@@ -397,7 +397,7 @@ class WPCPM_Sponsors_Dashboard {
 	public static function card_url( $card, $record = '', $item = '' ) { return wpcpm_test_sponsor_card_url( self::page_url(), $card, $record, $item ); }
 	const FLASH = 'sponsor_dashboard';
 	public static function page_url() { return 'https://example.test/sponsor-dashboard/'; }
-	public static function leave( $status, $card, $record = '', $detail = '', array $args = array() ) { $GLOBALS['left'] = array( $status, $card, $record, $detail ); $GLOBALS['left_args'] = $args; throw new WPCPM_Test_Redirect( $status ); }
+	public static function leave( $status, $card, $record = '', $detail = '', array $args = array(), $item = 0 ) { $GLOBALS['left'] = array( $status, $card, $record, $detail ); $GLOBALS['left_args'] = $args; $GLOBALS['left_item'] = $item; throw new WPCPM_Test_Redirect( $status ); }
 }
 /** The real writer's contract: a BOM, one line per row, cells joined by commas, a leading formula character neutralized. */
 class WPCPM_Institution_Export {
@@ -1305,6 +1305,7 @@ $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $new_id, 'wpcpm_title'
 ck( 'a shared code is stored exactly as it was typed, percent-encoding and all', array( $r[0], WPCPM_Sponsor_Codes::shared( $new_id ) ), array( 'offer-saved', 'TEAM%2F2026' ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => 0, 'wpcpm_title' => 'Pool with codes', 'wpcpm_kind' => 'codes', 'wpcpm_codes' => "N-1\nN-2", 'wpcpm_text' => '', 'wpcpm_instructions' => '', 'wpcpm_url' => '', 'wpcpm_low' => '', 'wpcpm_expires' => '' ), array( 'WPCPM_Sponsor_Offers', 'handle_save' ) );
 $with_codes = max( array_keys( WPCPM_Sponsor_Offers::offers_of( $A ) ) );
+$left_staff = $GLOBALS['left_item'];
 ck( 'a pool can be created with its codes in one step, and the flash says how many went in', array( $r[0], $r[3], WPCPM_Sponsor_Codes::counts( $with_codes )['available'] ), array( 'offer-created', '2 codes added.', 2 ) );
 // FOFFR-1: the paste is parsed before the offer post is created, so a refused list leaves no
 // orphan draft behind for the sponsor to find and not be able to explain.
@@ -2037,6 +2038,26 @@ ck( 'approving and returning are an Administrator\'s alone, as publishing a post
 $r     = post( $rv_new, $k_save );
 $rv1   = wpcpm_test_newest( $A );
 $rv1_o = WPCPM_Sponsor_Offers::read( $rv1 );
+// The page the press comes back to draws the new draft open, so Send for review is in sight (1 January 2027).
+$rv1_item = $GLOBALS['left_item'];
+$row_of   = static function ( $html ) use ( $rv1 ) { return 1 === preg_match( '#<details class="wpcpm-offer wpcpm-offer--draft" id="wpcpm-offer-' . (int) $rv1 . '"( open)?>#', $html, $m ) ? ! empty( $m[1] ) : null; };
+$edit_of  = static function ( $html ) use ( $rv1 ) { return 1 === preg_match( '#<details class="wpcpm-offer__edit" id="wpcpm-offer-edit-' . (int) $rv1 . '"( open)?>#', $html, $m ) ? ! empty( $m[1] ) : null; };
+$shut     = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
+WPCPM_Dashboard_Card::target( 'wpcpm-sponsor-offers', $rv1 );
+$opened = next_request( static function () use ( $A, $ctx_m ) {
+	WPCPM_Dashboard_Card::targeted();
+	$html = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
+	WPCPM_Dashboard_Card::forget();
+	return $html;
+} );
+ck( 'the press names the new draft, and the page draws its row open once, its form closed; without the press the row is closed', array( $rv1_item, $left_staff, $row_of( $opened ), $edit_of( $opened ), $row_of( $shut ) ), array( $rv1, $with_codes, true, false, false ) );
+$over = static function ( $can_manage ) use ( $A, $ctx_m ) {
+	return 1 === preg_match( '#<p class="wpcpm-student__note">([^<]*)</p><p><button type="submit" class="wpcpm-button">Create offer</button></p>#', card( 'WPCPM_Sponsor_Offers', $A, array( 'can_manage' => $can_manage ) + $ctx_m ), $m ) ? $m[1] : '';
+};
+ck( 'over Create offer: that it makes a draft, and that the draft opens with the button each reader gets next', array( $over( false ), $over( true ) ), array(
+	'Create offer makes a draft that students and mentors do not see. It opens in the list below: press Send for review there.',
+	'Create offer makes a draft that students and mentors do not see. It opens in the list below: press Switch on there.',
+) );
 ck( 'a member\'s new offer is a draft that is not approved, and the card says it is reviewed before anybody sees it', array( $r[0], $rv1_o['state'], $rv1_o['approved'], WPCPM_Sponsor_Offers::messages()['offer-created-review'] ), array( 'offer-created-review', 'draft', false, array( 'success', 'Your offer was created as a draft. Send it for review when it is ready: students and mentors see it once an Administrator approves it.' ) ) );
 $html = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
 $form = substr( $html, (int) strpos( $html, 'id="wpcpm-offer-state-' . $rv1 . '"' ), 900 );
@@ -3303,6 +3324,7 @@ ck( 'on, each item\'s decision is one Decide area, id wpcpm-decide-offer-{ID}, h
 	strpos( $of_on, 'wpcpm-sponsor-offer__decide' ),
 	strpos( $of_on, 'wpcpm-sponsor-offer__return' ),
 ), array( 2, 1, 'Decide', false, false, false, false ) );
+ck( 'over the row it says that Approve emails nobody', trim( (string) $of_x->evaluate( 'string(' . $of_area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Approve emails nobody.' );
 ck( 'its row: Approve, the one primary, acting at once with no question, as today; Return with a note, a secondary opener of its panel', array(
 	of_buttons( $of_x, $of_area . '/div[@class="wpcpm-ui-actions"]//button' ),
 	$of_x->query( $of_area . '/div[@class="wpcpm-ui-actions"]/form/button[@type="submit"][not(@data-wpcpm-confirm)]' )->length,

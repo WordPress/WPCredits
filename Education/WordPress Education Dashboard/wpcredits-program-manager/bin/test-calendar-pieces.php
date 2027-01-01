@@ -146,6 +146,12 @@ class WPCPM_Sponsor_Event_List {
 
 class WPCPM_Mentor_Notes {
 	const MAX_LENGTH = 2000;
+	public static function readers_line(): string { return 'Example line on who reads notes.'; }
+}
+
+/** The mentor on the student's record, named or not, whatever account stands behind the name. */
+class WPCPM_Students_Sync {
+	public static function get_mentor( $id ) { return $GLOBALS['mentor_row'] ?? array( 'name' => 'Example Mentor' ); }
 }
 
 // Only the call data is canned; the calendar, editor and session planner draw their real markup.
@@ -187,6 +193,7 @@ class WPCPM_Mentor_Calls {
 	public static $can_cancel = true;
 	public static function relative( $start ) { return 'In 2 days'; }
 	public static function user_can_cancel( $call ) { return self::$can_cancel; }
+	public static function cancel_line( $call, $facts ) { return 'Who gets an email for ' . $call->ID . '.'; }
 }
 
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-icons.php';
@@ -198,6 +205,7 @@ require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentor-availabi
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-group-sessions.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-report-card-frame.php';
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-call-calendar.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-student-registration-form.php';
 
 $fail = 0;
 $total = 0;
@@ -537,6 +545,11 @@ ck( 'parts Calls keeps the section anchor and adds the parts agenda class', arra
 ck( 'parts Calls draws the outcome through the shared message markup', array( false !== strpos( $parts_mixed, 'wpcpm-dashboard__message--success' ), false !== strpos( $parts_mixed, 'data-wpcpm-card-message' ), false !== strpos( $parts_mixed, 'Call canceled. The slot is open again.' ) ), array( true, true, true ) );
 ck( 'parts Calls breaks long names in titles and keeps dates whole in facts lines', array( false !== strpos( $parts_mixed, '<wbr>' ), false !== strpos( $parts_mixed, 'wpcpm-ui-item__facts' ), false !== strpos( $parts_mixed, 'wpcpm-ui-whole' ), false !== strpos( $parts_mixed, 'For them:' ) ), array( true, true, true, true ) );
 ck( 'parts Calls uses the shared note and quiet-danger button for one-to-one cancel', array( false !== strpos( $parts_mixed, '<p class="wpcpm-ui-note">Example preparation topic</p>' ), false !== strpos( $parts_mixed, 'wpcpm-btn wpcpm-btn--quiet wpcpm-btn--danger' ), false !== strpos( $parts_mixed, 'Cancel this call? The slot goes back on the calendar.' ) ), array( true, true, true ) );
+ck( 'parts Calls says who gets an email once in each cancel form, above its button', array(
+	preg_match_all( '/<form class="wpcpm-call__cancel".*?<p class="wpcpm-ui-intro">Who gets an email for (\d)\.<\/p>\s*<button/s', $parts_mixed, $said_above ),
+	$said_above[1],
+	substr_count( $parts_mixed, 'Who gets an email for' ),
+), array( 3, array( '1', '2', '3' ), 3 ) );
 ck( 'parts Calls draws session note and edit forms as inner folds with shared fields and actions', array( substr_count( $parts_mixed, 'wpcpm-ui-fold wpcpm-ui-fold--inner' ), false !== strpos( $parts_mixed, 'Add a note for everybody on this session' ), false !== strpos( $parts_mixed, 'Change this session' ), false !== strpos( $parts_mixed, 'wpcpm-ui-consequence' ), false !== strpos( $parts_mixed, 'Save the changes' ), false !== strpos( $parts_mixed, 'Cancel the session' ) ), array( 3, true, true, true, true, true ) );
 ck( 'parts Calls uses WPCPM_UI::nonce without duplicate _wpnonce id across forms', array( substr_count( $parts_mixed, 'id="_wpnonce"' ), false !== strpos( $parts_mixed, 'value="nonce_' ), false !== strpos( $parts_mixed, 'name="_wp_http_referer"' ) ), array( 0, true, true ) );
 ck( 'parts Calls draws the planner as a shared card fold with shared fields and primary submit', array( false !== strpos( $parts_mixed, '<details class="wpcpm-ui-fold wpcpm-sessions__new">' ), false !== strpos( $parts_mixed, '<h3 class="wpcpm-ui-fold__title">Plan a group session</h3>' ), false !== strpos( $parts_mixed, 'wpcpm-ui-field__control' ), false !== strpos( $parts_mixed, 'data-wpcpm-needs="repeat"' ), false !== strpos( $parts_mixed, '>Create the sessions</button>' ) ), array( true, true, true, true, true ) );
@@ -801,6 +814,23 @@ foreach ( array( 'no mentor', 'booking refused', 'no slots', 'open slots' ) as $
 // A booked diary and an Administrator's booking keep the same form contract.
 WPCPM_UI::set_live( array( 'report-cards' ) );
 WPCPM_UI::enter( 'report-cards' );
+
+// A student without a mentor reads it once, on the mentor card above: the calendar adds nothing to it.
+WPCPM_Mentor_Calls::$mentor = null;
+$nameless = drawing( 'render_student', $student, false, '', false );
+ck( 'a mentor on record with no account to book: the student reads that the call cannot be booked here yet, and whom to ask', array(
+	false !== strpos( $nameless, '<p class="wpcpm-ui-list__empty">You cannot book a call with your mentor here yet. If you have a question, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p>' ),
+	false !== strpos( $nameless, 'program data' ),
+), array( true, false ) );
+$GLOBALS['mentor_row'] = array();
+ck( 'no mentor on record, no call and no session: the call card is not drawn', drawing( 'render_student', $student, false, '', false ), '' );
+$led = drawing( 'render_student', $student, false, '<p>Example notice.</p>', false );
+ck( 'with a notice for the student it is, and does not say again that there is no mentor', array( false !== strpos( $led, 'My mentor call</h3><p>Example notice.</p></section>' ), substr_count( $led, 'wpcpm-ui-list__empty' ) ), array( true, 0 ) );
+WPCPM_Mentor_Calls::$student_calls = array( new WP_Post( 1 ) );
+$still = drawing( 'render_student', $student, false, '', false );
+ck( 'a call still booked with a mentor who has left the record is listed, to cancel', array( substr_count( $still, 'class="wpcpm-ui-list__row' ), substr_count( $still, 'wpcpm-ui-list__empty' ) ), array( 1, 0 ) );
+unset( $GLOBALS['mentor_row'] );
+
 WPCPM_Mentor_Calls::$student_calls = array( new WP_Post( 1 ), new WP_Post( 2 ), new WP_Post( 3 ), new WP_Post( 4 ) );
 WPCPM_Mentor_Calls::$mentor = $mentor;
 WPCPM_Mentor_Calls::$reason = '';
@@ -808,6 +838,11 @@ WPCPM_Mentor_Calls::$taken = false;
 $booked_parts = drawing( 'render_student', $student, false, '', false );
 ck( 'student booked diary uses four shared rows and whole dates', array( substr_count( $booked_parts, 'class="wpcpm-ui-list__row' ), strpos( $booked_parts, 'wpcpm-ui-whole' ) !== false, strpos( $booked_parts, '<wbr>' ) !== false ), array( 4, true, true ) );
 ck( 'student booked diary uses quiet cancellation buttons', substr_count( $booked_parts, 'wpcpm-btn--quiet wpcpm-btn--danger' ), 4 );
+ck( 'student booked diary says who gets an email once in each cancel form, above its button', array(
+	preg_match_all( '/<form class="wpcpm-call__cancel".*?<p class="wpcpm-ui-intro">Who gets an email for (\d)\.<\/p>\s*<button/s', $booked_parts, $said_above ),
+	$said_above[1],
+	substr_count( $booked_parts, 'Who gets an email for' ),
+), array( 4, array( '1', '2', '3', '4' ), 4 ) );
 WPCPM_Mentor_Calls::$can_cancel = false;
 ck( 'student diary honors cancel permission', strpos( drawing( 'render_student', $student, false, '', false ), 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_CANCEL . '"' ), false );
 WPCPM_Mentor_Calls::$can_cancel = true;

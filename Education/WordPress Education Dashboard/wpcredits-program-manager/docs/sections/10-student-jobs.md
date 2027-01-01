@@ -62,7 +62,7 @@ Your mentor gets an email.
 1. Open **My mentor** and find **Group sessions with your mentor**.
 2. Press **Join this session**, or **Join all** if it repeats.
 
-To give up your place, press **Leave the session**.
+To give up your place, press **Leave the session**. Only you get an email.
 
 ### Ask your mentor
 

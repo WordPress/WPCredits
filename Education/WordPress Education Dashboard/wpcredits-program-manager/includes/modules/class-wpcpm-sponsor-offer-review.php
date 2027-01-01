@@ -499,6 +499,8 @@ final class WPCPM_Sponsor_Offer_Review {
 				'level'     => 'h5',
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
+				// `handle_approve()` sends nothing.
+				'says'      => __( 'Approve emails nobody.', 'wpcredits-program-manager' ),
 				'decisions' => array(
 					array(
 						'key'        => 'approve',

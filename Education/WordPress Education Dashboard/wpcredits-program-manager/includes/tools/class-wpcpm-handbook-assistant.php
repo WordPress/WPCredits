@@ -623,9 +623,12 @@ class WPCPM_Handbook_Assistant {
 			<h2 class="wpcpm-hb-panel__title" id="wpcpm-hb-panel-title"><?php esc_html_e( 'Need help?', 'wpcredits-program-manager' ); ?></h2>
 			<button type="button" class="wpcpm-hb-panel__close" data-wpcpm-handbook-close aria-label="<?php esc_attr_e( 'Close', 'wpcredits-program-manager' ); ?>">&times;</button>
 		</div>
+		<p class="wpcpm-hb-panel__foot" id="wpcpm-hb-panel-where">
+			<?php echo esc_html( self::footnote() ); ?>
+		</p>
 		<form class="wpcpm-hb-panel__form" data-wpcpm-handbook-form>
 			<label class="screen-reader-text" for="wpcpm-hb-panel-input"><?php esc_html_e( 'Your question', 'wpcredits-program-manager' ); ?></label>
-			<input type="search" id="wpcpm-hb-panel-input" class="wpcpm-hb-panel__input" maxlength="<?php echo (int) self::MAX_LENGTH; ?>" autocomplete="off"
+			<input type="search" id="wpcpm-hb-panel-input" class="wpcpm-hb-panel__input" maxlength="<?php echo (int) self::MAX_LENGTH; ?>" autocomplete="off" aria-describedby="wpcpm-hb-panel-where"
 				placeholder="<?php esc_attr_e( 'How does the WordPress Credits Program work?', 'wpcredits-program-manager' ); ?>" />
 			<button type="submit" class="wpcpm-button"><?php esc_html_e( 'Ask', 'wpcredits-program-manager' ); ?></button>
 		</form>
@@ -634,9 +637,6 @@ class WPCPM_Handbook_Assistant {
 				<?php echo esc_html( self::hint() ); ?>
 			</p>
 		</div>
-		<p class="wpcpm-hb-panel__foot">
-			<?php echo esc_html( self::footnote() ); ?>
-		</p>
 	</div>
 </div>
 		<?php
@@ -781,6 +781,21 @@ class WPCPM_Handbook_Assistant {
 	}
 
 	/**
+	 * The same in one short line, for the box in the dashboards' side menu, which asks on Need help?'s page.
+	 *
+	 * @return string
+	 */
+	public static function where_line() {
+		$name = WPCPM_Handbook_Answer::provider_label();
+
+		return sprintf(
+			/* translators: %s: the AI provider's name, or "an outside AI service". */
+			__( 'Your question is sent to %s. Do not type anything confidential.', 'wpcredits-program-manager' ),
+			'' !== $name ? $name : __( 'an outside AI service', 'wpcredits-program-manager' )
+		);
+	}
+
+	/**
 	 * The question on this request, if any.
 	 *
 	 * @return string
@@ -839,7 +854,6 @@ class WPCPM_Handbook_Assistant {
 			$out .= self::render_answer( WPCPM_Handbook_Answer::ask_kept( $question, 0, $for ), $for, $question, empty( $sent ), empty( $sent['state'] ) || 'sent' === $sent['state'] );
 		}
 
-		$out .= self::render_footnote();
 		$out .= '</div>';
 
 		return $out;
@@ -1132,9 +1146,10 @@ class WPCPM_Handbook_Assistant {
 			'<label class="wpcpm-handbook__label" for="wpcpm-ask">%s</label>',
 			esc_html__( 'Need help?', 'wpcredits-program-manager' )
 		);
+		$out .= self::render_footnote();
 		$out .= '<div class="wpcpm-handbook__row">';
 		$out .= sprintf(
-			'<input type="search" id="wpcpm-ask" name="%1$s" value="%2$s" maxlength="%3$d" class="wpcpm-handbook__input" placeholder="%4$s" autocomplete="off" />',
+			'<input type="search" id="wpcpm-ask" name="%1$s" value="%2$s" maxlength="%3$d" class="wpcpm-handbook__input" placeholder="%4$s" autocomplete="off" aria-describedby="wpcpm-ask-where" />',
 			esc_attr( self::ARG ),
 			esc_attr( $question ),
 			(int) self::MAX_LENGTH,
@@ -1414,7 +1429,7 @@ class WPCPM_Handbook_Assistant {
 		// Said plainly and on the page, not in a policy somewhere: every question goes to a provider, and
 		// somebody typing one about a named student deserves to know that before they press the button.
 		return sprintf(
-			'<p class="wpcpm-handbook__footnote">%s</p>',
+			'<p class="wpcpm-handbook__footnote" id="wpcpm-ask-where">%s</p>',
 			esc_html( self::footnote() )
 		);
 	}

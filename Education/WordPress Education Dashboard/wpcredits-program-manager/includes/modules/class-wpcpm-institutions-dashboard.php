@@ -923,8 +923,9 @@ class WPCPM_Institutions_Dashboard {
 	 * - a school's reader the agreement asks (`ACT_AGREEMENT`), while it is not settled and the school is the one
 	 *   to act (none, generated, returned, revoked): the agreement waits. A signed copy waiting for review is no
 	 *   row for the school, and a tutor, whom the agreement does not ask, gets none;
-	 * - a checked list of students not yet created waits; a creation in progress carries on by itself and is
-	 *   "In progress";
+	 * - a checked list of students not yet created waits, while one of them can be created
+	 *   (`WPCPM_Institution_Import_Form::can_create()`), and is no row when none can; a creation in progress carries on by
+	 *   itself and is "In progress";
 	 * - which tracks the school offers (1.123.165) waits for a representative until the school has said it once (and again
 	 *   when the site runs none of its tracks any more), and is "With the school" for an Administrator; a tutor gets no
 	 *   such row, nor a school whose agreement is not settled;
@@ -1040,8 +1041,11 @@ class WPCPM_Institutions_Dashboard {
 		$batch = $first && $has( self::VIEW_ENROLL ) ? (int) WPCPM_Institution_Import::active_for( $record ) : 0;
 		$list  = $batch > 0 ? WPCPM_Institution_Import::batch( $batch ) : null;
 
-		if ( is_array( $list ) ) {
-			$running = WPCPM_Institution_Import::STATE_CREATING === $list['state'];
+		$running = is_array( $list ) && WPCPM_Institution_Import::STATE_CREATING === $list['state'];
+
+		// A checked list in which nobody can be created is nothing its reader can finish, so it is no row: Enroll students
+		// shows it, and it goes by itself after a week (`WPCPM_Institution_Import::KEEP_STAGED_DAYS`).
+		if ( is_array( $list ) && ( $running || WPCPM_Institution_Import_Form::can_create( $list ) ) ) {
 			$items[] = $row(
 				'import',
 				$running ? __( 'A list of students is being created', 'wpcredits-program-manager' ) : __( 'A checked list of students waits to be created', 'wpcredits-program-manager' ),

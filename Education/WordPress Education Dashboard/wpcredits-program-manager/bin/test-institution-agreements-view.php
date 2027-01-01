@@ -307,6 +307,7 @@ ck( 'a member\'s press is refused', 0 === strpos( press( $one, Agreement::ACTION
 ck( 'a note that says why revokes it, and comes back to the school', array( press( $one, Agreement::ACTION_REVOKE, 'handle_revoke', array( 'wpcpm_agreement_note' => NOTE ) ), Agreement::summary( S )['state'] ), array( $here, 'revoked' ) );
 $after = page( array( 'wpcpm_institution' => S ) );
 ck( 'which now says so, with the note, and offers to undo it', array( has( $after, '<span class="wpcpm-status wpcpm-status--red">Revoked</span>' ), has( plain( $after ), NOTE ), has( $after, 'value="' . Agreement::ACTION_REINSTATE . '"' ), has( $after, 'value="' . Agreement::ACTION_REVOKE . '"' ), has( $after, 'Reinstate the agreement with Wyższa Szkoła Górnołąćka?' ) ), array( true, true, true, false, true ) );
+ck( 'and says over the button who is emailed', has( $after, '<p class="wpcpm-ui-intro">This puts the agreement back in force at once and emails everybody with an account at the institution.</p><div class="wpcpm-ui-actions">' ), true );
 ck( 'Reinstate puts it back in force', array( press( $after, Agreement::ACTION_REINSTATE, 'handle_reinstate' ), Agreement::summary( S )['state'] ), array( $here, 'accepted' ) );
 $left = page( array( 'wpcpm_institution' => GONE ) );
 ck( 'at a stage the handler refuses there is no press, and why', array( has( $left, '<form' ), has( plain( $left ), 'Reinstate after it moves to an active stage on its Partnership card.' ) ), array( false, true ) );

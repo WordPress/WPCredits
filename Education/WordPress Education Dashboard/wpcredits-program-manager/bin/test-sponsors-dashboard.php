@@ -1707,8 +1707,8 @@ ck( 'on a phone the chevron stands at the row\'s end, the title giving it room; 
 	false !== strpos( $sponsor_sheet['|.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle'] ?? '', 'list-style: none;' ),
 	$sponsor_sheet['|.wpcpm-frame .wpcpm-sevent__change > .wpcpm-sevent__change-toggle::-webkit-details-marker'] ?? null,
 ), array( 'margin-inline-start: auto;', 'flex: 1 1 0; min-width: 0;', true, 'display: none;' ) );
-$noted = array_intersect_key( sheet_rules( 'sponsor.css' ), array_flip( array( '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsorship__funded', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-inline-form', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-reports__list', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair' ) ) );
-ck( 'on Your sponsorship, what follows a note has room above it: the line on what is funded, the button to the contact, the first report, the badges', array_values( $noted ), array_fill( 0, 4, 'margin-top: 1em;' ) );
+$noted = array_intersect_key( sheet_rules( 'sponsor.css' ), array_flip( array( '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsorship__funded', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-inline-form', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-reports__list', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__label' ) ) );
+ck( 'on Your sponsorship, what follows a note has room above it: the line on what is funded, the button to the contact, the first report, the badges, the label of the badge\'s code', array_values( $noted ), array_fill( 0, 5, 'margin-top: 1em;' ) );
 $student_raw = (string) file_get_contents( __DIR__ . '/../assets/css/student.css' );
 ck( 'and the resources in thirds, the theme\'s three tracks, stacked under 600px by the rule for halves that follows them, the program contact in a column of its own without the line and the room that set it apart under the guide\'s buttons', array(
 	$student_sheet['|.wpcpm-resources--split-3'] ?? null,

@@ -526,7 +526,7 @@ final class WPCPM_Sponsor_Badge {
 	}
 
 	/**
-	 * Badge: both versions on the grounds they are made for, the code that embeds the light one,
+	 * Badge: both versions on the grounds they are made for, a code that embeds each,
 	 * linked to the Partners page, and a Copy button for it.
 	 *
 	 * Drawn only while the launch switch is on and the sponsor has a badge, decided as the route
@@ -566,29 +566,25 @@ final class WPCPM_Sponsor_Badge {
 		$page = class_exists( 'WPCPM_Sponsors_Page' ) ? WPCPM_Sponsors_Page::page_url() : '';
 		$page = '' === $page ? home_url( '/' ) : $page;
 
-		// What goes onto the sponsor's own site: the badge's own words, as the image carries them.
-		$snippet = sprintf(
-			'<a href="%1$s"><img src="%2$s" alt="%3$s" width="%4$d" height="%5$d"></a>',
-			esc_url( $page ),
-			esc_url( self::url( $slug ) ),
-			esc_attr( $name ),
-			self::WIDTH,
-			self::HEIGHT
-		);
-
-		// The previews at the versioned address, so a new level shows on the card at once; the embed
-		// above keeps the plain one (1.123.22).
+		// The previews at the versioned address, so a new level shows on the card at once; the codes
+		// below keep the plain one (1.123.22).
 		$versions = array(
 			'light' => array(
 				'src'     => self::versioned_url( $row, false, $today ),
 				'alt'     => self::light_alt( $row, $today ),
 				'caption' => __( 'On a light background', 'wpcredits-program-manager' ),
+				'id'      => 'wpcpm-sponsor-badge-embed',
+				'label'   => __( 'Code for a light background', 'wpcredits-program-manager' ),
+				'copy'    => __( 'Copy the code for a light background', 'wpcredits-program-manager' ),
 			),
 			'dark'  => array(
 				'src'     => self::versioned_url( $row, true, $today ),
 				/* translators: %s: the badge's name: the program, the tier and the year. */
 				'alt'     => sprintf( __( '%s badge, for a dark background', 'wpcredits-program-manager' ), $name ),
 				'caption' => __( 'On a dark background', 'wpcredits-program-manager' ),
+				'id'      => 'wpcpm-sponsor-badge-embed-dark',
+				'label'   => __( 'Code for a dark background', 'wpcredits-program-manager' ),
+				'copy'    => __( 'Copy the code for a dark background', 'wpcredits-program-manager' ),
 			),
 		);
 
@@ -640,15 +636,33 @@ final class WPCPM_Sponsor_Badge {
 		}
 
 		echo '</div>';
-		printf( '<label for="wpcpm-sponsor-badge-embed" class="wpcpm-sponsor-badge__label">%s</label>', esc_html__( 'Embed code', 'wpcredits-program-manager' ) );
-		printf( '<textarea id="wpcpm-sponsor-badge-embed" class="wpcpm-sponsor-badge__embed" rows="3" readonly="readonly">%s</textarea>', esc_textarea( $snippet ) );
-		// The button carries its own words for the script to say, so assets/js/copy.js holds none.
-		printf(
-			'<p class="wpcpm-sponsor-badge__actions"><button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="#wpcpm-sponsor-badge-embed" data-wpcpm-copied="%1$s" data-wpcpm-select-hint="%2$s">%3$s</button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span></p>',
-			esc_attr__( 'Copied.', 'wpcredits-program-manager' ),
-			esc_attr__( 'Selected. Copy it with your keyboard.', 'wpcredits-program-manager' ),
-			esc_html__( 'Copy the embed code', 'wpcredits-program-manager' )
-		);
+		printf( '<p class="wpcpm-student__note">%s</p>', esc_html__( 'Paste one of these codes where your site takes HTML. In WordPress, that is a Custom HTML block.', 'wpcredits-program-manager' ) );
+
+		// A code for each background, in the pictures' order, so nobody edits one by hand. Each label and each button names
+		// its background: read one by one, as a screen reader reads them, they are told apart.
+		foreach ( $versions as $version => $shown ) {
+			// What goes onto the sponsor's own site: the badge's own words, as the image carries them.
+			$snippet = sprintf(
+				'<a href="%1$s"><img src="%2$s" alt="%3$s" width="%4$d" height="%5$d"></a>',
+				esc_url( $page ),
+				esc_url( self::url( $slug, 'dark' === $version ) ),
+				esc_attr( $name ),
+				self::WIDTH,
+				self::HEIGHT
+			);
+
+			printf( '<label for="%1$s" class="wpcpm-sponsor-badge__label">%2$s</label>', esc_attr( $shown['id'] ), esc_html( $shown['label'] ) );
+			printf( '<textarea id="%1$s" class="wpcpm-sponsor-badge__embed" rows="3" readonly="readonly">%2$s</textarea>', esc_attr( $shown['id'] ), esc_textarea( $snippet ) );
+			// The button carries its own words for the script to say, so assets/js/copy.js holds none.
+			printf(
+				'<p class="wpcpm-sponsor-badge__actions"><button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy="#%1$s" data-wpcpm-copied="%2$s" data-wpcpm-select-hint="%3$s">%4$s</button> <span class="wpcpm-copy__status" role="status" aria-live="polite"></span></p>',
+				esc_attr( $shown['id'] ),
+				esc_attr__( 'Copied.', 'wpcredits-program-manager' ),
+				esc_attr__( 'Selected. Copy it with your keyboard.', 'wpcredits-program-manager' ),
+				esc_html( $shown['copy'] )
+			);
+		}
+
 		WPCPM_Dashboard_Card::close();
 	}
 

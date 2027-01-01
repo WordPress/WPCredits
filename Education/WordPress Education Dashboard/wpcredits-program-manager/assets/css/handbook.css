@@ -45,9 +45,7 @@
 }
 
 .wpcpm-handbook__footnote {
-	border-top: 1px solid currentColor;
-	margin-top: 2em;
-	padding-top: 0.8em;
+	margin: 0 0 0.6em;
 }
 
 .wpcpm-handbook__examples {
@@ -298,10 +296,10 @@
 	margin: 0.75em 0 0;
 }
 
+/* Above the box, so it is read before Ask: a phone's keyboard would cover it at the foot of the panel. */
 .wpcpm-hb-panel__foot {
-	border-top: 1px solid rgba( 0, 0, 0, 0.1 );
 	margin: 0;
-	padding: 0.9em 1.25em;
+	padding: 1.1em 1.4em 0;
 }
 
 /* Send to my mentor: the primary button after a nothing answer, or one small link after the sources. */
@@ -461,7 +459,7 @@
 }
 
 /* The privacy note, italic so it reads as an aside about the tool rather than as part of
-   the answer. Both places it appears: under the panel, and under the inline block. */
+   the answer. Both places it appears: above the box in the panel, and above the one on the page. */
 .wpcpm-handbook__footnote,
 .wpcpm-hb-panel__foot {
 	font-style: italic;

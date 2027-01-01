@@ -145,6 +145,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin-redirects.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 
 $fails = 0;
 $total = 0;
@@ -726,7 +727,22 @@ $thanked = submit( answers() );
 $good    = only_row();
 $_GET         = array( WPCPM_Mentor_Application_Form::QUERY_STASH => substr( $thanked['url'], strpos( $thanked['url'], '=' ) + 1 ) );
 $thanked_page = WPCPM_Mentor_Application_Form::render();
-ck( 'the thank-you page speaks plainly: no sentence starts with Please (1.123.59)', array( false !== strpos( $thanked_page, 'Quote it if you write to us about this application.' ), false !== strpos( $thanked_page, 'with a link that confirms the address. Follow it: the program writes to you about your application only once the address is confirmed.' ), substr_count( $thanked_page, 'Please' ) ), array( true, true, 0 ) );
+ck( 'the thank-you page speaks plainly: no sentence starts with Please (1.123.59)', array( false !== strpos( $thanked_page, 'If you have a question about your application, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a> and give this reference.</p>' ), false !== strpos( $thanked_page, 'with a link that confirms the address. Follow it: the program writes to you about your application only once the address is confirmed.' ), substr_count( $thanked_page, 'Please' ) ), array( true, true, 0 ) );
+ck( 'and its wrapper says that the form is sent, so the stylesheet puts the page\'s instructions away', strpos( $thanked_page, '<div class="wpcpm-application is-sent">' ), 0 );
+$told = array();
+foreach ( array( 'verified', 'verified-already', 'verify-failed' ) as $outcome ) {
+	$_GET             = array( WPCPM_Mentor_Application_Form::QUERY_OUTCOME => $outcome );
+	$told[ $outcome ] = WPCPM_Mentor_Application_Form::render();
+}
+ck(
+	'the confirming link\'s page says what comes next and whom to write to, and claims nothing about an application decided since; a link that could not be read keeps the form and its instructions',
+	array(
+		false !== strpos( $told['verified'], '<div class="wpcpm-application is-sent"><p class="wpcpm-application__message is-success" role="status">Thank you. Your address is confirmed. Every application is read by hand, and a reply can take several weeks. If you have a question, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div>' ),
+		false !== strpos( $told['verified-already'], '<div class="wpcpm-application is-sent"><p class="wpcpm-application__message is-info" role="status">This address was already confirmed, so there is nothing more to do. If you have a question, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div>' ),
+		0 === strpos( $told['verify-failed'], '<div class="wpcpm-application"><p class="wpcpm-application__message is-error"' ),
+	),
+	array( true, true, true )
+);
 $_GET         = array();
 $state   = function ( $row ) {
 	return array( WPCPM_Mentor_Application::state_of( $row ), WPCPM_Mentor_Application::fields_of( $row ), array_column( WPCPM_Mentor_Application::events( (int) $row->ID ), 'event' ), WPCPM_Mentor_Application::reference_of( $row ), get_post_meta( $row->ID, WPCPM_Mentor_Application::META_EMAIL, true ), get_post_meta( $row->ID, WPCPM_Mentor_Application::META_CONSENT, true )['sentence'] ?? null );

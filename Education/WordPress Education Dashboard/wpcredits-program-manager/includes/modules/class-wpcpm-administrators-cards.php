@@ -725,7 +725,8 @@ final class WPCPM_Administrators_Cards {
 
 		// A list of rows, each with Reinstate at its end (task V1, ruling 14), its facts under its name and tag at the
 		// row's full width (Task 18d), so they are not squeezed into a column between the tag and Reinstate.
-		$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+		$list = WPCPM_UI::intro( __( 'Reinstate puts an agreement back in force at once and emails everybody with an account at the company.', 'wpcredits-program-manager' ) )
+			. WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
 		foreach ( $revoked as $row ) {
 			$list .= self::sponsor_agreement_row_parts( $row );
@@ -3555,15 +3556,16 @@ final class WPCPM_Administrators_Cards {
 
 		// The inner fold, today's summary its title, closed as today (Task 17b fix round).
 		echo WPCPM_UI::inner_open( array( 'title' => sprintf( 1 === $real ? $singular : $plural, number_format_i18n( $real ) ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
-		// No row carries a tag, so each row's date sits under its name (Task 18c).
-		echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		$offered = false;
+		$lines   = '';
 
 		foreach ( $rows as $row ) {
 			$name = self::institution_name( $row['record'] );
 			// A revoked school the handler refuses (outside the active stages, or not in the site's list) is not offered
 			// Reinstate, and one more line says why (1.123.102).
-			$block = $reinstate ? WPCPM_Institution_Agreement::reinstate_block( $row['record'] ) : array( 'reason' => '' );
-			$line  = WPCPM_UI::row(
+			$block   = $reinstate ? WPCPM_Institution_Agreement::reinstate_block( $row['record'] ) : array( 'reason' => '' );
+			$offered = $offered || ( $reinstate && '' === $block['reason'] );
+			$lines  .= WPCPM_UI::row(
 				array(
 					'name'    => $name,
 					'href'    => self::institution_href( $row['record'] ),
@@ -3575,11 +3577,15 @@ final class WPCPM_Administrators_Cards {
 					'actions' => $reinstate && '' === $block['reason'] ? array( self::reinstate_form( (int) $row['id'] ) ) : array(),
 				)
 			);
-
-			echo $line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row(); mark() escapes its classes, title and word; the form in reinstate_form().
 		}
 
-		echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+		// Reinstate asks nothing before it posts, so what it does and who is emailed is said over the rows that offer it.
+		if ( $offered ) {
+			echo WPCPM_UI::intro( __( 'Reinstate puts an agreement back in force at once and emails everybody with an account at the institution.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+
+		// No row carries a tag, so each row's date sits under its name (Task 18c).
+		echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ) . $lines . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row(); mark() escapes its classes, title and word; the form in reinstate_form().
 		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 	}
 

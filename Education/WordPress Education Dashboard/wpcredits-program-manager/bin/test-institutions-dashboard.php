@@ -855,6 +855,7 @@ if ( ! class_exists( 'WPCPM_Institution_Import_Form' ) ) {
 		const ARG_BATCH = 'wpcpm_batch';
 		public static function enabled() { return (bool) $GLOBALS['import_on']; }
 		public static function waiting_sentence( int $batch_id, string $record, array $batch = array() ): string { return '3 of 3 rows can be created.'; }
+		public static function can_create( array $batch ): bool { return true; }
 		public static function render( $record_id, array $context = array() ) {
 			$GLOBALS['cards'][]      = array( 'import', $record_id, $context );
 			$GLOBALS['card_calls'][] = __CLASS__;

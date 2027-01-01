@@ -862,7 +862,8 @@ final class WPCPM_Sponsor_Report_Screen {
 					'action' => self::ACTION_REOPEN,
 					'busy'   => __( 'Reopening', 'wpcredits-program-manager' ),
 				),
-				WPCPM_UI::actions( array( self::page_button( __( 'Reopen', 'wpcredits-program-manager' ) ) ), __( 'Reopened, the report is a draft again: the sponsor no longer sees it, and its text and figures can change.', 'wpcredits-program-manager' ) . ' ' . __( 'Nobody is emailed.', 'wpcredits-program-manager' ) )
+				WPCPM_UI::intro( __( 'Reopened, the report is a draft again: the sponsor no longer sees it, and its text and figures can change.', 'wpcredits-program-manager' ) . ' ' . __( 'Nobody is emailed.', 'wpcredits-program-manager' ) )
+				. WPCPM_UI::actions( array( self::page_button( __( 'Reopen', 'wpcredits-program-manager' ) ) ) )
 			);
 		} elseif ( $readable ) {
 			$out .= WPCPM_UI::heading( __( 'Mark the report final', 'wpcredits-program-manager' ), 'h3', 'wpcpm-sreport-final' )
@@ -874,7 +875,8 @@ final class WPCPM_Sponsor_Report_Screen {
 						'busy'    => __( 'Marking final', 'wpcredits-program-manager' ),
 						'confirm' => __( 'Mark this report final? Words typed above and not saved are not kept: save the text first.', 'wpcredits-program-manager' ),
 					),
-					WPCPM_UI::actions( array( self::page_button( __( 'Mark final', 'wpcredits-program-manager' ), 'primary' ) ), __( 'Nobody is emailed. The text and the figures cannot be changed until you reopen it.', 'wpcredits-program-manager' ) )
+					WPCPM_UI::intro( __( 'The site emails nobody, so write to the company yourself once they can read it. The text and the figures cannot be changed until you reopen the report.', 'wpcredits-program-manager' ) )
+					. WPCPM_UI::actions( array( self::page_button( __( 'Mark final', 'wpcredits-program-manager' ), 'primary' ) ) )
 				);
 		}
 

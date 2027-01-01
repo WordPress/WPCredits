@@ -628,6 +628,7 @@ class WPCPM_Institution_Panel {
 				'level'     => 'h5',
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
+				'says'      => __( 'Accepting it emails everybody with an account at the institution.', 'wpcredits-program-manager' ),
 				'decisions' => $decisions,
 			)
 		);
@@ -2170,6 +2171,23 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
+	 * The row of a document waiting for review, Download and Withdraw. An Administrator, who withdraws it for the school,
+	 * reads over it that nobody there is emailed.
+	 *
+	 * @param int    $post_id Agreement post ID.
+	 * @param string $label   The words on Download.
+	 * @return string Escaped markup.
+	 */
+	public static function waiting_row( $post_id, $label ) {
+		$withdraw = self::withdraw_form_parts( $post_id );
+		$says     = '' !== $withdraw && current_user_can( WPCPM_Roles::CAP_MANAGE )
+			? WPCPM_UI::intro( __( 'Withdrawing it deletes their file from this site and emails nobody, so tell the institution yourself.', 'wpcredits-program-manager' ) )
+			: '';
+
+		return $says . self::row_of( array( self::download_button( $post_id, $label ), $withdraw ) );
+	}
+
+	/**
 	 * What an Administrator reads over the upload: which copy it is for, and who is told.
 	 *
 	 * @return string
@@ -2641,7 +2659,7 @@ class WPCPM_Institution_Panel {
 			case WPCPM_Institution_Agreement::SUMMARY_SUBMITTED:
 				$pending = (int) $summary['pending_id'];
 				$out     = self::lede_parts( __( 'Waiting for review', 'wpcredits-program-manager' ), 'amber', self::fill( self::received_format(), array( array( self::post_date( $pending ), 'whole' ) ) ) )
-					. self::row_of( array( self::download_button( $pending, self::held_label() ), self::withdraw_form_parts( $pending ) ) );
+					. self::waiting_row( $pending, self::held_label() );
 				break;
 
 			case WPCPM_Institution_Agreement::SUMMARY_RETURNED:
@@ -2980,7 +2998,7 @@ class WPCPM_Institution_Agreement_Card {
 
 		if ( $pending ) {
 			$out .= WPCPM_UI::intro( self::waiting_sentence() )
-				. WPCPM_Institution_Panel::row_of( array( WPCPM_Institution_Panel::download_button( $pending, self::waiting_label() ), WPCPM_Institution_Panel::withdraw_form_parts( $pending ) ) );
+				. WPCPM_Institution_Panel::waiting_row( $pending, self::waiting_label() );
 		} elseif ( WPCPM_Institution_Panel::may_act( $record_id ) ) {
 			// A standing agreement is replaced once in years, so the form is a fold (1.123.145), open after a refused upload.
 			$fold = array(

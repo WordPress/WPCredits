@@ -163,7 +163,7 @@ function news_only( $rows ) { return array_values( array_filter( $rows, static f
 require_once __DIR__ . '/stubs/compiled-seeds.php';
 WPCPM_Tracks::init();
 wpcpm_seed_compiled_options( $GLOBALS['opts'] );
-foreach ( array( 'class-wpcpm-ui.php', 'class-wpcpm-report-card-frame.php', 'class-wpcpm-dashboard-card.php', 'modules/class-wpcpm-student-activity.php', 'modules/class-wpcpm-student-checklist.php', 'modules/class-wpcpm-student-feedback.php', 'modules/class-wpcpm-student-report-form.php', 'modules/class-wpcpm-students-dashboard.php' ) as $file ) { require_once ABSPATH . 'includes/' . $file; }
+foreach ( array( 'class-wpcpm-ui.php', 'class-wpcpm-report-card-frame.php', 'class-wpcpm-dashboard-card.php', 'modules/class-wpcpm-student-registration-form.php', 'modules/class-wpcpm-student-activity.php', 'modules/class-wpcpm-student-checklist.php', 'modules/class-wpcpm-student-feedback.php', 'modules/class-wpcpm-student-report-form.php', 'modules/class-wpcpm-students-dashboard.php' ) as $file ) { require_once ABSPATH . 'includes/' . $file; }
 
 $fail = 0;
 $total = 0;
@@ -261,8 +261,7 @@ ck( 'no slots means no booking row', titled( rows( $student, $student ), 'Book y
 $GLOBALS['mentor'] = null;
 $GLOBALS['mentor_row'] = array();
 $no_mentor = titled( rows( $student, $student ), 'No mentor yet' );
-ck( 'no mentor has the existing sentence and no action', array( $no_mentor[0]['why'] ?? null, $no_mentor[0]['action'] ?? null, $no_mentor[0]['href'] ?? null ), array( 'No mentor is assigned to you yet. An Administrator will introduce you to one.', '', '' ) );
-ck( 'the extracted no-mentor sentence is unchanged', answer( 'WPCPM_Students_Dashboard', 'no_mentor_sentence' ), 'No mentor is assigned to you yet. An Administrator will introduce you to one.' );
+ck( 'no mentor: what comes next and whom to ask, with no promise of a mentor, and no action', array( $no_mentor[0]['why'] ?? null, $no_mentor[0]['action'] ?? null, $no_mentor[0]['href'] ?? null ), array( 'No mentor is assigned to you yet. If an Administrator assigns you one, you see who it is under My mentor. To ask about a mentor, write to education@wordpressfoundation.org.', '', '' ) );
 $GLOBALS['mentor_row'] = array( 'name' => 'Example Mentor' );
 ck( 'a cached mentor suppresses the no-mentor row', titled( rows( $student, $student ), 'No mentor yet' ), array() );
 

@@ -46,8 +46,8 @@ You get an email that says a student is **assigned to you**.
 
 Do this once a week.
 
-1. Open **Overview** and read **Waiting for you**. It lists students with no note in the last 30 days, and students who have gone quiet.
-2. Call or write to each one.
+1. Open **Overview** and read **Waiting for you**. It lists students' questions that wait for an answer, students with no note in the last 30 days, and students who have gone quiet.
+2. Call or write to each one. For a question, press **Open the card**, write to the student, then press **Mark as answered**. The button sends nothing.
 3. Press **Add a note** and write what you agreed. For a quiet student, press **We've already talked** too.
 
 ### Read a student's report
@@ -63,7 +63,7 @@ You cannot change the report. Ask the student to correct it. Students who finish
 1. Open **My students** and press **Add a note** beside the student.
 2. Write what you talked about and what comes next, and press **Save note**.
 
-Only you and the Administrators can read it. A new mentor can too, if the student gets one. You cannot change a note. Delete it and write it again. A deleted note is gone for good.
+Only you and the Administrators can read it. A new mentor can too, if the student gets one, and a student who asks the program for a copy of their data gets it. You cannot change a note. Delete it and write it again. A deleted note is gone for good.
 
 ### Cancel or move a call
 

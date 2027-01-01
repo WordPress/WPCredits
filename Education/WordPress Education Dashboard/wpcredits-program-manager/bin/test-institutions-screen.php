@@ -6629,6 +6629,7 @@ $undo_areas = static function () use ( $module ) {
 	);
 };
 list( $undo_card, $undo_here ) = $undo_areas();
+ck( 'and over the row it says that undoing emails nobody', false !== strpos( $undo_card, '<p class="wpcpm-ui-intro">Undo the approval emails nobody.</p>' ), true );
 ck( 'site mode, before the press, on the dashboard: Undo the approval in the place of Approve, a secondary posting the approve action with its question, and the mark says why and what to press', array(
 	join_actions( $undo_card ),
 	join_kind_of( $undo_card, 'wpcpm_app_approve' ),
@@ -8041,6 +8042,40 @@ ck( 'the boxes keep the names the handlers read, take ids of their own, `{field}
 ), array( array( 'wpcpm_question-7101 wpcpm_question 2000', 'wpcpm_reason-7101 wpcpm_reason 2000' ) ) );
 ck( 'a closed application\'s area holds Put back in the queue and Delete for good, and nothing else', decide_buttons( $x_closed, '//div[@class="wpcpm-ui-decide"]//button' ), array( 'secondary: Put back in the queue', 'danger: Delete for good' ) );
 ck( 'the parts\' script is asked for where a panel is drawn', in_array( WPCPM_UI::SCRIPT, $GLOBALS['enqueued'], true ), true );
+
+// Who gets an email, said over the row for the buttons that act at once, and in the panel for Reject: before any press.
+seed_application( 7107, 'Escuela Decide Siete', WPCPM_Institution_Application::STATE_SPAM, $now - ( 2 * $day ), array( WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-7107', WPCPM_Institution_Application::META_FIELDS => array( 'Contact Email' => 'siete@example.org' ), WPCPM_Institution_Application::META_SIGNALS => array( 'mail-ceiling' ) ) );
+seed_application( 7108, 'Escuela Decide Ocho', WPCPM_Institution_Application::STATE_APPROVED, $now - ( 2 * $day ), array( WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-7108', WPCPM_Institution_Application::META_FIELDS => array( 'Contact Email' => 'ocho@example.org' ) ) );
+seed_application( 7109, 'Escuela Decide Nueve', WPCPM_Institution_Application::STATE_REJECTED, $now - ( 2 * $day ), array( WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-7109', WPCPM_Institution_Application::META_FIELDS => array( 'Contact Email' => 'nueve@example.org' ) ) );
+$decide_says = static function ( $html ) {
+	return trim( (string) decide_doc( $html )->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/p[@class="wpcpm-ui-intro"][following-sibling::div[@class="wpcpm-ui-actions"]])' ) );
+};
+$GLOBALS['half_done'] = array( 7102 );
+$decide_half          = decide_drawn( 1, 7102, true );
+$GLOBALS['half_done'] = array();
+ck( 'who is emailed stands over the row, by what the state offers and by what the press would send', array(
+	'new, not confirmed'   => $decide_says( $decide_on[7101] ),
+	'new, confirmed'       => $decide_says( decide_drawn( 1, 7102, true ) ),
+	'stopped partway'      => $decide_says( $decide_half ),
+	'waiting, not confirmed' => $decide_says( $unconfirmed_on[7106] ),
+	'no address'           => $decide_says( $decide_on[7103] ),
+	'spam, owed its link'  => $decide_says( decide_drawn( 1, 7107, true ) ),
+	'rejected'             => $decide_says( decide_drawn( 1, 7109, true ) ),
+	'approved'             => $decide_says( decide_drawn( 1, 7108, true ) ),
+), array(
+	'new, not confirmed'   => 'Approve works once the applicant has confirmed their address, and then emails them a link to set a password. Reject as spam emails nobody.',
+	'new, confirmed'       => 'Approve emails the applicant a link to set a password. Reject as spam emails nobody.',
+	'stopped partway'      => 'Approve emails the applicant a link to set a password, unless the earlier press already did. Reject as spam emails nobody.',
+	'waiting, not confirmed' => 'Approve works once the applicant has confirmed their address, and then emails them a link to set a password. Reject as spam and Put back in the queue email nobody.',
+	'no address'           => 'This application has no email address the site can write to, so nobody is emailed.',
+	'spam, owed its link'  => 'Put back in the queue emails the applicant the link that confirms their address. Delete for good emails nobody.',
+	'rejected'             => 'Put back in the queue and Delete for good email nobody.',
+	'approved'             => 'Delete for good emails nobody.',
+) );
+$decide_panel_says = static function ( $html ) {
+	return trim( (string) decide_doc( $html )->evaluate( 'string(//div[contains(@id,"-reject-panel")]/form/p[@class="wpcpm-ui-intro"])' ) );
+};
+ck( 'Reject says in its panel, over the box and the button, that the applicant is emailed; an application with no address says there that nobody is', array( $decide_panel_says( $decide_on[7101] ), $decide_panel_says( $decide_on[7103] ) ), array( 'The applicant gets a short email with no reason in it.', '' ) );
 
 // Review Focus 2: two applications on one card. Nothing repeats an id; every opener, label and hint names
 // an element of its own application; each Reject panel posts its own application's ID under a nonce keyed to it.

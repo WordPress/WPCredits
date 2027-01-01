@@ -2341,11 +2341,12 @@ final class WPCPM_Sponsor_Offers {
 
 		// The one thing here the sponsor has to act on now: the offer itself is already saved.
 		if ( '' !== $codes_fail ) {
-			self::leave( 'offer-created-no-codes', $record, $codes_fail );
+			self::leave( 'offer-created-no-codes', $record, $codes_fail, array(), $offer_id );
 		}
 
 		if ( null === $existing ) {
-			self::leave( $staff ? 'offer-created' : 'offer-created-review', $record, $codes_note );
+			// The new draft opens on the page this goes back to, so its next press is in sight.
+			self::leave( $staff ? 'offer-created' : 'offer-created-review', $record, $codes_note, array(), $offer_id );
 		}
 
 		self::leave( $waiting || ( null !== $held && self::is_waiting( (array) self::read( $offer_id ) ) ) ? 'offer-changes-waiting' : 'offer-saved', $record, $codes_note );
@@ -2804,11 +2805,13 @@ final class WPCPM_Sponsor_Offers {
 		$kept     = $refused['values'];
 		$problems = $refused['problems'];
 		$came     = array() !== $kept || array() !== $problems;
+		// The offer the last press made is drawn open once, as the words over Create offer say; its form stays closed.
+		$made = WPCPM_Dashboard_Card::names( 'wpcpm-sponsor-' . self::CARD, (int) $offer['id'] );
 
 		// The folded row is the offer's program card (1.123.78): its title, then its state as the homepage's
 		// status tag in words, then its counts. The "(primary)" mark is no longer printed: it said nothing a
 		// sponsor acts on.
-		printf( '<details class="wpcpm-offer wpcpm-offer--%1$s" id="wpcpm-offer-%2$d"%3$s><summary class="wpcpm-offer__summary">', esc_attr( $offer['state'] ), (int) $offer['id'], $came ? ' open' : '' );
+		printf( '<details class="wpcpm-offer wpcpm-offer--%1$s" id="wpcpm-offer-%2$d"%3$s><summary class="wpcpm-offer__summary">', esc_attr( $offer['state'] ), (int) $offer['id'], $came || $made ? ' open' : '' );
 		printf(
 			'<h4 class="wpcpm-offer__title">%1$s <span class="%2$s">%3$s</span></h4>',
 			esc_html( $offer['title'] ),
@@ -3605,6 +3608,12 @@ final class WPCPM_Sponsor_Offers {
 		$refused = is_array( $refused ) ? $refused : WPCPM_Flash::kept( self::typed_form( $record, 0 ) );
 
 		self::render_fields( null, $record, false, $refused['values'], $refused['problems'] );
+		printf(
+			'<p class="wpcpm-student__note">%s</p>',
+			$staff
+				? esc_html__( 'Create offer makes a draft that students and mentors do not see. It opens in the list below: press Switch on there.', 'wpcredits-program-manager' )
+				: esc_html__( 'Create offer makes a draft that students and mentors do not see. It opens in the list below: press Send for review there.', 'wpcredits-program-manager' )
+		);
 		printf( '<p><button type="submit" class="wpcpm-button">%s</button></p>', esc_html__( 'Create offer', 'wpcredits-program-manager' ) );
 		echo '</form>';
 	}
@@ -3618,10 +3627,11 @@ final class WPCPM_Sponsor_Offers {
 	 * @param string   $record The sponsor, for the manager switcher; '' to land on the page as is.
 	 * @param string   $detail A sentence printed after the status's own, or ''.
 	 * @param string[] $args   The values the status's sentence names, in its order, or none.
+	 * @param int      $offer  The offer the press made, which the page draws open once, or 0.
 	 */
-	private static function leave( $status, $record, $detail = '', array $args = array() ) {
+	private static function leave( $status, $record, $detail = '', array $args = array(), $offer = 0 ) {
 		self::let_go();
-		call_user_func( array( 'WPCPM_Sponsors_Dashboard', 'leave' ), $status, self::CARD, $record, $detail, $args );
+		call_user_func( array( 'WPCPM_Sponsors_Dashboard', 'leave' ), $status, self::CARD, $record, $detail, $args, (int) $offer );
 		exit;
 	}
 

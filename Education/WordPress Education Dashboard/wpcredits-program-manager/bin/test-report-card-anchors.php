@@ -535,6 +535,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.p
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-dashboard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 
 $GLOBALS['failed'] = 0;
 $GLOBALS['checks'] = 0;

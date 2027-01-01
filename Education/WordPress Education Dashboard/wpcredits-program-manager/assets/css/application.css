@@ -270,6 +270,17 @@
 	overflow-wrap: anywhere;
 }
 
+/* Once the form is sent, the words above it on its page, which say how to fill it in, are put away. */
+:is( p, ul, ol, h2, h3, h4 ):has( ~ .wpcpm-application.is-sent ) {
+	display: none;
+}
+
+/* The program's address breaks inside the column of a phone. */
+.wpcpm-application__done a,
+.wpcpm-application__message a {
+	overflow-wrap: anywhere;
+}
+
 /* Matches the button on the dashboards without depending on their stylesheet, so the two
    look like one program. */
 .wpcpm-button {

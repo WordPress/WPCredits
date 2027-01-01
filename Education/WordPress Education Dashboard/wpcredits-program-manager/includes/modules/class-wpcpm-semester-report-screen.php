@@ -1698,7 +1698,7 @@ final class WPCPM_Semester_Report_Screen {
 			? __( 'Check the answers again before you approve the report. An answer given after the draft was made comes in only then.', 'wpcredits-program-manager' )
 			: self::asking_words() . ' ' . __( 'Do both before you approve the report.', 'wpcredits-program-manager' );
 
-		return self::waiting_line( $left ) . WPCPM_UI::actions( self::answer_buttons( $post, $record, $left ) ) . WPCPM_UI::intro( $words, 'muted', '', '', self::HINT );
+		return self::waiting_line( $left ) . WPCPM_UI::intro( $words, '', '', '', self::HINT ) . WPCPM_UI::actions( self::answer_buttons( $post, $record, $left ) );
 	}
 
 	/**
@@ -1826,8 +1826,8 @@ final class WPCPM_Semester_Report_Screen {
 	 * The buttons over the document: print, and on an approved report the students' answers and reopening it. A draft's stand
 	 * on As it prints, an approved report's on its one page.
 	 *
-	 * On the parts (design 6.3): one row of Print this report and Check the students' answers again (secondary), today's
-	 * sentence about asking, then, on an approved report, the Decide row with Reopen for editing (secondary), acting at
+	 * On the parts (design 6.3): today's sentence about asking, one row of Print this report and Check the students'
+	 * answers again (secondary), then, on an approved report, the Decide row with Reopen for editing (secondary), acting at
 	 * once. A draft has no Decide row since Scan release 2: Approve this report is a button of the editor's own form,
 	 * which saves what the editor holds first and then asks (`approve_step()`, `handle_approve()`). On As it prints it is a
 	 * form of its own (1.123.145): there is no typing there to lose, and whoever has just read the report approves it
@@ -1863,10 +1863,10 @@ final class WPCPM_Semester_Report_Screen {
 			}
 
 			$does = $may_edit && $approve
-				? WPCPM_UI::intro( __( 'Approving lets the institution read and download the report.', 'wpcredits-program-manager' ) . ' ' . self::emailed_words( $record ), 'muted', '', '', self::HINT )
+				? WPCPM_UI::intro( __( 'Approving lets the institution read and download the report.', 'wpcredits-program-manager' ) . ' ' . self::emailed_words( $record ), '', '', '', self::HINT )
 				: '';
 
-			echo WPCPM_UI::actions( $row ) . $does; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+			echo $does . WPCPM_UI::actions( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 			return;
 		}
@@ -1885,6 +1885,7 @@ final class WPCPM_Semester_Report_Screen {
 				'id'        => 'wpcpm-decide-report-' . $post_id,
 				'level'     => 'h3',
 				'side'      => 'front',
+				'says'      => __( 'Reopening takes the report from the institution until you approve it again. Nobody is emailed.', 'wpcredits-program-manager' ),
 				'decisions' => array(
 					array(
 						'key'        => $decide[0],
@@ -1908,7 +1909,7 @@ final class WPCPM_Semester_Report_Screen {
 			? __( 'Check the students\' answers again brings in what they changed since, in this report and in its PDF.', 'wpcredits-program-manager' )
 			: self::asking_words();
 
-		echo WPCPM_UI::actions( $row ) . WPCPM_UI::intro( $words, 'muted', '', '', self::HINT ) . $decision; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in hidden_fields().
+		echo WPCPM_UI::intro( $words, '', '', '', self::HINT ) . WPCPM_UI::actions( $row ) . $decision; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in hidden_fields().
 	}
 
 	/**

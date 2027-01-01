@@ -281,7 +281,7 @@ return $wpcpm_welcomes + array(
 		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'graduation_date', 'report_card_link', 'mentor_name' ), array( 'track_name', 'graduation_date' ) ),
 	),
 	'enrollment-registered'         => array(
-		'trigger'      => __( 'When a registration made on the site waits for a decision: to the Administrator of the institution\'s area, else to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When a registration made on the site waits for a decision: to the institution\'s own Administrator, else to the one of its area, else to every Administrator.', 'wpcredits-program-manager' ),
 		'subject'      => __( 'New student registered - WordPress Credits Program', 'wpcredits-program-manager' ),
 		'body'         => $wpcpm_body(
 			array(

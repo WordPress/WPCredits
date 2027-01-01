@@ -3259,6 +3259,7 @@ ck( 'on, Accept and Return post exactly what the handlers read: the same address
 ) );
 
 // Check 5: the words, one primary, nothing red.
+ck( 'over the row it says who Accept it emails', trim( (string) $x_one->evaluate( 'string(' . $area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Accepting it emails everybody with an account at the institution.' );
 ck( 'on, the review keeps its anchor and its heading, today\'s words and name, as the parts\' h5 the Decide heading is too (fix round 1), then today\'s facts, checklist, scan line and download link, and then one Decide area, id wpcpm-decide-agr-{ID}, headed "Decide"', array(
 	// Task 17b fix round, ruling 5: the section keeps its anchor and prints no class of the old block; its sentences are
 	// the parts' intro lines, its checklist today's list with the parts' spacing class; since Task 18a the helper's,
@@ -4086,7 +4087,7 @@ function t21_without_document( $html ) {
 
 /**
  * A drawing with the sentences 1.123.145 reworded put back as they were, and the words it added (the steps' numbers and
- * Done, the heading over the steps) taken out, so the comparison with the old words holds the rest.
+ * Done, the heading over the steps, who Withdraw emails) taken out, so the comparison with the old words holds the rest.
  *
  * @param string $html Markup.
  * @return string
@@ -4100,6 +4101,8 @@ function t21_reworded( $html ) {
 			'>Get the agreement<' => '><',
 			'Generate the program&#039;s template. If you sign an agreement of your own instead, go to step 3: an Administrator reads it in full, so it takes longer.' => 'Get the agreement: generate the program&#039;s template, or upload an agreement of your own. An Administrator reads an institution-specific agreement in full, so that path takes longer.',
 			'>Upload the signed PDF<' => '>Upload the signed PDF here.<',
+			// Said to an Administrator over Withdraw since 1 January 2027.
+			'<p class="wpcpm-ui-intro">Withdrawing it deletes their file from this site and emails nobody, so tell the institution yourself.</p>' => '',
 			'>Replace it with a newer signed copy<' => '>Replace it by uploading a newer signed copy.<',
 		)
 	);
@@ -4296,6 +4299,17 @@ foreach ( array( 'accepted', 'waiting', 'on file' ) as $t21_state ) {
 	$t21_tags_want[ $t21_state . ', tutor' ] = $t21_tags_expected[ $t21_state ];
 }
 ck( 'Task 21: a status tag leads, in words and in its tone: Accepted green, Waiting for review amber, Returned and Revoked red, none for none, generated and a base that disagrees; the state said in words beside it', $t21_tags, $t21_tags_want );
+
+// Withdrawing a school's file on its behalf emails nobody there: an Administrator reads it over the button, the school's own
+// people, who withdraw their own file, do not (1 January 2027).
+$say_withdraw = '<p class="wpcpm-ui-intro">Withdrawing it deletes their file from this site and emails nobody, so tell the institution yourself.</p><div class="wpcpm-ui-actions">';
+$say_found    = array();
+foreach ( array( 'submitted', 'waiting', 'accepted' ) as $t21_state ) {
+	foreach ( array( 'administrator', 'representative' ) as $t21_reader ) {
+		$say_found[ $t21_state . ', ' . $t21_reader ] = substr_count( $t21_new[ $t21_state . ', ' . $t21_reader ], $say_withdraw );
+	}
+}
+ck( 'an Administrator reads over Withdraw that nobody is emailed; a representative does not', $say_found, array( 'submitted, administrator' => 1, 'submitted, representative' => 0, 'waiting, administrator' => 1, 'waiting, representative' => 0, 'accepted, administrator' => 0, 'accepted, representative' => 0 ) );
 
 // The sentence of each state the school acts on is state_sentence(), as the Overview reads it.
 $t21_said = array();

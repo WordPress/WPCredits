@@ -506,6 +506,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 
 $fail = 0;
 function ck( $label, $actual, $expected ) {
@@ -1548,7 +1549,8 @@ ck( 'and the reference is nowhere in it', strpos( $sent['url'], 'APP-' ), false 
 $_GET[ WPCPM_Institution_Application::QUERY_STASH ] = $sent['id'];
 $page = WPCPM_Institution_Application::render();
 
-ck( 'the confirmation names the reference', false !== strpos( $page, 'APP-2026-0500' ), true );
+ck( 'the confirmation names the reference, and whom to write to with it', false !== strpos( $page, 'Your reference is APP-2026-0500. If you have a question about your application, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a> and give this reference.</p>' ), true );
+ck( 'its wrapper says that the form is sent, so the stylesheet puts the page\'s instructions away', strpos( $page, '<div class="wpcpm-application is-sent">' ), 0 );
 ck( 'and does not draw the form again', strpos( $page, '<form' ), false );
 $again = WPCPM_Institution_Application::render();
 
@@ -2286,6 +2288,16 @@ ck( 'with an event row to say so', count( get_post_meta( $row->ID, WPCPM_Institu
 
 ck( 'a second visit says it is already done', verify( array( 'app' => $parts[1], 't' => $parts[2] ) ), 'verified-already' );
 ck( 'and does not move the stamp', get_post_meta( $row->ID, WPCPM_Institution_Application::META_VERIFIED, true ), $stamp );
+
+$told = array();
+foreach ( array( 'verified', 'verified-already', 'verify-failed' ) as $outcome ) {
+	$_GET             = array( WPCPM_Institution_Application::QUERY_OUTCOME => $outcome );
+	$told[ $outcome ] = WPCPM_Institution_Application::render();
+}
+$_GET = array();
+ck( 'the link\'s page says what comes next, when, and whom to write to', $told['verified'], '<div class="wpcpm-application is-sent"><p class="wpcpm-application__message is-success" role="status">Thank you. Your address is confirmed. An Administrator reads every application and writes back, usually within a few working days. If you have a question, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div>' );
+ck( 'a second visit claims nothing about an application decided since', $told['verified-already'], '<div class="wpcpm-application is-sent"><p class="wpcpm-application__message is-info" role="status">This address was already confirmed, so there is nothing more to do. If you have a question, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div>' );
+ck( 'a link that could not be read keeps the form and its instructions', strpos( $told['verify-failed'], '<div class="wpcpm-application"><p class="wpcpm-application__message is-error"' ), 0 );
 
 echo "\n-- a held row is acknowledged, and only the managers are spared -------\n";
 

@@ -55,7 +55,8 @@ function sanitize_textarea_field( $s ) { return trim( (string) $s ); }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function wp_strip_all_tags( $s ) { return strip_tags( (string) $s ); }
 function absint( $v ) { return abs( (int) $v ); }
-function apply_filters( $t, $v ) { return $v; }
+// A site may switch the emails of a call off with this filter: the sessions in `call_mail_off` send none.
+function apply_filters( $t, $v, ...$rest ) { return 'wpcpm_send_call_mail' === $t && in_array( (int) $rest[0]->ID, $GLOBALS['call_mail_off'] ?? array(), true ) ? false : $v; }
 function add_action() {} function add_filter() {} function register_post_type() {}
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function number_format_i18n( $n, $d = 0 ) { return (string) round( $n, $d ); }
@@ -1957,13 +1958,14 @@ ck( 'parts mentor panel draws lone sessions and series using shared list, rows, 
 		false !== strpos( $parts_panel_full, 'Example weekly series' ),
 		false !== strpos( $parts_panel_full, '2 sessions, May 13, 2030 to May 20, 2030' ),
 		substr_count( $parts_panel_full, 'Add a note for everybody on this session' ),
+		substr_count( $parts_panel_full, '-hint">' . esc_html( WPCPM_Mentor_Notes::readers_line() ) . '</p>' ),
 		substr_count( $parts_panel_full, 'Change this session' ),
 		substr_count( $parts_panel_full, 'Cancel the session' ),
 		substr_count( $parts_panel_full, 'wpcpm-btn--quiet wpcpm-btn--danger' ),
 		substr_count( $parts_panel_full, 'id="_wpnonce"' ),
 		false !== strpos( $parts_panel_full, 'value="nonce_' ),
 	),
-	array( true, true, true, true, true, 1, 3, 3, 3, 0, true ) );
+	array( true, true, true, true, true, 1, 1, 3, 3, 3, 0, true ) );
 ck( 'parts mentor panel preserves the session count, places and whole dates', array( false !== strpos( $parts_panel_full, '>3</span>' ), substr_count( $parts_panel_full, 'places taken' ), false !== strpos( $parts_panel_full, 'wpcpm-ui-whole' ) ), array( true, 3, true ) );
 ck( 'parts mentor panel preserves relative times beside whole moments', array( substr_count( $parts_panel_full, 'wpcpm-ui-whole' ), false !== strpos( $parts_panel_full, 'in 2 hours' ) ), array( 6, true ) );
 ck( 'parts session cancellation preserves its busy words', array( false !== strpos( $parts_panel_full, 'data-wpcpm-busy="Canceling…"' ), false !== strpos( $parts_panel_full, 'wpcpm-btn--quiet wpcpm-btn--danger' ) ), array( true, true ) );
@@ -2055,9 +2057,30 @@ WPCPM_UI::enter( 'report-cards' );
 $student_new = $student_draw();
 ck( 'student sessions use shared rows and whole dates', array( strpos( $student_new, 'wpcpm-ui-list__row' ) !== false, strpos( $student_new, 'wpcpm-ui-whole' ) !== false ), array( true, true ) );
 ck( 'student sessions use shared leave button', strpos( $student_new, 'wpcpm-btn' ) !== false, true );
+// Buttons to leave, lines on who gets an email, lines directly above a button, buttons tied to a line by its id.
+$leave_counts = static function ( $html ) {
+	return array(
+		substr_count( $html, 'Leave the session</button>' ),
+		substr_count( $html, 'when you leave.' ),
+		preg_match_all( '#<p class="wpcpm-ui-intro">[^<]* when you leave\.</p>\s*<button[^>]*>Leave the session</button>#', $html ),
+		preg_match_all( '#<button[^>]* aria-describedby="wpcpm-sessions-told"[^>]*>Leave the session</button>#', $html ),
+	);
+};
+ck( 'one session to leave: who gets an email is said once, directly above its button', $leave_counts( $student_new ), array( 1, 1, 1, 0 ) );
 ck( 'student session forms preserve contracts', $parts_form_contracts( $student_new ), array_map( static function ( $row ) { $row['_wpnonce'] = 'nonce_' . $row['action']; return $row; }, $parts_form_contracts( $student_old ) ) );
 $student_admin = $student_draw( false, true );
 ck( 'student session manager can leave without canceling everybody', array( strpos( $student_admin, 'Take them off the session' ) !== false, strpos( $student_admin, WPCPM_Mentor_Calls::ACTION_CANCEL ) === false ), array( true, true ) );
+// The same four counts of the Administrator's button: buttons, lines, lines directly above a button, buttons tied to a line.
+$off_counts = static function ( $html ) {
+	return array(
+		substr_count( $html, 'Take them off the session</button>' ),
+		substr_count( $html, 'when you take them off.' ),
+		preg_match_all( '#<p class="wpcpm-ui-intro">[^<]* when you take them off\.</p>\s*<button[^>]*>Take them off the session</button>#', $html ),
+		preg_match_all( '#<button[^>]* aria-describedby="wpcpm-sessions-told"[^>]*>Take them off the session</button>#', $html ),
+	);
+};
+ck( 'and reads directly above the button who gets an email: the student alone', array( $off_counts( $student_admin ), substr_count( $student_admin, '<p class="wpcpm-ui-intro">Only the student gets an email when you take them off.</p>' ), substr_count( $student_admin, 'when you leave.' ) ), array( array( 1, 1, 1, 0 ), 1, 0 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: parts student sessions, read by an Administrator', $student_admin, 'student/mentor' ); }
 if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: parts student sessions', $student_new, 'student/mentor' ); }
 // A series offers Join all once, while full and started sessions retain their restrictions.
 $student_parts->ID = 9231;
@@ -2110,6 +2133,31 @@ foreach ( array( 'full', 'started', 'other mentor' ) as $state ) {
 		ck( $state . ': the state line prints through the shared muted intro', $state_html, WPCPM_UI::intro( 'full' === $state ? 'This session is full.' : 'This session has started.', 'muted' ) );
 	}
 }
+// On both dates of the series and on the lone session: three buttons, and one line above them all.
+foreach ( array( 9105, 9106 ) as $id ) {
+	WPCPM_Mentor_Calls::add_attendee( $id, 9231, 'recEXAMPLE009231' );
+}
+$leave_many = $student_draw();
+ck( 'several sessions to leave, a series among them: who gets an email is said once, and each button is tied to it', $leave_counts( $leave_many ), array( 3, 1, 0, 3 ) );
+ck( 'and the line stands above every list, with the id the buttons name',
+	array( substr_count( $leave_many, '<p class="wpcpm-ui-intro" id="wpcpm-sessions-told">Only you get an email when you leave.</p>' ), strpos( $leave_many, 'when you leave.' ) < strpos( $leave_many, 'wpcpm-ui-list__row' ) ), array( 1, true ) );
+$GLOBALS['call_mail_off'] = array( 9104, 9105, 9106 );
+$leave_none = $student_draw();
+ck( 'with the calls\' emails switched off: nobody gets one, said once the same way', array( $leave_counts( $leave_none ), substr_count( $leave_none, 'Nobody gets an email when you leave.' ) ), array( array( 3, 1, 0, 3 ), 1 ) );
+$off_none = $student_draw( false, true );
+$GLOBALS['call_mail_off'] = array( 9106 );
+$leave_mixed = $student_draw();
+$off_mixed   = $student_draw( false, true );
+ck( 'with them off for one session of the three: no line is true of all, so each button keeps its own', array( $leave_counts( $leave_mixed ), substr_count( $leave_mixed, 'Nobody gets an email when you leave.' ) ), array( array( 3, 3, 3, 0 ), 1 ) );
+unset( $GLOBALS['call_mail_off'] );
+$off_many = $student_draw( false, true );
+ck( 'an Administrator reading the same page gets their own line, said once above every list, and each button is tied to it', array( $off_counts( $off_many ), substr_count( $off_many, '<p class="wpcpm-ui-intro" id="wpcpm-sessions-told">Only the student gets an email when you take them off.</p>' ), substr_count( $off_many, 'when you leave.' ), strpos( $off_many, 'when you take them off.' ) < strpos( $off_many, 'wpcpm-ui-list__row' ) ), array( array( 3, 1, 0, 3 ), 1, 0, true ) );
+ck( 'with the calls\' emails switched off: nobody gets one, and with them off for one session of the three each button keeps its own line', array( $off_counts( $off_none ), substr_count( $off_none, 'Nobody gets an email when you take them off.' ), $off_counts( $off_mixed ), substr_count( $off_mixed, 'Nobody gets an email when you take them off.' ) ), array( array( 3, 1, 0, 3 ), 1, array( 3, 3, 3, 0 ), 1 ) );
+$off_reader = $student_draw( false, false );
+ck( 'a reader who can take nobody off reads neither', array( substr_count( $off_reader, 'gets an email' ), substr_count( $off_reader, 'wpcpm-sessions-told' ) ), array( 0, 0 ) );
+// Kept for the layout without the started session, whose dates are the clock's: they run over midnight at some hours.
+unset( $GLOBALS['posts'][9107] );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: parts student sessions, several to leave', $student_draw(), 'student/mentor' ); }
 WPCPM_UI::leave();
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 foreach ( array( 'full', 'started' ) as $state ) {

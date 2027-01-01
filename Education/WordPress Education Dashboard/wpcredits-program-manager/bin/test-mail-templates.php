@@ -2450,7 +2450,7 @@ $texts        = array(
 		'body'    => "Hi {first_name},\n\nCongratulations: you graduated from {track_name} on {graduation_date}.\n\nYour certificate code is on your Student Report Card: {report_card_link}\n\nYour mentor, {mentor_name}, is copied on this email.",
 	),
 	'enrollment-registered'         => array(
-		'trigger' => 'When a registration made on the site waits for a decision: to the Administrator of the institution\'s area, else to every Administrator.',
+		'trigger' => 'When a registration made on the site waits for a decision: to the institution\'s own Administrator, else to the one of its area, else to every Administrator.',
 		'subject' => 'New student registered - WordPress Credits Program',
 		'body'    => "A student registered and waits for a decision: {student_name}.\n\nInstitution: {institution_name}.\n\nTrack the student asked for: {track_name}.\n\nOpen the registration: {queue_link}",
 	),

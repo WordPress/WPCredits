@@ -16,7 +16,7 @@
 4. Tick the Administrators to email, and type anybody else under **Other addresses**.
 5. Press **Save**.
 
-A student registration has no list. It goes to the Administrator of the school's country or region.
+A student registration has no list. It goes to the school's own Administrator, or, if it has none, to the one of its country or region. If there is neither, every Administrator gets it.
 
 ### Give a country or a region to an Administrator
 
@@ -32,7 +32,7 @@ New applications from that place go to that Administrator. **Partnerships** name
 1. On the Administrator Dashboard, choose **Emails**.
 2. Type part of its name under **Find an email**, press **Show**, and press the email's name.
 3. Press **Edit the text** and change the **Subject** or the **Body**. Keep the words in curly brackets, such as `{site_name}`: the site puts the real name or link there. **Placeholders**, beside the boxes, says what each one is.
-4. Press **Save**. Your words are sent from the next email on.
+4. Press **Save**. Your words are sent from the next email on. The translations of that email stop: everybody gets your text as you wrote it.
 5. Press **Send me a test**. The test goes to your own address and to nobody else.
 
 To go back to the original, open **The original text** at the end of the email's page and press **Restore the original**. This deletes your text.
@@ -42,7 +42,7 @@ To go back to the original, open **The original text** at the end of the email's
 ### Change the signature, footer or contact address
 
 1. On the Administrator Dashboard, choose **Emails**, then **Signature and footer**.
-2. For the words, press **Edit the text**, change them and press **Save**. Every email ends with them from the next one on.
+2. For the words, press **Edit the text**, change them and press **Save**. Every email ends with them from the next one on, in your words for everybody, whatever their language.
 3. For the address, press **Change the contact address**. It opens **Settings**, where you type the address under **Contact address in emails** and press **Save**.
 
 ### See what the site sent to someone

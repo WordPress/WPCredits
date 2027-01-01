@@ -42,7 +42,7 @@ First tell the students that you share their names and email addresses with the 
 
 Each student gets an email when their place is ready. Do not send them to the registration form as well. That makes a second record.
 
-**If it goes wrong:** A row that cannot be created says why. A row that leaves a detail out says which one. No **Enroll students** in the menu? Write to your contact at the program.
+**If it goes wrong:** A row that cannot be created says why. A row that leaves a detail out says which one. A student who is already enrolled, or on your list, is not added again. No **Enroll students** in the menu? Write to your contact at the program.
 
 ### Choose the track of a student who waits
 
@@ -132,9 +132,11 @@ If you do not know which tracks you offer, write to the program. A tutor can rea
 
 1. Open **Your institution**, then **People**, and find **Representatives and tutors**.
 2. Open **Invite a colleague**, type their email address, choose the level and press **Send invitation**. The link works for 14 days.
-3. To end somebody's access, press **Remove** beside their name. The site does not email them.
+3. To end somebody's access, press **Remove** beside their name. They keep their account. Nobody at your institution is emailed.
 
-If a tutor does not need to sign in, use **Add a tutor** under **Tutors**. You can then choose the name when you enroll students.
+You are the only representative and want to leave? First invite a colleague as a **Representative** and wait until they have joined. Leaving cancels the invitations you sent.
+
+If a tutor does not need to sign in, use **Add a tutor** under **Tutors**. You can then choose the name when you enroll students. **Remove** there takes only the name off the list.
 
 ### Ask the program
 

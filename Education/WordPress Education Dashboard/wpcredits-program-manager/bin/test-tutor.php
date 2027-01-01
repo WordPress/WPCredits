@@ -2880,12 +2880,12 @@ try {
 			array( true, 16, true, true, true )
 		);
 		ck(
-			'parts branch: form uses shared field and action row, textarea keeps no name attribute, Send is primary button, and footnote uses muted intro',
+			'parts branch: form uses shared field and action row, textarea keeps no name attribute, Send is primary button, and where the messages go is said between the box and Send, tied to the box',
 			array(
-				false !== strpos( $p_student, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-tutor-message">Your question</label><textarea id="wpcpm-tutor-message" class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__input" data-wpcpm-tutor-input rows="3" maxlength="1200"></textarea></div>' ),
+				false !== strpos( $p_student, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-tutor-message">Your question</label><textarea id="wpcpm-tutor-message" class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__input" data-wpcpm-tutor-input rows="3" maxlength="1200" aria-describedby="wpcpm-tutor-where"></textarea></div>' ),
 				0 === preg_match( '/<textarea[^>]* name=/', $p_student ),
-				false !== strpos( $p_student, '<div class="wpcpm-tutor__actions wpcpm-ui-actions"><button type="submit" class="wpcpm-btn" data-wpcpm-tutor-send>Send</button><span data-wpcpm-tutor-left class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__left">30 of 30 messages left today</span></div>' ),
-				false !== strpos( $p_student, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__footnote">Your messages are sent to Google to write the answers. They are kept for 90 days, and the program&#039;s Administrators can read them. Do not type anything confidential.</p>' ),
+				false !== strpos( $p_student, '</textarea></div><p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__footnote" id="wpcpm-tutor-where">Your messages are sent to Google to write the answers. They are kept for 90 days, and the program&#039;s Administrators can read them. Do not type anything confidential.</p><div class="wpcpm-tutor__actions wpcpm-ui-actions"><button type="submit" class="wpcpm-btn" data-wpcpm-tutor-send>Send</button><span data-wpcpm-tutor-left class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__left">30 of 30 messages left today</span></div>' ),
+				substr_count( $p_student, 'Do not type anything confidential.' ) === 1,
 			),
 			array( true, true, true, true )
 		);
@@ -2912,7 +2912,7 @@ try {
 		ck(
 			'parts branch: at daily limit the textarea and primary button are disabled and the limit sentence is shown',
 			array(
-				false !== strpos( $p_limit, 'data-wpcpm-tutor-input rows="3" maxlength="1200" disabled></textarea>' ),
+				false !== strpos( $p_limit, 'data-wpcpm-tutor-input rows="3" maxlength="1200" aria-describedby="wpcpm-tutor-where" disabled></textarea>' ),
 				false !== strpos( $p_limit, '<button type="submit" class="wpcpm-btn" data-wpcpm-tutor-send disabled>Send</button>' ),
 				false !== strpos( $p_limit, '<p class="wpcpm-tutor__limit" data-wpcpm-tutor-limit role="status">' ),
 			),

@@ -155,7 +155,9 @@ final class WPCPM_UI {
 	 *
 	 * @param array $args label, kind (primary, secondary, danger, quiet, quiet-danger), type (submit or button),
 	 *                    href, name, value, form, formaction (the address a submit posts its form to, in place of the
-	 *                    form's own; a link and a type="button" print none), confirm, controls, expanded, context, aria_label, hidden, id, side,
+	 *                    form's own; a link and a type="button" print none), confirm, controls, expanded, context,
+	 *                    aria_label, describedby (the id of a line that says what it does, where that line does not stand
+	 *                    just above it), hidden, id, side,
 	 *                    data (the plugin's own hooks: `array( 'wpcpm-cancel' => true, 'wpcpm-for' => 'done' )`
 	 *                    prints `data-wpcpm-cancel data-wpcpm-for="done"`; true prints the bare attribute).
 	 *                    A link also takes rel (its words, as `nofollow` or `noopener noreferrer`) and target (`_blank`
@@ -218,6 +220,9 @@ final class WPCPM_UI {
 		}
 		if ( isset( $args['aria_label'] ) && '' !== (string) $args['aria_label'] ) {
 			$out .= ' aria-label="' . esc_attr( (string) $args['aria_label'] ) . '"';
+		}
+		if ( isset( $args['describedby'] ) && '' !== (string) $args['describedby'] ) {
+			$out .= ' aria-describedby="' . esc_attr( (string) $args['describedby'] ) . '"';
 		}
 		if ( ! empty( $args['hidden'] ) ) {
 			$out .= ' hidden';
@@ -853,7 +858,10 @@ final class WPCPM_UI {
 	 * follow their decisions. Only one panel is open: the first decision in that order with `open` keeps it.
 	 *
 	 * @param array $args id (the area's id, unique per item, as `wpcpm-decide-app-123`), title (default
-	 *                    "Decide", '' prints no heading), level (the heading's, h4 by default), side, decisions: a list, each with key
+	 *                    "Decide", '' prints no heading), level (the heading's, h4 by default), says (plain text, '' for none, or a
+	 *                    list of them, each a paragraph: what the buttons that act from the row do and who gets an email,
+	 *                    printed over the row, so it is read before any of them is pressed; a decision with a panel says
+	 *                    its own there), side, decisions: a list, each with key
 	 *                    (unique in the area, normalised by sanitize_key()), label (the opener or the button),
 	 *                    kind (primary, secondary, danger), form_attrs (the form's class, method, action, enctype
 	 *                    and data-* attributes, printed as given; true prints a bare attribute; no id: the form
@@ -1022,7 +1030,13 @@ final class WPCPM_UI {
 			self::enqueue_script();
 		}
 
+		$says = '';
+		foreach ( (array) ( $args['says'] ?? '' ) as $words ) {
+			$says .= '' !== (string) $words ? self::intro( (string) $words ) : '';
+		}
+
 		return '<div class="wpcpm-ui-decide" id="' . esc_attr( $base ) . '">' . ( '' !== $title ? self::heading( $title, (string) ( $args['level'] ?? 'h4' ) ) : '' )
+			. $says
 			. '<div class="wpcpm-ui-actions">' . $row . '</div>' . $panels . '</div>';
 	}
 

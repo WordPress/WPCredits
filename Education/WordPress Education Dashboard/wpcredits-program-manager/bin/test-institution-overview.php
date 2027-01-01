@@ -142,6 +142,7 @@ class WPCPM_Institution_Import {
 	const STATE_CREATING = 'creating';
 	const OK             = 'ok';
 	const NEAR_NAME      = 'near_name';
+	const EXISTS_HERE    = 'exists-here';
 	const BLOCKED        = 'blocked';
 	public static function active_for( $institution ) { asked( 'active_for' ); return (int) $GLOBALS['active_batch']; }
 	public static function batch( $id ) { asked( 'batch' ); return $GLOBALS['batches'][ (int) $id ] ?? null; }
@@ -188,6 +189,7 @@ class WPCPM_Institution_Request {
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-import-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details-card.php';
 // 1.123.98: what the Overview's new rows ask, where this suite stands in for none of it.
@@ -496,6 +498,31 @@ ck( 'a creation in progress is said "In progress", with the form\'s sentence, an
 ck( 'its kind and tag, and the counts', kinds( $run ), array( array( 'neutral:In progress' ), array() ) );
 // Task 28, W4: under "In progress" the title says the list is being created; the checked list's title is the waiting one.
 ck( 'a creation in progress is titled so', field( $run, 0, 'title' ), 'A list of students is being created' );
+
+echo "\n=== A checked list in which nobody can be created waits for nobody (1 January 2027) ===\n";
+
+// A row under "Waiting for you" is only for what its reader can finish. Every row of the first list is on the roster
+// already, of the second blocked, of the third not to be read or a program record with no enrollment.
+$dead_lists = array(
+	'every student already enrolled' => array( array( 'verdict' => 'exists-here', 'detail' => array( 'status' => 'Enrolled' ) ), array( 'verdict' => 'exists-here', 'detail' => array( 'status' => 'Enrolled' ) ) ),
+	'every row blocked'              => array( array( 'verdict' => 'blocked' ) ),
+	'some enrolled, the rest not to be created' => array( array( 'verdict' => 'exists-here', 'detail' => array( 'status' => 'Enrolled' ) ), array( 'verdict' => 'invalid' ), array( 'verdict' => 'exists-here', 'detail' => array( 'reports_only' => true ) ) ),
+);
+foreach ( $dead_lists as $dead_name => $dead_rows ) {
+	$GLOBALS['batches'] = array( 8 => array( 'id' => 8, 'institution' => $rec, 'state' => 'staged', 'rows' => $dead_rows ) );
+	$dead_items         = items( $rec, $rep, false );
+	ck( $dead_name . ': no row on the Overview, nothing in the menu\'s number', kinds( $dead_items ), array( array(), array() ) );
+	ck( $dead_name . ': nor for an Administrator looking at the school', array_column( items( $rec, $admin, true ), 'card' ), array() );
+	WPCPM_Institutions_Dashboard::forget();
+	ck( $dead_name . ': nor in the number the other pages\' menu asks for', WPCPM_Institutions_Dashboard::waiting_by_view( WPCPM_Institutions_Dashboard::waiting_items( $rec, $rep, false, false ) ), array() );
+}
+// One row that can be created, a name like one on the roster included, and the list waits as it did.
+foreach ( array( 'ok', 'near_name' ) as $live_verdict ) {
+	$GLOBALS['batches'] = array( 8 => array( 'id' => 8, 'institution' => $rec, 'state' => 'staged', 'rows' => array_merge( $dead_lists['every student already enrolled'], array( array( 'verdict' => $live_verdict ) ) ) ) );
+	$live_items         = items( $rec, $rep, false );
+	ck( 'one row that can be created (' . $live_verdict . '): the list waits and is counted, as before', array( kinds( $live_items ), field( $live_items, 0, 'title' ), field( $live_items, 0, 'why' ) ), array( array( array( 'waits:Pending' ), array( 'enroll' => 1 ) ), 'A checked list of students waits to be created', '1 of 3 rows can be created. 2 students are already enrolled.' ) );
+}
+WPCPM_Institutions_Dashboard::forget();
 
 echo "\n=== 1.123.98: the students' rows, from the roster's rows and one read of the accounts ===\n";
 

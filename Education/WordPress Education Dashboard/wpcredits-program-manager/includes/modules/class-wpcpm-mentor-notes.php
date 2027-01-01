@@ -1204,6 +1204,17 @@ class WPCPM_Mentor_Notes {
 	}
 
 	/**
+	 * Who can read notes, for the hint under a box where one is written: here, and in the copy of a student's data
+	 * that an Administrator exports, which holds a mentor's note about the student alone and one for a whole session
+	 * (`WPCPM_People_Privacy::mentoring_items()`).
+	 *
+	 * @return string Plain text.
+	 */
+	public static function readers_line(): string {
+		return __( 'Only a student\'s mentor and the Administrators can read notes here. A student who asks the program for a copy of their data gets them too.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * Render the add-note form.
 	 *
 	 * @param string $student_record Airtable record ID.
@@ -1239,6 +1250,7 @@ class WPCPM_Mentor_Notes {
 					'type'  => 'textarea',
 					'label' => __( 'Add a note', 'wpcredits-program-manager' ),
 					'need'  => 'required',
+					'hint'  => self::readers_line(),
 					'rows'  => 3,
 					'attrs' => array(
 						'maxlength'   => (int) self::MAX_LENGTH,

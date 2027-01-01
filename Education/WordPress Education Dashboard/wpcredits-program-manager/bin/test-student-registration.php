@@ -2951,7 +2951,7 @@ ck( 'the forms script documents its track hook in the header list and reads both
 echo "\n--- The thank-you, and the page's other words ---\n";
 
 $thanks_said = 'Thank you. We have received your registration and will email you at the address you gave.';
-$thanks_html = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $thanks_said ) . '</h3></div></div>';
+$thanks_html = '<div class="wpcpm-application is-sent"><div class="wpcpm-application__done"><h3>' . esc_html( $thanks_said ) . '</h3><p>If you have a question about your registration, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div></div>';
 $outcomes    = WPCPM_Student_Registration_Form::outcomes();
 
 ck( 'the outcomes beside closed, in the words the design gives and the mentor form\'s for the three it shares, and the two of a link that confirms an address after them',
@@ -2979,7 +2979,7 @@ foreach ( array( 'block' => array( 'WPCPM_Student_Registration_Form', 'render_bl
 }
 
 ck( 'the owner\'s thank-you, given to the block or the shortcode, takes the plugin\'s place, escaped', $owner, array_fill_keys( array( 'block', 'shortcode' ), array( true, false, false ) ) );
-ck( 'a title given to the block heads the page', 1 === preg_match( '#^<div class="wpcpm-application"><h2 class="wpcpm-application__title">Join us</h2>#', WPCPM_Student_Registration_Form::render_block( array( 'title' => 'Join us' ) ) ), true );
+ck( 'a title given to the block heads the page', 1 === preg_match( '#^<div class="wpcpm-application is-sent"><h2 class="wpcpm-application__title">Join us</h2>#', WPCPM_Student_Registration_Form::render_block( array( 'title' => 'Join us' ) ) ), true );
 
 $_GET = array( WPCPM_Student_Registration_Form::QUERY_OUTCOME => 'unheard-of' );
 
@@ -3486,14 +3486,15 @@ ck( 'and a page it makes is three paragraph blocks, the Airtable form\'s introdu
 	get_post( $made )->post_content,
 	"<!-- wp:paragraph {\"className\":\"wpcpm-application-intro\"} -->\n<p class=\"wpcpm-application-intro\">Welcome!</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph {\"className\":\"wpcpm-application-intro\"} -->\n<p class=\"wpcpm-application-intro\">Fill out this short form to express your interest in joining the program. It only takes a few minutes and helps us better understand your background and availability.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph {\"className\":\"wpcpm-application-intro\"} -->\n<p class=\"wpcpm-application-intro\">If you have any questions before submitting your interest, feel free to contact us at <a href=\"mailto:education@wordpressfoundation.org\">education@wordpressfoundation.org</a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:wpcpm/student-registration /-->" );
 $student_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/application.css' );
-ck( 'the stylesheet lets the consent label and the introduction break a long word, and no longer holds the flat form\'s button rule, the form being grouped (1.123.66)',
+ck( 'the stylesheet lets the consent label and the introduction break a long word, puts the instructions above a sent form away, and no longer holds the flat form\'s button rule, the form being grouped (1.123.66)',
 	array(
 		1 === preg_match( '#\.wpcpm-field__consent label \{[^}]*overflow-wrap: anywhere;#', $student_css ),
 		1 === preg_match( '#\.wpcpm-application-intro \{[^}]*overflow-wrap: anywhere;#', $student_css ),
+		1 === preg_match( '#:is\( p, ul, ol, h2, h3, h4 \):has\( ~ \.wpcpm-application\.is-sent \) \{\s+display: none;#', $student_css ),
 		false === strpos( $student_css, 'wpcpm-application__send--flat' ),
 		false !== strpos( $student_css, '.wpcpm-application__send {' ),
 	),
-	array( true, true, true, true ) );
+	array( true, true, true, true, true ) );
 ck( 'it is never gated: no access level is written on it', isset( $GLOBALS['pmeta'][ $made ] ), false );
 ck( 'the address it is found at is the permalink while it is published, and none while it is not',
 	array( WPCPM_Student_Registration_Form::page_url(), ( static function () use ( $made ) { $GLOBALS['posts'][ $made ]->post_status = 'draft'; return WPCPM_Student_Registration_Form::page_url(); } )() ),
@@ -6823,11 +6824,11 @@ function confirm_const( $name ) {
 // One text for everybody (1.123.160): it says when no second email comes, so it never says that one was sent, and never
 // whether this address has registered before.
 $check_said     = 'Check your email. A link to confirm your registration goes to the address you gave, and it works for three days.';
-$check_html     = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $check_said ) . '</h3><p>Did you register in the last three days, and not use the link yet? Then no second email comes: the link in the first one still works.</p><p>No email? Look in your spam folder. If nothing is there, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div></div>';
+$check_html     = '<div class="wpcpm-application is-sent"><div class="wpcpm-application__done"><h3>' . esc_html( $check_said ) . '</h3><p>Did you register in the last three days, and not use the link yet? Then no second email comes: the link in the first one still works.</p><p>No email? Look in your spam folder. If nothing is there, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div></div>';
 $confirmed_said = 'Your address is confirmed. Your registration is sent, and you will hear from us by email.';
 // The registration is in the program's hands then, so the message also leads to the steps for joining Slack. The message
 // before it (`$check_html`) does not: there the one next step is the email.
-$confirmed_html = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $confirmed_said ) . '</h3><p>To ask questions and meet the community, see <a href="https://example.test/faq/#join-slack">how to join us on Slack</a>. You need a free WordPress.org account first.</p></div></div>';
+$confirmed_html = '<div class="wpcpm-application is-sent"><div class="wpcpm-application__done"><h3>' . esc_html( $confirmed_said ) . '</h3><p>To ask questions and meet the community, see <a href="https://example.test/faq/#join-slack">how to join us on Slack</a>. You need a free WordPress.org account first.</p><p>If you have a question about your registration, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a>.</p></div></div>';
 $ended_said     = 'This link does not work any more. Register again and use the new link within three days.';
 $busy_said      = 'This link could not be used at this moment. Open it again in a minute.';
 
@@ -7034,7 +7035,8 @@ function confirm_off_recording() {
 
 $off_recording = confirm_off_recording();
 // The digest was taken again when the received email came to say "an Administrator" where it said "a program
-// manager": that sentence is the only difference.
+// manager", and again when the page came to say whom to write to and that the form is sent (`is-sent`): those words
+// are the only difference.
 
 ck( 'off: the four submits land as before: a new one written, the spam one spam, the 201st held, and the one on a server with no early finish written by the hourly run',
 	array_map(
@@ -7051,7 +7053,7 @@ ck( 'off: the four submits land as before: a new one written, the spam one spam,
 	) );
 ck( 'and, landing for landing, write for write, email for email, request for request and query for query, it is the recording taken on the code before an address was confirmed',
 	md5( serialize( $off_recording ) ),
-	'e99aceb67f8620e5dfc15e58ebd0747e' );
+	'1c415a04344883cb70b76f7191d2022c' );
 
 $off_written = serialize( array_column( $off_recording, 'meta' ) ) . serialize( array_column( $off_recording, 'asked' ) ) . serialize( array_column( $off_recording, 'mail' ) );
 

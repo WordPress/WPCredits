@@ -1775,9 +1775,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			$this->redirect_back( self::only_undo( (int) $post->ID ) ? 'app-half-done-undo' : 'app-half-done' );
 		}
 
-		$send = WPCPM_Institution_Application::STATE_SPAM === $state
-			&& ! self::acknowledged( $post )
-			&& is_email( self::application_email( $post ) );
+		$send = self::owed_acknowledgement( $post, $state );
 
 		if ( $send ) {
 			$sent = WPCPM_Institution_Application::acknowledge_again( (int) $post->ID );
@@ -4825,11 +4823,77 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			array(
 				'id'        => 'wpcpm-decide-app-' . (int) $post->ID,
 				'level'     => 'h5',
+				'says'      => self::decide_says( $post, (string) $state, array_column( $decisions, 'key' ) ),
 				'decisions' => $decisions,
 			)
 		);
 
 		echo $area; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide(); the hidden inputs in decision()'s callable.
+	}
+
+	/**
+	 * Who gets an email from the buttons that act at once, printed over them. Ask a question and Reject open a panel,
+	 * which says its own; Send the confirmation link again says it in its words.
+	 *
+	 * The sentences follow the handlers: Approve queues the link to set a password, once for one account
+	 * (`WPCPM_Institution_Approval::account()`), and is refused until the address is confirmed; Undo the approval,
+	 * Reject as spam and Delete for good send nothing; Put back in the queue sends the acknowledgement it is owed
+	 * (`handle_reopen()`), and nothing otherwise.
+	 *
+	 * @param WP_Post  $post  The application.
+	 * @param string   $state Its state.
+	 * @param string[] $keys  The decisions drawn, by their keys in `decision()`.
+	 * @return string
+	 */
+	private static function decide_says( WP_Post $post, $state, array $keys ) {
+		if ( ! is_email( self::application_email( $post ) ) ) {
+			return __( 'This application has no email address the site can write to, so nobody is emailed.', 'wpcredits-program-manager' );
+		}
+
+		if ( in_array( $state, self::open_states(), true ) ) {
+			$reopen = in_array( 'reopen', $keys, true );
+			$spam   = $reopen ? __( 'Reject as spam and Put back in the queue email nobody.', 'wpcredits-program-manager' ) : __( 'Reject as spam emails nobody.', 'wpcredits-program-manager' );
+
+			if ( self::only_undo( (int) $post->ID ) ) {
+				return __( 'Undo the approval emails nobody.', 'wpcredits-program-manager' );
+			}
+
+			if ( ! in_array( 'approve', $keys, true ) ) {
+				return $spam;
+			}
+
+			if ( ! self::address_confirmed( $post ) ) {
+				return __( 'Approve works once the applicant has confirmed their address, and then emails them a link to set a password.', 'wpcredits-program-manager' ) . ' ' . $spam;
+			}
+
+			if ( self::half_done( (int) $post->ID ) ) {
+				return __( 'Approve emails the applicant a link to set a password, unless the earlier press already did.', 'wpcredits-program-manager' ) . ' ' . $spam;
+			}
+
+			return __( 'Approve emails the applicant a link to set a password.', 'wpcredits-program-manager' ) . ' ' . $spam;
+		}
+
+		$delete = __( 'Delete for good emails nobody.', 'wpcredits-program-manager' );
+
+		if ( ! in_array( 'reopen', $keys, true ) ) {
+			return $delete;
+		}
+
+		return self::owed_acknowledgement( $post, $state )
+			? __( 'Put back in the queue emails the applicant the link that confirms their address.', 'wpcredits-program-manager' ) . ' ' . $delete
+			: __( 'Put back in the queue and Delete for good email nobody.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Whether Put back in the queue sends an application the acknowledgement with its link: one filed as spam that never
+	 * had it, with an address to send it to (`handle_reopen()`).
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @return bool
+	 */
+	private static function owed_acknowledgement( WP_Post $post, $state ) {
+		return WPCPM_Institution_Application::STATE_SPAM === $state && ! self::acknowledged( $post ) && is_email( self::application_email( $post ) );
 	}
 
 	/**
@@ -4928,7 +4992,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					WPCPM_Return::field( (string) $args['return'], 'applications', (int) $post->ID );
 				}
 			},
-			'fields'        => $fields,
+			// Who is emailed, before the button that does it.
+			'fields'        => ( '' !== $args['says'] ? WPCPM_UI::intro( (string) $args['says'] ) : '' ) . $fields,
 			'confirm'       => (string) $args['confirm'],
 			'open'          => $open,
 			// Read by render_decide_area() alone, which lets a refusal outrank kept typing; decide() ignores it.
@@ -5175,6 +5240,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				'label'         => __( 'Reject', 'wpcredits-program-manager' ),
 				'kind'          => 'danger',
 				'confirm_label' => __( 'Reject the application', 'wpcredits-program-manager' ),
+				// An application with no address is told of over the row (`decide_says()`).
+				'says'          => is_email( $email ) ? __( 'The applicant gets a short email with no reason in it.', 'wpcredits-program-manager' ) : '',
 				'field'         => 'wpcpm_reason',
 				'prompt'        => __( 'Why, for the next Administrator who reads this. It is never sent to the applicant.', 'wpcredits-program-manager' ),
 				'note_label'    => self::reason_label(),
@@ -5296,6 +5363,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 						'kind'          => 'secondary',
 						'opener'        => '',
 						'confirm_label' => '',
+						'says'          => '',
 						'note_label'    => '',
 						'note_hint'     => '',
 						'need'          => '',

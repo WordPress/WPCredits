@@ -219,7 +219,7 @@ final class WPCPM_Students_Bulk_View extends WPCPM_Bulk_Screen {
 					array(
 						'need'    => 'optional',
 						'options' => array( '' => __( 'Each student\'s own, if they have one', 'wpcredits-program-manager' ) ) + array_diff_key( WPCPM_Enrollment_Card::mentors(), array( '' => true ) ),
-						'hint'    => __( 'A new mentor is emailed about their students.', 'wpcredits-program-manager' ),
+						'hint'    => WPCPM_Mentor_Assigned::hint( true ),
 					)
 				) . $field(
 					'start',

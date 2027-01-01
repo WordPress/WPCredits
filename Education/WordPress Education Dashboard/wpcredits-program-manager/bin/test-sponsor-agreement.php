@@ -1554,6 +1554,7 @@ ck( 'on, Accept it and Return post exactly what the handlers read: the same addr
 ) );
 
 // Check 5: the words, one primary, nothing red.
+ck( 'over the row it says who Accept it emails', trim( (string) $sa_x->evaluate( 'string(' . $sa_area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Accepting it emails everybody with an account at the company.' );
 ck( 'on, the decision is one Decide area, id wpcpm-decide-sagr-{ID}, headed "Decide" under the item\'s heading, and nothing of today\'s block: no Download (the item header carries it), no fold, no WordPress button, no class of today\'s', array(
 	$sa_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
 	$sa_x->query( $sa_area )->length,

@@ -2744,7 +2744,7 @@ class WPCPM_Institution_Request {
 								'id'      => $field_id,
 								'name'    => 'wpcpm_request_note',
 								'label'   => self::note_label(),
-								'hint'    => __( 'For the log. It is not sent to the institution.', 'wpcredits-program-manager' ),
+								'hint'    => __( 'For the log. It is not sent to the institution, and nobody is emailed.', 'wpcredits-program-manager' ),
 								'need'    => 'optional',
 								'type'    => 'textarea',
 								'rows'    => 2,
@@ -2883,7 +2883,7 @@ class WPCPM_Institution_Request {
 								'id'      => $field_id,
 								'name'    => 'wpcpm_request_note',
 								'label'   => self::note_label(),
-								'hint'    => __( 'For the log. It is not sent to the institution.', 'wpcredits-program-manager' ),
+								'hint'    => __( 'For the log. It is not sent to the institution, and nobody is emailed.', 'wpcredits-program-manager' ),
 								'need'    => 'optional',
 								'type'    => 'textarea',
 								'rows'    => 2,
@@ -2934,6 +2934,8 @@ class WPCPM_Institution_Request {
 		$typed    = WPCPM_Typed_Text::box_form( self::TYPED_NOTE, $post_id );
 		$kept     = WPCPM_Typed_Text::kept_box( $typed, 'note' );
 		$problem  = '';
+		// Both answers email the account that asked (`mail_account()`), and nobody once it is gone.
+		$asked = (bool) get_user_by( 'id', absint( get_post_meta( $post_id, self::META_ACTOR, true ) ) );
 
 		// The outcomes `handle_details_decide()` refuses a Decline's note with, by their names there. The outcome
 		// names no request, and another request's box may hold typing an earlier press kept: the refusal is this
@@ -2973,6 +2975,7 @@ class WPCPM_Institution_Request {
 				'level'     => 'h5',
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
+				'says'      => $asked ? __( 'Approve and update the records emails the person who asked.', 'wpcredits-program-manager' ) : __( 'Nobody is emailed: the account that asked is gone.', 'wpcredits-program-manager' ),
 				'decisions' => array(
 					array(
 						'key'          => 'approve',
@@ -2995,7 +2998,7 @@ class WPCPM_Institution_Request {
 								'id'      => $field_id,
 								'name'    => 'wpcpm_request_note',
 								'label'   => self::details_note_label(),
-								'hint'    => __( 'The school reads it.', 'wpcredits-program-manager' ),
+								'hint'    => $asked ? __( 'The school reads it, and it is emailed to the person who asked.', 'wpcredits-program-manager' ) : __( 'The school reads it.', 'wpcredits-program-manager' ),
 								'need'    => 'required',
 								'type'    => 'textarea',
 								'rows'    => 3,

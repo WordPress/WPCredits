@@ -704,6 +704,7 @@ class WPCPM_Student_Questions {
 				)
 			) . '</p>';
 		} else {
+			$out .= WPCPM_UI::intro( __( 'Write to the student first, then press Mark as answered. The button sends nothing.', 'wpcredits-program-manager' ) );
 			$out .= self::answered_form( $post->ID, $mentor_id );
 		}
 

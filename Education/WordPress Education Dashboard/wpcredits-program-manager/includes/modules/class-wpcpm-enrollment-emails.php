@@ -1162,7 +1162,8 @@ final class WPCPM_Enrollment_Emails {
 	}
 
 	/**
-	 * The student receives welcomes, leaving notices and certificates; Administrators receive registrations.
+	 * The student receives welcomes, leaving notices and certificates; Administrators receive registrations: the
+	 * school's own, else the one of its area, else all of them (`administrator_of()`).
 	 *
 	 * Leaving notices copy the school's contact address and tutor; certificates copy the mentor. The school and
 	 * mentor are listed apart so an email names only those it copies. Nobody is written to about an erased student, and
@@ -1196,13 +1197,8 @@ final class WPCPM_Enrollment_Emails {
 		}
 
 		if ( self::REGISTERED === $id ) {
-			$institution   = trim( (string) ( $enrollment['institution'] ?? '' ) );
-			$school        = '' !== $institution && class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::row( $institution ) : null;
-			$country       = is_array( $school ) ? trim( (string) ( $school['country'] ?? '' ) ) : '';
-			$administrator = class_exists( 'WPCPM_Institution_Areas' ) ? (int) WPCPM_Institution_Areas::administrator_for( $country ) : 0;
-			$account       = $administrator > 0 ? get_userdata( $administrator ) : false;
-			$address       = $account ? self::address( $account->user_email ) : '';
-			$accounts      = '' !== $address ? array( $account ) : ( class_exists( 'WPCPM_Institutions' ) ? WPCPM_Institutions::managers() : array() );
+			$account  = self::administrator_of( trim( (string) ( $enrollment['institution'] ?? '' ) ) );
+			$accounts = null !== $account ? array( $account ) : ( class_exists( 'WPCPM_Institutions' ) ? WPCPM_Institutions::managers() : array() );
 
 			foreach ( $accounts as $account ) {
 				$address = $account ? self::address( $account->user_email ) : '';
@@ -1282,6 +1278,29 @@ final class WPCPM_Enrollment_Emails {
 		$address     = is_array( $school ) ? self::address( $school['contact_email'] ?? '' ) : '';
 
 		return '' === $address ? array() : array( $address );
+	}
+
+	/**
+	 * The Administrator who hears about a school's new registrations: the school's own, while that account is an
+	 * Administrator, else the one **Areas** names for its country. An account with no address to write to is passed over.
+	 *
+	 * @param string $institution The school's record ID, '' for none.
+	 * @return WP_User|null Null when neither is there, and then every Administrator is told.
+	 */
+	private static function administrator_of( string $institution ): ?WP_User {
+		$own     = '' !== $institution && class_exists( 'WPCPM_Institution_Assignment' ) ? WPCPM_Institution_Assignment::assignee_of( $institution ) : 0;
+		$account = $own > 0 ? get_userdata( $own ) : false;
+
+		if ( $account && '' !== self::address( $account->user_email ) ) {
+			return $account;
+		}
+
+		$school  = '' !== $institution && class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::row( $institution ) : null;
+		$country = is_array( $school ) ? trim( (string) ( $school['country'] ?? '' ) ) : '';
+		$holder  = class_exists( 'WPCPM_Institution_Areas' ) ? (int) WPCPM_Institution_Areas::administrator_for( $country ) : 0;
+		$account = $holder > 0 ? get_userdata( $holder ) : false;
+
+		return $account && '' !== self::address( $account->user_email ) ? $account : null;
 	}
 
 	/**

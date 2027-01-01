@@ -225,7 +225,7 @@
 	margin: 0;
 }
 
-/* Under the box: where the messages go. */
+/* Between the box and Send: where the messages go. */
 .wpcpm-tutor .wpcpm-tutor__footnote {
 	margin: 12px 0 0;
 }

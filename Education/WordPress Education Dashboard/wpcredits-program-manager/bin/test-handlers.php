@@ -124,6 +124,10 @@ function apply_filters( $t, $v, ...$rest ) {
 	if ( 'wpcpm_mail' === $t ) {
 		$GLOBALS['mail_ids'][] = (string) ( $rest[0] ?? '' );
 	}
+	// A site may switch the calls' emails off with this filter.
+	if ( 'wpcpm_send_call_mail' === $t && ! empty( $GLOBALS['call_mail_off'] ) ) {
+		return false;
+	}
 	return $v;
 }
 // No page at the path the program manager guide is published at, so the Settings screen's section
@@ -795,12 +799,18 @@ $GLOBALS['pmeta'][500] = array(
 	WPCPM_Mentor_Calls::META_RECORD => $student_rec, WPCPM_Mentor_Calls::META_NAME => 'Sam Student',
 	WPCPM_Mentor_Calls::META_ZONE => 'Europe/Riga',
 );
+// What the page says above Cancel, kept before each press and held against the emails the press sends.
+$cancel_said         = array();
+$cancel_said['call'] = WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][500], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][500] ) );
 $_POST = array( 'call' => 500 );
 run( 'handle_cancel (existing call)', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
 
 // Read now, and not only after the second press below: left pending, this press's message stood in
 // for whatever the second press did, so that check could not fail (the fix round of SESSIONS-5).
 check( 'a one-to-one cancellation is flashed as canceled', flashed( 1, 'call' ), 'cancelled' );
+check( 'above Cancel of a call an Administrator reads that the mentor and the student get an email, and both do',
+    array( $cancel_said['call'], array_column( $GLOBALS['mail'], 'to' ) ),
+    array( 'The mentor and the student get an email when you cancel.', array( 'mentor@example.test', 'student@example.test' ) ) );
 
 // HOTFIX-2: a one-to-one cancellation's two files, line for line. Canceled by a program manager, so
 // both the mentor and the student are written to, and each file names the two of them.
@@ -856,7 +866,11 @@ $GLOBALS['pmeta'][502] = array(
 $GLOBALS['uid']  = 30;
 $GLOBALS['caps'] = false;
 $_POST           = array( 'call' => 502 );
+$cancel_said['student'] = WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][502], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][502] ) );
 run( 'handle_cancel (the student cancels their own call)', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
+check( 'above Cancel of their own call the student reads that the mentor gets an email, and the mentor alone does',
+    array( $cancel_said['student'], array_column( $GLOBALS['mail'], 'to' ) ),
+    array( 'The mentor gets an email when you cancel.', array( 'mentor@example.test' ) ) );
 check( 'a student\'s own cancellation writes to the mentor alone, names the student, and says the slot is open for booking',
     array(
         array_column( $GLOBALS['mail'], 'to' ),
@@ -866,6 +880,23 @@ check( 'a student\'s own cancellation writes to the mentor alone, names the stud
     ),
     array( array( 'mentor@example.test' ), true, true, false ) );
 flashed( 30, 'call' );
+// The mentor of the same call: the student alone is written to, and nobody when the student's account is gone.
+$GLOBALS['posts'][502]->post_status = 'private';
+$GLOBALS['uid']                     = 20;
+$cancel_said['mentor']              = WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][502], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][502] ) );
+run( 'handle_cancel (the mentor cancels a call)', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
+check( 'above Cancel of a call its mentor reads that the student gets an email, and the student alone does',
+    array( $cancel_said['mentor'], array_column( $GLOBALS['mail'], 'to' ) ),
+    array( 'The student gets an email when you cancel.', array( 'student@example.test' ) ) );
+flashed( 20, 'call' );
+$GLOBALS['posts'][502]->post_status                            = 'private';
+$GLOBALS['pmeta'][502][ WPCPM_Mentor_Calls::META_STUDENT ]     = 4243;
+$cancel_said['gone'] = WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][502], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][502] ) );
+run( 'handle_cancel (the mentor cancels a call whose student has no account any more)', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
+check( 'with the student\'s account gone the mentor reads that nobody gets an email, and nobody does',
+    array( $cancel_said['gone'], count( $GLOBALS['mail'] ) ),
+    array( 'Nobody gets an email when you cancel.', 0 ) );
+flashed( 20, 'call' );
 $GLOBALS['uid']  = $cancel_uid;
 $GLOBALS['caps'] = $cancel_caps;
 unset( $GLOBALS['posts'][502], $GLOBALS['pmeta'][502] );
@@ -910,7 +941,14 @@ check( 'the first student\'s press is refused and mails nobody',
 
 $GLOBALS['uid'] = 20;
 $_POST          = array( 'call' => 600 );
+$cancel_said['session'] = WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][600], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][600] ) );
+check( 'a session nobody joined yet says the same, since somebody may join while the page is open',
+    WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][600], array( 'attendees' => array() ) + WPCPM_Mentor_Calls::details( $GLOBALS['posts'][600] ) ),
+    $cancel_said['session'] );
 run( 'handle_cancel (the mentor cancels the group session)', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
+check( 'above Cancel the session its mentor reads that everybody who joined gets an email, and they do',
+    array( $cancel_said['session'], array_column( $GLOBALS['mail'], 'to' ) ),
+    array( 'Everybody who joined gets an email when you cancel.', array( 'student@example.test', 'pat@example.test' ) ) );
 $to_files = array();
 foreach ( $GLOBALS['mail'] as $sent ) {
 	$to_files[ $sent['to'] ] = reset( $sent['contents'] );
@@ -944,7 +982,11 @@ check( 'the second student\'s press is refused as the first student\'s is, and w
 
 $GLOBALS['uid']  = 1;
 $GLOBALS['caps'] = true;
+$cancel_said['manager'] = WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][601], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][601] ) );
 run( 'handle_cancel (a manager cancels the group session)', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
+check( 'above Cancel the session an Administrator reads that the mentor and everybody who joined get an email, and they do',
+    array( $cancel_said['manager'], array_column( $GLOBALS['mail'], 'to' ) ),
+    array( 'The mentor and everybody who joined get an email when you cancel.', array( 'mentor@example.test', 'student@example.test', 'pat@example.test' ) ) );
 $by_manager    = array();
 $manager_mails = array();
 
@@ -2581,6 +2623,27 @@ check( 'the whole mentor calendar is gone, and with it the two sentences that na
     ),
     array( false, 0 ) );
 
+// Who gets an email when an Administrator takes a student off a session that another student stays on.
+session_fixture( 769, $worded_at + WEEK_IN_SECONDS );
+WPCPM_Mentor_Calls::add_attendee( 769, 30, $student_rec );
+WPCPM_Mentor_Calls::add_attendee( 769, 32, 'recSTUDENT3200000' );
+$GLOBALS['uid']  = 1;
+$GLOBALS['caps'] = true;
+$off_said        = array( WPCPM_Mentor_Calls::leave_line( $GLOBALS['posts'][769], false ) );
+$_POST           = array( 'session' => 769, 'student' => 30 );
+run( 'handle_leave (an Administrator takes one of two students off)', array( 'WPCPM_Group_Sessions', 'handle_leave' ) );
+$off_mailed = array_column( $GLOBALS['mail'], 'to' );
+flashed( 1, 'call' );
+$GLOBALS['call_mail_off'] = true;
+$off_said[]               = WPCPM_Mentor_Calls::leave_line( $GLOBALS['posts'][769], false );
+unset( $GLOBALS['call_mail_off'], $GLOBALS['posts'][769], $GLOBALS['pmeta'][769], $GLOBALS['pmeta_rows'][769] );
+check( 'above Take them off the session the Administrator reads that only the student gets an email, and neither the mentor nor the other student does; where the site sends no email about calls, that nobody does',
+    array( $off_said, $off_mailed ),
+    array( array( 'Only the student gets an email when you take them off.', 'Nobody gets an email when you take them off.' ), array( 'student@example.test' ) ) );
+$GLOBALS['uid']  = 20;
+$GLOBALS['caps'] = false;
+$_POST           = array();
+
 // The reminder of a session says so, and the mentor's copy replies to nobody in particular rather
 // than to whoever joined first.
 session_fixture( 771, time() + 20 * HOUR_IN_SECONDS );
@@ -2776,7 +2839,16 @@ foreach ( $GLOBALS['mail'] as $index => $sent ) {
 
 $GLOBALS['uid'] = 32;
 $_POST          = array( 'session' => 793 );
+$leave_said     = WPCPM_Mentor_Calls::leave_line( $GLOBALS['posts'][793] );
 run( 'handle_leave (the second of two students)', array( 'WPCPM_Group_Sessions', 'handle_leave' ) );
+check( 'above Leave the session the student reads that they alone get an email, and neither the mentor nor the other student does',
+    array( $leave_said, array_column( $GLOBALS['mail'], 'to' ) ),
+    array( 'Only you get an email when you leave.', array( 'kim@example.test' ) ) );
+$GLOBALS['call_mail_off'] = true;
+check( 'where the site sends no email about calls, neither line promises one',
+    array( WPCPM_Mentor_Calls::leave_line( $GLOBALS['posts'][793] ), WPCPM_Mentor_Calls::cancel_line( $GLOBALS['posts'][793], WPCPM_Mentor_Calls::details( $GLOBALS['posts'][793] ) ) ),
+    array( 'Nobody gets an email when you leave.', 'Nobody gets an email when you cancel.' ) );
+unset( $GLOBALS['call_mail_off'] );
 flashed( 32, 'call' );
 $left_file = as_sent( file_of( 0 ) );
 

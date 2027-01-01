@@ -61,7 +61,7 @@ final class WPCPM_Tutor_Card {
 	/**
 	 * The panel: the heading and the line that says what the AI Mentor is, the conversation (the newest
 	 * turns shown, the older ones drawn hidden), the working, failure and limit lines the script shows,
-	 * the box with **Send** and the day's messages left, and under it the note of where the messages go.
+	 * the box with **Send** and the day's messages left, and the note of where the messages go, before **Send**.
 	 * Past the day's limit the box and **Send** are disabled and the limit sentence is shown. The caller
 	 * has checked `may_chat()`.
 	 *
@@ -196,10 +196,11 @@ final class WPCPM_Tutor_Card {
 		$out .= '<noscript>' . WPCPM_UI::intro( __( 'AI Mentor needs JavaScript to send your question. Turn JavaScript on in your browser, then reload this page.', 'wpcredits-program-manager' ), 'muted', '', '', 'wpcpm-tutor__noscript' ) . '</noscript>';
 		$out .= '<form class="wpcpm-tutor__form" data-wpcpm-tutor-form method="post">';
 		$out .= '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-tutor-message">' . esc_html__( 'Your question', 'wpcredits-program-manager' ) . '</label>';
-		$out .= '<textarea id="wpcpm-tutor-message" class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__input" data-wpcpm-tutor-input rows="3" maxlength="' . (int) WPCPM_Tutor::MESSAGE_MAX . '"' . $closed . '></textarea></div>';
+		$out .= '<textarea id="wpcpm-tutor-message" class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__input" data-wpcpm-tutor-input rows="3" maxlength="' . (int) WPCPM_Tutor::MESSAGE_MAX . '" aria-describedby="wpcpm-tutor-where"' . $closed . '></textarea></div>';
+		// Where the messages go stands before Send, not under it: it is read before the press.
+		$out .= WPCPM_UI::intro( self::footnote(), 'muted', 'wpcpm-tutor-where', '', 'wpcpm-tutor__footnote' );
 		$out .= str_replace( '<div class="', '<div class="wpcpm-tutor__actions ', WPCPM_UI::actions( array( $send, $left_line ) ) );
 		$out .= '</form>';
-		$out .= WPCPM_UI::intro( self::footnote(), 'muted', '', '', 'wpcpm-tutor__footnote' );
 		$out .= '</div>';
 		$out .= $administrator ? '' : self::memory_fold_parts( $student );
 
@@ -207,8 +208,8 @@ final class WPCPM_Tutor_Card {
 	}
 
 	/**
-	 * What the student is told under the box about where their messages go, as Need help? tells its
-	 * readers under its own: to the provider Connectors names, or to an outside AI service while it names
+	 * What the student is told by the box about where their messages go, as Need help? tells its
+	 * readers by its own: to the provider Connectors names, or to an outside AI service while it names
 	 * none; and that they are kept, and who can read them.
 	 *
 	 * @return string

@@ -1048,7 +1048,10 @@ final class WPCPM_Mentor_Application_Form {
 
 		$title = '' !== $atts['title'] ? '<h2 class="wpcpm-application__title">' . esc_html( $atts['title'] ) . '</h2>' : '';
 
-		return '<div class="wpcpm-application">' . $title . $body . '</div>';
+		// Once the form is sent the page's instructions for filling it in are put away (application.css).
+		$sent = in_array( $outcome, array( 'sent', 'sent-quiet', 'verified', 'verified-already' ), true ) ? ' is-sent' : '';
+
+		return '<div class="wpcpm-application' . $sent . '">' . $title . $body . '</div>';
 	}
 
 	/**
@@ -1140,12 +1143,11 @@ final class WPCPM_Mentor_Application_Form {
 		if ( '' !== $reference ) {
 			printf(
 				'<p class="wpcpm-application__reference">%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: the application reference, e.g. MAPP-2026-0007. */
-						__( 'Your reference is %s. Quote it if you write to us about this application.', 'wpcredits-program-manager' ),
-						$reference
-					)
+				sprintf(
+					/* translators: 1: the application reference, e.g. MAPP-2026-0007, 2: the program's email address, as a link. */
+					esc_html__( 'Your reference is %1$s. If you have a question about your application, write to %2$s and give this reference.', 'wpcredits-program-manager' ),
+					esc_html( $reference ),
+					WPCPM_Student_Registration_Form::contact_link() // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in contact_link().
 				)
 			);
 		}
@@ -1189,8 +1191,22 @@ final class WPCPM_Mentor_Application_Form {
 				'expired'          => array( 'error', __( 'This form had been open for a while and could not be sent. Your answers are still here: please send it again.', 'wpcredits-program-manager' ) ),
 				'lost'             => array( 'error', __( 'Something went wrong at our end and the application was not saved. Nothing has been sent. Try once more.', 'wpcredits-program-manager' ) ),
 				'closed'           => array( 'info', __( 'The program is not taking mentor applications through this form at the moment.', 'wpcredits-program-manager' ) ),
-				'verified'         => array( 'success', __( 'Thank you. Your address is confirmed, and your application is with the program\'s team.', 'wpcredits-program-manager' ) ),
-				'verified-already' => array( 'info', __( 'This address was already confirmed, so there is nothing more to do. Your application is with the program\'s team.', 'wpcredits-program-manager' ) ),
+				'verified'         => array(
+					'success',
+					sprintf(
+						/* translators: %s: the program's email address. */
+						__( 'Thank you. Your address is confirmed. Every application is read by hand, and a reply can take several weeks. If you have a question, write to %s.', 'wpcredits-program-manager' ),
+						WPCPM_Student_Registration_Form::CONTACT
+					),
+				),
+				'verified-already' => array(
+					'info',
+					sprintf(
+						/* translators: %s: the program's email address. */
+						__( 'This address was already confirmed, so there is nothing more to do. If you have a question, write to %s.', 'wpcredits-program-manager' ),
+						WPCPM_Student_Registration_Form::CONTACT
+					),
+				),
 				'verify-failed'    => array( 'error', __( 'That confirmation link could not be read. It may have been broken across two lines by a mail program: please try the whole link again.', 'wpcredits-program-manager' ) ),
 			)
 		);
@@ -1211,7 +1227,7 @@ final class WPCPM_Mentor_Application_Form {
 		printf(
 			'<p class="wpcpm-application__message is-%1$s" role="status">%2$s</p>',
 			esc_attr( $outcomes[ $outcome ][0] ),
-			esc_html( $outcomes[ $outcome ][1] )
+			WPCPM_Student_Registration_Form::link_contact( esc_html( $outcomes[ $outcome ][1] ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here; the address is made a link.
 		);
 	}
 

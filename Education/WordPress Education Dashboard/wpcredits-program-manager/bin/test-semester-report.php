@@ -4490,6 +4490,19 @@ function t18_as_task_18( $html ) {
 }
 
 /**
+ * A drawing with the words over its buttons put back under them, muted, as until 1 January 2027: what Ask the students and
+ * the check do, and what Approve does on As it prints; and the Decide row of Reopen for editing without its line. That
+ * they stand over them is pinned in "What a press does is said over it" below.
+ *
+ * @param string $html A drawing.
+ * @return string
+ */
+function t18_words_under( $html ) {
+	$html = (string) preg_replace( '#<p class="wpcpm-ui-intro wpcpm-report-hint">((?:Ask the students sends|Check the (?:students&\#039; )?answers again|Approving lets the institution)[^<]*)</p>(<div class="wpcpm-ui-actions">.*?</div>)#s', '$2<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-report-hint">$1</p>', (string) $html );
+	return str_replace( '<p class="wpcpm-ui-intro">Reopening takes the report from the institution until you approve it again. Nobody is emailed.</p>', '', $html );
+}
+
+/**
  * Write put back as it was before its numbered steps (1.123.145): the students' answers under their heading, the form with
  * Approve beside Save, no line that says what a step or a records part is, and the sentences of today's card where new ones
  * stand for them. What the steps hold is pinned in "The steps of Write" below.
@@ -4498,6 +4511,7 @@ function t18_as_task_18( $html ) {
  * @return string
  */
 function t18_without_steps( $html ) {
+	$html   = t18_words_under( $html );
 	$asking = 'Ask the students sends one email to each student who wrote feedback and has not said whether the report may use it. Nobody is asked twice in thirty days. Once they have answered, check the students&#039; answers again to bring the new ones in.';
 	$html   = strtr(
 		(string) $html,
@@ -5509,6 +5523,11 @@ ck( 'Approve stands in its own step and is the save form\'s button still: it nam
 	1 === preg_match( '#<form [^>]*data-wpcpm-busy="Saving" id="wpcpm-report-write"#', $st_write ),
 	has( form_for( $st_write, WPCPM_Semester_Report_Screen::ACTION_SAVE ), 'name="wpcpm_approve_nonce"' ),
 ), array( true, true, true ) );
+ck( 'what a press does is said over it: the students are asked, the check, and an approved report reopened', array(
+	1 === preg_match( '#<p class="wpcpm-ui-intro wpcpm-report-hint">Ask the students sends [^<]*</p><div class="wpcpm-ui-actions"><form [^>]*data-wpcpm-busy="Sending">#', $st_write ),
+	1 === preg_match( '#<p class="wpcpm-ui-intro wpcpm-report-hint">(?:Ask the students sends|Check the students&\#039; answers again brings) [^<]*</p><div class="wpcpm-ui-actions"><a [^>]*>Print this report</a>#', implode( '', $t18_new['Administrator, an approved report']['pages'] ) ),
+	1 === preg_match( '#<h3 class="wpcpm-ui-h">Decide</h3><p class="wpcpm-ui-intro">Reopening takes the report from the institution until you approve it again\. Nobody is emailed\.</p><div class="wpcpm-ui-actions"><form [^>]*data-wpcpm-busy="Reopening">#', implode( '', $t18_new['Administrator, an approved report']['pages'] ) ),
+), array( true, true, true ) );
 ck( 'the step says what approving does, and leads to the page the report is read on first', array(
 	has( $st_write, 'Approving saves what you wrote. The institution can then read and download the report.' ),
 	1 === preg_match( '#<a [^>]*href="[^"]*wpcpm_page=prints[^"]*"[^>]*>Read it as it prints</a>#', $st_write ),
@@ -5570,7 +5589,7 @@ $st_prints = page_html( $A, $COHORT, 'prints' );
 $st_form   = form_for( $st_prints, WPCPM_Semester_Report_Screen::ACTION_APPROVE );
 $st_fields = form_fields( $st_form )['fields'];
 ck( 'As it prints offers Approve too, a form of its own with the same question and no field of the editor', array( has( $st_form, '>Approve this report</button>' ), has( $st_form, 'data-wpcpm-confirm="Approve the report for ' ), has( $st_form, '<textarea' ), isset( $st_fields['modified'] ), $st_fields['read'] ?? null ), array( true, true, false, false, (string) get_post( $sp_post )->post_modified_gmt ) );
-ck( 'and says beside the button what it does and who is emailed, as Write does', array( has( $st_prints, 'Approving lets the institution read and download the report. ' . ( preg_match( '#Its [\d,]+ accounts? (?:is|are) emailed\.|It has no account to email, so send the PDF by hand\.#', $st_write, $st_who ) ? $st_who[0] : 'NOBODY' ) ), has( $st_prints, 'Approving saves what you wrote.' ) ), array( true, false ) );
+ck( 'and says over the button what it does and who is emailed, as Write does', array( has( $st_prints, '<p class="wpcpm-ui-intro wpcpm-report-hint">Approving lets the institution read and download the report. ' . ( preg_match( '#Its [\d,]+ accounts? (?:is|are) emailed\.|It has no account to email, so send the PDF by hand\.#', $st_write, $st_who ) ? $st_who[0] : 'NOBODY' ) . '</p><div class="wpcpm-ui-actions"><a ' ), has( $st_prints, 'Approving saves what you wrote.' ) ), array( true, false ) );
 $st_text  = get_post_meta( $sp_post, WPCPM_Semester_Report::META_SECTIONS, true );
 $st_yes   = array( WPCPM_Request::CONFIRMED => '1' ) + $st_fields;
 $st_older = array( 'read' => '2001-01-01 00:00:00' ) + $st_yes;

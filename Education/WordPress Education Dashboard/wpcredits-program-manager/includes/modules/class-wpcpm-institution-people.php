@@ -219,7 +219,7 @@ class WPCPM_Institution_People {
 		return $can_change || $can_manage
 			? sprintf(
 				/* translators: %s: institution name. */
-				__( 'Everyone here with an account can see %s\'s students on this site. Representatives can remove anyone, including themselves, and tutors change nothing. A removal keeps the account and tells the people who are left.', 'wpcredits-program-manager' ),
+				__( 'Everyone here with an account can see %s\'s students on this site. Representatives can remove anyone, including themselves, and tutors change nothing. Remove takes away the person\'s access here and keeps their account. Nobody at the institution is emailed.', 'wpcredits-program-manager' ),
 				$name
 			)
 			: sprintf(
@@ -421,6 +421,10 @@ class WPCPM_Institution_People {
 		}
 
 		if ( $shows['list'] ) {
+			if ( $can_change && self::is_only_representative( $viewer, $members ) ) {
+				echo WPCPM_UI::intro( __( 'You are the only representative here. Before you leave, invite a colleague as a representative and wait until they have joined. Leaving cancels the invitations you sent.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
+			}
+
 			$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
 			foreach ( $members as $member ) {
@@ -779,6 +783,26 @@ class WPCPM_Institution_People {
 	}
 
 	/**
+	 * Whether the reader is the school's one representative, so nobody could act for it once they leave: a tutor's account
+	 * sees the students and changes nothing.
+	 *
+	 * @param int       $viewer  Who is looking.
+	 * @param WP_User[] $members Every live member.
+	 * @return bool
+	 */
+	private static function is_only_representative( $viewer, array $members ) {
+		$representatives = array();
+
+		foreach ( $members as $member ) {
+			if ( WPCPM_Institution_Members::LEVEL_REPRESENTATIVE === WPCPM_Institution_Members::level_of( $member ) ) {
+				$representatives[] = (int) $member->ID;
+			}
+		}
+
+		return array( (int) $viewer ) === $representatives;
+	}
+
+	/**
 	 * What the card draws besides its rows: the list (members, or the contact's own row), the line saying nobody can act
 	 * for the school (whenever no account does, contact row or not), and for an Administrator Add an account and the former
 	 * members.
@@ -987,17 +1011,16 @@ class WPCPM_Institution_People {
 	 * The wording the design spec fixes, in four cases: removing somebody while others
 	 * remain, removing the last member, leaving while others remain, and leaving as the last
 	 * member, which is allowed and warned about rather than refused. It names the person, the
-	 * institution, who else is told and that the account is kept, because a removal that read
-	 * as a deletion is the one somebody would undo by creating a second account.
+	 * institution and that the account is kept, because a removal that read as a deletion is
+	 * the one somebody would undo by creating a second account. The Administrators are told
+	 * when nobody is left, and the two sentences about the last member say so; the members
+	 * themselves are emailed in no case, which the card's own first sentence says.
 	 *
 	 * A fifth sentence is added on the row that holds the institution's contact address. That
 	 * is the whole of what the contact mark does now: the control it used to take away left an
 	 * institution whose contact had left unrepairable from either surface, and the address
 	 * matters to a program manager, not to the fence. So it is said, not enforced: the program
 	 * keeps writing to the address until an Administrator changes the contact.
-	 *
-	 * The mails to the members themselves ship with the agreement phase; the text is the one
-	 * the spec settles, so it does not have to change under the people who learned it.
 	 *
 	 * @param WP_User $member     The account the control acts on.
 	 * @param string  $name       Institution name, as printed.

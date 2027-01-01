@@ -1015,7 +1015,11 @@ final class WPCPM_Student_Interest_Form {
 
 		echo '<div class="wpcpm-application__done">';
 		echo '<h3>' . esc_html( '' !== $thanks ? $thanks : __( 'Thank you. We have received your interest and will get in touch with the representative you named.', 'wpcredits-program-manager' ) ) . '</h3>';
-		echo '<p>' . esc_html__( 'Nothing else is needed from you now.', 'wpcredits-program-manager' ) . '</p>';
+		echo '<p>' . sprintf(
+			/* translators: %s: the program's email address, as a link. */
+			esc_html__( 'Nothing else is needed from you now. If you have a question, write to %s.', 'wpcredits-program-manager' ),
+			WPCPM_Student_Registration_Form::contact_link() // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in contact_link().
+		) . '</p>';
 		echo '</div>';
 	}
 

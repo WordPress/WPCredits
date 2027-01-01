@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.165
+Stable tag: 1.123.166
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,19 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.166 =
+
+The pages say what a button does before it is pressed.
+
+* Over the buttons of a decision an Administrator reads who gets an email, or that nobody does: applications, requests, registrations, agreements, semester reports, offers, events and a student's record. **Drop out**, **Not continuing** and **Did not complete** say what each one means.
+* A mentor reads on **Overview** that a student's question waits. A mentor without students is asked to set their hours too. Over **Cancel**, and for a student over **Leave the session**, the page says who gets an email. Under a note it says who can read it.
+* A former mentor reads that their account is not active and whom to write to. A student without a mentor reads one sentence in place of three.
+* A form that has been sent says what comes next and gives an address to write to, and its instructions go. The login page says why it opened.
+* The sentence about Google stands above the box for a question, in the side menu too.
+* A sponsor's badge has a code for a light and a code for a dark background. **Create offer** says that it makes a draft, and the draft opens in the list.
+* The email about a new student registration goes to the school's own Administrator first, then to the one of its area.
+* A school's list says when a student is already enrolled. A checked list in which nobody can be added no longer waits for anybody. Who is the only representative reads to invite a colleague before they leave.
 
 = 1.123.165 =
 

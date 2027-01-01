@@ -543,12 +543,16 @@ ck( 'on the Report Card: nonce uses WPCPM_UI::nonce() with the same action and n
 	&& false === strpos( $rc_html, 'id="_wpnonce"' ) );
 
 preg_match_all( '/\bid="([^"]+)"/', $rc_two, $rc_ids );
-ck( 'on the Report Card: two rows on one page print no repeated id attribute',
-	count( $rc_ids[1] ) === count( array_unique( $rc_ids[1] ) ) && count( $rc_ids[1] ) === 2 );
+ck( 'on the Report Card: two rows on one page print no repeated id attribute, each box\'s and its hint\'s',
+	count( $rc_ids[1] ) === count( array_unique( $rc_ids[1] ) ) && count( $rc_ids[1] ) === 4 );
+
+ck( 'on the Report Card: under the box, before Save note, the mentor reads who can read notes and that a student who asks for a copy of their data gets them too',
+	false !== strpos( $rc_html, 'id="wpcpm-note-enrSITE0000000009-hint">' . esc_html( 'Only a student\'s mentor and the Administrators can read notes here. A student who asks the program for a copy of their data gets them too.' ) . '</p></div><div class="wpcpm-ui-actions">' )
+	&& false !== strpos( $rc_html, 'aria-describedby="wpcpm-note-enrSITE0000000009-hint"' ) );
 
 ck( 'on the Report Card: field is WPCPM_UI::field() textarea with id, name, label, Required, rows, maxlength, placeholder and no old label/input classes',
 	false !== strpos( $rc_html, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-note-enrSITE0000000009">Add a note <span class="wpcpm-ui-field__need">Required</span></label>' )
-	&& false !== strpos( $rc_html, '<textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-note-enrSITE0000000009" name="note" required maxlength="5000" placeholder="What did you discuss on this call?" rows="3">' )
+	&& false !== strpos( $rc_html, '<textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-note-enrSITE0000000009" name="note" required maxlength="5000" placeholder="What did you discuss on this call?" aria-describedby="wpcpm-note-enrSITE0000000009-hint" rows="3">' )
 	&& false === strpos( $rc_html, 'wpcpm-notes__label' )
 	&& false === strpos( $rc_html, 'wpcpm-notes__input' ) );
 

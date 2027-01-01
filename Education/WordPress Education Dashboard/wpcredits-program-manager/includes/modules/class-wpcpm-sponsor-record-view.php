@@ -1059,7 +1059,7 @@ final class WPCPM_Sponsor_Record_View {
 					),
 				),
 				'wide-first'
-			) . WPCPM_UI::actions(
+			) . WPCPM_UI::intro( __( 'It is in force at once. Nobody is emailed.', 'wpcredits-program-manager' ) ) . WPCPM_UI::actions(
 				array(
 					WPCPM_UI::button(
 						array(
@@ -1069,8 +1069,7 @@ final class WPCPM_Sponsor_Record_View {
 							'side'  => 'front',
 						)
 					),
-				),
-				__( 'It is in force at once. Nobody is emailed.', 'wpcredits-program-manager' )
+				)
 			)
 		);
 		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
@@ -1156,7 +1155,7 @@ final class WPCPM_Sponsor_Record_View {
 				'confirm' => WPCPM_Sponsor_Agreement::reinstate_question(),
 				'fields'  => array( WPCPM_Sponsor_Agreement::FIELD_POST => (string) $latest ),
 			),
-			WPCPM_UI::actions(
+			WPCPM_UI::intro( __( 'It is in force again from the press. Everybody at the company is emailed.', 'wpcredits-program-manager' ) ) . WPCPM_UI::actions(
 				array(
 					WPCPM_UI::button(
 						array(
@@ -1166,8 +1165,7 @@ final class WPCPM_Sponsor_Record_View {
 							'side'  => 'front',
 						)
 					),
-				),
-				__( 'It is in force again from the press. Everybody at the company is emailed.', 'wpcredits-program-manager' )
+				)
 			)
 		);
 		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.

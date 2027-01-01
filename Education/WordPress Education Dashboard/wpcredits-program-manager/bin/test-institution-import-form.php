@@ -1081,7 +1081,7 @@ ck( 'and the sentence is not the one for an address that is not one', false !== 
 fresh_world();
 post_check( batch_fields( array( 'paste' => "name,email,field_of_study,tutor\nAna Example,ana@example.test,Technology & Engineering,Tutor Example\n" ) ) );
 $sample_alone = html_entity_decode( draw_section( $HERE ), ENT_QUOTES );
-ck( 'the unchanged sample on its own is read, and none of its rows can be created', false !== strpos( $sample_alone, '0 of 1 rows can be created.' ), true );
+ck( 'the unchanged sample on its own is read, and none of its rows can be created', false !== strpos( $sample_alone, '0 of 1 rows can be created. Nobody was added.' ), true );
 ck( 'its row is the sample list\'s, with what to do', false !== strpos( $sample_alone, '<td class="wpcpm-ui-cell--text" role="cell" data-label="What happens">This is the sample list\'s example student. Replace it with one of your students, or delete the row.</td>' ), true );
 ck( 'and no create control is printed, so it creates nobody', array( false !== strpos( $sample_alone, 'Create these student records' ), false !== strpos( $sample_alone, 'wpcpm_import_confirm' ) ), array( false, false ) );
 ck( 'while the list can still be thrown away', false !== strpos( $sample_alone, 'Throw this list away' ), true );
@@ -2369,7 +2369,7 @@ foreach ( $nh as $name => $page ) {
 	if ( 'a tutor' === $name ) {
 		continue;
 	}
-	if ( function_exists( 'wpcpm_layout_keep' ) && in_array( $name, array( 'form', 'form, a list', 'refused, typing kept', 'refused, one student', 'refused at the tick', 'check, thirteen rows', 'check, ignored columns, an Administrator', 'check, hostile words', 'progress', 'outcome, with exceptions' ), true ) ) {
+	if ( function_exists( 'wpcpm_layout_keep' ) && in_array( $name, array( 'form', 'form, a list', 'refused, typing kept', 'refused, one student', 'refused at the tick', 'check, thirteen rows', 'check, ignored columns, an Administrator', 'check, hostile words', 'check, nothing to create', 'progress', 'outcome, with exceptions' ), true ) ) {
 		wpcpm_layout_keep( 'Enroll students: ' . $name, $page );
 	}
 }
@@ -2556,7 +2556,7 @@ ck( 'then today\'s question as the intro, its date whole, and one row: Create th
 ), array( true, true, true, true ) );
 ck( 'a check that can create nobody offers no Create, only the throwing away', array(
 	has( $nh['check, nothing to create'], 'Create these student records' ),
-	has( $nh['check, nothing to create'], '<p class="wpcpm-ui-intro">0 of 1 rows can be created.</p>' ),
+	has( $nh['check, nothing to create'], ' data-wpcpm-card-message>0 of 1 rows can be created. Nobody was added.</p><table ' ),
 	has( $nh['check, nothing to create'], '</table><div class="wpcpm-ui-actions"><form ' ),
 ), array( false, true, true ) );
 ck( 'the ignored columns are today\'s line, muted, under the count', has( $nh['check, ignored columns, an Administrator'], '<p class="wpcpm-ui-intro">2 of 2 rows can be created.</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Columns this import does not read, and ignored: Phone</p><table ' ), true );
@@ -2813,8 +2813,12 @@ function every_verdict_drawing() {
 	return draw_section( $HERE );
 }
 
-// Taken on the code before the check against the record was written.
-ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( days_as_numbers( every_verdict_drawing() ) ), 'a183d085ae36fd0e0e228686d83acb0d' );
+// Taken on the code before the check against the record was written, and before the count said who is on the roster
+// already (1 January 2027): that sentence alone is taken out.
+$every_verdict = every_verdict_drawing();
+$roster_words  = ' 1 student is already on your roster.</p>';
+ck( 'the count over them says that one is on the roster already', substr_count( $every_verdict, '2 of 7 rows can be created.' . $roster_words ), 1 );
+ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( days_as_numbers( str_replace( $roster_words, '</p>', $every_verdict ) ) ), 'a183d085ae36fd0e0e228686d83acb0d' );
 
 // What the check asked with the setting off, as it asked before: one client, the two tables by address.
 case_world();
@@ -2888,6 +2892,43 @@ form_enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure@example.edu', 
 post_check( batch_fields( array( 'paste' => "Name,Email\nŹdźbło Łąkowe,zdzblo@example.edu\nPădure  Înaltă,other@example.edu\n" ) ) );
 $own = draw_section( $HERE );
 ck( 'a row on this roster says so with the state\'s word, and a resemblance warns, as today', array( has( $own, 'Already on your roster: Źdźbło Łąkowe, Enrolled.' ), has( $own, 'Similar name on your roster: Pădure Înaltă. This one will still be created.' ) ), array( true, true ) );
+
+// The sentence over a checked list, when students of it are on this roster already (1 January 2027): "0 of 1 rows can be
+// created." told a school nothing about the one student it had typed. "Enrolled" is said only while that is every one's
+// state; for a closed enrollment, or a paused one, the roster is.
+$said_over = static function ( $lines ) use ( $HERE ) {
+	site_world();
+	form_enr( array( 'name' => 'Invented One', 'email' => 'one@example.edu', 'institution' => $HERE ) );
+	form_enr( array( 'name' => 'Invented Two', 'email' => 'two@example.edu', 'institution' => $HERE ) );
+	form_enr( array( 'name' => 'Invented Left', 'email' => 'left@example.edu', 'institution' => $HERE, 'state' => 'dropped_out' ) );
+	post_check( batch_fields( array( 'paste' => "Name,Email\n" . $lines ) ) );
+	$GLOBALS['said_first'] = draw_section( $HERE );
+	$page = draw_section( $HERE );
+	$said = WPCPM_Institution_Import_Form::waiting_sentence( WPCPM_Institution_Import::active_for( $HERE ), $HERE );
+	return has( $page, '<p class="wpcpm-ui-intro">' . esc_html( $said ) . '</p>' ) ? $said : 'not on the page: ' . $said;
+};
+ck( 'one student who is already enrolled: that, and that nobody was added, in place of a count of rows', $said_over( "Invented One,one@example.edu\n" ), 'This student is already enrolled. Nobody was added.' );
+ck( 'one who left: on the roster, not enrolled', $said_over( "Invented Left,left@example.edu\n" ), 'This student is already on your roster. Nobody was added.' );
+ck( 'every one of several already enrolled', $said_over( "Invented One,one@example.edu\nInvented Two,two@example.edu\n" ), '2 students are already enrolled. Nobody was added.' );
+ck( 'some enrolled and one who left: all on the roster', $said_over( "Invented One,one@example.edu\nInvented Left,left@example.edu\n" ), '2 students are already on your roster. Nobody was added.' );
+ck( 'one enrolled beside one who is new: the count of rows, and the enrolled one', $said_over( "Invented One,one@example.edu\nBrand New,new@example.edu\n" ), '1 of 2 rows can be created. 1 student is already enrolled.' );
+ck( 'one enrolled beside a row that cannot be read: nobody is said to be enrolled who is not', $said_over( "Invented One,one@example.edu\nNo Address,not-an-address\n" ), '0 of 2 rows can be created. 1 student is already enrolled. Nobody was added.' );
+ck( 'and a row that cannot be read alone keeps the count, and nobody was added', $said_over( "No Address,not-an-address\n" ), '0 of 1 rows can be created. Nobody was added.' );
+$half_made = array( 'id' => 5, 'institution' => $HERE, 'state' => WPCPM_Institution_Import::STATE_STAGED, 'rows' => array( judged_row( 2, 'Half Made', 'half@example.edu', WPCPM_Institution_Import::EXISTS_HERE, array( 'detail' => array( 'name' => 'Half Made', 'status' => 'Enrolled', 'reports_only' => true ) ) ) ) );
+ck( 'a program record with no enrollment is not called enrolled', WPCPM_Institution_Import_Form::waiting_sentence( 5, $HERE, $half_made ), '0 of 1 rows can be created. Nobody was added.' );
+
+// The message right after the check (1 January 2027). "Nothing has been created yet." promises a step that a list in which
+// nobody can be created does not have: there the message is the sentence over the list, as news, and it is said once.
+$message_of = static function ( $lines ) use ( $said_over ) {
+	$over  = $said_over( $lines );
+	$first = $GLOBALS['said_first'];
+	preg_match( '#<p class="wpcpm-import__message[^>]* is-([a-z]+)"[^>]*>(.*?)</p>#', $first, $m );
+	return array( $m[1] ?? '', $m[2] ?? '', substr_count( $first, $over ), has( $first, 'created yet' ), has( $first, 'Create these student records' ), has( $first, 'Throw this list away' ) );
+};
+ck( 'the message after one student who is already enrolled: that, once, as news, with no promise and no Create', $message_of( "Invented One,one@example.edu\n" ), array( 'info', 'This student is already enrolled. Nobody was added.', 1, false, false, true ) );
+ck( 'after several, all enrolled', $message_of( "Invented One,one@example.edu\nInvented Two,two@example.edu\n" ), array( 'info', '2 students are already enrolled. Nobody was added.', 1, false, false, true ) );
+ck( 'after a row that cannot be read', $message_of( "No Address,not-an-address\n" ), array( 'info', '0 of 1 rows can be created. Nobody was added.', 1, false, false, true ) );
+ck( 'after a list with one row that can be created: the message, the sentence and Create as before', $message_of( "Invented One,one@example.edu\nBrand New,new@example.edu\n" ), array( 'success', 'The list was checked. Nothing has been created yet.', 1, true, true, true ) );
 
 // A list checked before the site kept the record has no status for a student nobody had decided about: the name ends the
 // sentence.

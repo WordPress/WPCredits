@@ -157,11 +157,17 @@ final class WPCPM_Institution_Import_Form {
 		// other outcome, and a refusal while a list is in hand, at the block's top.
 		$at_form = 0 === $staged && 0 === $finished && '' !== $said && 'error' === self::tone( $said );
 
-		if ( ! $at_form ) {
+		// A check that came to nobody has no next step to promise: its message is the sentence over the list, said once.
+		$list   = 'checked' === $said && $staged > 0 ? WPCPM_Institution_Import::batch( $staged ) : null;
+		$nobody = is_array( $list ) && ! self::can_create( $list ) ? self::waiting_sentence( $staged, $record, $list ) : '';
+
+		if ( '' !== $nobody ) {
+			echo WPCPM_Dashboard_Card::message( 'info', $nobody, 'wpcpm-import__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
+		} elseif ( ! $at_form ) {
 			self::render_message( $flash );
 		}
 
-		self::render_state( $staged, $finished, $record, $page, $kept, $at_form ? $flash : array() );
+		self::render_state( $staged, $finished, $record, $page, $kept, $at_form ? $flash : array(), '' !== $nobody );
 
 		echo '</section>';
 	}
@@ -193,10 +199,11 @@ final class WPCPM_Institution_Import_Form {
 	 * @param string $page     The form's page shown, a key of `pages()`.
 	 * @param array  $kept     What a refused check kept of the form.
 	 * @param array  $refusal  The flash of a refusal the form says over itself, or none.
+	 * @param bool   $told     Whether the message over the list said its sentence already.
 	 */
-	private static function render_state( $staged, $finished, $record, $page, array $kept, array $refusal = array() ) {
+	private static function render_state( $staged, $finished, $record, $page, array $kept, array $refusal = array(), $told = false ) {
 		if ( $staged > 0 ) {
-			self::render_preview( $staged, $record );
+			self::render_preview( $staged, $record, $told );
 		} elseif ( $finished > 0 ) {
 			self::render_outcome( $finished, $record );
 		} else {
@@ -667,8 +674,9 @@ final class WPCPM_Institution_Import_Form {
 
 	/**
 	 * The sentence over a batch already read, as the card prints it: how far a creation in progress is, and for
-	 * a batch in any other state how many of its rows can be created. `waiting_sentence()` asks it for a waiting
-	 * batch, and the card that holds the batch prints it without reading the batch again.
+	 * a batch in any other state how many of its rows can be created and how many are on the roster already, and, when
+	 * no row can be created, that nobody was added. `waiting_sentence()` asks it for a waiting batch, and the card that holds the
+	 * batch prints it without reading the batch again.
 	 *
 	 * @param array $batch The batch.
 	 * @return string
@@ -687,13 +695,20 @@ final class WPCPM_Institution_Import_Form {
 			);
 		}
 
+		$here = self::already_here( $rows );
+
+		// Nobody in the list is new to this school: how many rows can be created would answer a question nobody asked.
+		if ( '' !== $here && self::counts_here( $rows ) === count( $rows ) ) {
+			return $here . ' ' . __( 'Nobody was added.', 'wpcredits-program-manager' );
+		}
+
 		$counts = self::counts( $rows );
 		$said   = sprintf(
 			/* translators: 1: how many students would be created, 2: how many rows the list held. */
 			__( '%1$s of %2$s rows can be created.', 'wpcredits-program-manager' ),
 			number_format_i18n( $counts['ok'] ),
 			number_format_i18n( count( $rows ) )
-		);
+		) . ( '' !== $here ? ' ' . $here : '' );
 		$less = count( array_filter( array_map( array( __CLASS__, 'left_out' ), $rows ) ) );
 
 		if ( $less > 0 ) {
@@ -704,7 +719,74 @@ final class WPCPM_Institution_Import_Form {
 			);
 		}
 
-		return $said;
+		return self::can_create( $batch ) ? $said : $said . ' ' . __( 'Nobody was added.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Whether a checked list holds a row that can be created. The one answer behind the button that creates them, the
+	 * sentence and the message over the list, and the Overview's row with the number in the menu: a list in which nobody
+	 * can be created asks its reader for nothing.
+	 *
+	 * @param array $batch A batch, as `WPCPM_Institution_Import::batch()` reads it.
+	 * @return bool
+	 */
+	public static function can_create( array $batch ): bool {
+		return self::counts( isset( $batch['rows'] ) && is_array( $batch['rows'] ) ? $batch['rows'] : array() )['ok'] > 0;
+	}
+
+	/**
+	 * Whether a checked row is a student of this school's roster already. A program record with no enrollment is not: its
+	 * verdict is the same, and an Administrator has to complete it.
+	 *
+	 * @param array $row A checked row.
+	 * @return bool
+	 */
+	private static function is_here( array $row ) {
+		return isset( $row['verdict'] ) && WPCPM_Institution_Import::EXISTS_HERE === $row['verdict'] && empty( $row['detail']['reports_only'] );
+	}
+
+	/**
+	 * How many of a list's rows are students of this school's roster already.
+	 *
+	 * @param array $rows Checked rows.
+	 * @return int
+	 */
+	private static function counts_here( array $rows ) {
+		return count( array_filter( $rows, array( __CLASS__, 'is_here' ) ) );
+	}
+
+	/**
+	 * The sentence about the students of a list who are on this school's roster already: enrolled, when that is the state
+	 * of every one of them, and otherwise on the roster, since one who left or paused is not enrolled.
+	 *
+	 * @param array $rows Checked rows.
+	 * @return string '' when there is none.
+	 */
+	private static function already_here( array $rows ) {
+		$here     = array_filter( $rows, array( __CLASS__, 'is_here' ) );
+		$count    = count( $here );
+		$enrolled = array_filter(
+			$here,
+			static function ( $row ) {
+				return isset( $row['detail']['status'] ) && WPCPM_Enrollment_States::words( WPCPM_Enrollment_States::ENROLLED ) === $row['detail']['status'];
+			}
+		);
+
+		if ( 0 === $count ) {
+			return '';
+		}
+
+		if ( count( $enrolled ) === $count ) {
+			return 1 === count( $rows )
+				? __( 'This student is already enrolled.', 'wpcredits-program-manager' )
+				/* translators: %s: how many of the list's students are enrolled at the school already. */
+				: sprintf( _n( '%s student is already enrolled.', '%s students are already enrolled.', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ) );
+		}
+
+		return 1 === count( $rows )
+			? __( 'This student is already on your roster.', 'wpcredits-program-manager' )
+			/* translators: %s: how many of the list's students are on the school's roster already. */
+			: sprintf( _n( '%s student is already on your roster.', '%s students are already on your roster.', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ) );
 	}
 
 	/**
@@ -755,8 +837,9 @@ final class WPCPM_Institution_Import_Form {
 	 *
 	 * @param int    $batch_id The staged batch.
 	 * @param string $record   Institutions record ID, for the nonce and for the forms' address.
+	 * @param bool   $told     Whether the message over the list said its sentence already.
 	 */
-	private static function render_preview( $batch_id, $record ) {
+	private static function render_preview( $batch_id, $record, $told = false ) {
 		$batch = WPCPM_Institution_Import::batch( $batch_id );
 
 		if ( ! is_array( $batch ) || $batch['institution'] !== $record ) {
@@ -772,7 +855,7 @@ final class WPCPM_Institution_Import_Form {
 		$counts   = self::counts( $batch['rows'] );
 		$question = self::confirm_question( $batch, $counts['ok'] );
 
-		self::render_preview_parts( (int) $batch_id, $batch, $question, $record );
+		self::render_preview_parts( (int) $batch_id, $batch, $question, $record, $told );
 	}
 
 	/**
@@ -784,9 +867,10 @@ final class WPCPM_Institution_Import_Form {
 	 * @param array  $batch    The batch.
 	 * @param string $question The question Create asks, or '' when no row can be created.
 	 * @param string $record   Institutions record ID the page is showing.
+	 * @param bool   $told     Whether the message over the list said its sentence already.
 	 */
-	private static function render_preview_parts( $batch_id, array $batch, $question, $record ) {
-		$out = WPCPM_UI::intro( self::batch_sentence( $batch ) );
+	private static function render_preview_parts( $batch_id, array $batch, $question, $record, $told = false ) {
+		$out = $told ? '' : WPCPM_UI::intro( self::batch_sentence( $batch ) );
 
 		if ( '' !== self::unknown_sentence( $batch ) ) {
 			$out .= WPCPM_UI::intro( self::unknown_sentence( $batch ), 'muted' );
@@ -879,7 +963,7 @@ final class WPCPM_Institution_Import_Form {
 	 * @return string
 	 */
 	private static function confirm_question( array $batch, $creating ) {
-		if ( $creating < 1 ) {
+		if ( ! self::can_create( $batch ) ) {
 			return '';
 		}
 

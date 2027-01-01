@@ -135,6 +135,7 @@ function wp_verify_nonce( $nonce, $action ) { return 'nonce-' . $action === $non
 function wp_nonce_ays( $action ) { throw new Exception( 'ays:' . $action ); }
 function nocache_headers() {}
 
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-assigned.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-invites.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-bulk-screen.php';

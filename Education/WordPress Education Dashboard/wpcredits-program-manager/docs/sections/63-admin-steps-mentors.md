@@ -95,7 +95,7 @@ To invite people again, choose **Invited** in step 3 and press **Resend invites*
 3. Back on the mentor's card, press **Make inactive**, write why and press **Make the mentor inactive**.
 4. Write to the mentor. The site does not.
 
-The mentor keeps the account and can no longer open the Mentor Report Card. To bring them back, press **Make active**.
+The mentor keeps the account and can no longer open the Mentor Report Card. To bring them back, press **Make active**. Nobody is emailed.
 
 For several mentors, select them in the list and press **Make inactive**. The next page shows how many current students each one has.
 

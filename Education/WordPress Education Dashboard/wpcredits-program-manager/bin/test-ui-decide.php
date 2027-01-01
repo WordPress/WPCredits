@@ -714,6 +714,20 @@ $ord_kept = WPCPM_UI::decide(
 // The digest is of this area as decide() printed it at 7c06eb89, before the row was ordered by kind.
 ck( 'an area already in order prints byte for byte what it printed before', md5( $ord_kept ), 'f15c5169499429fb10247bd30625e03a' );
 
+// ---- What the buttons in the row do, said before them (`says`) ----
+$says = static function ( array $more ) use ( $ord_one ) {
+	return WPCPM_UI::decide( array_merge( array( 'id' => 'says-1', 'decisions' => array( $ord_one( 'approve', 'primary' ), $ord_one( 'reject', 'danger', true ) ) ), $more ) );
+};
+$said = $says( array( 'says' => 'Approve emails the applicant. <b>Spam</b> emails nobody.' ) );
+ck(
+	'the area\'s sentence stands between the heading and the row, escaped, so it is read before any button is pressed',
+	substr( $said, 0, strpos( $said, '<div class="wpcpm-ui-actions">' ) ),
+	'<div class="wpcpm-ui-decide" id="says-1"><h4 class="wpcpm-ui-h">Decide</h4><p class="wpcpm-ui-intro">Approve emails the applicant. &lt;b&gt;Spam&lt;/b&gt; emails nobody.</p>'
+);
+ck( 'it stands first in an area with no heading', 0 === strpos( $says( array( 'title' => '', 'says' => 'Nobody is emailed.' ) ), '<div class="wpcpm-ui-decide" id="says-1"><p class="wpcpm-ui-intro">Nobody is emailed.</p><div class="wpcpm-ui-actions">' ), true );
+ck( 'two things to say are two paragraphs, an empty one is none', false !== strpos( $says( array( 'says' => array( 'What each is for.', '', 'Who is emailed.' ) ) ), '</h4><p class="wpcpm-ui-intro">What each is for.</p><p class="wpcpm-ui-intro">Who is emailed.</p><div class="wpcpm-ui-actions">' ), true );
+ck( 'an area with no sentence prints none', array( $says( array( 'says' => '' ) ), false !== strpos( $says( array() ), 'wpcpm-ui-intro' ) ), array( $says( array() ), false ) );
+
 // The layout harness's drawings (bin/ui/layout/dump.php): the Decide area in a card's body, as an Administrator
 // Dashboard card holds its decision row, once as printed and once with the note refused, on the Administrator
 // Dashboard's Overview.

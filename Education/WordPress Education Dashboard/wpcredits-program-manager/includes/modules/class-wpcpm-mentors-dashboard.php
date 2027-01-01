@@ -845,9 +845,9 @@ class WPCPM_Mentors_Dashboard {
 	 * `waiting_by_view()` the menu's counts. Current students only; the Institution's twin is
 	 * WPCPM_Institutions_Dashboard::waiting_items().
 	 *
-	 * Waiting for you, in this order: each student who needs a call, each quiet student (left out right after a
-	 * press that named them), and availability not published while the mentor has current students. On the
-	 * mentor's own card every one of those waits. On anybody else's card a row waits only when it holds a button
+	 * Waiting for you, in this order: each student whose question waits for an answer, each student who needs a
+	 * call, each quiet student (left out right after a press that named them), and availability not published
+	 * while the mentor has current students or has had none yet. On the mentor's own card every one of those waits. On anybody else's card a row waits only when it holds a button
 	 * the reader may press (the quiet student's); the others are with the mentor and count nowhere.
 	 *
 	 * Good to know, none of it waiting: the calls and the group sessions of the next 7 days, then each student
@@ -871,9 +871,10 @@ class WPCPM_Mentors_Dashboard {
 		$aside   = __( 'With the mentor', 'wpcredits-program-manager' );
 		$flags   = class_exists( 'WPCPM_Student_Flags' );
 		$said    = $flags ? WPCPM_Student_Flags::said() : null;
+		$listed  = self::get_mentees( (int) $mentor->ID );
 		$mentees = array();
 
-		foreach ( self::get_mentees( (int) $mentor->ID ) as $mentee ) {
+		foreach ( $listed as $mentee ) {
 			if ( is_array( $mentee ) && empty( $mentee['is_past'] ) ) {
 				$mentees[] = $mentee;
 			}
@@ -902,6 +903,31 @@ class WPCPM_Mentors_Dashboard {
 
 		$items  = array();
 		$ending = array();
+
+		foreach ( class_exists( 'WPCPM_Student_Questions' ) ? $mentees : array() as $mentee ) {
+			$record = isset( $mentee['record_id'] ) ? (string) $mentee['record_id'] : '';
+			$asked  = '' !== $record ? WPCPM_Student_Questions::waiting_count( $record ) : 0;
+
+			if ( $asked < 1 ) {
+				continue;
+			}
+
+			$items[] = $row(
+				'question-' . $record,
+				'student',
+				WPCPM_Mentor_Notes::anchor( $record ),
+				array( 'wpcpm_student' => $record ),
+				$name( $mentee ),
+				sprintf(
+					/* translators: %s: a number of questions a student sent to their mentor. */
+					_n( '%s question waits for an answer.', '%s questions wait for an answer.', $asked, 'wpcredits-program-manager' ),
+					number_format_i18n( $asked )
+				),
+				__( 'Open the card', 'wpcredits-program-manager' ),
+				$own,
+				$own ? $waits : $aside
+			);
+		}
 
 		foreach ( $mentees as $mentee ) {
 			$record = isset( $mentee['record_id'] ) ? (string) $mentee['record_id'] : '';
@@ -982,7 +1008,8 @@ class WPCPM_Mentors_Dashboard {
 			}
 		}
 
-		if ( array() !== $mentees && ! WPCPM_Mentor_Availability::is_published( (int) $mentor->ID ) ) {
+		// A new mentor, with no student yet, is told too. One whose students have all finished is not.
+		if ( ( array() !== $mentees || array() === $listed ) && ! WPCPM_Mentor_Availability::is_published( (int) $mentor->ID ) ) {
 			$items[] = $row(
 				'availability',
 				'availability',
@@ -1222,7 +1249,9 @@ class WPCPM_Mentors_Dashboard {
 		$mentor     = $choosing ? null : self::resolve_mentor( $viewer, $can_manage );
 
 		if ( ! $choosing && ! $mentor instanceof WP_User ) {
-			return self::notice( WPCPM_Dashboards::nothing_to_show( 'mentors', $can_manage ), '', '', false );
+			$message = ! $can_manage && self::is_former_mentor( $viewer ) ? self::not_active_line() : WPCPM_Dashboards::nothing_to_show( 'mentors', $can_manage );
+
+			return self::notice( $message, '', '', false );
 		}
 
 		$owned = WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE );
@@ -2293,6 +2322,44 @@ class WPCPM_Mentors_Dashboard {
 
 		return WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR )
 			|| '0' !== (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_ACTIVE, true );
+	}
+
+	/**
+	 * Whether an account's mentoring has ended: from the record, the account's own mentor record is inactive; from
+	 * the copies, a mentor record ID with the Active flag at 0 and no Mentor role.
+	 *
+	 * @param int|WP_User|null $user Optional user; defaults to the current user.
+	 * @return bool
+	 */
+	public static function is_former_mentor( $user = null ): bool {
+		$user = WPCPM_Roles::resolve_user( $user );
+
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$record = WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::for_user( $user->ID ) );
+
+			return null !== $record && ! $record['removed'] && WPCPM_Mentor_Records::INACTIVE === $record['state'];
+		}
+
+		return ! WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR )
+			&& '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ) )
+			&& '0' === (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_ACTIVE, true );
+	}
+
+	/**
+	 * What a former mentor reads in place of a mentors' page, and whom to write to.
+	 *
+	 * @return string HTML, escaped, with one link.
+	 */
+	public static function not_active_line(): string {
+		return esc_html__( 'Your mentor account is not active.', 'wpcredits-program-manager' ) . ' ' . sprintf(
+			/* translators: %s: the program's email address, as a link. */
+			esc_html__( 'If you think this is wrong, write to %s.', 'wpcredits-program-manager' ),
+			WPCPM_Student_Registration_Form::contact_link()
+		);
 	}
 
 	/**

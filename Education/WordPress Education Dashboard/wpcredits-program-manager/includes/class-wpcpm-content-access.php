@@ -62,6 +62,7 @@ class WPCPM_Content_Access {
 
 		add_action( 'pre_get_posts', array( __CLASS__, 'filter_queries' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'guard_singular' ) );
+		add_filter( 'login_message', array( __CLASS__, 'login_reason' ), 5 );
 		add_filter( 'the_content', array( __CLASS__, 'filter_content' ), 5 );
 		add_filter( 'the_excerpt', array( __CLASS__, 'filter_excerpt' ), 5 );
 
@@ -372,13 +373,40 @@ class WPCPM_Content_Access {
 
 		// Only where the site's page cannot be drawn does the request get this far.
 		wp_die(
-			esc_html( self::denial_message( $level ) ),
+			self::denial_message( $level ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in denial_message().
 			esc_html__( 'Restricted content', 'wpcredits-program-manager' ),
 			array(
 				'response'  => 403,
 				'back_link' => true,
 			)
 		);
+	}
+
+	/**
+	 * Say on the login form why it was opened, to a visitor a members' page sent there (`guard_singular()`). The page
+	 * is the one the form returns to, which it carries through a wrong password too. The words name no level: a page may be for Administrators only.
+	 *
+	 * @param string $message What the login form prints over its boxes.
+	 * @return string
+	 */
+	public static function login_reason( $message ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only: wp-login.php's own arguments, which carry no nonce.
+		$action = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : 'login';
+		$page   = isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+		if ( 'login' !== $action || '' === $page || is_user_logged_in() ) {
+			return $message;
+		}
+
+		$post_id = url_to_postid( $page );
+		$post    = $post_id ? get_post( $post_id ) : null;
+
+		if ( ! $post instanceof WP_Post || ! is_post_publicly_viewable( $post ) || 'public' === self::get_level( $post ) ) {
+			return $message;
+		}
+
+		return $message . '<p class="message">' . esc_html__( 'Only people with an account can open that page. Log in to continue.', 'wpcredits-program-manager' ) . '</p>';
 	}
 
 	/**
@@ -668,19 +696,26 @@ class WPCPM_Content_Access {
 	}
 
 	/**
-	 * Plain-text denial message for a level.
+	 * The denial message for a level. A former mentor on a mentors' page reads that the mentor account is not
+	 * active, and whom to write to.
 	 *
 	 * @param string $level Access level.
-	 * @return string
+	 * @return string HTML, escaped.
 	 */
 	private static function denial_message( $level ) {
+		if ( in_array( $level, array( WPCPM_Roles::ROLE_MENTOR, self::LEVEL_STUDENTS_MENTORS ), true ) && class_exists( 'WPCPM_Mentors_Dashboard' ) && WPCPM_Mentors_Dashboard::is_former_mentor() ) {
+			return WPCPM_Mentors_Dashboard::not_active_line();
+		}
+
 		$levels = self::levels();
 		$label  = isset( $levels[ $level ]['label'] ) ? $levels[ $level ]['label'] : $level;
 
-		return sprintf(
-			/* translators: %s: access level label, e.g. "Mentor level". */
-			__( 'This content is limited to: %s. Your account does not have that level of access.', 'wpcredits-program-manager' ),
-			$label
+		return esc_html(
+			sprintf(
+				/* translators: %s: access level label, e.g. "Mentor level". */
+				__( 'This content is limited to: %s. Your account does not have that level of access.', 'wpcredits-program-manager' ),
+				$label
+			)
 		);
 	}
 
@@ -693,9 +728,9 @@ class WPCPM_Content_Access {
 	private static function notice( $level ) {
 		$message = is_user_logged_in()
 			? self::denial_message( $level )
-			: __( 'This content is for program members. Log in to continue.', 'wpcredits-program-manager' );
+			: esc_html__( 'This content is for program members. Log in to continue.', 'wpcredits-program-manager' );
 
-		$html = '<p class="wpcpm-restricted">' . esc_html( $message ) . '</p>';
+		$html = '<p class="wpcpm-restricted">' . $message . '</p>';
 
 		if ( ! is_user_logged_in() ) {
 			$html .= '<p class="wpcpm-restricted__action"><a href="' . esc_url( wp_login_url( get_permalink() ) ) . '">' . esc_html__( 'Log in', 'wpcredits-program-manager' ) . '</a></p>';

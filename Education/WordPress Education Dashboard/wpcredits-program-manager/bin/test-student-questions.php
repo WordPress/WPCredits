@@ -235,6 +235,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-mail.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-questions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
@@ -534,8 +535,11 @@ ck( 'the question is escaped', false !== strpos( $html, 'Which course &lt;b&gt;f
 ck( 'the student\'s added line is shown', false !== strpos( $html, 'I am on a phone' ) );
 ck( 'each link is a plain link opening in a new tab', 2 === substr_count( $html, 'target="_blank" rel="noopener noreferrer"' ) && false !== strpos( $html, '<a href="https://example.test/guide/"' ) );
 ck( 'the date sits in a time element', 1 <= preg_match( '#<time datetime="[^"]+">\d{4}-\d{2}-\d{2} \d{2}:\d{2}</time>#', $html ) );
+ck( 'above each button: write to the student first, and the button sends nothing; an answered question has no such line',
+	array( substr_count( $html, 'Write to the student first, then press Mark as answered. The button sends nothing.</p><form class="wpcpm-question__answer"' ), substr_count( $html, 'The button sends nothing.' ) ),
+	array( 2, 2 ) );
 ck( 'a waiting question has Mark as answered: one small secondary button in a once-only form, the nonce of its ID',
-	2 === substr_count( $html, 'Mark as answered' ) && 2 === substr_count( $html, 'data-wpcpm-once' ) && 2 === substr_count( $html, 'wpcpm-button wpcpm-button--secondary' )
+	2 === substr_count( $html, '>Mark as answered</button>' ) && 2 === substr_count( $html, 'data-wpcpm-once' ) && 2 === substr_count( $html, 'wpcpm-button wpcpm-button--secondary' )
 	&& false !== strpos( $html, 'value="nonce-wpcpm_question_answered_' . $q_wait . '"' ) && false !== strpos( $html, 'name="action" value="wpcpm_question_answered"' ) && false !== strpos( $html, 'name="question" value="' . $q_wait . '"' ) );
 ck( 'an answered question is marked and greyed, with "Answered" and its date and no button', 1 === substr_count( $html, 'wpcpm-question--answered' ) && 1 === substr_count( $html, 'Answered ' ) );
 ck( 'Ruling 10: nothing carries wpcpm-note', false === strpos( $html, 'wpcpm-note' ) );

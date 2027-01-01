@@ -1178,7 +1178,9 @@ $tutor_card = render_card( 50, $A );
 
 ck( 'but is drawn no Remove or Leave, no invitation form and no waiting list', array( has( $tutor_card, 'wpcpm_remove_member' ), has( $tutor_card, 'wpcpm_invite_member' ), has( $tutor_card, 'Invite a colleague' ), has( $tutor_card, 'wpcpm_cancel_invite' ), has( $tutor_card, 'name="level"' ) ), array( false, false, false, false, false ) );
 ck( 'where a representative is drawn them', array( has( $rep_card, 'wpcpm_remove_member' ), has( $rep_card, 'wpcpm_invite_member' ), has( $rep_card, 'name="level" value="tutor"' ) ), array( true, true, true ) );
-ck( 'and the sentence about removing anyone is left out of a tutor\'s card, which cannot', array( has( $rep_card, 'Representatives can remove anyone, including themselves, and tutors change nothing. A removal keeps the account and tells the people who are left.' ), has( $tutor_card, 'Representatives can remove anyone' ), has( $tutor_card, 'can see TEST - Institution 20&#039;s students on this site.' ) ), array( true, false, true ) );
+ck( 'and the sentence about removing anyone is left out of a tutor\'s card, which cannot', array( has( $rep_card, 'Representatives can remove anyone, including themselves, and tutors change nothing. Remove takes away the person&#039;s access here and keeps their account. Nobody at the institution is emailed.' ), has( $tutor_card, 'Representatives can remove anyone' ), has( $tutor_card, 'can see TEST - Institution 20&#039;s students on this site.' ) ), array( true, false, true ) );
+$people_guide = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/52-institution-details.md' );
+ck( 'the Institution guide says the same of Remove: the account stays, and nobody at the institution is emailed', array( has( $people_guide, 'press **Remove** beside their name. They keep their account. Nobody at your institution is emailed.' ), has( $people_guide, 'the site does not email them' ) ), array( true, false ) );
 ck( 'the level words are the card\'s own, one list: Representative for every level but the tutor\'s', array( WPCPM_Institution_People::level_label( 'tutor' ), WPCPM_Institution_People::level_label( 'representative' ), WPCPM_Institution_People::level_label( 'nonsense' ) ), array( 'Tutor', 'Representative', 'Representative' ) );
 
 echo "\n=== A removed tutor re-added by a manager is a tutor, never a representative ===\n";
@@ -1989,6 +1991,18 @@ function t20_word_set( $html, array $gone = array(), array $added = array() ) {
 	return md5( serialize( $words ) );
 }
 
+/** The card with the sentences of 1 January 2027 as they were before, so the pins above still speak for every other word. */
+function t20_reworded( $html ) {
+	return str_replace(
+		array(
+			'Remove takes away the person&#039;s access here and keeps their account. Nobody at the institution is emailed.',
+			'<p class="wpcpm-ui-intro">Remove takes only the name off this list. A person who has an account keeps their access.</p>',
+		),
+		array( 'A removal keeps the account and tells the people who are left.', '' ),
+		$html
+	);
+}
+
 // Manage members on the Institutions screen: the same rows, drawn by render_member() under the screen's own surface.
 $t20_manager_states = array(
 	'five people, three invitations' => static function () { t20_fresh(); t20_long(); return T20_A; },
@@ -2131,7 +2145,7 @@ $t20_moves = array(
 );
 $t20_words_moved = array();
 foreach ( $t20_readers as $t20_reader => $t20_name ) {
-	if ( t20_word_set( $t20_was[ $t20_name ], $t20_moves[ $t20_reader ][0], $t20_moves[ $t20_reader ][1] ) !== $t20_old_pins['words'][ $t20_name ] ) {
+	if ( t20_word_set( t20_reworded( $t20_was[ $t20_name ] ), $t20_moves[ $t20_reader ][0], $t20_moves[ $t20_reader ][1] ) !== $t20_old_pins['words'][ $t20_name ] ) {
 		$t20_words_moved[] = $t20_reader;
 	}
 }
@@ -2169,7 +2183,28 @@ ck( 'A9: two members and the contact\'s row with no account count two, and the c
 	has( $t20_new['Administrator, a named contact with no account'], '>Dana Example<' ),
 	has( $t20_new['Administrator, a named contact with no account'], 'Nobody can act for this institution on this site right now.' ),
 ), array( true, true, true, true ) );
-ck( 'today\'s intro sentence first in the body, the whole one where the reader may change the list', has( $t20_long_new, '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro">Everyone here with an account can see Universidad Example&#039;s students on this site. Representatives can remove anyone, including themselves, and tutors change nothing. A removal keeps the account and tells the people who are left.</p>' ), true );
+// A representative who is the only one is told over the list, before Leave, to put another in place first (1 January
+// 2027). A tutor is no representative, and a second representative takes the line away.
+$only_line  = '<p class="wpcpm-ui-intro">You are the only representative here. Before you leave, invite a colleague as a representative and wait until they have joined. Leaving cancels the invitations you sent.</p>';
+$only_plays = array();
+foreach ( array( 'the only one' => array( 220, 'tutor' ), 'the tutor beside them' => array( 221, 'tutor' ), 'an Administrator' => array( 1, 'tutor' ), 'one of two' => array( 220, 'representative' ) ) as $only_who => $only_case ) {
+	$only_plays[ $only_who ] = t20_play( static function () use ( $only_case ) {
+		t20_fresh();
+		$GLOBALS['users'][220] = new WP_User( 220, 'Eve Example', 'eve@example.org', array( 'subscriber' ) );
+		$GLOBALS['users'][221] = new WP_User( 221, 'Finn Example', 'finn@example.org', array( 'subscriber' ) );
+		WPCPM_Institution_Members::attach( 220, T20_D, 'manager', 1 );
+		WPCPM_Institution_Members::attach( 221, T20_D, 'manager', 1, 0, $only_case[1] );
+		return array( $only_case[0], T20_D, 1 === $only_case[0] );
+	}, true );
+}
+$only_card = $only_plays['the only one'];
+ck( 'the only representative reads, over the list and over Leave, to invite another first and to wait', array(
+	substr_count( $only_card, $only_line . '<ul class="wpcpm-ui-list' ),
+	has( $only_card, $only_line ) && strpos( $only_card, $only_line ) < strpos( $only_card, '>Leave<' ),
+	has( $only_card, 'Invite a colleague' ),
+), array( 1, true, true ) );
+ck( 'the tutor beside them, an Administrator and one of two representatives do not', array( has( $only_plays['the tutor beside them'], 'Eve Example' ), has( $only_plays['the tutor beside them'], 'only representative' ), has( $only_plays['an Administrator'], 'Eve Example' ), has( $only_plays['an Administrator'], 'only representative' ), has( $only_plays['one of two'], '>Leave<' ), has( $only_plays['one of two'], 'only representative' ) ), array( true, false, true, false, true, false ) );
+ck( 'today\'s intro sentence first in the body, the whole one where the reader may change the list', has( $t20_long_new, '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro">Everyone here with an account can see Universidad Example&#039;s students on this site. Representatives can remove anyone, including themselves, and tutors change nothing. Remove takes away the person&#039;s access here and keeps their account. Nobody at the institution is emailed.</p>' ), true );
 ck( 'no class of today\'s card on the parts but the message\'s own (wpcpm-people__message, with its tone)', array_values( array_unique( preg_match_all( '/wpcpm-(people__(?!message\b)[a-z_-]+|tutors__[a-z-]+|institution__[a-z]+|group__[a-z]+|mentee__toggle)\b|button-(primary|secondary|link)|class="(button|description)"/', implode( '', $t20_new ), $t20_m ) ? $t20_m[0] : array() ) ), array() );
 ck( 'no id printed twice on the card, in any state', array_keys( array_filter( array_map( 't20_repeated_ids', $t20_new ) ) ), array() );
 ck( 'never two titles in a row: the card\'s own head, then the intro; Tutors is a heading of this card, on its anchor', array(

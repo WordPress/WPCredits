@@ -32,9 +32,11 @@ If you do not know which tracks you offer, write to the program. A tutor can rea
 
 1. Open **Your institution**, then **People**, and find **Representatives and tutors**.
 2. Open **Invite a colleague**, type their email address, choose the level and press **Send invitation**. The link works for 14 days.
-3. To end somebody's access, press **Remove** beside their name. The site does not email them.
+3. To end somebody's access, press **Remove** beside their name. They keep their account. Nobody at your institution is emailed.
 
-If a tutor does not need to sign in, use **Add a tutor** under **Tutors**. You can then choose the name when you enroll students.
+You are the only representative and want to leave? First invite a colleague as a **Representative** and wait until they have joined. Leaving cancels the invitations you sent.
+
+If a tutor does not need to sign in, use **Add a tutor** under **Tutors**. You can then choose the name when you enroll students. **Remove** there takes only the name off the list.
 
 ### Ask the program
 

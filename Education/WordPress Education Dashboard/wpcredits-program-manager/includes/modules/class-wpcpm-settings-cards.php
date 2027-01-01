@@ -219,7 +219,6 @@ final class WPCPM_Settings_Cards {
 			'who-is-emailed'        => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'student-mentor-emails' => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
 			'mail-contact'          => __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ),
-			'areas'                 => __( 'It counts for institutions that arrive from now on. The ones already assigned stay where they are.', 'wpcredits-program-manager' ),
 			'ai-mentor'             => __( 'It applies from the next message on. If a change would cost students their AI Mentor notes, you are asked first.', 'wpcredits-program-manager' ),
 			'answer-models'         => __( 'It applies from the next question on. If the provider does not offer the model, students lose the AI Mentor until you save one that it offers.', 'wpcredits-program-manager' ),
 		);
@@ -237,6 +236,28 @@ final class WPCPM_Settings_Cards {
 		$link = WPCPM_Guide_Jobs::link( 'settings-' . self::group_of( $set ), self::titles()[ $set ], __( 'More in the guide', 'wpcredits-program-manager' ) );
 
 		return esc_html( self::lead( $set ) ) . ( '' === $link ? '' : ' ' . $link );
+	}
+
+	/**
+	 * Over the regions and the countries: whom a change is for, and where the Administrator of an institution that has one
+	 * is changed, while that page is there (`WPCPM_Institution_Talks_View::shown()`).
+	 *
+	 * @return string Escaped markup.
+	 */
+	private static function areas_html() {
+		$talks = class_exists( 'WPCPM_Institution_Talks_View' ) && WPCPM_Institution_Talks_View::shown()
+			? (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Institution_Talks::VIEW_TALKS )
+			: '';
+
+		if ( '' === $talks ) {
+			return esc_html__( 'A change counts for institutions that arrive from now on, and for those that have no Administrator yet. One that already has an Administrator keeps them.', 'wpcredits-program-manager' );
+		}
+
+		return sprintf(
+			/* translators: %s: the link to the page, named Partnerships. */
+			esc_html__( 'A change counts for institutions that arrive from now on, and for those that have no Administrator yet. One that already has an Administrator keeps them: change that in %s.', 'wpcredits-program-manager' ),
+			'<a href="' . esc_url( add_query_arg( WPCPM_Institution_Talks_View::ARG_WHO, WPCPM_Institution_Talks_View::ALL, $talks ) ) . '">' . esc_html__( 'Partnerships', 'wpcredits-program-manager' ) . '</a>'
+		);
 	}
 
 	/**
@@ -467,6 +488,7 @@ final class WPCPM_Settings_Cards {
 			)
 		);
 		echo WPCPM_UI::intro( '', '', '', self::lead_html( $set ) );
+		echo 'areas' === $set ? WPCPM_UI::intro( '', '', '', self::areas_html() ) : '';
 		self::render_messages( $set );
 
 		if ( $answers ) {

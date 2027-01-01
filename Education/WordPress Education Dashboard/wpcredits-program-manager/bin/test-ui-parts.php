@@ -165,6 +165,7 @@ ck( 'the consequence is escaped', false !== strpos( WPCPM_UI::actions( array( $a
 $q = 'a"b<c';
 $e = 'a&quot;b&lt;c';
 ck( 'confirm is escaped', false !== strpos( WPCPM_UI::button( array( 'label' => 'Go', 'confirm' => $q ) ), ' data-wpcpm-confirm="' . $e . '"' ), true );
+ck( 'describedby is printed and escaped, and nothing without it', array( false !== strpos( WPCPM_UI::button( array( 'label' => 'Go', 'describedby' => $q ) ), ' aria-describedby="' . $e . '"' ), strpos( WPCPM_UI::button( array( 'label' => 'Go' ) ), 'aria-describedby' ) ), array( true, false ) );
 ck( 'aria_label is escaped', false !== strpos( WPCPM_UI::button( array( 'label' => 'Go', 'aria_label' => $q ) ), ' aria-label="' . $e . '"' ), true );
 ck( 'controls is escaped', false !== strpos( WPCPM_UI::button( array( 'label' => 'Go', 'controls' => $q ) ), ' aria-controls="' . $e . '"' ), true );
 ck( 'id is escaped', false !== strpos( WPCPM_UI::button( array( 'label' => 'Go', 'id' => $q ) ), ' id="' . $e . '"' ), true );

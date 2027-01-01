@@ -466,9 +466,12 @@
 }
 
 /* A card body's blocks are 16px apart, by a weightless rule an intro line's own margin and a list's own outweigh: an
-   intro line right after a table, and a list right after the muted line, keep that 16px by these (Task 18e: Syncs and
-   health's lines under its table, its locked accounts under their sentence). */
+   intro line right after a table or a form's boxes (what its button does, said over it), and a list right after the
+   muted line, keep that 16px by these (Task 18e: Syncs and health's lines under its table, its locked accounts under
+   their sentence). */
 
+.wpcpm-ui-field + .wpcpm-ui-intro,
+.wpcpm-ui-fields + .wpcpm-ui-intro,
 .wpcpm-ui-table + .wpcpm-ui-intro,
 .wpcpm-ui-intro--muted + .wpcpm-ui-list {
 	margin-top: var( --wpcpm-f-block );

@@ -478,7 +478,7 @@ if ( ! function_exists( '_n' ) ) {
 // into it: `$GLOBALS['tz']` is UTC unless a check says otherwise.
 if ( ! function_exists( 'wp_date' ) ) {
 	function wp_date( $format, $timestamp = null, $timezone = null ) {
-		$at = new DateTimeImmutable( '@' . ( null === $timestamp ? time() : (int) $timestamp ) );
+		$at = new DateTimeImmutable( '@' . ( null === $timestamp ? ( $GLOBALS['clock'] ?? time() ) : (int) $timestamp ) );
 
 		return $at->setTimezone( $timezone instanceof DateTimeZone ? $timezone : wp_timezone() )->format( $format );
 	}
@@ -3617,12 +3617,17 @@ function without_names( $html ) {
 function without_eye( $html ) {
 	return (string) preg_replace( '#<div class="wpcpm-administrator__group wpcpm-administrator__group--eye">.*?</ul></div>#s', '', (string) $html );
 }
+/** The page without the lines that say who a decision emails, over the row of a Decide area and over the agreements that can be reinstated (1 January 2027): with them out it is as before. */
+function without_says( $html ) {
+	$html = (string) preg_replace( '#(<div class="wpcpm-ui-decide" id="[^"]*">(?:<h[2-6] class="wpcpm-ui-h">[^<]*</h[2-6]>)?)<p class="wpcpm-ui-intro">[^<]*</p>(?=<div class="wpcpm-ui-actions">)#', '$1', (string) $html );
+	return (string) preg_replace( '#<p class="wpcpm-ui-intro">Reinstate puts an agreement back in force [^<]*</p>(?=<ul )#', '', $html );
+}
 // The Watch view's was the second, until that view left (1.123.148). The third was repinned 29 Dec 2026: its menu says Partnerships where it said Talks, and with that word put back it is as before.
 // The first was repinned 30 Dec 2026 (1.123.145): each application, agreement and request is a line now, a sponsor's
 // application too, and between the two drawings nothing else differs. Then for the sponsors' posts, agreements and
 // reports, each a line in the same way.
 ck( 'the Overview but for Keep an eye on, and the Partnerships view, draw byte for byte as before the menu had sections, the menu left out (hashes taken on the page before them, 30 December 2026, as any day draws them)', array(
-	md5( on_any_day( without_names( without_checks( without_menu( card_before_139( without_eye( $out ) ) ) ) ), clock_days() ) ),
+	md5( on_any_day( without_says( without_names( without_checks( without_menu( card_before_139( without_eye( $out ) ) ) ) ) ), clock_days() ) ),
 	md5( on_any_day( without_menu( $talks_html ), clock_days() ) ),
 ), array( 'a58cbbbba9ef2b36e1d51f501df64891', '8439747ce9b2f04bdf81d374ce7abcb3' ) );
 ck( 'the dashboard\'s names for the two views and their cards\' arguments', array_map( static function ( $name ) { return defined( 'WPCPM_Administrators_Dashboard::' . $name ) ? constant( 'WPCPM_Administrators_Dashboard::' . $name ) : null; }, array( 'VIEW_STUDENTS', 'VIEW_MENTORS', 'ARG_ENROLLMENT', 'ARG_MENTOR' ) ), array( 'students', 'mentors', 'wpcpm_enrollment', 'wpcpm_mentor' ) );
@@ -5914,7 +5919,10 @@ echo "\n=== The claims window starts where the site is, not at Greenwich ===\n";
 // in it. Measured from midnight UTC, a claim made on the last evening of last semester counted
 // as this semester's on every site west of Greenwich - and the tile printed a figure nobody
 // could reproduce by counting.
-$GLOBALS['tz']  = 'America/Los_Angeles';
+// The day the site reads is the twentieth of the semester the figures above were made in: in the first hours of a
+// semester the two places are in different ones, and then no count could be compared.
+$GLOBALS['clock'] = (int) ( new DateTimeImmutable( WPCPM_Cohort::range( WPCPM_Cohort::current() )['from'] . ' 12:00:00', new DateTimeZone( 'UTC' ) ) )->modify( '+19 days' )->format( 'U' );
+$GLOBALS['tz']    = 'America/Los_Angeles';
 $semester_since = WPCPM_Cohort::range( WPCPM_Cohort::current() )['from'];
 $west           = WPCPM_Administrators_Cards::sponsors();
 
@@ -5957,6 +5965,7 @@ $east_day      = gmdate( 'j F Y', (int) strtotime( $east_since . ' 00:00:00 UTC'
 ck( 'the day in the sentence is written on the site\'s clock and not on Greenwich\'s', array( $east['since_display'], $east_day === gmdate( 'j F Y', $east_from ) ), array( $east_day, false ) );
 
 $GLOBALS['tz'] = 'UTC';
+unset( $GLOBALS['clock'] );
 
 echo "\n=== A track the program map is given has its tile (1.100.0) ===\n";
 
@@ -6427,7 +6436,7 @@ ck( 'and every part the page draws sits inside the switch\'s root', array( $st_p
 // Repinned 30 Dec 2026 (1.123.145): each event is a line that says its own days too, and its forms name it for the way
 // back; between the two drawings nothing else differs.
 $st_digest = static function ( $card ) {
-	return md5( (string) preg_replace( '#\b\d[\d,]*( days? waiting</span>)#', 'N${1}', (string) $card ) );
+	return md5( (string) preg_replace( '#\b\d[\d,]*( days? waiting</span>)#', 'N${1}', without_says( $card ) ) );
 };
 $st_waits  = $st_card( $st_page( $st_kept[0] ) );
 $st_moved  = array();
@@ -7481,7 +7490,7 @@ $agr_when = static function ( $timestamp ) {
 ck( 'the returned and the revoked stay folded under today\'s summaries, each a list of rows: the name linked to the institution, the date as a fact, and the note on its own line under the row\'s line (fix round 1)', array(
 	// Each under today's summary, now the inner fold's title, closed as today (Task 17b fix round, ruling 2).
 	has_words( $agr_on, WPCPM_UI::inner_open( array( 'title' => '1 returned, waiting for a new upload' ) ) . '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' . $agr_row( $A, 'Uniwersytet Alpha', array( $agr_when( $agr_data['returned'][0]['at'] ) ), 'Page two is missing.' ) . '</ul>' . WPCPM_UI::inner_close() ),
-	has_words( $agr_on, WPCPM_UI::inner_open( array( 'title' => '1 revoked agreement' ) ) . '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ) && false === strpos( $agr_on, 'wpcpm-administrator__closed' ),
+	has_words( $agr_on, WPCPM_UI::inner_open( array( 'title' => '1 revoked agreement' ) ) . '<p class="wpcpm-ui-intro">Reinstate puts an agreement back in force at once and emails everybody with an account at the institution.</p><ul class="wpcpm-ui-list wpcpm-ui-list--under">' ) && false === strpos( $agr_on, 'wpcpm-administrator__closed' ),
 	has_words( $agr_on, '<li class="wpcpm-ui-list__row wpcpm-ui-list__row--note"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name"><a href="https://example.test/institution-dashboard/?wpcpm_institution_view=' . $C . '">Instituto Gamma</a></span><span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">' . $agr_when( $agr_data['revoked'][0]['at'] ) . '</span></span><div class="wpcpm-ui-list__act"><form ' ),
 	has_words( $agr_on, '</form></div></div><p class="wpcpm-ui-list__note">Withdrawn by the rector.</p></li>' ),
 	strpos( $agr_on, 'wpcpm-administrator__note' ),
@@ -8249,7 +8258,7 @@ $sg_row = static function ( $name, array $facts, $id ) {
 ck( 'each agreement out of force is one list row of a list with its facts under the name (Task 18d: the facts-under layout with a tag): the company its name, "Revoked" its neutral tag, the same facts, the date in the site\'s date format, and Reinstate\'s form bound for this card at the row\'s end', array(
 	$sg_rows[880] ?? '',
 	$sg_rows[881] ?? '',
-	substr_count( $sg_on['two of each'], '<h4 class="wpcpm-ui-h">Out of force</h4><ul class="wpcpm-ui-list wpcpm-ui-list--under"><li ' ),
+	substr_count( $sg_on['two of each'], '<h4 class="wpcpm-ui-h">Out of force</h4><p class="wpcpm-ui-intro">Reinstate puts an agreement back in force at once and emails everybody with an account at the company.</p><ul class="wpcpm-ui-list wpcpm-ui-list--under"><li ' ),
 ), array(
 	$sg_row( 'Old Sponsor', array( "Recorded on 1\u{00A0}May\u{00A0}2026", 'The scan noticed: javascript, an action that runs when the file is opened (/OpenAction)', '2 accounts' ), 880 ),
 	$sg_row( 'Third Sponsor', array( "Uploaded by Member Two on 1\u{00A0}May\u{00A0}2026", '1200 B', 'The scan noticed none of the features it looks for', '1 account', '<a href="https://example.test/download/881">Download<span class="screen-reader-text"> Third Sponsor</span></a>' ), 881 ),
@@ -10369,7 +10378,7 @@ function without_decided( $html ) {
 	return (string) preg_replace( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: id="wpcpm-applications-decided")?><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">\d+ (?:rejected or spam|decided) applications?</span>.*?</details>(?=<p class="wpcpm-ui-fold__foot">)#s', '', (string) $html, 1, $GLOBALS['decided_cut'] );
 }
 ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them, the menu and the group Keep an eye on left out', array(
-	md5( on_any_day( without_names( without_checks( without_decided( card_before_139( without_menu( without_eye( $dq_off_page ) ) ) ) ) ), clock_days() ) ),
+	md5( on_any_day( without_says( without_names( without_checks( without_decided( card_before_139( without_menu( without_eye( $dq_off_page ) ) ) ) ) ) ), clock_days() ) ),
 	md5( json_encode( $dq_off_counts ) ),
 	md5( $dq_off_grad ),
 	md5( $dq_off_none ),

@@ -159,7 +159,7 @@ The school is not emailed.
 ### Handle a school's request
 
 1. On **Overview**, press **Review** on **Requests from institutions**. The one that has waited longest is open. For another, press its name.
-2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The school is emailed.
+2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The person who asked is emailed.
 3. For any other request, do what it asks, then press **Mark as handled**. The school is not emailed, so write to it yourself.
 4. A school's import is one line, such as *127 students to add*. Once every student in it has a mentor, press **Mark all 127 as handled**.
 
@@ -224,6 +224,6 @@ You get the email "Semester report drafted".
 4. Open **As it prints** to read the report as it was last saved.
 5. Press **Approve this report**, there or on **Write**.
 
-The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again.
+The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again. Nobody is emailed.
 
 To have a report before the site drafts it, choose **Semester reports**, then **Due for drafting**, and press **Draft now** beside the school.

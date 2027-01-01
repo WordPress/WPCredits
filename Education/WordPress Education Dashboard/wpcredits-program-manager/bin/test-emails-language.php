@@ -144,7 +144,7 @@ ck( 'nothing is left switched', is_locale_switched(), false );
 $GLOBALS['translated'] = array();
 $each                  = 'Each person gets it in the language they chose, where there is a translation. Somebody with no account gets it in the site\'s language.';
 $site                  = 'Everybody gets it in the site\'s language.';
-$yours                 = 'Once you change the original words, everybody gets yours as you wrote them, whatever language they read.';
+$yours                 = 'Once you change the original words, their translations stop: everybody gets your text as you wrote it, whatever language they read.';
 
 new_administrator();
 
@@ -153,7 +153,7 @@ ck( 'one that is edited does not', has( words_of( page( array( 'wpcpm_emails_one
 ck( 'one to applicants, who have no account, says the site\'s language', array( has( words_of( page( array( 'wpcpm_emails_one' => 'mentor-declined' ) ) ), $site ), has( words_of( page( array( 'wpcpm_emails_one' => 'mentor-declined' ) ) ), $each ) ), array( true, false ) );
 ck( 'and so does an invitation to join an institution, which goes to an address', has( words_of( page( array( 'wpcpm_emails_one' => 'institution-invite' ) ) ), $site ), true );
 ck( 'the signature and footer says it as an email does', has( words_of( page( array( 'wpcpm_emails' => 'footer' ) ) ), $each ), true );
-ck( 'the boxes say, beside Save, that everybody gets the words as they are written', has( words_of( forms_of( page( array( 'wpcpm_emails_one' => 'invite-student', 'wpcpm_emails_do' => 'edit' ) ) )[ WPCPM_Emails::ACTION_SAVE ] ), $yours ), true );
+ck( 'the boxes say, over Save, that the translations stop and everybody gets the words as they are written', has( words_of( forms_of( page( array( 'wpcpm_emails_one' => 'invite-student', 'wpcpm_emails_do' => 'edit' ) ) )[ WPCPM_Emails::ACTION_SAVE ] ), $yours ), true );
 ck( 'the footer\'s too', has( words_of( forms_of( page( array( 'wpcpm_emails' => 'footer', 'wpcpm_emails_do' => 'edit' ) ) )[ WPCPM_Emails::ACTION_SAVE ] ), $yours ), true );
 
 finish();

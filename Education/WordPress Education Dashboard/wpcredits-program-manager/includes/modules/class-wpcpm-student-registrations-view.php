@@ -532,13 +532,13 @@ final class WPCPM_Student_Registrations_View {
 	private static function purpose( string $show ): string {
 		switch ( $show ) {
 			case self::NEEDS:
-				return __( 'Try again adds the student at once, or says why it could not. To add one held for you, or to mark one as spam, open it first.', 'wpcredits-program-manager' );
+				return __( 'Try again adds the student at once and emails them, or says why it could not. To add one held for you, or to mark one as spam, open it first.', 'wpcredits-program-manager' );
 			case self::WAITING:
 				return __( 'The site tries these again every hour. There is nothing for you to do.', 'wpcredits-program-manager' );
 			case self::UNCONFIRMED:
 				return __( 'Each counts once the student opens the link in their email. If that email has not gone yet, the site keeps trying.', 'wpcredits-program-manager' );
 			case self::SPAM:
-				return __( 'Put back sends the student a link, and the registration counts once they open it.', 'wpcredits-program-manager' );
+				return __( 'Put back sends the student a link, unless one they hold still works or they have registered again since. The registration counts once they open it. Delete for good emails nobody.', 'wpcredits-program-manager' );
 		}
 
 		return '';
@@ -1316,22 +1316,25 @@ final class WPCPM_Student_Registrations_View {
 			return;
 		}
 
+		$says = self::purpose( $row['set'] );
+
+		if ( self::NEEDS === $row['set'] ) {
+			$says = $row['held']
+				? __( 'Add now adds the student at once and emails them, or says why it could not. If the address is registered already, they are emailed that. Mark as spam emails nobody.', 'wpcredits-program-manager' )
+				: __( 'Try again adds the student at once and emails them, or says why it could not. If the address is registered already, they are emailed that. Mark as spam emails nobody.', 'wpcredits-program-manager' );
+		}
+
 		$area = WPCPM_UI::decide(
 			array(
 				'id'        => 'wpcpm-registration-' . $row['id'],
 				'level'     => 'h2',
 				'side'      => 'front',
 				'context'   => self::name( $row ),
+				'says'      => $says,
 				'decisions' => $decisions,
 			)
 		);
 
-		$hint = self::purpose( $row['set'] );
-
-		if ( self::NEEDS === $row['set'] ) {
-			$hint = $row['held'] ? __( 'Add now adds the student at once, or says why it could not.', 'wpcredits-program-manager' ) : __( 'Try again adds the student at once, or says why it could not.', 'wpcredits-program-manager' );
-		}
-
-		echo $area . WPCPM_UI::intro( $hint, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo $area; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide(); the hidden inputs in hidden().
 	}
 }

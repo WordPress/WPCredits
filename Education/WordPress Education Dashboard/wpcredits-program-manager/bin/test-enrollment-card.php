@@ -1705,6 +1705,10 @@ $site_card = substr( $site, 0, (int) strpos( $site, '<div class="wpcpm-ui-decide
 ck( 'the fold holds one form that posts to admin-post, with the action, the key and a nonce for this key', array( substr_count( $site_card, '<form' ), 1 === preg_match( '#<form method="post" action="https://example.org/wp-admin/admin-post.php"#', $site_card ), ( static function ( array $values ) { ksort( $values ); return $values; } )( null !== $fold ? form_values( $fold['body'] ) : array() ) ), array( 1, true, array( '_wp_http_referer' => '/wp-admin/', '_wpnonce' => 'nonce:wpcpm_enrollment_details_' . $e1, 'action' => 'wpcpm_enrollment_details', 'end' => '', 'institution' => $school, 'key' => $e1, 'mentor' => $m1, 'start' => '2026-09-01', 'track' => 'track-a', 'tutor' => 'tutor@example.edu', 'was_end' => '', 'was_institution' => $school, 'was_mentor' => $m1, 'was_start' => '2026-09-01', 'was_track' => 'track-a', 'was_tutor' => 'tutor@example.edu' ) ) );
 ck( 'six fields in order, and nothing else is typed', null === $fold ? array() : array_values( array_unique( array_merge( array_map( static function ( $m ) { return $m; }, ( preg_match_all( '#(?:name)="(track|institution|mentor|tutor|start|end|state|status|reason|hours)"#', $fold['body'], $names ) ? $names[1] : array() ) ) ) ) ), array( 'track', 'institution', 'mentor', 'tutor', 'start', 'end' ) );
 ck( 'the two hints, letter for letter, once each', array( substr_count( $site, 'Answers the student saved for questions the new track does not ask stay on the record and are not shown.' ), substr_count( $site, 'A new mentor is emailed about this student.' ) ), array( 1, 1 ) );
+$GLOBALS['settings']['mentor_assigned_email'] = false;
+$site_unmailed = draw( $e1, 7, true );
+unset( $GLOBALS['settings']['mentor_assigned_email'] );
+ck( 'with the mentors\' email switched off in Settings: the form says that no mentor is emailed, and why', array( substr_count( $site_unmailed, 'A new mentor is not emailed: that email is switched off in Settings.' ), substr_count( $site_unmailed, 'A new mentor is emailed' ) ), array( 1, 0 ) );
 ck( 'one primary button, "Save the details", and the busy word', array( substr_count( $site_card, 'Save the details' ), substr_count( $site_card, '<button type="submit" class="wpcpm-btn">' ) + 10 * substr_count( $site_card, 'wpcpm-btn--' ), substr_count( $site_card, 'data-wpcpm-busy="Saving"' ) ), array( 1, 1, 1 ) );
 ck( 'the track menu lists the live tracks by their names, the stored one chosen', 1 === preg_match( '#<option value="">Not recorded</option><option value="track-a" selected>Track A Label</option><option value="track-b">Track B Row</option>#', $site ), true );
 ck( 'the labels of the fields are the table\'s', array_map( static function ( $label ) use ( $site ) { return substr_count( $site, '>' . $label . '</label>' ) ; }, array( 'Track', 'Institution', 'Mentor', 'Tutor', 'Start date', 'End date' ) ), array( 1, 1, 1, 1, 1, 1 ) );
@@ -1768,6 +1772,14 @@ ck( 'a new mentor and no row for the pair, or a row that names another mentor: o
 unset( $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
 $owed = save( $e1, array( 'mentor' => $m1 ) );
 ck( 'the pair left owed after the save: "The details are saved, and the mentor is emailed within a day."', $owed['text'], 'The details are saved, and the mentor is emailed within a day.' );
+$GLOBALS['settings']['mentor_assigned_email'] = false;
+unset( $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
+$unmailed = array( save( $e1, array( 'mentor' => $m2 ) )['text'] );
+unset( $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
+$unmailed[] = save( $e1, array( 'mentor' => $m1, 'start' => '2026-09-02' ) )['text'];
+$unmailed[] = save( $e1, array( 'start' => '2026-09-01' ) )['text'];
+unset( $GLOBALS['settings']['mentor_assigned_email'], $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
+ck( 'with the mentors\' email switched off: a save with a new mentor says that they are not emailed, and one without says nothing of it', $unmailed, array( 'The details are saved. The mentor is not emailed.', 'The details are saved. The mentor is not emailed.', 'The details are saved.' ) );
 // A mentor hears about a student once the student is enrolled, so a mentor set while the registration still waits is not
 // said to be emailed within a day.
 $wait_was = get_post_meta( $id1, WPCPM_Enrollments::META_STATE, true );
@@ -2133,6 +2145,28 @@ ck(
 );
 ck( 'Reopen is a secondary opener, hidden until the script shows it', array( decide_buttons( decide_of( $decide['dropped'] ) ), 1 === preg_match( '#<button type="button" class="wpcpm-btn wpcpm-btn--secondary" aria-controls="wpcpm-decide-enr-enrSITE0000000305-reopen-panel" aria-expanded="false" hidden>Reopen#', $decide['dropped'] ) ), array( array( array( 'Reopen', 'secondary', 'button', '' ) ), true ) );
 
+// What the buttons that act at once do, and the ways out of a track apart, over the row (1 January 2027).
+$over_row = static function ( $html ) {
+	return preg_match_all( '#<p class="wpcpm-ui-intro">([^<]*)</p>#', decide_row( decide_of( $html ) ), $m ) ? array_map( static function ( $words ) { return html_entity_decode( $words, ENT_QUOTES ); }, $m[1] ) : array();
+};
+ck(
+	'over the row: what Drop out, Not continuing and Did not complete each are for, where they stand side by side, and who the buttons that act at once email',
+	array( $over_row( $decide['enrolled'] ), $over_row( $decide['paused'] ), $over_row( $decide['pending'] ), $over_row( $decide['waiting'] ), $over_row( $decide['dropped'] ) ),
+	array(
+		array( 'Drop out is for a student who left or stopped taking part. Not continuing is for one who will not go on for another reason. Did not complete is for one whose time ended with the work not finished.', 'Pause, Mark as pending graduation and Did not complete email nobody.' ),
+		array( 'Drop out is for a student who left or stopped taking part. Not continuing is for one who will not go on for another reason.', 'Resume sends the student the track\'s welcome email.' ),
+		array( 'Back to the track sends the student the track\'s welcome email.' ),
+		array( 'Mark as spam emails nobody.' ),
+		array(),
+	)
+);
+$no_welcome = array( 'resume' => array( '15', WPCPM_Enrollment_States::PAUSED ), 'back' => array( '16', WPCPM_Enrollment_States::PENDING ) );
+foreach ( $no_welcome as $which => $case ) {
+	decide_case( 'enrSITE00000093' . $case[0], 0, array( 'state' => $case[1], 'mentor' => '' ) );
+	$no_welcome[ $which ] = $over_row( draw( 'enrSITE00000093' . $case[0], 7, true ) );
+}
+ck( 'with no welcome due, Resume and Back to the track email nobody', array( $no_welcome['resume'][1] ?? '', $no_welcome['back'] ), array( 'Resume emails nobody.', array( 'Back to the track emails nobody.' ) ) );
+
 // The welcome email is offered while it was not sent: a stamp of the site hides it, a stamp of before the move that is owed does not.
 $stamp( $case_id['enrolled'], array( 'by' => 'site', 'at' => $day_stamp ) );
 $sent = decide_labels( draw( $case_key['enrolled'], 7, true ) );
@@ -2177,7 +2211,7 @@ ck(
 		preg_match_all( '#name="(track|mentor|start|welcome|decision|key|action)"#', $panels_w['enroll']['body'], $names ) ? $names[1] : array(),
 	),
 	array(
-		array( array( 'Track', 'Required', 'The student asked for: Track A Label.' ), array( 'Mentor', 'Optional', '' ), array( 'Start date', 'Required', '' ) ),
+		array( array( 'Track', 'Required', 'The student asked for: Track A Label.' ), array( 'Mentor', 'Optional', 'A new mentor is emailed about this student.' ), array( 'Start date', 'Required', '' ) ),
 		true,
 		'Enroll the student',
 		array( 'action', 'key', 'decision', 'track', 'mentor', 'start', 'welcome' ),
@@ -2196,7 +2230,7 @@ ck(
 $with_start = decide_case( 'enrSITE0000000309', 309, array( 'state' => WPCPM_Enrollment_States::REGISTERED, 'start' => '2026-10-05', 'mentor' => $m2 ) );
 ck( 'the stored start and the stored mentor fill the Enroll panel', array( 1 === preg_match( '#name="start" required aria-describedby="wpcpm-enr-start-enroll-enrSITE0000000309-hint" value="2026-10-05"#', draw( 'enrSITE0000000309', 7, true ) ), 1 === preg_match( '#<option value="' . $m2 . '" selected="selected">Mentor Two</option>#', draw( 'enrSITE0000000309', 7, true ) ) ), array( true, true ) );
 ck(
-	'the Graduate panel: the date required with "Today or a later day.", the Note optional with its hint, "Graduate the student", the stored day or else today',
+	'the Graduate panel: the date required with "Today or a later day." and who is emailed that day, the Note optional with its hint, "Graduate the student", the stored day or else today',
 	array(
 		panel_words( $panels_e['graduate']['body'] ),
 		panel_confirm( $panels_e['graduate']['body'] ),
@@ -2205,8 +2239,8 @@ ck(
 	),
 	array(
 		array(
-			array( 'Graduation date', 'Required', 'Today or a later day.' ),
-			array( 'Note', 'Optional', 'On that day the student gets the certificate email, with their mentor in copy. The note stays here and is sent to nobody.' ),
+			array( 'Graduation date', 'Required', 'Today or a later day. On that day the student gets the certificate email, with their mentor in copy.' ),
+			array( 'Note', 'Optional', 'The note stays here and is sent to nobody.' ),
 		),
 		'Graduate the student',
 		true,
@@ -2291,7 +2325,7 @@ ck(
 	array(
 		substr_count( $whole, '<article' ),
 		strpos( $whole, 'Change the details' ) < strpos( $whole, '<div class="wpcpm-ui-decide"' ),
-		1 === preg_match( '#</details><div class="wpcpm-ui-decide" id="wpcpm-decide-enr-enrSITE0000000302"><h3 class="wpcpm-ui-h">Decide</h3><div class="wpcpm-ui-actions">#', $whole ),
+		1 === preg_match( '#</details><div class="wpcpm-ui-decide" id="wpcpm-decide-enr-enrSITE0000000302"><h3 class="wpcpm-ui-h">Decide</h3>(?:<p class="wpcpm-ui-intro">[^<]*</p>){2}<div class="wpcpm-ui-actions">#', $whole ),
 		'</article>' === substr( $whole, -10 ),
 		false === strpos( $whole, 'wpcpm-dashboard-card' ),
 		substr_count( $whole, 'wpcpm-screen-reader' ) + substr_count( $whole, '<span class="screen-reader-text"> Pădure Înaltă</span>' ) > 0,
@@ -2859,6 +2893,20 @@ ck(
 	array( 'The student is enrolled. The track\'s welcome email is sent. The mentor has been emailed.', 1, 'mentor.two@example.org', 1 )
 );
 
+// ---- Enroll, while Settings send mentors no such email
+$GLOBALS['settings']['mentor_assigned_email'] = false;
+list( $ao_key ) = handler_case( 498, array( 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-b', 'status' => 'Track B Status', 'start' => '' ) );
+$ao_hint        = panel_words( decide_panels( decide_of( draw( $ao_key, 7, true ) ) )['enroll']['body'] )[1][2];
+$GLOBALS['mails'] = array();
+$ao             = press_move( $ao_key, 'enroll', array( 'track' => 'track-a', 'mentor' => $m2, 'start' => '2026-12-29' ) );
+WPCPM_Mentor_Assigned::tell_owed();
+ck(
+	'the mentors\' email switched off: the Enroll panel says so before the press, the sentence after it says it again, and no email goes to the mentor',
+	array( $ao_hint, $ao['text'], count( mails_of( WPCPM_Mentor_Assigned::CONTEXT ) ) ),
+	array( 'A new mentor is not emailed: that email is switched off in Settings.', 'The student is enrolled. The track\'s welcome email is sent. The mentor is not emailed.', 0 )
+);
+unset( $GLOBALS['settings']['mentor_assigned_email'], $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $ao_key ] );
+
 // ---- Enroll, with no mentor: the box decides
 list( $nb_key, $nb_id ) = handler_case( 123, array( 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-b', 'status' => 'Track B Status', 'start' => '' ) );
 list( $nn_key, $nn_id ) = handler_case( 124, array( 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-b', 'status' => 'Track B Status', 'start' => '' ) );
@@ -3281,7 +3329,7 @@ $gr_again         = press_move( $gy_key, 'graduate', array( 'graduates_on' => $t
 ck(
 	'graduated, reopened, graduated again: no second certificate email, and the sentence says it went before',
 	array( $gr_back['flash']['tone'] ?? '', $gr_again['text'], count( mails_of( 'enrollment-certificate' ) ) ),
-	array( 'success', 'The student is graduated. The certificate email went out before, so it is not sent again.', 0 )
+	array( 'success', 'The student is graduated. On record, this student already got the certificate email, so it is not sent again.', 0 )
 );
 ck( 'reopened with a later day chosen: the card shows the new day, not the old graduation', array( $gr_plan['flash']['tone'] ?? '', $gr_ahead ), array( 'success', 'Graduates on ' . WPCPM_Dates::day( $day_ahead ) ) );
 list( $gp_key, $gp_id ) = handler_case( 299, array( 'mentor' => $m1, 'graduates_on' => $day_ahead ) );
@@ -3387,18 +3435,24 @@ $ask_cases    = array(
 );
 $ask_found    = array();
 $ask_want     = array();
+$say_found    = array();
+$say_want     = array();
 $ask_n        = 700;
 
 foreach ( $ask_cases as $name => $case ) {
-	foreach ( array( 'due' => array( 'mentor' => $m1, 'mailed' => array() ), 'no mentor' => array( 'mentor' => '', 'mailed' => array() ), 'welcome held' => array( 'mentor' => $m1, 'mailed' => $sent_stamp ) ) as $when => $record ) {
+	foreach ( array( 'due' => array( 'mentor' => $m1, 'mailed' => array() ), 'no mentor' => array( 'mentor' => '', 'mailed' => array() ), 'welcome held' => array( 'mentor' => $m1, 'mailed' => $sent_stamp ), 'track off the site' => array( 'mentor' => $m1, 'mailed' => array(), 'track' => 'track-taken-off' ), 'no track' => array( 'mentor' => $m1, 'mailed' => array(), 'track' => '' ), 'no address' => array( 'mentor' => $m1, 'mailed' => array(), 'email' => '' ) ) as $when => $record ) {
 		list( $aq_key )              = handler_case( $ask_n++, array_merge( $case[1], $record ) );
 		$ask_row                     = array_values( array_filter( decide_buttons( decide_of( draw( $aq_key, 7, true ) ) ), static function ( $button ) use ( $case ) { return $button[0] === $case[0]; } ) );
 		$ask_found[ $name . ', ' . $when ] = $ask_row[0][3] ?? '';
 		$ask_want[ $name . ', ' . $when ]  = 'due' === $when ? $case[2] : $case[3];
+		// The line over the row and the page for several students say the same as the question.
+		$say_found[ $name . ', ' . $when ] = array( false !== strpos( implode( ' ', $over_row( draw( $aq_key, 7, true ) ) ), 'welcome email' ), WPCPM_Enrollment_Card::email_words( $name, WPCPM_People::enrollment( $aq_key ) ) );
+		$say_want[ $name . ', ' . $when ]  = 'due' === $when ? array( true, 'The student gets the track\'s welcome email.' ) : array( false, 'Nobody is emailed.' );
 	}
 }
 
-ck( 'Resume and Back to the track ask what the press will send: the track\'s welcome email when a mentor is held and no welcome is stamped, else that nobody is emailed', $ask_found, $ask_want );
+ck( 'Resume and Back to the track ask what the press will send: the track\'s welcome email when a mentor is held, no welcome is stamped, the track is on the site and the student has an address, else that nobody is emailed', $ask_found, $ask_want );
+ck( 'and the line over the row, and the page for several students, say the same', $say_found, $say_want );
 
 $reopen_found = array();
 $reopen_want  = array();
@@ -3410,6 +3464,8 @@ foreach ( array(
 	'no mentor'           => array( array( 'mentor' => '', 'mailed' => array() ), $silent_hint ),
 	'welcome held'        => array( array( 'mentor' => $m1, 'mailed' => $sent_stamp ), $silent_hint ),
 	'closed while paused' => array( array( 'mentor' => $m1, 'mailed' => array(), 'closed_from' => WPCPM_Enrollment_States::PAUSED ), $silent_hint ),
+	'track off the site'  => array( array( 'mentor' => $m1, 'mailed' => array(), 'track' => 'track-taken-off' ), $silent_hint ),
+	'no address'          => array( array( 'mentor' => $m1, 'mailed' => array(), 'email' => '' ), $silent_hint ),
 ) as $when => $case ) {
 	list( $rq_key )          = handler_case( $ask_n++, array_merge( array( 'state' => WPCPM_Enrollment_States::NOT_MOVING_FORWARD, 'current' => '', 'closed_from' => WPCPM_Enrollment_States::ENROLLED ), $case[0] ) );
 	$rq_panels               = decide_panels( decide_of( draw( $rq_key, 7, true ) ) );
@@ -3417,7 +3473,12 @@ foreach ( array(
 	$reopen_want[ $when ]    = $case[1];
 }
 
-ck( 'the Reopen hint says the track\'s welcome email is sent only when the enrollment lands on Enrolled with a mentor held and no welcome stamped', $reopen_found, $reopen_want );
+ck( 'the Reopen hint says the track\'s welcome email is sent only when the enrollment lands on Enrolled with a mentor held and no welcome stamped, its track is on the site and the student has an address', $reopen_found, $reopen_want );
+
+list( $wg_key )  = handler_case( $ask_n++, array( 'mentor' => $m1 ) );
+list( $wt_key )  = handler_case( $ask_n++, array( 'mentor' => $m1, 'track' => 'track-taken-off' ) );
+list( $wa_key )  = handler_case( $ask_n++, array( 'mentor' => $m1, 'email' => '' ) );
+ck( 'on the page for several students, Send the welcome email names nobody whose track is off the site or who has no address', array_map( static function ( $key ) { return WPCPM_Enrollment_Card::email_words( 'welcome', WPCPM_People::enrollment( $key ) ); }, array( $wg_key, $wt_key, $wa_key ) ), array( 'The student gets the track\'s welcome email.', 'Nobody is emailed.', 'Nobody is emailed.' ) );
 
 $hint_found = array();
 $hint_want  = array();
@@ -3441,17 +3502,33 @@ $grad_found = array();
 foreach ( array( 'with a mentor' => $m1, 'with none' => '' ) as $who => $mentor ) {
 	list( $gh_key )      = handler_case( $ask_n++, array( 'mentor' => $mentor ) );
 	$gh_panels           = decide_panels( decide_of( draw( $gh_key, 7, true ) ) );
-	$grad_found[ $who ]  = panel_words( $gh_panels['graduate']['body'] )[1][2];
+	$grad_found[ $who ]  = panel_words( $gh_panels['graduate']['body'] )[0][2];
 }
 
 ck(
 	'the Graduate hint puts the mentor in copy only when the certificate email copies one',
 	$grad_found,
 	array(
-		'with a mentor' => 'On that day the student gets the certificate email, with their mentor in copy. The note stays here and is sent to nobody.',
-		'with none'     => 'On that day the student gets the certificate email. The note stays here and is sent to nobody.',
+		'with a mentor' => 'Today or a later day. On that day the student gets the certificate email, with their mentor in copy.',
+		'with none'     => 'Today or a later day. On that day the student gets the certificate email.',
 	)
 );
+list( $gs_key, $gs_id ) = handler_case( $ask_n++, array( 'mentor' => $m1 ) );
+$GLOBALS['pmeta'][ $gs_id ][ WPCPM_Enrollments::FIELDS['mailed'] ] = array( array( WPCPM_Enrollment_Emails::CERTIFICATE => array( 'by' => 'site', 'at' => time() - DAY_IN_SECONDS ) ) );
+list( $gb_key, $gb_id ) = handler_case( $ask_n++, array( 'mentor' => $m1 ) );
+$GLOBALS['pmeta'][ $gb_id ][ WPCPM_Enrollments::FIELDS['mailed'] ] = array( array( WPCPM_Enrollment_Emails::CERTIFICATE => array( 'by' => 'before', 'at' => time() - DAY_IN_SECONDS ) ) );
+ck( 'nor one the record was marked for at the move, whom the site itself never sent it: it says what is on record', array( panel_words( decide_panels( decide_of( draw( $gb_key, 7, true ) ) )['graduate']['body'] )[0][2], WPCPM_Enrollment_Card::email_words( 'graduate', WPCPM_People::enrollment( $gb_key ) ) ), array( 'Today or a later day. On record, this student already got the certificate email, so it is not sent again.', 'On record, this student already got the certificate email, so it is not sent again.' ) );
+ck( 'a student who got the certificate email before is not said to get it again', panel_words( decide_panels( decide_of( draw( $gs_key, 7, true ) ) )['graduate']['body'] )[0][2], 'Today or a later day. On record, this student already got the certificate email, so it is not sent again.' );
+
+// Enroll says that a student with no account gets a link to set a password too, while the site sends invitations.
+$link_said = array();
+foreach ( array( 'no account' => array( 0, true ), 'an account' => array( 361, true ), 'invitations off' => array( 0, false ) ) as $who => $case ) {
+	$GLOBALS['settings']['send_welcome_email'] = $case[1];
+	list( $link_key )   = handler_case( $ask_n++, array( 'state' => WPCPM_Enrollment_States::REGISTERED ), $case[0] );
+	$link_said[ $who ] = false !== strpos( decide_panels( decide_of( draw( $link_key, 7, true ) ) )['enroll']['body'], 'unless you tick the box. Either way they get a link to set a password.</span>' );
+}
+unset( $GLOBALS['settings']['send_welcome_email'] );
+ck( 'the Enroll panel says when the student also gets a link to set a password', $link_said, array( 'no account' => true, 'an account' => false, 'invitations off' => false ) );
 
 // ---- Enroll: the sentences of a change that was refused in whole or in part
 $enroll_wait = array( 'state' => WPCPM_Enrollment_States::REGISTERED, 'track' => 'track-b', 'status' => 'Track B Status', 'start' => '' );

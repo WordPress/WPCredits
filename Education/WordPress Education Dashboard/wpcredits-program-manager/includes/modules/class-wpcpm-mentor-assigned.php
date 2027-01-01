@@ -134,6 +134,32 @@ final class WPCPM_Mentor_Assigned {
 	}
 
 	/**
+	 * Whether mentors are emailed about the students assigned to them: **Email a mentor when a student is assigned to
+	 * them**, in Settings. The pages that say who a press emails ask it too.
+	 *
+	 * @return bool
+	 */
+	public static function is_on(): bool {
+		return (bool) WPCPM_Settings::get_value( 'mentor_assigned_email', true );
+	}
+
+	/**
+	 * What a form says of this email under its Mentor field.
+	 *
+	 * @param bool $several Whether the form is for several students at once.
+	 * @return string
+	 */
+	public static function hint( bool $several = false ): string {
+		if ( ! self::is_on() ) {
+			return __( 'A new mentor is not emailed: that email is switched off in Settings.', 'wpcredits-program-manager' );
+		}
+
+		return $several
+			? __( 'A new mentor is emailed about their students.', 'wpcredits-program-manager' )
+			: __( 'A new mentor is emailed about this student.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * `wpcpm_enrollment_changed`: in site mode, a mentor newly set on an enrollment is written down to be told.
 	 *
 	 * Acts only when `$changes['mentor']['to']`, trimmed, is a mentor key; a change to no mentor, or of anything
@@ -668,7 +694,7 @@ final class WPCPM_Mentor_Assigned {
 			'unsaved'  => false,
 		);
 
-		$on      = (bool) WPCPM_Settings::get_value( 'mentor_assigned_email', true );
+		$on      = self::is_on();
 		$by_hand = ! empty( $options['by_hand'] );
 		$run_id  = isset( $options['run'] ) && is_numeric( $options['run'] ) ? max( 0, (int) $options['run'] ) : 0;
 		$alive   = null;

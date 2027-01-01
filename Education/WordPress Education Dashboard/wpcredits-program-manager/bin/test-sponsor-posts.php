@@ -1924,6 +1924,7 @@ ck( 'on, Publish and Return post exactly what the handlers read: the same addres
 ) );
 
 // Check 5: the words, one primary, nothing red.
+ck( 'over the row it says that Publish emails nobody', trim( (string) $pp_x->evaluate( 'string(' . $pp_area . '/p[@class="wpcpm-ui-intro"])' ) ), 'Publish emails nobody.' );
 ck( 'on, the decision is one Decide area, id wpcpm-decide-post-{ID}, headed "Decide" under the item\'s heading, and nothing of today\'s block: no Preview (the item header carries it), no fold, no WordPress button', array(
 	$pp_x->query( '//div[@class="wpcpm-ui-decide"]' )->length,
 	$pp_x->query( $pp_area )->length,

@@ -1835,16 +1835,19 @@ final class WPCPM_Mentor_Card {
 
 		$invite = WPCPM_Mentor_Invites::decision( (int) $record['user_id'], add_query_arg( self::ARG_MENTOR, $key, WPCPM_Administrators_Dashboard::view_url( self::VIEW_MENTORS ) ), (string) $record['state'] );
 
-		$hint = 'inactive' === $decision['key'] ? WPCPM_UI::intro( __( 'Make inactive asks you to confirm first. The mentor\'s current students keep them as their mentor until you change it on each enrollment.', 'wpcredits-program-manager' ), 'muted' ) : '';
+		$says = 'inactive' === $decision['key']
+			? __( 'Make inactive asks you to confirm first. The mentor\'s current students keep them as their mentor until you change it on each enrollment.', 'wpcredits-program-manager' )
+			: __( 'Make active emails nobody.', 'wpcredits-program-manager' );
 
 		return WPCPM_UI::decide(
 			array(
 				'id'        => 'wpcpm-decide-mrec-' . $key,
 				'level'     => 'h3',
 				'side'      => 'front',
+				'says'      => $says,
 				'decisions' => array_values( array_filter( array( $decision, $invite ) ) ),
 			)
-		) . $hint;
+		);
 	}
 
 	/**

@@ -257,7 +257,8 @@ class WPCPM_Call_Calendar {
 	}
 
 	/**
-	 * The student's call card on the shared parts.
+	 * The student's call card on the shared parts. With no mentor on record, no call and no session it is not drawn:
+	 * the mentor card above says so, and whom to ask.
 	 *
 	 * @param WP_User $student    Whose card this is.
 	 * @param bool    $can_manage Whether the reader manages the program.
@@ -267,6 +268,8 @@ class WPCPM_Call_Calendar {
 	private static function render_student_parts( WP_User $student, bool $can_manage, string $lead, bool $events ): void {
 		$own      = get_current_user_id() === (int) $student->ID;
 		$mentor   = WPCPM_Mentor_Calls::mentor_for_student( $student->ID );
+		$card     = $mentor instanceof WP_User ? array() : WPCPM_Students_Sync::get_mentor( $student->ID );
+		$nobody   = ! $mentor instanceof WP_User && empty( $card['name'] ) && empty( $card['username'] );
 		$zone     = WPCPM_Mentor_Availability::viewer_timezone( $student->ID );
 		$upcoming = array();
 		foreach ( WPCPM_Mentor_Calls::for_student( $student->ID, true ) as $call ) {
@@ -274,13 +277,12 @@ class WPCPM_Call_Calendar {
 				$upcoming[] = $call;
 			}
 		}
-		echo '<section class="wpcpm-ui-block wpcpm-calls wpcpm-calls--parts" id="' . esc_attr( self::ANCHOR ) . '">';
-		echo WPCPM_UI::heading( __( 'My mentor call', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+		ob_start();
 		echo $lead; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by student_notice().
 		self::render_message_parts();
-		if ( empty( $upcoming ) ) {
+		if ( empty( $upcoming ) && ! $nobody ) {
 			echo WPCPM_UI::list_empty( __( 'Nothing booked yet.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
-		} else {
+		} elseif ( ! empty( $upcoming ) ) {
 			echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 			foreach ( $upcoming as $call ) {
 				$facts = WPCPM_Mentor_Calls::details( $call );
@@ -307,10 +309,13 @@ class WPCPM_Call_Calendar {
 			}
 			echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 		}
-		$reason = $mentor instanceof WP_User
-			? WPCPM_Mentor_Calls::why_not_bookable( $student->ID, $mentor )
-			: __( 'No mentor is linked to your account yet. Once the program data names one, you can book a call here.', 'wpcredits-program-manager' );
-		if ( '' !== $reason ) {
+		$reason = $mentor instanceof WP_User ? WPCPM_Mentor_Calls::why_not_bookable( $student->ID, $mentor ) : '';
+		if ( ! $nobody && ! $mentor instanceof WP_User ) {
+			// The record names a mentor, and no account on the site is theirs.
+			/* translators: %s: the program's email address. */
+			$reason = sprintf( __( 'You cannot book a call with your mentor here yet. If you have a question, write to %s.', 'wpcredits-program-manager' ), WPCPM_Student_Registration_Form::CONTACT );
+			echo WPCPM_Student_Registration_Form::link_contact( WPCPM_UI::list_empty( $reason ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
+		} elseif ( '' !== $reason ) {
 			echo WPCPM_UI::list_empty( $reason ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
 		} elseif ( $mentor instanceof WP_User ) {
 			if ( ! $own && $can_manage ) {
@@ -338,6 +343,12 @@ class WPCPM_Call_Calendar {
 			}
 		}
 		self::close_student( $student, $own, $can_manage, $events );
+		$body = (string) ob_get_clean();
+		if ( '</section>' === trim( $body ) ) {
+			return;
+		}
+		echo '<section class="wpcpm-ui-block wpcpm-calls wpcpm-calls--parts" id="' . esc_attr( self::ANCHOR ) . '">';
+		echo WPCPM_UI::heading( __( 'My mentor call', 'wpcredits-program-manager' ), 'h3' ) . $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text; the body is escaped where it is drawn above.
 	}
 
 	/**
@@ -1635,7 +1646,8 @@ class WPCPM_Call_Calendar {
 	}
 
 	/**
-	 * A call's cancel control on the shared parts: quiet red button with a unique nonce (no id attribute).
+	 * A call's cancel control on the shared parts: who gets an email, then a quiet red button with a unique nonce (no
+	 * id attribute).
 	 *
 	 * @param WP_Post $call    The call or session.
 	 * @param array   $facts   From `WPCPM_Mentor_Calls::details()`.
@@ -1650,6 +1662,7 @@ class WPCPM_Call_Calendar {
 			. WPCPM_UI::nonce( WPCPM_Mentor_Calls::ACTION_CANCEL . '_' . $call->ID )
 			. '<input type="hidden" name="action" value="' . esc_attr( WPCPM_Mentor_Calls::ACTION_CANCEL ) . '" />'
 			. sprintf( '<input type="hidden" name="call" value="%d" />', (int) $call->ID )
+			. WPCPM_UI::intro( WPCPM_Mentor_Calls::cancel_line( $call, $facts ) )
 			. WPCPM_UI::button(
 				array(
 					'label'   => __( 'Cancel', 'wpcredits-program-manager' ),

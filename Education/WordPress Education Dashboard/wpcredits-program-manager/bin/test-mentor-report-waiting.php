@@ -8,8 +8,8 @@
  *   (a negative count too) is ending, else ok. The same table runs through `assets/js/triage.js` (bin/js/triage-group.js),
  *   with the server's group and without it, and through the one rule the server and the script share at each boundary.
  * - `triage_facts()` and `triage_data()` hand the script the notes, the age of the newest note and the days left.
- * - `waiting_items()`: Waiting for you (the students who need a call, the quiet students, availability not
- *   published), Good to know (the calls and sessions of the next 7 days, the students ending soon); the mentor's own
+ * - `waiting_items()`: Waiting for you (the questions students sent, the students who need a call, the quiet
+ *   students, availability not published), Good to know (the calls and sessions of the next 7 days, the students ending soon); the mentor's own
  *   card waits on every row, anybody else's only on the quiet student's button; `waiting_by_view()` counts them.
  * - `WPCPM_Student_Flags::quiet_line()` and `said_line()` are what `mentee_line()` prints, drawn alone.
  *
@@ -198,6 +198,10 @@ class WPCPM_Mentor_Notes {
 	}
 	public static function count_notes( $record, $audience ) { return count( self::get_notes( $record, $audience ) ); }
 }
+/** The questions sent from Need help?: how many wait, by record. */
+class WPCPM_Student_Questions {
+	public static function waiting_count( $record ) { return (int) ( $GLOBALS['waiting'][ $record ] ?? 0 ); }
+}
 class WP_User {
 	public $ID = 0, $user_email = '', $user_registered = '', $display_name = '', $user_login = '', $roles = array(), $caps = array();
 	public function __construct( $id, $email, $name, $caps ) { $this->ID = $id; $this->user_email = $email; $this->display_name = $name; $this->user_login = $name; $this->caps = $caps; }
@@ -316,6 +320,7 @@ function the_page() {
 	$GLOBALS['filters']  = array();
 	$GLOBALS['settings'] = array( 'student_flags_mode' => 'on', 'student_quiet_days' => 14 );
 	$GLOBALS['published'] = array();
+	$GLOBALS['waiting']  = array();
 	$GLOBALS['uid']      = 100;
 	WPCPM_Mentors_Dashboard::forget();
 
@@ -526,6 +531,36 @@ ck( 'a mentor with notes, quiet for 40 days, is told how long ago the last one w
 } )(), 'Example Student Two / Last note 40 days ago.' );
 ck( 'the past student, quiet as they are, has no row', in_array( 'Example Past Student', col( $rows, 'title' ), true ), false );
 
+echo "\n=== A question a student sent ===\n";
+/** The rows of the question a student sent, as the page draws them for a reader. */
+function question_rows( $viewer_id ) {
+	return array_values( array_filter( rows_for( $viewer_id ), static function ( $row ) { return 0 === strpos( $row['key'], 'question-' ); } ) );
+}
+the_page();
+$GLOBALS['waiting'] = array( 'recEXAMPLE003' => 1, 'recEXAMPLE002' => 2, 'recEXAMPLE004' => 1 );
+$asked = question_rows( 100 );
+ck( 'each current student whose question waits has a row, first of all; the past student has none', array( col( $asked, 'title' ), array_slice( col( rows_for( 100 ), 'title' ), 0, 2 ) ), array( array( 'Example Student Two', 'Example Student Three' ), array( 'Example Student Two', 'Example Student Three' ) ) );
+ck( 'it says how many wait, and waits for the mentor', array( col( $asked, 'why' ), col( $asked, 'kind' ), col( $asked, 'tag' ), col( $asked, 'count' ) ), array( array( '2 questions wait for an answer.', '1 question waits for an answer.' ), array( 'waits', 'waits' ), array( 'Pending', 'Pending' ), array( 1, 1 ) ) );
+ck( 'and opens the student\'s card, where the question and its button are', array( $asked[1]['action'], $asked[1]['card'], $asked[1]['item'], $asked[1]['args'] ), array( 'Open the card', 'student', 'wpcpm-student-recEXAMPLE003', array( 'wpcpm_student' => 'recEXAMPLE003' ) ) );
+$GLOBALS['uid'] = 60;
+ck( 'an Administrator on the mentor\'s card reads it With the mentor, counted nowhere', array( col( question_rows( 60 ), 'kind' ), col( question_rows( 60 ), 'tag' ), col( question_rows( 60 ), 'count' ) ), array( array( 'neutral', 'neutral' ), array( 'With the mentor', 'With the mentor' ), array( 0, 0 ) ) );
+$GLOBALS['uid'] = 100;
+the_page();
+ck( 'with no question waiting there is no row', question_rows( 100 ), array() );
+
+echo "\n=== A new mentor ===\n";
+the_page();
+$GLOBALS['umeta'][100][ WPCPM_Mentors_Sync::META_MENTEES ] = array();
+$GLOBALS['mentor_calls'][100] = array();
+$GLOBALS['sessions'][100]     = array();
+$new = rows_for( 100 );
+ck( 'whose hours are not set reads that no student can book them yet, with the way to set the hours', array( col( $new, 'title' ), col( $new, 'why' ), col( $new, 'action' ), col( $new, 'card' ), col( $new, 'kind' ) ), array( array( 'Your availability is not published' ), array( 'No availability set, so students can\'t book & call yet.' ), array( 'Set your availability' ), array( 'availability' ), array( 'waits' ) ) );
+ck( 'so the Overview does not say that nothing waits', strpos( WPCPM_Report_Card_Frame::groups( 'mentor', $new ), 'Nothing waits for you.' ), false );
+$GLOBALS['published'][100] = true;
+ck( 'and once the hours are set nothing waits', rows_for( 100 ), array() );
+the_page();
+$rows = rows_for( 100 );
+
 echo "\n=== Good to know ===\n";
 $known = array_values( array_filter( $rows, static function ( $r ) { return 'neutral' === $r['kind']; } ) );
 ck( 'the two calls, the session and the student ending, in that order; not the call in 9 days', col( $known, 'title' ), array( 'Example Student Two', 'Example Student Three', 'Group session', 'Example Student Three' ) );
@@ -534,7 +569,7 @@ ck( 'the call row gives the time as the diary does, in the diary\'s zone, and se
 ck( 'the session row reads the same way', array( $known[2]['why'], $known[2]['action'] ), array( 'Jan 18, 09:00 to 09:30', 'See the calls' ) );
 ck( 'the student ending says when, in the site\'s date format, and opens the card', array( $known[3]['why'], $known[3]['action'], $known[3]['card'], $known[3]['item'], $known[3]['args'] ), array( 'Ends on Feb 24, 2027.', 'Open the card', 'student', 'wpcpm-student-recEXAMPLE003', array( 'wpcpm_student' => 'recEXAMPLE003' ) ) );
 ck( 'the rows that wait come first, then Good to know', col( $rows, 'kind' ), array( 'waits', 'waits', 'waits', 'neutral', 'neutral', 'neutral', 'neutral' ) );
-ck( 'a mentor with no current students is told nothing about availability', ( function () {
+ck( 'a mentor whose students have all finished is told nothing about availability', ( function () {
 	the_page();
 	$GLOBALS['umeta'][100][ WPCPM_Mentors_Sync::META_MENTEES ] = array( array( 'record_id' => 'recEXAMPLE004', 'name' => 'Example Past Student', 'end' => '', 'is_past' => true ) );
 	return col( rows_for( 100 ), 'card' );

@@ -1905,6 +1905,8 @@ class WPCPM_Sponsor_Posts {
 				'context'   => (string) $post->post_title,
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
+				// `handle_publish()` sends nothing, and keeps the post from Jetpack's subscribers.
+				'says'      => __( 'Publish emails nobody.', 'wpcredits-program-manager' ),
 				'decisions' => array(
 					array(
 						'key'        => 'publish',

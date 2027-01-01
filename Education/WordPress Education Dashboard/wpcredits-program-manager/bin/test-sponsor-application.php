@@ -404,6 +404,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-tiers.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-page.php';
 require_once __DIR__ . '/stubs/scroll-regions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-application.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
 // The shared parts, which the Administrator Dashboard's decisions and details are drawn on alone since their old
 // branch left (Task 18b), with what they ask of WordPress.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
@@ -1202,7 +1203,8 @@ ck( 'the redirect carries a random id and nothing else', preg_match( '#^https://
 $_GET[ WPCPM_Sponsor_Application::QUERY_STASH ] = $sent['id'];
 $page = WPCPM_Sponsor_Application::render();
 ck( 'the confirmation names the reference and draws no form', array( false !== strpos( $page, $expected_reference ), strpos( $page, '<form' ) ), array( true, false ) );
-ck( 'and it speaks plainly: the reference sentence asks without Please, and no sentence on the page starts with it (1.123.59)', array( false !== strpos( $page, 'Quote it if you write to us about this application.' ), substr_count( $page, 'Please' ) ), array( true, 0 ) );
+ck( 'and it speaks plainly: the reference sentence asks without Please, and no sentence on the page starts with it (1.123.59)', array( false !== strpos( $page, 'If you have a question about your application, write to <a href="mailto:education@wordpressfoundation.org">education@wordpressfoundation.org</a> and give this reference.</p>' ), substr_count( $page, 'Please' ) ), array( true, 0 ) );
+ck( 'its wrapper says that the form is sent, so the stylesheet puts the page\'s instructions away', strpos( $page, '<div class="wpcpm-application is-sent">' ), 0 );
 // Read, not taken since 1.123.58 (FORM-06): within its thirty minutes a reload draws it again.
 ck( 'a reload of the thank-you within its 30 minutes draws the confirmation again, with the reference', array( WPCPM_Sponsor_Application::render() === $page, false !== strpos( $page, $expected_reference ) ), array( true, true ) );
 $GLOBALS['transients'] = array();
@@ -3630,6 +3632,10 @@ ck( 'Approve opens its own panel, as its Test sponsor box is a field today: the 
 	trim( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"]//label)' ) ),
 	0 === strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"]//button[@type="submit"]/@data-wpcpm-confirm)' ), 'Create a sponsor record with Status Approved and a site account for Parts Held Co, and email a password-set link to held@example.org?' ),
 ), array( array( 'primary: Approve the application', 'quiet: Cancel' ), 1, 1, 'Test sponsor: not listed publicly', true ) );
+ck( 'the buttons that act at once say over the row who is emailed: nobody', array(
+	trim( $u_x->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/p[@class="wpcpm-ui-intro"])' ) ),
+	trim( u_doc( $u_on['new'] )->evaluate( 'string(//div[@class="wpcpm-ui-decide"]/p[@class="wpcpm-ui-intro"])' ) ),
+), array( 'Reject as spam and Put back in the queue email nobody.', 'Reject as spam emails nobody.' ) );
 ck( 'the panels of Approve and Reject say what the press does and who is emailed, before the button', array(
 	strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-approve-panel"])' ), 'This creates the company\'s record, its account and a first offer in draft. The contact gets an email with a link to set a password.' ) !== false,
 	strpos( $u_x->evaluate( 'string(//div[@id="' . $u_area . '-reject-panel"])' ), 'The applicant gets a short email with no reason in it.' ) !== false,

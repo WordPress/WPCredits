@@ -1299,6 +1299,8 @@ final class WPCPM_Mentor_Applications_View {
 			);
 		}
 
+		$says = self::hint( $row );
+
 		if ( array() !== $decisions ) {
 			$id    = 'wpcpm-mentor-application-' . $row['id'];
 			$drawn = WPCPM_UI::decide(
@@ -1307,17 +1309,14 @@ final class WPCPM_Mentor_Applications_View {
 					'level'     => 'h2',
 					'side'      => 'front',
 					'context'   => $row['name'],
+					'says'      => $says,
 					'decisions' => $decisions,
 				)
 			);
 
 			echo $drawn; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide().
-		}
-
-		$hint = self::hint( $row );
-
-		if ( '' !== $hint ) {
-			echo WPCPM_UI::intro( $hint, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		} elseif ( '' !== $says ) {
+			echo WPCPM_UI::intro( $says, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
 		return $id;
@@ -1424,7 +1423,7 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
-	 * What the decisions do, or what happens with none, in a line under them.
+	 * What the decisions do, in a line over them, or what happens with none.
 	 *
 	 * @param array $row A row of `read()`.
 	 * @return string '' for nothing to say.

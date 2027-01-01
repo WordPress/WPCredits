@@ -419,6 +419,7 @@ echo "\n== Its agreement ==\n";
 $html = company_page( $harbor, 'agreement' );
 $file = form( $html, WPCPM_Sponsor_Agreement::ACTION_ON_FILE );
 ck( 'nothing on file, in words, and the form that records one', array( has( words( part( $html, 'wpcpm-sponsor-agreement' ) ), 'Nothing on file' ), null !== $file ? $file['buttons'] : null ), array( true, array( 'Record it as on file' ) ) );
+ck( 'that nobody is emailed stands over Record it as on file, once', array( strpos( $html, 'It is in force at once. Nobody is emailed.' ) < strpos( $html, 'Record it as on file' ), substr_count( $html, 'It is in force at once. Nobody is emailed.' ) ), array( true, 1 ) );
 $out = follow( $file, array( WPCPM_Sponsor_Agreement::FIELD_DRIVE => 'https://elsewhere.test/a?b=%20c', 'wpcpm_sponsor_agr_signed_on' => '2026-09-01' ) );
 ck( 'a link that is not the Drive\'s is refused there, and both boxes keep what was typed', array( $out['to'], has( $out['said'], 'messages' ), box( $out['html'], 'wpcpm-agreement-drive' ), box( $out['html'], 'wpcpm-agreement-signed' ) ), array( at( $harbor, 'sponsor-agreement' ), false, 'https://elsewhere.test/a?b=%20c', '2026-09-01' ) );
 $out = follow( $file, array( WPCPM_Sponsor_Agreement::FIELD_DRIVE => 'https://drive.google.com/file/d/abc%20d/view', 'wpcpm_sponsor_agr_signed_on' => '2026-09-01' ) );
@@ -433,6 +434,9 @@ $out = follow( $take, array( WPCPM_Sponsor_Agreement::FIELD_NOTE => 'The company
 ck( 'a real one takes it out of force', array( $out['to'], WPCPM_Sponsor_Agreement::summary( $harbor )['state'] ), array( at( $harbor, 'sponsor-agreement' ), WPCPM_Sponsor_Agreement::SUMMARY_REVOKED ) );
 $back = form( $out['html'], WPCPM_Sponsor_Agreement::ACTION_REINSTATE );
 ck( 'and Reinstate is offered, which asks', array( null !== $back ? $back['buttons'] : null, form( $out['html'], WPCPM_Sponsor_Agreement::ACTION_REVOKE ) ), array( array( 'Reinstate' ), null ) );
+$said_back = 'It is in force again from the press. Everybody at the company is emailed.';
+$part_back = part( $out['html'], 'wpcpm-sponsor-agreement' );
+ck( 'and who is emailed stands over it, once', array( strpos( $part_back, $said_back ) < strpos( $part_back, '>Reinstate' ), substr_count( $part_back, $said_back ) ), array( true, 1 ) );
 $out = follow( $back );
 ck( 'and brings it back', array( $out['to'], WPCPM_Sponsor_Agreement::summary( $harbor )['state'], has( $out['said'], 'messages' ) ), array( at( $harbor, 'sponsor-agreement' ), WPCPM_Sponsor_Agreement::SUMMARY_ON_FILE, false ) );
 $own = (int) WPCPM_Sponsor_Agreement::summary( $harbor )['agreement_id'];
@@ -505,7 +509,21 @@ ck( 'the texts stand side by side, in one row', array( count( $boxes ) > 1, arra
 $again = form( $alone, WPCPM_Sponsor_Report_Screen::ACTION_REGENERATE );
 ck( 'Regenerate says and asks about the text below it', array( has( words( $alone ), 'The saved text is kept.' ), null !== $again && has( $again['asks'], 'words typed below and not saved are not' ) ), array( true, true ) );
 $last = words( strstr( $alone, 'id="wpcpm-sreport-final"' ) );
-ck( 'Mark final says before the press who can read the report, where, and who is emailed', array( has( $last, 'every account of Partner Example can read this report on the Sponsor Dashboard' ), has( $last, 'Nobody is emailed.' ), has( $last, 'cannot be changed until you reopen it' ) ), array( true, true, true ) );
+ck( 'Mark final says before the press who can read the report, where, and who is emailed', array( has( $last, 'every account of Partner Example can read this report on the Sponsor Dashboard' ), has( $last, 'The site emails nobody' ), has( $last, 'cannot be changed until you reopen the report' ) ), array( true, true, true ) );
+/** What stands directly over the button with these words, inside its form: the paragraph of the step (1 January 2027). */
+$over_button = static function ( $html, $said ) {
+	foreach ( dom( $html )->query( '//button' ) as $one ) {
+		if ( $said === trim( $one->textContent ) ) {
+			$row  = $one->parentNode;
+			$over = $row->previousSibling;
+
+			return array( null !== $over && 'p' === $over->nodeName ? trim( $over->textContent ) : '', trim( $row->textContent ) );
+		}
+	}
+
+	return array( '', '' );
+};
+ck( 'over the button, not beside it: that the site emails nobody, so the Administrator writes to the company', $over_button( $alone, 'Mark final' ), array( 'The site emails nobody, so write to the company yourself once they can read it. The text and the figures cannot be changed until you reopen the report.', 'Mark final' ) );
 ck( 'and that a company with no account has nobody to read it yet', has( $last, 'The company has no account yet' ) );
 /** The kind of the button with these words: its class after `wpcpm-btn--`, '' for the primary one. */
 function kind_of( $html, $said ) {
@@ -531,6 +549,7 @@ ck( 'Attach the PDF with no file is refused there', array( $out['to'], $out['sai
 $out = follow( form( drawn( $at ), WPCPM_Sponsor_Report_Screen::ACTION_FINAL ) );
 ck( 'Mark final comes back to it', array( $out['to'], $out['said'], $report ? WPCPM_Sponsor_Report::state( get_post( $report ) ) : '' ), array( $at, trim( WPCPM_Sponsor_Report_Screen::messages()['sreport-final'][1] ), 'final' ) );
 $finished = $out['html'];
+ck( 'over Reopen, not beside it: what it takes away, and that nobody is emailed', $over_button( $finished, 'Reopen' ), array( 'Reopened, the report is a draft again: the sponsor no longer sees it, and its text and figures can change. Nobody is emailed.', 'Reopen' ) );
 ck( 'the texts of a final one stand side by side too, and its figures are one line', array( dom( part( $finished, 'wpcpm-sreport-editor' ) )->query( '//*[contains(concat( " ", @class, " " )," wpcpm-ui-fields ")]//h3[starts-with(@id,"wpcpm-sreport-text-")]' )->length, open_folds( $finished, 'wpcpm-sreport-editor' ), count( folds_of( $finished, 'wpcpm-sreport-editor' ) ) ), array( count( $boxes ), array(), 1 ) );
 ck( 'a final report has no box to type in, its words are read, and it can be reopened', array( form( $out['html'], WPCPM_Sponsor_Report_Screen::ACTION_SAVE ), has( words( $out['html'] ), 'A good year & 50% more' ), form( $out['html'], WPCPM_Sponsor_Report_Screen::ACTION_FINAL ) ), array( null, true, null ) );
 $out = follow( form( $out['html'], WPCPM_Sponsor_Report_Screen::ACTION_REOPEN ) );

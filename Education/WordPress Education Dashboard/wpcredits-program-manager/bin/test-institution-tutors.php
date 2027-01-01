@@ -479,6 +479,12 @@ ck( 'a Remove control on each, asking the sentence of the brief', array(
 	substr_count( $rep, 'name="action" value="wpcpm_institution_tutor_remove"' ),
 	has( $rep, 'data-wpcpm-confirm="Remove Zofia Zielinska from the tutors? Their account, if they have one, stays until you remove it above."' ),
 ), array( 2, true ) );
+$name_only = '<p class="wpcpm-ui-intro">Remove takes only the name off this list. A person who has an account keeps their access.</p>';
+ck( 'over the list and its Remove, what goes: the name and not the access; not where nothing can be removed', array(
+	has( $rep, 'id="wpcpm-tutors">Tutors</h4>' . $name_only . '<ul class="wpcpm-ui-list' ),
+	has( card( 50, $A ), $name_only ),
+	substr_count( card( 7, $A ), $name_only ),
+), array( true, false, 1 ) );
 ck( 'the remove form posts the address and carries a nonce keyed to the school', array( has( $rep, 'name="email" value="zofia@example.test"' ), has( $rep, 'value="nonce-wpcpm_institution_tutor_remove_' . $A . '"' ), has( $rep, 'name="record" value="' . $A . '"' ) ), array( true, true, true ) );
 ck( 'and an Add a tutor form: Name, Email, Add', array(
 	has( $rep, 'Add a tutor' ),

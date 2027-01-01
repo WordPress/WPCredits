@@ -617,6 +617,7 @@ final class WPCPM_Sponsor_Event_Queue {
 		$keep = __( 'Keep the event', 'wpcredits-program-manager' );
 
 		$decisions = array();
+		$says      = '';
 
 		if ( $approved && ! empty( $row['program'] ) ) {
 			$change = self::program_change_parts( $row, $zone );
@@ -663,6 +664,8 @@ final class WPCPM_Sponsor_Event_Queue {
 		} else {
 			// The store refuses the approval of an event its sponsor no longer offers, so none is drawn.
 			if ( (bool) $row['offered'] ) {
+				// Approve acts at once, so who it emails is said over the row (`handle_approve()`); the others say it in their panels.
+				$says        = __( 'Approve emails the sponsor\'s members.', 'wpcredits-program-manager' );
 				$decisions[] = array(
 					'key'        => 'approve',
 					'label'      => __( 'Approve', 'wpcredits-program-manager' ),
@@ -708,6 +711,7 @@ final class WPCPM_Sponsor_Event_Queue {
 				'context'   => (string) $row['title'],
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
+				'says'      => $says,
 				'decisions' => $decisions,
 			)
 		);

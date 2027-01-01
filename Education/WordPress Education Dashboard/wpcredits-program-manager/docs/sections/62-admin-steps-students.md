@@ -116,7 +116,7 @@ The student's access returns at once. No **Reopen** button means the student has
 3. Back on the card, press **Graduate** on the student's row.
 4. Choose the **Graduation date** and press **Graduate the student**.
 
-On that date the student gets the certificate email, with the mentor in copy.
+On that date the student gets the certificate email, with the mentor in copy. A student who got that email before does not get it again.
 
 **If it goes wrong:** The student has not finished? Press **Back to the track** on their card and tell them what is missing, because the site does not email them. Once they have finished, approve the quiz if you have not, and press **Graduate** on their card yourself. The site does not list them again. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
 

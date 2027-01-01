@@ -298,6 +298,25 @@ final class WPCPM_Student_Registration_Form {
 	}
 
 	/**
+	 * The program's public address as a link that starts an email, for the pages that say whom to write to.
+	 *
+	 * @return string HTML, escaped.
+	 */
+	public static function contact_link(): string {
+		return '<a href="mailto:' . esc_attr( self::CONTACT ) . '">' . esc_html( self::CONTACT ) . '</a>';
+	}
+
+	/**
+	 * Markup whose words hold the public address, with the address made a link.
+	 *
+	 * @param string $html Escaped markup.
+	 * @return string
+	 */
+	public static function link_contact( string $html ): string {
+		return str_replace( esc_html( self::CONTACT ), self::contact_link(), $html );
+	}
+
+	/**
 	 * The form's page address, while it is published.
 	 *
 	 * @return string
@@ -1361,7 +1380,10 @@ final class WPCPM_Student_Registration_Form {
 
 		$title = '' !== $atts['title'] ? '<h2 class="wpcpm-application__title">' . esc_html( $atts['title'] ) . '</h2>' : '';
 
-		return '<div class="wpcpm-application">' . $title . $body . '</div>';
+		// Once the form is sent the page's instructions for filling it in are put away (application.css).
+		$sent = in_array( $outcome, array( 'sent', 'check-email', 'confirmed' ), true ) ? ' is-sent' : '';
+
+		return '<div class="wpcpm-application' . $sent . '">' . $title . $body . '</div>';
 	}
 
 	/**
@@ -1444,6 +1466,7 @@ final class WPCPM_Student_Registration_Form {
 	 * One sentence in the thank-you's place, in one heading, and the Team Matcher's line under it when its page is
 	 * published. Once the address is confirmed the student has nothing left to do here, so a last line leads to the
 	 * steps for joining Slack; before that the one next step is the email, and the line would only stand in its way.
+	 * Whom to write to is said every time.
 	 *
 	 * @param string $sentence What to say.
 	 * @param bool   $join     Whether to say how to join Slack.
@@ -1458,7 +1481,7 @@ final class WPCPM_Student_Registration_Form {
 			echo '<p>' . sprintf(
 				/* translators: %s: the program's email address, as a link. */
 				esc_html__( 'No email? Look in your spam folder. If nothing is there, write to %s.', 'wpcredits-program-manager' ),
-				'<a href="mailto:' . esc_attr( self::CONTACT ) . '">' . esc_html( self::CONTACT ) . '</a>'
+				self::contact_link() // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in contact_link().
 			) . '</p>';
 		}
 
@@ -1480,6 +1503,14 @@ final class WPCPM_Student_Registration_Form {
 				/* translators: %s: a link to the steps for joining Slack, reading "how to join us on Slack". */
 				esc_html__( 'To ask questions and meet the community, see %s. You need a free WordPress.org account first.', 'wpcredits-program-manager' ),
 				'<a href="' . esc_url( $slack['url'] ) . '">' . esc_html__( 'how to join us on Slack', 'wpcredits-program-manager' ) . '</a>'
+			) . '</p>';
+		}
+
+		if ( ! $check ) {
+			echo '<p>' . sprintf(
+				/* translators: %s: the program's email address, as a link. */
+				esc_html__( 'If you have a question about your registration, write to %s.', 'wpcredits-program-manager' ),
+				self::contact_link() // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in contact_link().
 			) . '</p>';
 		}
 

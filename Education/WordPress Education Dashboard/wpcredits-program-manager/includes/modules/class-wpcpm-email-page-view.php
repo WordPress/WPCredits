@@ -525,7 +525,7 @@ final class WPCPM_Email_Page_View {
 	}
 
 	/**
-	 * The form: the boxes, then Save and the way out. Save is its only button, so Enter in Subject presses it. The signature
+	 * The form: the boxes, what Save does, then Save and the way out. Save is its only button, so Enter in Subject presses it. The signature
 	 * and footer has one box.
 	 *
 	 * @param string   $id    The email.
@@ -538,7 +538,7 @@ final class WPCPM_Email_Page_View {
 		$edit   = WPCPM_Mail_Templates::edit( $id );
 		$typed  = self::typed( $id, $edit, $ships );
 		$says   = ( $footer ? __( 'It counts for every email from the next one on. Saving sends nothing.', 'wpcredits-program-manager' ) : __( 'It counts from the next email on. Saving sends nothing.', 'wpcredits-program-manager' ) )
-			. ' ' . __( 'Once you change the original words, everybody gets yours as you wrote them, whatever language they read.', 'wpcredits-program-manager' );
+			. ' ' . __( 'Once you change the original words, their translations stop: everybody gets your text as you wrote it, whatever language they read.', 'wpcredits-program-manager' );
 		$boxes  = $footer
 			? self::body_box( $ships['label'], 5, $typed['body'] )
 			: self::subject_box( $typed['subject'] ) . self::body_box( __( 'Body', 'wpcredits-program-manager' ), 18, $typed['body'] );
@@ -578,7 +578,7 @@ final class WPCPM_Email_Page_View {
 		);
 
 		echo $boxes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in still() and in WPCPM_UI::field().
-		echo WPCPM_UI::actions( array( $save, $leave ), $says ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions().
+		echo WPCPM_UI::intro( $says ) . WPCPM_UI::actions( array( $save, $leave ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		echo '</form>' . WPCPM_UI::card_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 	}
 

@@ -1642,6 +1642,26 @@ class WPCPM_Mentor_Calls {
 	}
 
 	/**
+	 * Who gets an email when a student leaves a session or is taken off it, for the line above the button: `notify_left()`
+	 * writes to that student and to nobody else, so the line says that the mentor is not told.
+	 *
+	 * @param WP_Post $call    Session post.
+	 * @param bool    $by_them Whether the student reads it, over their own button; else the Administrator who takes them off.
+	 * @return string One sentence.
+	 */
+	public static function leave_line( WP_Post $call, bool $by_them = true ): string {
+		if ( ! $by_them ) {
+			return self::mail_enabled( $call )
+				? __( 'Only the student gets an email when you take them off.', 'wpcredits-program-manager' )
+				: __( 'Nobody gets an email when you take them off.', 'wpcredits-program-manager' );
+		}
+
+		return self::mail_enabled( $call )
+			? __( 'Only you get an email when you leave.', 'wpcredits-program-manager' )
+			: __( 'Nobody gets an email when you leave.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * Tell one student their place on a session is released.
 	 *
 	 * Only them: the session goes ahead for everybody else, so telling the rest that somebody left
@@ -2045,6 +2065,49 @@ class WPCPM_Mentor_Calls {
 		}
 
 		return $people;
+	}
+
+	/**
+	 * Who gets an email when the reader cancels a call, for the line above its button: the people
+	 * `notify_cancelled()` writes to, read from the same list. A session nobody joined yet says
+	 * the same as one with students on it, since somebody may join while the page is open.
+	 *
+	 * @param WP_Post $call  Call post.
+	 * @param array   $facts From `details()`.
+	 * @return string One sentence.
+	 */
+	public static function cancel_line( WP_Post $call, array $facts ): string {
+		$mailed  = self::mail_enabled( $call );
+		$mentor  = false;
+		$student = $mailed && ! empty( $facts['is_group'] );
+
+		foreach ( $mailed ? self::recipients( $facts ) : array() as $person ) {
+			if ( get_current_user_id() === (int) $person->ID ) {
+				continue;
+			}
+
+			if ( (int) $person->ID === (int) $facts['mentor_id'] ) {
+				$mentor = true;
+			} else {
+				$student = true;
+			}
+		}
+
+		if ( $student && ! empty( $facts['is_group'] ) ) {
+			return $mentor
+				? __( 'The mentor and everybody who joined get an email when you cancel.', 'wpcredits-program-manager' )
+				: __( 'Everybody who joined gets an email when you cancel.', 'wpcredits-program-manager' );
+		}
+
+		if ( $student ) {
+			return $mentor
+				? __( 'The mentor and the student get an email when you cancel.', 'wpcredits-program-manager' )
+				: __( 'The student gets an email when you cancel.', 'wpcredits-program-manager' );
+		}
+
+		return $mentor
+			? __( 'The mentor gets an email when you cancel.', 'wpcredits-program-manager' )
+			: __( 'Nobody gets an email when you cancel.', 'wpcredits-program-manager' );
 	}
 
 	/**

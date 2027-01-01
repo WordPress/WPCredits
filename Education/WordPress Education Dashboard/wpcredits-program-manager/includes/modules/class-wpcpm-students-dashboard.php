@@ -423,12 +423,35 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * What the card says while no mentor is assigned, unescaped.
+	 * What the card says while no mentor is assigned, unescaped. It does not promise a mentor.
 	 *
+	 * @param bool $here Whether it stands on My mentor itself, which is then not named as another page.
 	 * @return string
 	 */
-	public static function no_mentor_sentence(): string {
-		return __( 'No mentor is assigned to you yet. An Administrator will introduce you to one.', 'wpcredits-program-manager' );
+	public static function no_mentor_sentence( bool $here = false ): string {
+		if ( $here ) {
+			return sprintf(
+				/* translators: %s: the program's email address. */
+				__( 'No mentor is assigned to you yet. If an Administrator assigns you one, you see who it is here. To ask about a mentor, write to %s.', 'wpcredits-program-manager' ),
+				WPCPM_Student_Registration_Form::CONTACT
+			);
+		}
+
+		return sprintf(
+			/* translators: %s: the program's email address. */
+			__( 'No mentor is assigned to you yet. If an Administrator assigns you one, you see who it is under My mentor. To ask about a mentor, write to %s.', 'wpcredits-program-manager' ),
+			WPCPM_Student_Registration_Form::CONTACT
+		);
+	}
+
+	/**
+	 * Whether a mentor's contact card names nobody.
+	 *
+	 * @param array $mentor The card, as `WPCPM_Students_Sync::get_mentor()` reads it.
+	 * @return bool
+	 */
+	private static function names_nobody( array $mentor ): bool {
+		return empty( $mentor['name'] ) && empty( $mentor['username'] );
 	}
 
 	/**
@@ -1247,13 +1270,14 @@ class WPCPM_Students_Dashboard {
 		}
 
 		$names = self::view_names();
+		$lede  = self::VIEW_MENTOR === $view && self::names_nobody( WPCPM_Students_Sync::get_mentor( $student->ID ) ) ? '' : self::view_lede( $view );
 
 		$markup = WPCPM_Report_Card_Frame::head(
 			array(
 				'frame_page' => self::FRAME_PAGE,
 				'page_title' => self::title(),
 				'title_html' => esc_html( self::VIEW_TOOLS === $view ? WPCPM_Resources::title() : ( $names[ $view ][0] ?? '' ) ),
-				'lede'       => self::view_lede( $view ),
+				'lede'       => $lede,
 				'viewing'    => $viewing,
 			)
 		);
@@ -2783,12 +2807,10 @@ class WPCPM_Students_Dashboard {
 			echo '<h3 class="wpcpm-student-mentor__heading">' . esc_html__( 'My mentor', 'wpcredits-program-manager' ) . '</h3>';
 		}
 
-		// Parenthesized deliberately. PHP binds `&&` tighter than `||`, so this already
-		// meant "no mentor at all, or one with neither a name nor a handle" - but a reader
-		// has to know the precedence table to be sure, and a later edit that adds a third
-		// clause would change the meaning silently.
-		if ( empty( $mentor ) || ( empty( $mentor['name'] ) && empty( $mentor['username'] ) ) ) {
-			echo self::program_parts() ? WPCPM_UI::list_empty( self::no_mentor_sentence() ) : '<p class="wpcpm-student-mentor__empty">' . esc_html( self::no_mentor_sentence() ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both branches escape their text.
+		if ( self::names_nobody( $mentor ) ) {
+			$said = self::no_mentor_sentence( true );
+
+			echo self::program_parts() ? WPCPM_Student_Registration_Form::link_contact( WPCPM_UI::list_empty( $said ) ) : '<p class="wpcpm-student-mentor__empty">' . esc_html( $said ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both branches escape their text.
 			echo '</section>';
 
 			return;

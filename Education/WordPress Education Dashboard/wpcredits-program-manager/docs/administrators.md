@@ -246,7 +246,7 @@ The school is not emailed.
 ### Handle a school's request
 
 1. On **Overview**, press **Review** on **Requests from institutions**. The one that has waited longest is open. For another, press its name.
-2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The school is emailed.
+2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The person who asked is emailed.
 3. For any other request, do what it asks, then press **Mark as handled**. The school is not emailed, so write to it yourself.
 4. A school's import is one line, such as *127 students to add*. Once every student in it has a mentor, press **Mark all 127 as handled**.
 
@@ -313,7 +313,7 @@ You get the email "Semester report drafted".
 4. Open **As it prints** to read the report as it was last saved.
 5. Press **Approve this report**, there or on **Write**.
 
-The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again.
+The school is emailed and can read the report. To change it later, press **Reopen for editing**, which hides it from the school until you approve it again. Nobody is emailed.
 
 To have a report before the site drafts it, choose **Semester reports**, then **Due for drafting**, and press **Draft now** beside the school.
 
@@ -439,7 +439,7 @@ The student's access returns at once. No **Reopen** button means the student has
 3. Back on the card, press **Graduate** on the student's row.
 4. Choose the **Graduation date** and press **Graduate the student**.
 
-On that date the student gets the certificate email, with the mentor in copy.
+On that date the student gets the certificate email, with the mentor in copy. A student who got that email before does not get it again.
 
 **If it goes wrong:** The student has not finished? Press **Back to the track** on their card and tell them what is missing, because the site does not email them. Once they have finished, approve the quiz if you have not, and press **Graduate** on their card yourself. The site does not list them again. No certificate code on the Student Report Card? A required answer or some hours are missing, or the track has no code yet.
 
@@ -607,7 +607,7 @@ To invite people again, choose **Invited** in step 3 and press **Resend invites*
 3. Back on the mentor's card, press **Make inactive**, write why and press **Make the mentor inactive**.
 4. Write to the mentor. The site does not.
 
-The mentor keeps the account and can no longer open the Mentor Report Card. To bring them back, press **Make active**.
+The mentor keeps the account and can no longer open the Mentor Report Card. To bring them back, press **Make active**. Nobody is emailed.
 
 For several mentors, select them in the list and press **Make inactive**. The next page shows how many current students each one has.
 
@@ -810,7 +810,7 @@ Nobody is emailed.
 4. Tick the Administrators to email, and type anybody else under **Other addresses**.
 5. Press **Save**.
 
-A student registration has no list. It goes to the Administrator of the school's country or region.
+A student registration has no list. It goes to the school's own Administrator, or, if it has none, to the one of its country or region. If there is neither, every Administrator gets it.
 
 ### Give a country or a region to an Administrator
 
@@ -826,7 +826,7 @@ New applications from that place go to that Administrator. **Partnerships** name
 1. On the Administrator Dashboard, choose **Emails**.
 2. Type part of its name under **Find an email**, press **Show**, and press the email's name.
 3. Press **Edit the text** and change the **Subject** or the **Body**. Keep the words in curly brackets, such as `{site_name}`: the site puts the real name or link there. **Placeholders**, beside the boxes, says what each one is.
-4. Press **Save**. Your words are sent from the next email on.
+4. Press **Save**. Your words are sent from the next email on. The translations of that email stop: everybody gets your text as you wrote it.
 5. Press **Send me a test**. The test goes to your own address and to nobody else.
 
 To go back to the original, open **The original text** at the end of the email's page and press **Restore the original**. This deletes your text.
@@ -836,7 +836,7 @@ To go back to the original, open **The original text** at the end of the email's
 ### Change the signature, footer or contact address
 
 1. On the Administrator Dashboard, choose **Emails**, then **Signature and footer**.
-2. For the words, press **Edit the text**, change them and press **Save**. Every email ends with them from the next one on.
+2. For the words, press **Edit the text**, change them and press **Save**. Every email ends with them from the next one on, in your words for everybody, whatever their language.
 3. For the address, press **Change the contact address**. It opens **Settings**, where you type the address under **Contact address in emails** and press **Save**.
 
 ### See what the site sent to someone
@@ -1878,7 +1878,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 | **To Administrators** | Who gets it | When |
 |---|---|---|
-| **New student registered** | The Administrator of the school's area, or all | A registration waits for a decision |
+| **New student registered** | The school's own Administrator, or its area's, or all | A registration waits for a decision |
 | **New student interest** | Administrators | The form passes the spam checks |
 | **Quiet students this week** | Each Administrator with quiet students | Mondays |
 | **New mentor application** | Administrators | The application passes the checks |

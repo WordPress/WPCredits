@@ -978,7 +978,10 @@ class WPCPM_Sponsor_Application {
 			? '<h2 class="wpcpm-application__title">' . esc_html( $atts['title'] ) . '</h2>'
 			: '';
 
-		return '<div class="wpcpm-application">' . $title . $body . '</div>';
+		// Once the form is sent the page's instructions for filling it in are put away (application.css).
+		$sent = in_array( $outcome, array( 'sent', 'sent-quiet' ), true ) ? ' is-sent' : '';
+
+		return '<div class="wpcpm-application' . $sent . '">' . $title . $body . '</div>';
 	}
 
 	/**
@@ -1136,12 +1139,11 @@ class WPCPM_Sponsor_Application {
 		if ( '' !== $reference ) {
 			printf(
 				'<p class="wpcpm-application__reference">%s</p>',
-				esc_html(
-					sprintf(
-						/* translators: %s: the application reference, e.g. SAPP-2026-0007. */
-						__( 'Your reference is %s. Quote it if you write to us about this application.', 'wpcredits-program-manager' ),
-						$reference
-					)
+				sprintf(
+					/* translators: 1: the application reference, e.g. SAPP-2026-0007, 2: the program's email address, as a link. */
+					esc_html__( 'Your reference is %1$s. If you have a question about your application, write to %2$s and give this reference.', 'wpcredits-program-manager' ),
+					esc_html( $reference ),
+					WPCPM_Student_Registration_Form::contact_link() // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in contact_link().
 				)
 			);
 		}
@@ -5657,11 +5659,33 @@ class WPCPM_Sponsor_Application {
 				'context'   => self::stored_name( $post ),
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
+				'says'      => self::decide_says( array_column( $decisions, 'key' ) ),
 				'decisions' => $decisions,
 			)
 		);
 
 		echo $area; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide(); the hidden inputs in decision()'s callable, the Test sponsor box in decision().
+	}
+
+	/**
+	 * Who gets an email from the buttons that act at once, printed over them: nobody, by each handler (`handle_spam()`,
+	 * `handle_reopen()`, `handle_purge()`). Approve, Ask a question and Reject say their own in their panels.
+	 *
+	 * @param string[] $keys The decisions drawn, by their keys in `decision()`.
+	 * @return string '' when none of them acts at once.
+	 */
+	private static function decide_says( array $keys ) {
+		$reopen = in_array( 'reopen', $keys, true );
+
+		if ( in_array( 'spam', $keys, true ) ) {
+			return $reopen ? __( 'Reject as spam and Put back in the queue email nobody.', 'wpcredits-program-manager' ) : __( 'Reject as spam emails nobody.', 'wpcredits-program-manager' );
+		}
+
+		if ( in_array( 'purge', $keys, true ) ) {
+			return $reopen ? __( 'Put back in the queue and Delete for good email nobody.', 'wpcredits-program-manager' ) : __( 'Delete for good emails nobody.', 'wpcredits-program-manager' );
+		}
+
+		return '';
 	}
 
 	/**

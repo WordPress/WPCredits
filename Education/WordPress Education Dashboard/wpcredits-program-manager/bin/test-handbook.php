@@ -2118,12 +2118,12 @@ ck( 'the lockup is asked for by height and keeps its proportions',
 // this suite already guards the card's copy the same way, and the alternative is no cover at all.
 $student_page_src = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
 
-// A student has no "Administrator" of their own: the empty mentor line says that an Administrator will
-// introduce a mentor, not "your Administrator" (which reads as the student's own, or a school's, admin).
-ck( 'the empty My mentor line says an Administrator will introduce one, and not "your Administrator"',
+// A student has no "Administrator" of their own: the empty mentor line says that an Administrator
+// assigns a mentor, not "your Administrator" (which reads as the student's own, or a school's, admin).
+ck( 'the empty My mentor line says that an Administrator assigns one, and not "your Administrator"',
     array(
-        false !== strpos( $student_page_src, 'No mentor is assigned to you yet. An Administrator will introduce you to one.' ),
-        false !== strpos( $student_page_src, 'Your Administrator will introduce you' ),
+        false !== strpos( $student_page_src, 'No mentor is assigned to you yet. If an Administrator assigns you one, ' ),
+        false !== strpos( $student_page_src, 'Your Administrator' ),
     ),
     array( true, false ) );
 
@@ -3233,6 +3233,14 @@ ck( 'the panel says where answers come from, and its footnote names the provider
     ),
     array( true, true, false, true, true, true ) );
 
+ck( 'and it says so above the box and the button, tied to the box: a phone\'s keyboard covers the foot of the panel',
+    array(
+        strpos( $panel, 'id="wpcpm-hb-panel-where"' ) < strpos( $panel, 'id="wpcpm-hb-panel-input"' ),
+        1 === preg_match( '/<input[^>]* id="wpcpm-hb-panel-input"[^>]* aria-describedby="wpcpm-hb-panel-where"/', $panel ),
+        substr_count( $panel, 'Do not type anything confidential.' ),
+    ),
+    array( true, true, 1 ) );
+
 set_providers( array() );
 ob_start();
 WPCPM_Handbook_Assistant::render_panel();
@@ -3287,6 +3295,14 @@ ck( 'and told the provider is not answering when one is set up and cannot answer
 
 set_providers( $google );
 $page_ready = WPCPM_Handbook_Assistant::render();
+ck( 'the page says where a question goes between its label and the box, before Ask, tied to the box, and once',
+    array(
+        strpos( $page_ready, '</label><p class="wpcpm-handbook__footnote" id="wpcpm-ask-where">Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.</p><div class="wpcpm-handbook__row">' ) > 0,
+        1 === preg_match( '/<input[^>]* id="wpcpm-ask"[^>]* aria-describedby="wpcpm-ask-where"/', $page_ready ),
+        substr_count( $page_ready, 'Do not type anything confidential.' ),
+    ),
+    array( true, true, 1 ) );
+ck( 'the side menu\'s box has a short line of its own, with the same provider', WPCPM_Handbook_Assistant::where_line(), 'Your question is sent to Google. Do not type anything confidential.' );
 ck( 'and with the provider ready, nothing about it, only the hint',
     array( false !== strpos( $page_ready, 'answers are the matching parts' ), false !== strpos( $page_ready, esc_html( $mentor_hint ) ), false !== strpos( $page_ready, 'are sent to Google to write the answer' ) ),
     array( false, true, true ) );

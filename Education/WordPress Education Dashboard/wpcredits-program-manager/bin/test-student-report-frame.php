@@ -306,6 +306,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-form.php';
+/** Nobody here waits for a decision on a registration, which has a suite of its own. */
+class WPCPM_Student_Registration {
+	public static function waits_since( $user ) { return null; }
+}
 
 $GLOBALS['users'][1]  = new WP_User( 1, 'Program Manager', array( 'administrator' ) );
 $GLOBALS['users'][30] = new WP_User( 30, 'Lu Example', array( 'wpcpm_student' ) );
@@ -408,7 +413,7 @@ $GLOBALS['tutor_on'] = true;
 $expect = array(
 	'program'   => array( 'ids' => array( 'course' ), 'in' => array( 'My hours' => false, 'Program row' => true, 'My programs</h3>' => true, 'Internship duration' => false, 'Earlier tracks' => false, '<!-- hours -->' => true ), 'lede' => 'Your programs, past and current, then the course or the hours on record and your profile.', 'title' => 'My programs' ),
 	'report'    => array( 'ids' => array( 'forms' ), 'in' => array( '<!-- report-form -->' => true, '<!-- feedback -->' => true ), 'lede' => 'The report form and the feedback forms.', 'title' => 'Report form' ),
-	'mentor'    => array( 'ids' => array( 'calls' ), 'in' => array( '<!-- calendar -->' => true, 'My mentor</h3>' => true, 'wpcpm-sevents' => false ), 'lede' => 'The mentor, then the calendar to book a call.', 'title' => 'My mentor' ),
+	'mentor'    => array( 'ids' => array( 'calls' ), 'in' => array( '<!-- calendar -->' => true, 'My mentor</h3>' => true, 'wpcpm-sevents' => false ), 'lede' => '', 'title' => 'My mentor' ),
 	'ai-mentor' => array( 'ids' => array( 'tutor' ), 'in' => array( '<!-- tutor -->' => true ), 'lede' => '', 'title' => 'AI Mentor' ),
 	'events'    => array( 'ids' => array(), 'in' => array( 'id="wpcpm-sevents"' => true, '<!-- calendar -->' => false ), 'lede' => 'Events the program\'s sponsors host for students.', 'title' => 'Events' ),
 	// Tools and resources (1.123.149), at the address the Tools view had: the student's rows, then the sponsors' offers.
@@ -434,6 +439,10 @@ $html = page( 30, false, array( 'wpcpm_view' => 'program' ) );
 ck( 'My programs draws the programs, then My course, then My profile',
 	array( has( $html, 'wpcpm-module--course' ), has( $html, '<!-- hours -->' ), has( $html, 'My profile</h3>' ), strpos( $html, 'My programs</h3>' ) < strpos( $html, 'wpcpm-module--course' ), strpos( $html, '<!-- hours -->' ) < strpos( $html, 'My profile</h3>' ) ),
 	array( true, true, true, true, true ) );
+$html = page( 30, false, array( 'wpcpm_view' => 'mentor' ) );
+$GLOBALS['mentor'] = array( 'name' => 'Example Mentor' );
+ck( 'and says so under its title while the student has a mentor; with none it does not', has( page( 30, false, array( 'wpcpm_view' => 'mentor' ) ), '<p class="wpcpm-head__lede">The mentor, then the calendar to book a call.</p>' ), true );
+unset( $GLOBALS['mentor'] );
 $html = page( 30, false, array( 'wpcpm_view' => 'mentor' ) );
 ck( 'My mentor draws the mentor card first and the calendar without the events list', array( strpos( $html, 'My mentor</h3>' ) < strpos( $html, '<!-- calendar -->' ), $GLOBALS['calendar'] ), array( true, array( array( 30, false ) ) ) );
 $html = page( 30, false, array( 'wpcpm_view' => 'events' ) );
@@ -699,10 +708,10 @@ wpcpm_check_report_card_viewing(
 		'sample_view'       => 'report',
 		'views'             => array( 'overview', 'program', 'report', 'mentor' ),
 		'pins'              => array(
-			'overview' => 'abb7771a8f79546c134112acb84de8a6',
+			'overview' => '12f78bdea0e9c0451947aa4de164c4c5',
 			'program'  => '603ee4380860800ee4ccdbabf0861c52',
 			'report'   => 'a8752327b5485ea75aef2d5518b52186',
-			'mentor'   => 'c8416cc8952307f3549eb9030febdd55',
+			'mentor'   => 'b179a65cfd1c15b3a569d0d155dedd5c',
 			'bare'     => '39015156ad54ebceb9057325bb70d3ae',
 			'choice'   => 'b042254642429a819093d2f2af698cba',
 		),

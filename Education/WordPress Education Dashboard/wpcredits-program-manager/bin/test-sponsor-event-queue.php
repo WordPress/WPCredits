@@ -3752,6 +3752,14 @@ ck(
 	array( true, true, true, true, true )
 );
 ck(
+	'over the row of an event that waits it says who Approve emails; where there is no Approve, or the event is approved, there is no such line',
+	static function () use ( $pc_x, $pc_area, $pc_w1, $pc_wp, $pc_a1 ) {
+		$says = static function ( $id ) use ( $pc_x, $pc_area ) { return trim( (string) $pc_x->evaluate( 'string(' . $pc_area( $id ) . '/p[@class="wpcpm-ui-intro"])' ) ); };
+		return array( $says( $pc_w1 ), $says( $pc_wp ), $says( $pc_a1 ) );
+	},
+	array( 'Approve emails the sponsor\'s members.', '', '' )
+);
+ck(
 	'on an approved event, the manager\'s own Join, the secondary (task V1, ruling 9), or Leave, red, asking today\'s question, is a decision at once in the event\'s one Decide area (Task 18d), nothing alone on a line between the event\'s text and the row; one Decide area per event, id wpcpm-decide-event-{ID}, headed "Decide" under the item\'s heading',
 	static function () use ( $pc_on, $pc_on2, $pc_x, $pc_ids, $pc_area, $pc_a1, $pc_pp, $pc_w1 ) {
 		$areas = array();

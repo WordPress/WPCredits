@@ -603,7 +603,9 @@ class WPCPM_Institution_Tutors {
 		if ( empty( $tutors ) ) {
 			echo WPCPM_UI::list_empty( self::empty_words() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part.
 		} else {
-			$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+			// The people's list above has a Remove too, and that one takes away an account's access.
+			$list = ( $can_change ? WPCPM_UI::intro( __( 'Remove takes only the name off this list. A person who has an account keeps their access.', 'wpcredits-program-manager' ) ) : '' )
+				. WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
 			foreach ( $tutors as $tutor ) {
 				$list .= WPCPM_UI::row(
@@ -615,7 +617,7 @@ class WPCPM_Institution_Tutors {
 				);
 			}
 
-			echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row() and remove_form_parts().
+			echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in remove_form_parts().
 		}
 
 		if ( $can_change ) {

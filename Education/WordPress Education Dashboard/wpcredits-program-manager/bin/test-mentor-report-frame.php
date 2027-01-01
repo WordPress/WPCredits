@@ -294,6 +294,7 @@ class WPCPM_Handbook_Assistant {
 	public static function is_available() { return true; }
 	public static function user_can_ask() { return true; }
 	public static function page_url() { return 'https://example.test/help/'; }
+	public static function where_line() { return $GLOBALS['ask_where'] ?? ''; }
 	public static function render_resources( $audience ) { return '<div class="wpcpm-resources">RESOURCES</div>'; }
 }
 class WPCPM_Updates {
@@ -494,6 +495,14 @@ ck(
 );
 ck( 'Availability is named exactly that, which the calendar\'s editor sentence points to', in_array( 'Availability', menu_labels( $out ), true ) );
 ck( 'the Ask box is in the menu, under Help', has( $out, 'class="wpcpm-frame__ask"' ) && strpos( $out, 'wpcpm-frame__ask"' ) > strpos( $out, 'wpcpm-frame-menu-help' ) );
+$GLOBALS['ask_where'] = 'Example line on where a question goes.';
+$asked                = page( 100 );
+unset( $GLOBALS['ask_where'] );
+ck( 'where a question goes is said above the Ask box, tied to it, and hidden with it where the menu is a strip of icons', array(
+	has( $asked, '<p class="wpcpm-frame__ask-note" id="wpcpm-frame-ask-note">Example line on where a question goes.</p><form class="wpcpm-frame__ask"' ),
+	has( $asked, 'aria-describedby="wpcpm-frame-ask-note"' ),
+	preg_match_all( '/\.wpcpm-frame__ask,\s+[^{}]*\.wpcpm-frame__ask-note \{ display: none; \}/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/dashboard-frame.css' ) ),
+), array( true, true, 2 ) );
 ck( 'the Ask box sends the mentor\'s guide along', has( $out, 'name="wpcpm_ask_for" value="mentor"' ) );
 $hrefs = menu_hrefs( $out );
 ck( 'the Overview goes to the bare page', $hrefs['Overview'], 'https://example.test/mentor/' );

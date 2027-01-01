@@ -2050,13 +2050,23 @@ class WPCPM_Group_Sessions {
 		$mentor    = WPCPM_Mentor_Calls::mentor_for_student( $student->ID );
 		$own       = $mentor instanceof WP_User ? (int) $mentor->ID : 0;
 		$elsewhere = false;
+		$told      = array();
 		foreach ( $sessions as $session ) {
 			if ( (int) get_post_meta( $session->ID, WPCPM_Mentor_Calls::META_MENTOR, true ) !== $own ) {
 				$elsewhere = true;
 			}
+			if ( ( $viewer_is_student || $can_manage ) && self::has_joined( $session->ID, $student->ID ) && (int) get_post_meta( $session->ID, WPCPM_Mentor_Calls::META_START, true ) > time() ) {
+				$told[] = WPCPM_Mentor_Calls::leave_line( $session, $viewer_is_student );
+			}
 		}
+		// With several sessions to leave, or to take the student off, who gets an email is said once above them all, as
+		// long as it is the same for each, and each button names the line; with one, it stands above its button.
+		$told_by = count( $told ) > 1 && 1 === count( array_unique( $told ) ) ? self::LIST_ID . '-told' : '';
 		echo '<section class="wpcpm-ui-block wpcpm-sessions wpcpm-sessions--student wpcpm-sessions--parts" id="' . esc_attr( self::LIST_ID ) . '">';
 		echo WPCPM_UI::heading( $elsewhere ? __( 'Group sessions', 'wpcredits-program-manager' ) : __( 'Group sessions with your mentor', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+		if ( '' !== $told_by ) {
+			echo WPCPM_UI::intro( $told[0], '', $told_by ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+		}
 		foreach ( self::grouped( $sessions ) as $group ) {
 			$first   = reset( $group['sessions'] );
 			$heading = null;
@@ -2101,11 +2111,11 @@ class WPCPM_Group_Sessions {
 				}
 				ob_start();
 				if ( $viewer_is_student ) {
-					self::render_student_actions( $session, $facts, $student, $joined, $started, $theirs );
+					self::render_student_actions( $session, $facts, $student, $joined, $started, $theirs, $told_by );
 				} elseif ( $joined ) {
 					echo WPCPM_UI::intro( __( 'They are on this session.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
 					if ( $can_manage && ! $started ) {
-						self::render_leave_form( $session, $student, __( 'Take them off the session', 'wpcredits-program-manager' ), __( 'Take them off this session? Their place goes back.', 'wpcredits-program-manager' ) );
+						self::render_leave_form( $session, $student, __( 'Take them off the session', 'wpcredits-program-manager' ), __( 'Take them off this session? Their place goes back.', 'wpcredits-program-manager' ), '' === $told_by ? WPCPM_Mentor_Calls::leave_line( $session, false ) : '', $told_by );
 					}
 				}
 				$controls = (string) ob_get_clean();
@@ -2134,19 +2144,23 @@ class WPCPM_Group_Sessions {
 	 * @param string  $label    Button text.
 	 * @param string  $busy     Busy text.
 	 * @param string  $question Confirmation, when leaving.
+	 * @param string  $told     Who gets an email, said above the button; '' for no line.
+	 * @param string  $told_by  The id of a line elsewhere that says it, for the button to name.
 	 */
-	private static function student_action_parts( string $action, string $key, int $id, WP_User $student, string $label, string $busy, string $question = '' ): void {
+	private static function student_action_parts( string $action, string $key, int $id, WP_User $student, string $label, string $busy, string $question = '', string $told = '', string $told_by = '' ): void {
 		$form = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-wpcpm-once data-wpcpm-busy="' . esc_attr( $busy ) . '">'
 			. WPCPM_UI::nonce( $action )
 			. '<input type="hidden" name="action" value="' . esc_attr( $action ) . '" />'
 			. '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . (int) $id . '" />'
 			. '<input type="hidden" name="student" value="' . (int) $student->ID . '" />'
+			. ( '' !== $told ? WPCPM_UI::intro( $told ) : '' )
 			. WPCPM_UI::button(
 				array(
-					'label'   => $label,
-					'kind'    => '' !== $question ? 'quiet-danger' : 'secondary',
-					'confirm' => $question,
-					'side'    => 'front',
+					'label'       => $label,
+					'kind'        => '' !== $question ? 'quiet-danger' : 'secondary',
+					'confirm'     => $question,
+					'describedby' => $told_by,
+					'side'        => 'front',
 				)
 			) . '</form>';
 		echo WPCPM_UI::actions( array( $form ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts and escaped attributes above build the form.
@@ -2611,8 +2625,10 @@ class WPCPM_Group_Sessions {
 	 * @param bool    $started  Whether it has started.
 	 * @param bool    $may_join Whether it is their own mentor's, and so theirs to join: another
 	 *                          mentor's session is theirs to leave only (SESSIONS-7).
+	 * @param string  $told_by  The id of the line above the list that says who gets an email when they leave; '' when
+	 *                          it stands above the button.
 	 */
-	private static function render_student_actions( WP_Post $session, array $facts, WP_User $student, $joined, $started = false, $may_join = true ) {
+	private static function render_student_actions( WP_Post $session, array $facts, WP_User $student, $joined, $started = false, $may_join = true, $told_by = '' ) {
 		// Neither joining nor leaving a session under way is a thing anybody means to do, and the
 		// handlers refuse both (`session()`); the row says why the buttons are not there (1.108.1).
 		if ( $started ) {
@@ -2628,7 +2644,7 @@ class WPCPM_Group_Sessions {
 		}
 
 		if ( $joined ) {
-			self::render_leave_form( $session, $student, __( 'Leave the session', 'wpcredits-program-manager' ), __( 'Leave this session? Your place goes back.', 'wpcredits-program-manager' ) );
+			self::render_leave_form( $session, $student, __( 'Leave the session', 'wpcredits-program-manager' ), __( 'Leave this session? Your place goes back.', 'wpcredits-program-manager' ), '' === $told_by ? WPCPM_Mentor_Calls::leave_line( $session ) : '', $told_by );
 
 			return;
 		}
@@ -2681,10 +2697,12 @@ class WPCPM_Group_Sessions {
 	 * @param WP_User $student  The student it takes off.
 	 * @param string  $label    The button.
 	 * @param string  $question What the button asks before it posts.
+	 * @param string  $told     Who gets an email, said above the button on the shared parts; '' for no line.
+	 * @param string  $told_by  The id of a line elsewhere that says it, for the button on the shared parts to name.
 	 */
-	private static function render_leave_form( WP_Post $session, WP_User $student, $label, $question ) {
+	private static function render_leave_form( WP_Post $session, WP_User $student, $label, $question, $told = '', $told_by = '' ) {
 		if ( self::parts() ) {
-			self::student_action_parts( self::ACTION_LEAVE, 'session', $session->ID, $student, $label, __( 'Leaving…', 'wpcredits-program-manager' ), $question );
+			self::student_action_parts( self::ACTION_LEAVE, 'session', $session->ID, $student, $label, __( 'Leaving…', 'wpcredits-program-manager' ), $question, $told, $told_by );
 
 			return;
 		}
@@ -2892,6 +2910,7 @@ class WPCPM_Group_Sessions {
 		echo WPCPM_UI::nonce( WPCPM_Mentor_Calls::ACTION_CANCEL . '_' . $session->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by nonce().
 		printf( '<input type="hidden" name="action" value="%s" /><input type="hidden" name="call" value="%d" />', esc_attr( WPCPM_Mentor_Calls::ACTION_CANCEL ), (int) $session->ID );
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::intro( WPCPM_Mentor_Calls::cancel_line( $session, $facts ) );
 		echo WPCPM_UI::button(
 			array(
 				'label'   => __( 'Cancel the session', 'wpcredits-program-manager' ),
@@ -3130,6 +3149,7 @@ class WPCPM_Group_Sessions {
 				'id'    => 'wpcpm-session-note-' . $session->ID,
 				'name'  => 'note',
 				'label' => __( 'Note', 'wpcredits-program-manager' ),
+				'hint'  => WPCPM_Mentor_Notes::readers_line(),
 				'type'  => 'textarea',
 				'rows'  => 3,
 				'attrs' => array(

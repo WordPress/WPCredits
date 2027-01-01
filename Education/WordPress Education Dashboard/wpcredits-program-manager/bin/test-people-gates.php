@@ -670,6 +670,7 @@ ck( 'off: is_active_mentor( 68 ) is false: the record is not asked, and the acco
 
 $GLOBALS['umeta'][64]['wpcpm_mentor_active'] = '0';
 ck( 'off: is_active_mentor( 64 ) is false once the stamp is flagged 0', WPCPM_Mentors_Dashboard::is_active_mentor( 64 ), false );
+ck( 'off: and is a former mentor then, by the copies alone; a held role outranks the flag, and a student is none', array( WPCPM_Mentors_Dashboard::is_former_mentor( 64 ), WPCPM_Mentors_Dashboard::is_former_mentor( 62 ), WPCPM_Mentors_Dashboard::is_former_mentor( 52 ) ), array( true, false, false ) );
 unset( $GLOBALS['umeta'][64]['wpcpm_mentor_active'] );
 
 ck( 'off: is_active_mentor( 64 ) read no record', record_reads_since(), 0 );
@@ -859,6 +860,16 @@ ck( 'site: is_active_mentor( 64 ) is true although the stamp is flagged 0: the r
 unset( $GLOBALS['umeta'][64]['wpcpm_mentor_active'] );
 
 ck( 'site: is_active_mentor( 999 ) is false for an account that is not there', WPCPM_Mentors_Dashboard::is_active_mentor( 999 ), false );
+
+$former = array();
+
+foreach ( array( 52, 61, 62, 63, 64, 65, 68, 999 ) as $id ) {
+	if ( WPCPM_Mentors_Dashboard::is_former_mentor( $id ) ) {
+		$former[] = $id;
+	}
+}
+
+ck( 'site: a former mentor is an account whose own mentor record is inactive, and nobody else: not a student, not an active mentor, not a role given by hand', $former, array( 62, 65 ) );
 
 echo "=== A registrant is not a student ===\n";
 
@@ -1296,6 +1307,28 @@ gone( $one );
 record_reads_since();
 ck( '   and the enrollments are not read', array( page_words( 53 ), array_filter( $GLOBALS['pqueries'], static function ( $query ) { return isset( $query['post_type'] ) && WPCPM_Enrollments::POST_TYPE === $query['post_type']; } ) ), array( $no_card, array() ) );
 site( true );
+
+echo "=== The Mentor Report Card of an account that is no active mentor ===\n";
+
+foreach ( array( 'wp_enqueue_script', 'wp_script_is', 'wp_register_script', 'wp_localize_script', 'rest_url', 'esc_url_raw', 'wp_create_nonce' ) as $loader ) {
+	if ( ! function_exists( $loader ) ) {
+		eval( 'function ' . $loader . '() { return ""; }' );
+	}
+}
+
+/** What the Mentor Report Card says to an account, as one line of words. */
+function mentor_page_words( $id ) {
+	act_as( $id );
+	$words = trim( preg_replace( '/\s+/u', ' ', html_entity_decode( strip_tags( WPCPM_Mentors_Dashboard::render( array() ) ), ENT_QUOTES ) ) );
+	act_as( 0 );
+
+	return $words;
+}
+
+ck( 'a former mentor reads that the account is not active and whom to write to, whether the role is still held or not',
+	array( mentor_page_words( 65 ), mentor_page_words( 62 ) ),
+	array_fill( 0, 2, 'Your mentor account is not active. If you think this is wrong, write to education@wordpressfoundation.org.' ) );
+ck( 'an account that never mentored reads whose page this is', mentor_page_words( 52 ), 'This page is for program mentors. Your account does not hold the Mentor role.' );
 
 // ---- The loader line ---------------------------------------------------------------------------
 

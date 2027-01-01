@@ -92,8 +92,13 @@
 	display: none;
 }
 
-.wpcpm-frame__group > .wpcpm-frame__ask {
+.wpcpm-frame__group > .wpcpm-frame__ask,
+.wpcpm-frame__group > .wpcpm-frame__ask-note {
 	margin-bottom: 8px;
+}
+
+.wpcpm-frame__group > .wpcpm-frame__ask-note {
+	margin-top: 0;
 }
 
 /* A hairline over Help sets the help apart from the views and screens above it, as the one over Collapse
@@ -306,7 +311,8 @@
 	padding-inline: 12px;
 }
 
-.wpcpm-frame__context-sub {
+.wpcpm-frame__context-sub,
+.wpcpm-frame__ask-note {
 	color: var( --wpcpm-f-muted );
 	font-size: 13px;
 	line-height: 1.4;
@@ -527,7 +533,8 @@
 		width: 1px;
 	}
 
-	.wpcpm-frame__ask { display: none; }
+	.wpcpm-frame__ask,
+	.wpcpm-frame__ask-note { display: none; }
 	.wpcpm-frame__item.wpcpm-frame__ask-link { display: flex; }
 	.wpcpm-frame__menu-in { gap: 14px; padding-inline: 8px; }
 	.wpcpm-frame__context,
@@ -584,7 +591,8 @@
 
 @media ( min-width: 1101px ) {
 	.wpcpm-frame[data-folded] .wpcpm-frame__brand { padding-inline: 20px 0; }
-	.wpcpm-frame[data-folded] .wpcpm-frame__ask { display: none; }
+	.wpcpm-frame[data-folded] .wpcpm-frame__ask,
+	.wpcpm-frame[data-folded] .wpcpm-frame__ask-note { display: none; }
 	.wpcpm-frame[data-folded] .wpcpm-frame__item.wpcpm-frame__ask-link { display: flex; }
 	.wpcpm-frame[data-folded] .wpcpm-frame__menu-in { gap: 14px; padding-inline: 8px; }
 	.wpcpm-frame[data-folded] .wpcpm-frame__context,
