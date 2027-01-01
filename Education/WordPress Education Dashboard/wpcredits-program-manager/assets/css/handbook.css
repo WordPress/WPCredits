@@ -259,6 +259,12 @@
 	opacity: 0.75;
 }
 
+/* The line beside the owl is muted by its color, so the owl keeps its own. */
+.wpcpm-hb-panel__hint.wpcpm-greeting {
+	color: var( --wpc-ink-60, var( --wpcpm-ink-muted, #50575e ) );
+	opacity: 1;
+}
+
 .wpcpm-hb-panel__degraded {
 	font-style: italic;
 }

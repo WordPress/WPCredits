@@ -949,16 +949,16 @@ echo "\n-- what each level includes, opened under the question (1.123.24) ------
 // A program contributor asked for a tooltip or a link; the site's owner chose a section that opens
 // and closes. Its levels are the Partners page's own, which the theme (1.31.11) hands over through
 // `wpcpm_partner_levels`, so the form and the page can never say a level differently: the plugin
-// writes none of their words. Here they are the page's five, shortened where a lead runs long.
+// writes none of their words. Here they are five invented ones.
 
-/** The Partners page's five levels, lowest first, as the theme hands them over. */
+/** Five invented levels, lowest first, as the theme hands over the Partners page's own. */
 function partner_levels() {
 	return array(
-		array( 'name' => 'Friend', 'amount' => 'In-kind, through Five for the Future', 'lead' => 'For companies sponsoring mentors through Five for the Future.', 'items' => array( 'Company name on the partner page', 'Mention in the mentor feature', 'Acknowledgement in the annual partner thank you post' ) ),
-		array( 'name' => 'Supporter', 'amount' => '$5,000 a year', 'lead' => 'Everything in Friend, plus:', 'items' => array( 'Logo and description on the partner page', 'A badge for your own site', 'The annual program report' ) ),
-		array( 'name' => 'Backer', 'amount' => '$10,000 a year', 'lead' => 'Everything in Supporter, plus:', 'items' => array( 'Named for the part of the program you fund in program communications', 'A report covering that cost line' ) ),
-		array( 'name' => 'Champion', 'amount' => '$15,000 a year', 'lead' => 'Everything in Backer, plus:', 'items' => array( 'An invitation to the annual education partners session', 'A webinar or event co-hosted with the education program' ) ),
-		array( 'name' => 'Partner', 'amount' => 'From $30,000 a year', 'tag' => 'Funds a named program', 'lead' => 'Everything in Champion, plus a complete program funded end to end.', 'items' => array( 'Named as program partner on the program you fund', 'A report specific to that program' ) ),
+		array( 'name' => 'Example level one', 'amount' => 'Nothing to pay', 'lead' => 'The first example level.', 'items' => array( 'Example item one of level one', 'Example item two of level one', 'Example item three of level one' ) ),
+		array( 'name' => 'Example level two', 'amount' => '123 a year', 'lead' => 'Everything in Example level one, plus:', 'items' => array( 'Example item one of level two', 'Example item two of level two', 'Example item three of level two' ) ),
+		array( 'name' => 'Example level three', 'amount' => '456 a year', 'lead' => 'Everything in Example level two, plus:', 'items' => array( 'Example item one of level three', 'Example item two of level three' ) ),
+		array( 'name' => 'Example level four', 'amount' => '789 a year', 'lead' => 'Everything in Example level three, plus:', 'items' => array( 'Example item one of level four', 'Example item two of level four' ) ),
+		array( 'name' => 'Example level five', 'amount' => 'From 1011 a year', 'tag' => 'Example tag', 'lead' => 'Everything in Example level four, plus:', 'items' => array( 'Example item one of level five', 'Example item two of level five' ) ),
 	);
 }
 
@@ -1017,12 +1017,12 @@ ck( 'with the levels handed over, the question opens what each level includes: o
 	strpos( $levels_on, '</details>' ) < strpos( $levels_on, $tier_hint ),
 	substr_count( $levels_on, 'type="radio"' ),
 ), array( 1, true, false, true, true, 6 ) );
-ck( 'each level in the order handed over, its name in bold', $named[1], array( 'Friend', 'Supporter', 'Backer', 'Champion', 'Partner' ) );
+ck( 'each level in the order handed over, its name in bold', $named[1], array( 'Example level one', 'Example level two', 'Example level three', 'Example level four', 'Example level five' ) );
 // The levels' list takes no bullets, and Safari with VoiceOver reads a list styled so as no list at
 // all, so it says what it is (fix round 1 of 1.123.24).
 ck( 'the levels are a list a screen reader reads as one, under the summary', false !== strpos( $fold, '<summary>What each level includes</summary><ul class="wpcpm-field__levels-list" role="list"><li class="wpcpm-field__level">' ), true );
-ck( 'a level: its name, its amount, its lead line and its items as a list', false !== strpos( $fold, '<li class="wpcpm-field__level"><p class="wpcpm-field__level-name"><strong>Supporter</strong></p><p class="wpcpm-field__level-amount">$5,000 a year</p><p class="wpcpm-field__level-lead">Everything in Friend, plus:</p><ul class="wpcpm-field__level-items"><li>Logo and description on the partner page</li><li>A badge for your own site</li><li>The annual program report</li></ul></li>' ), true );
-ck( 'and a level with a tag shows it after the name, as the Partners page does, and no other level shows one', array( false !== strpos( $fold, '<strong>Partner</strong> <span class="wpcpm-field__level-tag">Funds a named program</span></p>' ), substr_count( $fold, 'wpcpm-field__level-tag' ) ), array( true, 1 ) );
+ck( 'a level: its name, its amount, its lead line and its items as a list', false !== strpos( $fold, '<li class="wpcpm-field__level"><p class="wpcpm-field__level-name"><strong>Example level two</strong></p><p class="wpcpm-field__level-amount">123 a year</p><p class="wpcpm-field__level-lead">Everything in Example level one, plus:</p><ul class="wpcpm-field__level-items"><li>Example item one of level two</li><li>Example item two of level two</li><li>Example item three of level two</li></ul></li>' ), true );
+ck( 'and a level with a tag shows it after the name, as the Partners page does, and no other level shows one', array( false !== strpos( $fold, '<strong>Example level five</strong> <span class="wpcpm-field__level-tag">Example tag</span></p>' ), substr_count( $fold, 'wpcpm-field__level-tag' ) ), array( true, 1 ) );
 ck( 'its last line compares the levels on the Partners page, at its levels, in a new tab a screen reader is told of', array(
 	false !== strpos( $fold, '</ul><p class="wpcpm-field__levels-compare">Compare <a href="https://example.test/partners/#levels"' . $new_tab . '>the levels on the Partners page' . $opens . '</a>.</p></details>' ),
 	trim( preg_replace( '/\s+/', ' ', strip_tags( str_replace( $opens, '', substr( $fold, (int) strpos( $fold, '<p class="wpcpm-field__levels-compare">' ) ) ) ) ) ),
@@ -1035,28 +1035,28 @@ ck( 'and the hint is its last sentence alone, with no link: the section holds th
 $skipped = level_question( array(
 	'not a level',
 	array( 'name' => 'No amount', 'lead' => 'Lead.', 'items' => array( 'One' ) ),
-	array( 'name' => 7, 'amount' => '$1', 'lead' => 'Lead.', 'items' => array( 'One' ) ),
-	array( 'name' => '   ', 'amount' => '$1', 'lead' => 'Lead.', 'items' => array( 'One' ) ),
-	array( 'name' => 'Lead not text', 'amount' => '$1', 'lead' => array( 'Lead.' ), 'items' => array( 'One' ) ),
-	array( 'name' => 'Items not a list', 'amount' => '$1', 'lead' => 'Lead.', 'items' => 'One' ),
-	array( 'name' => 'An item not text', 'amount' => '$1', 'lead' => 'Lead.', 'items' => array( 'One', 2 ) ),
-	array( 'name' => 'No items', 'amount' => '$1', 'lead' => 'Lead.' ),
-	array( 'name' => 'Kept', 'amount' => '$2', 'lead' => 'Lead.', 'items' => array( 'One' ), 'short' => '$2', 'tag' => array( 'not text' ) ),
-	array( 'name' => 'Kept too', 'amount' => '$3', 'lead' => 'Lead.', 'items' => array() ),
+	array( 'name' => 7, 'amount' => '1', 'lead' => 'Lead.', 'items' => array( 'One' ) ),
+	array( 'name' => '   ', 'amount' => '1', 'lead' => 'Lead.', 'items' => array( 'One' ) ),
+	array( 'name' => 'Lead not text', 'amount' => '1', 'lead' => array( 'Lead.' ), 'items' => array( 'One' ) ),
+	array( 'name' => 'Items not a list', 'amount' => '1', 'lead' => 'Lead.', 'items' => 'One' ),
+	array( 'name' => 'An item not text', 'amount' => '1', 'lead' => 'Lead.', 'items' => array( 'One', 2 ) ),
+	array( 'name' => 'No items', 'amount' => '1', 'lead' => 'Lead.' ),
+	array( 'name' => 'Kept', 'amount' => '2', 'lead' => 'Lead.', 'items' => array( 'One' ), 'short' => '2', 'tag' => array( 'not text' ) ),
+	array( 'name' => 'Kept too', 'amount' => '3', 'lead' => 'Lead.', 'items' => array() ),
 ) );
 preg_match_all( '#<p class="wpcpm-field__level-name"><strong>([^<]*)</strong>#', $skipped, $kept );
 ck( 'an entry that is not a well-formed level is skipped, the well-formed ones drawn in their order; a tag that is not text, and a key the form does not read, are not drawn; a level with no items has no list', array(
 	$kept[1],
 	substr_count( $skipped, 'wpcpm-field__level-tag' ),
-	strpos( $skipped, '$2</p><p class="wpcpm-field__level-amount">' ),
-	false !== strpos( $skipped, '<strong>Kept too</strong></p><p class="wpcpm-field__level-amount">$3</p><p class="wpcpm-field__level-lead">Lead.</p></li>' ),
+	strpos( $skipped, '2</p><p class="wpcpm-field__level-amount">' ),
+	false !== strpos( $skipped, '<strong>Kept too</strong></p><p class="wpcpm-field__level-amount">3</p><p class="wpcpm-field__level-lead">Lead.</p></li>' ),
 ), array( array( 'Kept', 'Kept too' ), 0, false, true ) );
 
 // Every word is the theme's, and still escaped: a level's text is never markup.
-$hostile = level_question( array( array( 'name' => '<b>Gold</b> & "Co"', 'amount' => '<i>$1</i>', 'tag' => '<script>alert(1)</script>', 'lead' => 'Lead <em>here</em>.', 'items' => array( '<a href="https://evil.example/">x</a>' ) ) ) );
+$hostile = level_question( array( array( 'name' => '<b>Gold</b> & "Co"', 'amount' => '<i>1</i>', 'tag' => '<script>alert(1)</script>', 'lead' => 'Lead <em>here</em>.', 'items' => array( '<a href="https://evil.example/">x</a>' ) ) ) );
 ck( 'HTML in a level\'s text is printed as text, in its name, its amount, its tag, its lead and its items', array(
 	false !== strpos( $hostile, '<strong>&lt;b&gt;Gold&lt;/b&gt; &amp; &quot;Co&quot;</strong> <span class="wpcpm-field__level-tag">&lt;script&gt;alert(1)&lt;/script&gt;</span>' ),
-	false !== strpos( $hostile, '<p class="wpcpm-field__level-amount">&lt;i&gt;$1&lt;/i&gt;</p><p class="wpcpm-field__level-lead">Lead &lt;em&gt;here&lt;/em&gt;.</p>' ),
+	false !== strpos( $hostile, '<p class="wpcpm-field__level-amount">&lt;i&gt;1&lt;/i&gt;</p><p class="wpcpm-field__level-lead">Lead &lt;em&gt;here&lt;/em&gt;.</p>' ),
 	false !== strpos( $hostile, '<li>&lt;a href=&quot;https://evil.example/&quot;&gt;x&lt;/a&gt;</li>' ),
 	preg_match( '#<b>|<i>|<em>|<script|evil\.example/">#', $hostile ),
 ), array( true, true, true, 0 ) );
@@ -1108,7 +1108,7 @@ $GLOBALS['filtered']['wpcpm_partner_levels'] = static function () {
 	return partner_levels();
 };
 $levels_off = WPCPM_Sponsor_Application::render();
-ck( 'and with the tiers not announced the form draws neither the question nor its section, whatever the filter holds', array( strpos( $levels_off, 'Which level are you considering?' ), strpos( $levels_off, '<details' ), strpos( $levels_off, 'Supporter' ) ), array( false, false, false ) );
+ck( 'and with the tiers not announced the form draws neither the question nor its section, whatever the filter holds', array( strpos( $levels_off, 'Which level are you considering?' ), strpos( $levels_off, '<details' ), strpos( $levels_off, 'Example level' ) ), array( false, false, false ) );
 
 // The section in the stylesheet the form already loads: a plain summary with the browser's own
 // triangle, as the mentor's availability editor opens its form, with the ring the dashboards'

@@ -34,3 +34,70 @@
 		transform: translateY( 3px );
 	}
 }
+
+/* The same owl beside the first line of the AI Mentor (tutor.css) and of an opened Need help? (handbook.js). */
+.wpcpm-tutor__intro,
+.wpcpm-greeting {
+	align-items: center;
+	display: flex;
+	gap: 14px;
+}
+
+/* The picture holds the owl twice, eyes open and eyes shut: the sheet shows one half. */
+.wpcpm-tutor__intro::before,
+.wpcpm-greeting::before {
+	background: url( "../images/owl.svg" ) 0 0 / 200% 100% no-repeat;
+	content: "";
+	flex: 0 0 auto;
+	height: 44px;
+	/* The picture keeps room at its sides: the owl itself starts where the text below it does. */
+	margin-inline-start: -7px;
+	width: 44px;
+}
+
+/* One owl at a time: it has left its seat while it reads for an answer in the conversation below. */
+.wpcpm-tutor:has( .wpcpm-waiting ) .wpcpm-tutor__intro::before {
+	visibility: hidden;
+}
+
+/* Each time a chat opens it blinks and tilts its head, then sits still: what kept moving beside a text would need a
+   button to stop it (WCAG 2.2.2, five seconds). */
+@media ( prefers-reduced-motion: no-preference ) {
+
+	.wpcpm-tutor__intro::before,
+	.wpcpm-greeting::before {
+		animation: wpcpm-owl-blink 4s step-end 0.4s 1, wpcpm-owl-tilt 4s ease-in-out 0.4s 1;
+	}
+}
+
+@keyframes wpcpm-owl-blink {
+
+	0%,
+	19%,
+	70%,
+	77%,
+	100% {
+		background-position: 0 0;
+	}
+
+	15%,
+	66%,
+	73% {
+		background-position: 100% 0;
+	}
+}
+
+@keyframes wpcpm-owl-tilt {
+
+	0%,
+	28%,
+	60%,
+	100% {
+		transform: rotate( 0deg );
+	}
+
+	36%,
+	50% {
+		transform: rotate( -12deg );
+	}
+}

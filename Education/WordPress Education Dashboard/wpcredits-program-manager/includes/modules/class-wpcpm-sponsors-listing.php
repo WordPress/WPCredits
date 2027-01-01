@@ -3,7 +3,7 @@
  * The public listing of the program's sponsors, the partners of the Partners page: the Approved
  * sponsors in one list, in alphabetical order by name rather than by tier, as the `wpcpm/sponsors`
  * block, the landing strip and the Sponsors screen's handbook box draw them. The partner page lists
- * every partner in the same format, with descriptions of the same length (1.123.18): a Friend by
+ * every partner alike, no description longer than another may be (1.123.18): a Friend by
  * name, every tier above it by logo, name and description, with no tier heading, no prominence and
  * no line naming what a sponsor funds. The one reader of the store for the listing drawn on a page -
  * the block, the strip and the handbook box; the feed reads the store separately, for its own

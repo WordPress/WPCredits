@@ -101,8 +101,8 @@
 /* A sub-heading inside a card: .wpcpm-people__subtitle's margin, the theme's heading size. */
 .wpcpm-sponsor__subheading { margin: 0 0 1em; }
 
-/* The Sponsorship card's lead over what a tier includes (1.123.18), "Everything in Backer, plus:":
-   a line of its own, tight over the list it leads, which keeps its own margin under it. */
+/* The Sponsorship card's lead over what a tier includes (1.123.18), which names the
+   tier below it: a line of its own, tight over the list it leads, which keeps its own margin under it. */
 .wpcpm-sponsorship__lead { margin: 0 0 0.25em; }
 
 /* What follows a note on Your sponsorship: the line on what the sponsorship funds, the button to the program contact,

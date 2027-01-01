@@ -212,6 +212,22 @@ const { thinking, slow, failed: broken, empty } = input.config.strings;
 		return got;
 	} );
 
+	await scenario( 'the owl sits beside the first line of an opened panel, and nowhere once a question is asked', [ [ 'wpcpm-hb-panel__hint wpcpm-greeting', 1 ], 0, 0 ], async () => {
+		const page = build();
+		const greetings = () => page.body().children.filter( ( child ) => /\bwpcpm-greeting\b/.test( child.className ) ).length;
+
+		page.open();
+
+		const got = [ [ page.body().children[ 0 ].className, greetings() ] ];
+
+		page.ask( 'A?' );
+		got.push( greetings() );
+		await page.answer( 0, 'A' );
+		got.push( greetings() );
+
+		return got;
+	} );
+
 	await scenario( 'an empty question asks for one, and takes nothing away while an answer is on its way', [ [ empty ], [ 1, [ thinking ] ], 1 ], async () => {
 		const page = build();
 

@@ -1579,11 +1579,11 @@ class WPCPM_Sponsor_Application {
 		 * Empty unless something hooks it; the WPCredits theme hooks it with the Partners page's own
 		 * levels. Each level is an array with:
 		 *
-		 * - `name`   (string, required, not empty) the level's name, such as "Supporter";
-		 * - `amount` (string, required) its amount as the page words it, such as "$5,000 a year";
-		 * - `lead`   (string, required) the line under the amount, such as "Everything in Friend, plus:";
+		 * - `name`   (string, required, not empty) the level's name, such as "Example level two";
+		 * - `amount` (string, required) its amount as the page words it, such as "123 a year";
+		 * - `lead`   (string, required) the line under the amount, such as "Everything in Example level one, plus:";
 		 * - `items`  (string[], required) what it includes, in order, as a list of strings;
-		 * - `tag`    (string, optional) a short note shown after the name, such as "Funds a named program".
+		 * - `tag`    (string, optional) a short note shown after the name, such as "Example tag".
 		 *
 		 * An entry that is not an array, whose name, amount or lead is missing or not a string, or
 		 * whose items are missing or not a list of strings, is skipped. A tag that is not a string

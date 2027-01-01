@@ -1,0 +1,72 @@
+<?php
+/**
+ * The owl of the two chats, as its files have it: it sits beside the first line of the AI Mentor and of Need help?,
+ * does one short act when a chat opens, and is never on show twice while it reads for an answer.
+ *
+ * Run: php bin/test-owl.php
+ *
+ * @package WPCredits_Program_Manager
+ */
+
+$root   = dirname( __DIR__ );
+$passed = 0;
+$failed = 0;
+
+/**
+ * Compare, and say so.
+ *
+ * @param string $name What is checked.
+ * @param mixed  $got  What it is.
+ * @param mixed  $want What it should be.
+ */
+function ck( $name, $got, $want ) {
+	global $passed, $failed;
+	if ( $got === $want ) {
+		++$passed;
+		echo "ok   $name\n";
+		return;
+	}
+	++$failed;
+	echo "FAIL $name\n     got:  " . json_encode( $got ) . "\n     want: " . json_encode( $want ) . "\n";
+}
+
+$css = (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( $root . '/assets/css/waiting.css' ) );
+$svg = is_file( $root . '/assets/images/owl.svg' ) ? (string) file_get_contents( $root . '/assets/images/owl.svg' ) : '';
+
+/**
+ * The declarations of the first rule with exactly this selector, in a piece of the sheet.
+ *
+ * @param string $sheet    The sheet, or a block of it.
+ * @param string $selector The selector as written, its parts parted by ", ".
+ * @return string
+ */
+function rule( $sheet, $selector ) {
+	return 1 === preg_match( '/(?:^|[}{])\s*' . str_replace( ', ', ',\s*', preg_quote( $selector, '/' ) ) . '\s*\{([^}]*)\}/', $sheet, $found ) ? $found[1] : '';
+}
+
+// The AI Mentor's first line as its card prints it, and the line Need help? draws in an opened panel.
+$seat  = '.wpcpm-tutor__intro::before, .wpcpm-greeting::before';
+$still = (string) preg_replace( '/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/', '', $css );
+preg_match_all( '/@media \( prefers-reduced-motion: no-preference \) \{((?:[^{}]*\{[^{}]*\})*)/', $css, $moving );
+$moving = implode( '', $moving[1] );
+
+ck( 'the owl is drawn before the line, by the sheet, so a screen reader meets the words alone',
+	array( 1 === preg_match( '/content:\s*"";/', rule( $still, $seat ) ), false !== strpos( rule( $still, $seat ), 'url( "../images/owl.svg" )' ) ),
+	array( true, true ) );
+
+ck( 'the picture is there, two owls wide, and holds no motion, script or address of its own',
+	array( false !== strpos( $svg, 'viewBox="0 0 128 64"' ), preg_match( '/<style|<script|<animate|@keyframes|href="http/', $svg ) ),
+	array( true, 0 ) );
+
+$act = 1 === preg_match( '/animation:\s*([^;]+);/', rule( $moving, $seat ), $found ) ? $found[1] : '';
+preg_match_all( '/(\d+(?:\.\d+)?)s\b/', $act, $times );
+
+ck( 'it moves only for a reader who did not ask for less movement',
+	array( '' !== $act, false !== strpos( rule( $still, $seat ), 'animation' ) ), array( true, false ) );
+ck( 'its act is over within five seconds and does not begin again: what keeps moving beside a text needs a way to stop it',
+	array( array() !== $times[1] && max( array_map( 'floatval', $times[1] ) ) <= 5.0, strpos( $act, 'infinite' ) ), array( true, false ) );
+ck( 'while it reads for an answer its seat beside the first line is empty, and the line stays where it is',
+	trim( rule( $still, '.wpcpm-tutor:has( .wpcpm-waiting ) .wpcpm-tutor__intro::before' ) ), 'visibility: hidden;' );
+
+echo "\n" . ( $passed + $failed ) . " checks, $failed failed\n";
+exit( $failed > 0 ? 1 : 0 );

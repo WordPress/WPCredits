@@ -3273,7 +3273,7 @@ if ( '' === $node ) {
 	fclose( $pipes[1] );
 	$ended = proc_close( $process );
 	echo $said;
-	ck( 'the panel\'s script passes every scenario', array( $ended, 1 === preg_match( '/^10 scenarios, all pass$/m', $said ) ), array( 0, true ) );
+	ck( 'the panel\'s script passes every scenario', array( $ended, 1 === preg_match( '/^11 scenarios, all pass$/m', $said ) ), array( 0, true ) );
 }
 
 // The page: the question's audience travels through the form's hidden field to the engine.

@@ -116,7 +116,8 @@
 
 		var p = document.createElement( 'p' );
 
-		p.className = 'wpcpm-hb-panel__hint';
+		// The owl sits beside this line (waiting.css), and beside no other the panel draws.
+		p.className = 'wpcpm-hb-panel__hint wpcpm-greeting';
 		p.textContent = hint;
 		body.appendChild( p );
 

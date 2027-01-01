@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 64" width="128" height="64">
+	<!-- The owl twice, side by side: eyes open, then shut. waiting.css shows one half at a time. -->
+	<defs>
+		<g id="owl">
+			<path d="M16 34c-3 14 4 23 16 23s19-9 16-23z" fill="#eff2ff"/>
+			<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M16 34c-3 14 4 23 16 23s19-9 16-23"/>
+			<path fill="none" stroke="#1e1e1e" stroke-linecap="round" stroke-linejoin="round" d="M25 44l2 2 2-2M35 44l2 2 2-2M30 50l2 2 2-2" stroke-width="1.6"/>
+			<path d="M16 35c-5 5-5.5 13-1.5 18 4-3 6-9 5-16z" fill="#fff"/>
+			<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M16 35c-5 5-5.5 13-1.5 18 4-3 6-9 5-16"/>
+			<path d="M48 35c5 5 5.5 13 1.5 18-4-3-6-9-5-16z" fill="#fff"/>
+			<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M48 35c5 5 5.5 13 1.5 18-4-3-6-9-5-16"/>
+			<path d="M23.5 61q0-4 2.5-4t2.5 4zM35.5 61q0-4 2.5-4t2.5 4z" fill="#f0b849" stroke="#1e1e1e" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+			<path d="M14 6l8 4.5a24 24 0 0 1 20 0L50 6c1 6 1.5 11 1.5 17C51.5 34 43 40 32 40S12.5 34 12.5 23C12.5 17 13 12 14 6z" fill="#fff"/>
+			<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M14 6l8 4.5a24 24 0 0 1 20 0L50 6c1 6 1.5 11 1.5 17C51.5 34 43 40 32 40S12.5 34 12.5 23C12.5 17 13 12 14 6z"/>
+			<circle cx="23" cy="23" r="7.6" fill="#eff2ff" stroke="#3858e9" stroke-width="2.6"/>
+			<circle cx="41" cy="23" r="7.6" fill="#eff2ff" stroke="#3858e9" stroke-width="2.6"/>
+			<path d="M30.6 22q1.4-1.4 2.8 0" fill="none" stroke="#3858e9" stroke-width="2.6" stroke-linecap="round"/>
+			<path d="M32 28.5l3 3.2-3 3.8-3-3.8z" fill="#f0b849" stroke="#1e1e1e" stroke-width="1.6" stroke-linejoin="round"/>
+		</g>
+	</defs>
+	<use href="#owl"/>
+	<circle cx="23" cy="23.5" r="3" fill="#1e1e1e"/>
+	<circle cx="41" cy="23.5" r="3" fill="#1e1e1e"/>
+	<use href="#owl" x="64"/>
+	<path d="M84 23.5q3 2.4 6 0M102 23.5q3 2.4 6 0" fill="none" stroke="#1e1e1e" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

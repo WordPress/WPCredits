@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.171
+Stable tag: 1.123.172
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,13 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.172 =
+
+The owl sits in both chats from the start.
+
+* The AI Mentor and **Need help?** open with a small owl beside their first line. It blinks and tilts its head, then sits still. While an answer is on its way it reads its book, as before.
+* For a visitor who asked for less movement, the owl sits still from the start.
 
 = 1.123.171 =
 
@@ -1531,7 +1538,7 @@ Scan release 1.
 * A mentor whose account already existed on the site, a returning mentor or someone who was a student or an institution member here, is sent the mentor invitation, which carries the mentor welcome, when the mentors sync makes their account an active mentor, as a mentor whose account the sync creates already is (the site's owner, 27 October 2026). Once each time they become active: a mentor who stays active is never sent it again by a later run, and the activation of a mentor application, which sends its own, is unchanged. It follows the "Invitation emails" setting and is never sent to an Administrator; an account matched by its username alone waits until it is sent from its row in the Mentors screen's Accounts tab.
 * A brake: when more than 5 mentors whose accounts already existed become active in one run, none is sent the welcome, each is held where the Mentors screen's Accounts tab lists it, and the run's report names them, so Send invite or Resend invite on each row sends it.
 * The Last sync report counts "Invitations sent to existing accounts".
-* The Partner level's lines, on a sponsor's level card and in the Champion level's upsell line, no longer promise "the exclusive role in that program", as the Partners page no longer does (27 October 2026); the Administrator guide says the same.
+* The Partner level's lines, on a sponsor's level card and in the Champion level's upsell line, follow an edit of the Partners page (27 October 2026); the Administrator guide says the same.
 
 = 1.123.41 =
 
@@ -1687,10 +1694,10 @@ Scan release 1.
 = 1.123.18 =
 
 * The tiers line takes main's 1.122.36, 1.122.37 and 1.122.38, whose entries are further down: the Student Duplicate Finder's and the Emails tool's sideways table boxes are stops for the Tab key named by the words above their tables; the email footer's `{site_link}` and the note on whose page each email's dashboard link opens; and the mentor welcome's WordPress Credits Translation Track. On this line the Emails tool's Templates tab has seven such boxes, the Sponsor events among them.
-* Sponsor tiers follow the program lead's partner page, which is the source of truth for the levels. On the Sponsor Dashboard's *Sponsorship* card, what a tier includes is the page's list for that level, in its words: a Friend's "Company name on the partner page", "Mention in the mentor feature" and "Acknowledgment in the annual partner thank you post", and every level above it is led by "Everything in Friend, plus:" or the level below it, on a line of its own above the list rather than as one of its checked items. The line under the list says in one sentence what the next tier adds, from the same lists, and the Events card names the events as the page does ("A webinar or event co-hosted with the education program", "Named in launch communications").
-* Offers are separate from the tiers, as the page says: partners at any level may offer free access to their products, so no tier caps live offers any more, and a Friend, a Supporter or a Backer can switch on as many as a Champion. The New offer form says "Offers are separate from the tiers: your company may have any number of live offers, whatever its tier." An offer the daily run put to dormant under the earlier caps comes back on the next daily run while Sponsor tiers is on.
+* Sponsor tiers follow the program lead's partner page, which is the source of truth for the levels. On the Sponsor Dashboard's *Sponsorship* card, what a tier includes is the page's list for that level, in its words, and every level above the lowest is led by a line that names the level below it, on a line of its own above the list rather than as one of its checked items. The line under the list says in one sentence what the next tier adds, from the same lists, and the Events card names the events as the page does.
+* Offers are separate from the tiers, as the page says, so no tier caps live offers any more, and a Friend, a Supporter or a Backer can switch on as many as a Champion. The New offer form says "Offers are separate from the tiers: your company may have any number of live offers, whatever its tier." An offer the daily run put to dormant under the earlier caps comes back on the next daily run while Sponsor tiers is on.
 * Posts follow the page too: a Backer has one self-written post at a time, in review or published, and a Champion and a Partner two, where they had any number; a Friend and a Supporter none. On the first daily run after the grace date (31 December 2026 by default, unchanged), a Champion or a Partner with more than two published posts has the newest put to dormant, as a Backer's are beyond one.
-* The public page is the Partners page, at /partners/, titled Partners, made as a draft on an Administrator's first admin request and published by Sponsor tiers, as the sponsors page was. Its content is the heading *Our partners*, the sentence "Our partners are listed in alphabetical order." and the Sponsors block; the theme's page-partners.html template prints the rest of the partner page around it, the levels with their amounts, the products and the ways to apply. On a site where an earlier build of this line already made the sponsors page, that page stays the one Sponsor tiers publishes: put it in the trash before switching Sponsor tiers on, and the next Administrator request makes the Partners page.
+* The public page is the Partners page, at /partners/, titled Partners, made as a draft on an Administrator's first admin request and published by Sponsor tiers, as the sponsors page was. Its content is a heading, a sentence on the order of the list and the Sponsors block; the theme's page-partners.html template prints the rest of the partner page around it, the levels with their amounts, the products and the ways to apply. On a site where an earlier build of this line already made the sponsors page, that page stays the one Sponsor tiers publishes: put it in the trash before switching Sponsor tiers on, and the next Administrator request makes the Partners page.
 * The Sponsors block, on the Partners page and in the landing page's strip, and the Sponsors screen's *Listing for the handbook* list every sponsor in one list in alphabetical order by name, whatever its tier, in the same format: no tier headings, no larger logos higher up the ladder, no line naming what a sponsor funds and no "Partner of the" line for a track. A Friend is listed by name; every tier from Supporter up by its logo, its name, now printed beside the logo, and its description. The strip shows the logos from Supporter up in the same order and links *All partners*. A Partner is still named on its track and on its students' Student Report Cards.
 * The *Company profile and logo* card asks every tier from Supporter up for its *Description for the partner page*, 300 characters at most, where it asked a Supporter alone. What the sponsorship funds is shown on the sponsor's *Sponsorship* card and in its report, never on the Partners page, as the Tier box's help now says.
 * Settings, the application form, the event planner, the profile card and the guides say the partner page or the Partners page where they said the sponsors page or the sponsor listing.
