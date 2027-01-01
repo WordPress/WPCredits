@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T19:48:59+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.181\n"
+"POT-Creation-Date: 2027-01-01T20:55:22+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.182\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1787,7 +1787,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-notices-view.php:352
 #: includes/modules/class-wpcpm-resources-view.php:510
 #: includes/modules/class-wpcpm-resources-view.php:590
-#: includes/modules/class-wpcpm-semester-report-screen.php:1405
+#: includes/modules/class-wpcpm-semester-report-screen.php:1406
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:504
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:630
 #: includes/modules/class-wpcpm-sponsor-offers.php:3400
@@ -3190,7 +3190,7 @@ msgstr ""
 #: includes/class-wpcpm-program.php:98
 #: includes/modules/class-wpcpm-enrollment-card.php:2339
 #: includes/modules/class-wpcpm-enrollment-states.php:170
-#: includes/modules/class-wpcpm-semester-report-screen.php:2454
+#: includes/modules/class-wpcpm-semester-report-screen.php:2455
 msgid "Not continuing"
 msgstr ""
 
@@ -3203,7 +3203,7 @@ msgstr ""
 #: includes/class-wpcpm-program.php:100
 #: includes/modules/class-wpcpm-enrollment-states.php:158
 #: includes/modules/class-wpcpm-mentor-impact-view.php:414
-#: includes/modules/class-wpcpm-semester-report-screen.php:2450
+#: includes/modules/class-wpcpm-semester-report-screen.php:2451
 #: includes/modules/class-wpcpm-students-view.php:1321
 msgid "Graduated"
 msgstr ""
@@ -3472,7 +3472,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-people-privacy.php:5974
 #: includes/modules/class-wpcpm-quiet-students-view.php:186
 #: includes/modules/class-wpcpm-quiet-students.php:98
-#: includes/modules/class-wpcpm-semester-report-screen.php:1083
+#: includes/modules/class-wpcpm-semester-report-screen.php:1084
 #: includes/modules/class-wpcpm-student-interests-tab.php:574
 #: includes/modules/class-wpcpm-student-registrations-view.php:424
 #: includes/modules/class-wpcpm-student-registrations-view.php:849
@@ -5219,7 +5219,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2694
 #: includes/modules/class-wpcpm-institutions.php:3088
 #: includes/modules/class-wpcpm-institutions.php:7529
-#: includes/modules/class-wpcpm-semester-report.php:358
+#: includes/modules/class-wpcpm-semester-report.php:364
 #: includes/modules/class-wpcpm-settings-cards.php:995
 msgid "Semester reports"
 msgstr ""
@@ -5279,7 +5279,7 @@ msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:90
 #: includes/mail/class-wpcpm-mail-catalog.php:107
-#: includes/modules/class-wpcpm-semester-report-screen.php:2455
+#: includes/modules/class-wpcpm-semester-report-screen.php:2456
 #: includes/modules/class-wpcpm-student-feedback.php:197
 msgid "Other"
 msgstr ""
@@ -5576,376 +5576,380 @@ msgid "Semester report drafted, to Administrators"
 msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:218
-msgid "Semester report approved, to the institution"
+msgid "Semester reports drafted, to Administrators"
 msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:219
+msgid "Semester report approved, to the institution"
+msgstr ""
+
+#: includes/mail/class-wpcpm-mail-catalog.php:220
 msgid "Consent for the semester report, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:223
+#: includes/mail/class-wpcpm-mail-catalog.php:224
 msgid "Sponsor application received, to the applicant"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:224
+#: includes/mail/class-wpcpm-mail-catalog.php:225
 msgid "Sponsor application received, to an applicant whose logo was not kept"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:225
+#: includes/mail/class-wpcpm-mail-catalog.php:226
 msgid "New sponsor application, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:226
+#: includes/mail/class-wpcpm-mail-catalog.php:227
 msgid "Question about a sponsor application"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:227
+#: includes/mail/class-wpcpm-mail-catalog.php:228
 msgid "Sponsor application declined"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:228
+#: includes/mail/class-wpcpm-mail-catalog.php:229
 msgid "Collaboration Agreement received, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:229
+#: includes/mail/class-wpcpm-mail-catalog.php:230
 msgid "Collaboration Agreement accepted, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:230
+#: includes/mail/class-wpcpm-mail-catalog.php:231
 msgid "Collaboration Agreement returned with a note, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:231
+#: includes/mail/class-wpcpm-mail-catalog.php:232
 msgid "Collaboration Agreement taken out of force, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:232
+#: includes/mail/class-wpcpm-mail-catalog.php:233
 msgid "Collaboration Agreement back in force, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:233
+#: includes/mail/class-wpcpm-mail-catalog.php:234
 msgid "Sponsor interest"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:234
+#: includes/mail/class-wpcpm-mail-catalog.php:235
 msgid "Request to sponsor a mentor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:235
+#: includes/mail/class-wpcpm-mail-catalog.php:236
 msgid "Codes running low"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:236
+#: includes/mail/class-wpcpm-mail-catalog.php:237
 msgid "Problem with a claimed code"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:237
+#: includes/mail/class-wpcpm-mail-catalog.php:238
 msgid "Sponsor post returned with a note"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:238
+#: includes/mail/class-wpcpm-mail-catalog.php:239
 msgid "Sponsor offer returned with a note"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:241
+#: includes/mail/class-wpcpm-mail-catalog.php:242
 msgid "Sponsor term ending, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:242
+#: includes/mail/class-wpcpm-mail-catalog.php:243
 msgid "Sponsor term ended, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:247
+#: includes/mail/class-wpcpm-mail-catalog.php:248
 msgid "Event joined, to the person who joined"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:248
+#: includes/mail/class-wpcpm-mail-catalog.php:249
 msgid "Program event joined, to the person who joined"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:249
+#: includes/mail/class-wpcpm-mail-catalog.php:250
 msgid "Event left, to the person who left"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:250
+#: includes/mail/class-wpcpm-mail-catalog.php:251
 msgid "Program event left, to the person who left"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:251
+#: includes/mail/class-wpcpm-mail-catalog.php:252
 msgid "Event changed, to the people on it"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:252
+#: includes/mail/class-wpcpm-mail-catalog.php:253
 msgid "Program event changed, to the people on it"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:253
+#: includes/mail/class-wpcpm-mail-catalog.php:254
 msgid "Event canceled, to the people on it"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:254
+#: includes/mail/class-wpcpm-mail-catalog.php:255
 msgid "Program event canceled, to the people on it"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:255
+#: includes/mail/class-wpcpm-mail-catalog.php:256
 msgid "Event reminder, to the people on it"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:256
+#: includes/mail/class-wpcpm-mail-catalog.php:257
 msgid "Program event reminder, to the people on it"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:257
+#: includes/mail/class-wpcpm-mail-catalog.php:258
 msgid "Event reminder, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:258
+#: includes/mail/class-wpcpm-mail-catalog.php:259
 msgid "Event approved, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:259
+#: includes/mail/class-wpcpm-mail-catalog.php:260
 msgid "Event returned with a note, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:260
+#: includes/mail/class-wpcpm-mail-catalog.php:261
 msgid "Event returned with a note, to a sponsor whose tier no longer includes events"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:261
+#: includes/mail/class-wpcpm-mail-catalog.php:262
 msgid "Event canceled with a note, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:262
+#: includes/mail/class-wpcpm-mail-catalog.php:263
 msgid "Approved event changed, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:263
+#: includes/mail/class-wpcpm-mail-catalog.php:264
 msgid "Approved event changed by an Administrator, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:264
+#: includes/mail/class-wpcpm-mail-catalog.php:265
 msgid "Approved event canceled, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:265
+#: includes/mail/class-wpcpm-mail-catalog.php:266
 msgid "Approved event canceled by an Administrator, to the sponsor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:266
+#: includes/mail/class-wpcpm-mail-catalog.php:267
 msgid "Event planned by a sponsor, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:267
+#: includes/mail/class-wpcpm-mail-catalog.php:268
 msgid "Event planned for a sponsor by an Administrator, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:268
+#: includes/mail/class-wpcpm-mail-catalog.php:269
 msgid "Waiting event changed by its sponsor, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:269
+#: includes/mail/class-wpcpm-mail-catalog.php:270
 msgid "Waiting event changed for a sponsor by an Administrator, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:270
+#: includes/mail/class-wpcpm-mail-catalog.php:271
 msgid "Approved event changed by its sponsor, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:271
+#: includes/mail/class-wpcpm-mail-catalog.php:272
 msgid "Approved event changed for a sponsor by an Administrator, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:272
+#: includes/mail/class-wpcpm-mail-catalog.php:273
 msgid "Event canceled by its sponsor, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:273
+#: includes/mail/class-wpcpm-mail-catalog.php:274
 msgid "Event canceled for a sponsor by an Administrator, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:276
+#: includes/mail/class-wpcpm-mail-catalog.php:277
 msgid "Mentor application received, to the applicant"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:277
+#: includes/mail/class-wpcpm-mail-catalog.php:278
 msgid "Mentor application approved: the mentors' course"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:278
+#: includes/mail/class-wpcpm-mail-catalog.php:279
 msgid "Reminder of the mentors' course, to an approved applicant"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:279
+#: includes/mail/class-wpcpm-mail-catalog.php:280
 msgid "Mentor application closes soon, to an approved applicant"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:280
+#: includes/mail/class-wpcpm-mail-catalog.php:281
 msgid "More information asked of a mentor applicant"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:281
+#: includes/mail/class-wpcpm-mail-catalog.php:282
 msgid "Mentor application declined"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:282
+#: includes/mail/class-wpcpm-mail-catalog.php:283
 msgid "New mentor application, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:284
+#: includes/mail/class-wpcpm-mail-catalog.php:285
 msgid "Applications that wait too long, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:289
+#: includes/mail/class-wpcpm-mail-catalog.php:290
 msgid "Student registration received, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:290
+#: includes/mail/class-wpcpm-mail-catalog.php:291
 msgid "Student registration from an address with an account"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:291
+#: includes/mail/class-wpcpm-mail-catalog.php:292
 msgid "Student registration from an address already registered"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:292
+#: includes/mail/class-wpcpm-mail-catalog.php:293
 msgid "Confirm the address of a student registration, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:302
+#: includes/mail/class-wpcpm-mail-catalog.php:303
 msgid "Student interest received, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:303
+#: includes/mail/class-wpcpm-mail-catalog.php:304
 msgid "New student interest, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:305
+#: includes/mail/class-wpcpm-mail-catalog.php:306
 msgid "Quiet student reminder, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:306
+#: includes/mail/class-wpcpm-mail-catalog.php:307
 msgid "Quiet students, to the mentor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:307
+#: includes/mail/class-wpcpm-mail-catalog.php:308
 msgid "Quiet students this week, to the Administrator"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:309
+#: includes/mail/class-wpcpm-mail-catalog.php:310
 msgid "A student's question, to the mentor"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:311
+#: includes/mail/class-wpcpm-mail-catalog.php:312
 msgid "Password reset"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:312
+#: includes/mail/class-wpcpm-mail-catalog.php:313
 msgid "Password changed"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:313
+#: includes/mail/class-wpcpm-mail-catalog.php:314
 msgid "Password changed, to the site's address"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:314
+#: includes/mail/class-wpcpm-mail-catalog.php:315
 msgid "Email address changed"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:315
+#: includes/mail/class-wpcpm-mail-catalog.php:316
 msgid "Confirm a new email address"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:316
+#: includes/mail/class-wpcpm-mail-catalog.php:317
 msgid "New account"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:317
+#: includes/mail/class-wpcpm-mail-catalog.php:318
 msgid "New account, to the site's address"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:318
+#: includes/mail/class-wpcpm-mail-catalog.php:319
 msgid "Confirm the site's new address"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:319
+#: includes/mail/class-wpcpm-mail-catalog.php:320
 msgid "The site's address changed"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:320
+#: includes/mail/class-wpcpm-mail-catalog.php:321
 msgid "Personal data request"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:321
+#: includes/mail/class-wpcpm-mail-catalog.php:322
 msgid "Personal data request confirmed, to the site's address"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:322
+#: includes/mail/class-wpcpm-mail-catalog.php:323
 msgid "Personal data export ready"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:323
+#: includes/mail/class-wpcpm-mail-catalog.php:324
 msgid "Personal data erased"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:324
+#: includes/mail/class-wpcpm-mail-catalog.php:325
 msgid "WordPress updated"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:325
+#: includes/mail/class-wpcpm-mail-catalog.php:326
 msgid "Plugins or themes updated"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:326
+#: includes/mail/class-wpcpm-mail-catalog.php:327
 msgid "Background update details"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:327
+#: includes/mail/class-wpcpm-mail-catalog.php:328
 msgid "Recovery mode"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:328
+#: includes/mail/class-wpcpm-mail-catalog.php:329
 msgid "New comment"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:329
+#: includes/mail/class-wpcpm-mail-catalog.php:330
 msgid "Comment waiting for moderation"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:331
+#: includes/mail/class-wpcpm-mail-catalog.php:332
 msgid "Sign-in code"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:333
+#: includes/mail/class-wpcpm-mail-catalog.php:334
 msgid "Test of the signature and footer"
 msgstr ""
 
 #. translators: %s: the track's name.
-#: includes/mail/class-wpcpm-mail-catalog.php:397
+#: includes/mail/class-wpcpm-mail-catalog.php:398
 #, php-format
 msgid "Track welcome: %s, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:404
+#: includes/mail/class-wpcpm-mail-catalog.php:405
 msgid "Not continuing, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:405
+#: includes/mail/class-wpcpm-mail-catalog.php:406
 msgid "Dropped out, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:406
+#: includes/mail/class-wpcpm-mail-catalog.php:407
 msgid "Withdrawal, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:407
+#: includes/mail/class-wpcpm-mail-catalog.php:408
 msgid "Certificate, to the student"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:408
+#: includes/mail/class-wpcpm-mail-catalog.php:409
 msgid "New student registered, to Administrators"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-catalog.php:434
+#: includes/mail/class-wpcpm-mail-catalog.php:435
 msgid "Other email"
 msgstr ""
 
@@ -6185,7 +6189,7 @@ msgstr ""
 #: includes/mail/templates/invitations.php:35
 #: includes/mail/templates/invitations.php:280
 #: includes/mail/templates/mentor-applications.php:41
-#: includes/mail/templates/reports.php:20
+#: includes/mail/templates/reports.php:21
 #: includes/mail/templates/sponsors.php:55
 #: includes/mail/templates/student-interests.php:27
 #: includes/mail/templates/student-registrations.php:31
@@ -7494,7 +7498,7 @@ msgid "The Partnerships view of the Administrator Dashboard. The email needs it,
 msgstr ""
 
 #: includes/mail/templates/institutions.php:125
-#: includes/mail/templates/reports.php:66
+#: includes/mail/templates/reports.php:67
 msgid "The institution's name, or its record ID when the site holds no name for it."
 msgstr ""
 
@@ -8913,104 +8917,137 @@ msgstr ""
 msgid "The student on the Mentor Report Card. The email needs it."
 msgstr ""
 
-#: includes/mail/templates/reports.php:29
+#: includes/mail/templates/reports.php:30
 msgid "The semester the report covers, such as \"January to June 2026\". The email needs it."
 msgstr ""
 
-#: includes/mail/templates/reports.php:38
-msgid "When the daily job drafts a semester report for an institution: to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator."
+#: includes/mail/templates/reports.php:39
+msgid "When the daily job drafts one semester report: to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator. Two reports or more on one day come in one email, \"Semester reports drafted\"."
 msgstr ""
 
 #. translators: 1: site name, 2: institution name.
-#: includes/mail/templates/reports.php:41
+#: includes/mail/templates/reports.php:42
 #, php-format
 msgid "[%1$s] Semester report drafted: %2$s"
 msgstr ""
 
 #. translators: 1: institution name, 2: a semester, e.g. "January to June 2026". Two sentences: the site reads a full stop followed by a space as the end of a sentence.
-#: includes/mail/templates/reports.php:50
+#: includes/mail/templates/reports.php:51
 #, php-format
 msgid "A semester report has been drafted for %1$s, covering %2$s. It is waiting for an Administrator to review and approve it; the institution cannot see it until then."
 msgstr ""
 
 #. translators: %s: how many students, counted with the verb that goes with the number, such as "3 students in this semester were". The site leaves this sentence out when there were none.
-#: includes/mail/templates/reports.php:56
+#: includes/mail/templates/reports.php:57
 #, php-format
 msgid "%s still in progress when the draft was written."
 msgstr ""
 
 #. translators: The line above the link to the draft. Keep the colon at the end; the site leaves this line out with the link under it when the Institution Dashboard page is not published.
-#: includes/mail/templates/reports.php:60
+#: includes/mail/templates/reports.php:61
 msgid "Review it here:"
 msgstr ""
 
-#: includes/mail/templates/reports.php:72
+#: includes/mail/templates/reports.php:73
 msgid "How many of the semester's students were still in progress when the draft was written, counted with the verb that goes with the number: \"3 students in this semester were\". Empty when none were, which leaves its sentence out."
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/mail/templates/reports.php:76
-#: includes/modules/class-wpcpm-semester-report-screen.php:3480
+#: includes/mail/templates/reports.php:77
+#: includes/modules/class-wpcpm-semester-report-screen.php:3571
 #, php-format
 msgid "%s student in this semester was"
 msgid_plural "%s students in this semester were"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/mail/templates/reports.php:83
+#: includes/mail/templates/reports.php:84
 msgid "The draft on the Institution Dashboard, as an Administrator reviews it. Empty, while that page is not published, leaves its lines out."
 msgstr ""
 
-#: includes/mail/templates/reports.php:92
+#: includes/mail/templates/reports.php:93
+msgid "When the daily job drafts two semester reports or more on one day: one email with all of them, to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator."
+msgstr ""
+
+#. translators: 1: site name, 2: how many reports, two or more.
+#: includes/mail/templates/reports.php:96
+#, php-format
+msgid "[%1$s] Semester reports drafted: %2$s"
+msgstr ""
+
+#. translators: %s: how many reports, two or more. Two sentences: the site reads a full stop followed by a space as the end of a sentence.
+#: includes/mail/templates/reports.php:105
+#, php-format
+msgid "Semester reports drafted: %s. They are waiting for an Administrator to review and approve them; an institution cannot see its report until then."
+msgstr ""
+
+#: includes/mail/templates/reports.php:114
+msgid "How many reports were drafted, two or more."
+msgstr ""
+
+#: includes/mail/templates/reports.php:121
+msgid "The drafts, one to a line: the institution, the semester, how many of its students were still in progress when there were any, and the link to the draft. The institutions' names go in the body alone, never in the subject. The email needs it."
+msgstr ""
+
+#. translators: %s: a number of students. Part of a line in an email's list, after an institution's name and a semester.
+#: includes/mail/templates/reports.php:129
+#: includes/modules/class-wpcpm-semester-report-screen.php:3513
+#, php-format
+msgid "%s student still in progress"
+msgid_plural "%s students still in progress"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/mail/templates/reports.php:139
 msgid "When an Administrator approves an institution's semester report: to each of the institution's accounts."
 msgstr ""
 
 #. translators: %s: site name.
-#: includes/mail/templates/reports.php:95
+#: includes/mail/templates/reports.php:142
 #, php-format
 msgid "[%s] Your semester report is ready"
 msgstr ""
 
 #. translators: %s: a semester, e.g. "January to June 2026". Two sentences: the site reads a full stop followed by a space as the end of a sentence.
-#: includes/mail/templates/reports.php:100
+#: includes/mail/templates/reports.php:147
 #, php-format
 msgid "The semester report on %s has been approved by the WordPress Credits program. You can read it on your Institution Dashboard and download it as a PDF."
 msgstr ""
 
-#: includes/mail/templates/reports.php:107
+#: includes/mail/templates/reports.php:154
 msgid "The report on the Institution Dashboard. Empty, while that page is not published, leaves its line out."
 msgstr ""
 
-#: includes/mail/templates/reports.php:116
+#: includes/mail/templates/reports.php:163
 msgid "When an Administrator asks the students of a semester report whether it may mention them; those one press cannot reach are written to a few minutes later."
 msgstr ""
 
 #. translators: %s: site name.
-#: includes/mail/templates/reports.php:119
+#: includes/mail/templates/reports.php:166
 #, php-format
 msgid "[%s] May your institution mention you in its semester report?"
 msgstr ""
 
 #. translators: %s: a semester, e.g. "January to June 2026".
-#: includes/mail/templates/reports.php:127
+#: includes/mail/templates/reports.php:174
 #, php-format
 msgid "Your institution is writing its report on %s."
 msgstr ""
 
-#: includes/mail/templates/reports.php:130
+#: includes/mail/templates/reports.php:177
 msgid "Two questions on your own form decide what it may say about you: whether your institution may list you in the report, and whether it may quote the feedback you wrote. Both are yours to answer, and either answer is fine. Nothing you wrote is shown to your institution until you have said it may be."
 msgstr ""
 
 #. translators: The line above the address of the student's dashboard. Keep the colon at the end; the site leaves this line out with the address under it.
-#: includes/mail/templates/reports.php:132
+#: includes/mail/templates/reports.php:179
 msgid "Your answers live on your dashboard:"
 msgstr ""
 
-#: includes/mail/templates/reports.php:133
+#: includes/mail/templates/reports.php:180
 msgid "If you would rather not answer, you do not have to. You will not be asked about this report again."
 msgstr ""
 
-#: includes/mail/templates/reports.php:140
+#: includes/mail/templates/reports.php:187
 msgid "The student's Student Report Card, where the two questions are, while its page is published. Empty leaves its lines out."
 msgstr ""
 
@@ -10364,7 +10401,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:5260
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1820
 #: includes/modules/class-wpcpm-institution-reports-view.php:1023
-#: includes/modules/class-wpcpm-semester-report-screen.php:532
+#: includes/modules/class-wpcpm-semester-report-screen.php:533
 #: includes/modules/class-wpcpm-sponsor-report-card.php:98
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:325
 #: includes/modules/class-wpcpm-students-dashboard.php:2379
@@ -10588,7 +10625,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:1152
 #: includes/modules/class-wpcpm-institutions.php:7565
 #: includes/modules/class-wpcpm-institutions.php:7649
-#: includes/modules/class-wpcpm-semester-report-screen.php:1094
+#: includes/modules/class-wpcpm-semester-report-screen.php:1095
 msgid "Semester"
 msgstr ""
 
@@ -10622,7 +10659,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:908
 #: includes/modules/class-wpcpm-institution-reports-view.php:1179
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:149
-#: includes/modules/class-wpcpm-semester-report.php:597
+#: includes/modules/class-wpcpm-semester-report.php:603
 #: includes/modules/class-wpcpm-sponsors-view.php:282
 msgid "Approved"
 msgstr ""
@@ -10679,7 +10716,7 @@ msgid "No report has been approved this semester yet."
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:3788
-#: includes/modules/class-wpcpm-semester-report-screen.php:835
+#: includes/modules/class-wpcpm-semester-report-screen.php:836
 #: includes/modules/class-wpcpm-student-report-form.php:1696
 msgid "View"
 msgstr ""
@@ -11619,7 +11656,7 @@ msgstr ""
 #. translators: 1: date and time, 2: the person who saved it.
 #. translators: 1: a date and time, 2: who saved or published the track.
 #: includes/modules/class-wpcpm-administrators-cards.php:6392
-#: includes/modules/class-wpcpm-semester-report-screen.php:2163
+#: includes/modules/class-wpcpm-semester-report-screen.php:2164
 #: includes/tools/class-wpcpm-track-builder-screen.php:1544
 #, php-format
 msgid "%1$s by %2$s"
@@ -12435,7 +12472,7 @@ msgstr ""
 #. translators: %s: a date and time.
 #. translators: %s: date and time.
 #: includes/modules/class-wpcpm-cohort-timeline-view.php:124
-#: includes/modules/class-wpcpm-semester-report-screen.php:1309
+#: includes/modules/class-wpcpm-semester-report-screen.php:1310
 #, php-format
 msgid "Read from the program records on %s."
 msgstr ""
@@ -17004,7 +17041,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-details.php:125
 #: includes/modules/class-wpcpm-institution-export.php:182
 #: includes/modules/class-wpcpm-institution-roster-view.php:559
-#: includes/modules/class-wpcpm-semester-report-screen.php:2578
+#: includes/modules/class-wpcpm-semester-report-screen.php:2579
 #: includes/modules/class-wpcpm-sponsor-application.php:632
 #: includes/modules/class-wpcpm-sponsor-profile.php:102
 #: includes/modules/class-wpcpm-sponsor-record-form.php:153
@@ -17776,8 +17813,8 @@ msgid "(an Administrator checks first)"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-details-card.php:351
-#: includes/modules/class-wpcpm-semester-report-screen.php:1870
-#: includes/modules/class-wpcpm-semester-report-screen.php:2134
+#: includes/modules/class-wpcpm-semester-report-screen.php:1871
+#: includes/modules/class-wpcpm-semester-report-screen.php:2135
 #: includes/modules/class-wpcpm-sponsor-event-planner.php:590
 #: includes/modules/class-wpcpm-sponsor-mentors.php:522
 #: includes/modules/class-wpcpm-sponsor-record-view.php:771
@@ -18721,7 +18758,7 @@ msgid "This site is not taking imports right now."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-import-form.php:2446
-#: includes/modules/class-wpcpm-semester-report-screen.php:4968
+#: includes/modules/class-wpcpm-semester-report-screen.php:5059
 msgid "That is not something you can do here."
 msgstr ""
 
@@ -20441,10 +20478,10 @@ msgid "For a semester that is not due yet, or that you need before the site draf
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-reports-view.php:1069
-#: includes/modules/class-wpcpm-semester-report-screen.php:668
-#: includes/modules/class-wpcpm-semester-report-screen.php:911
-#: includes/modules/class-wpcpm-semester-report-screen.php:947
-#: includes/modules/class-wpcpm-semester-report-screen.php:1070
+#: includes/modules/class-wpcpm-semester-report-screen.php:669
+#: includes/modules/class-wpcpm-semester-report-screen.php:912
+#: includes/modules/class-wpcpm-semester-report-screen.php:948
+#: includes/modules/class-wpcpm-semester-report-screen.php:1071
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:744
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1596
 msgid "Reading the program records"
@@ -20489,7 +20526,7 @@ msgid "Report log, pages"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-reports-view.php:1178
-#: includes/modules/class-wpcpm-semester-report.php:593
+#: includes/modules/class-wpcpm-semester-report.php:599
 msgid "Not drafted"
 msgstr ""
 
@@ -21062,8 +21099,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-assigned.php:1026
 #: includes/modules/class-wpcpm-mentor-calls.php:2367
 #: includes/modules/class-wpcpm-quiet-students-view.php:159
-#: includes/modules/class-wpcpm-semester-report-screen.php:2526
-#: includes/modules/class-wpcpm-semester-report-screen.php:2645
+#: includes/modules/class-wpcpm-semester-report-screen.php:2527
+#: includes/modules/class-wpcpm-semester-report-screen.php:2646
 #, php-format
 msgid "%s student"
 msgid_plural "%s students"
@@ -23055,7 +23092,7 @@ msgstr ""
 
 #. translators: %s: a date.
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1170
-#: includes/modules/class-wpcpm-semester-report-screen.php:816
+#: includes/modules/class-wpcpm-semester-report-screen.php:817
 #, php-format
 msgid "Approved on %s"
 msgstr ""
@@ -23353,14 +23390,14 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:5607
 #: includes/modules/class-wpcpm-institutions.php:5608
 #: includes/modules/class-wpcpm-institutions.php:7144
-#: includes/modules/class-wpcpm-semester-report-screen.php:1084
+#: includes/modules/class-wpcpm-semester-report-screen.php:1085
 msgid "Find an institution"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:3493
 #: includes/modules/class-wpcpm-institutions.php:5609
 #: includes/modules/class-wpcpm-institutions.php:7145
-#: includes/modules/class-wpcpm-semester-report-screen.php:1085
+#: includes/modules/class-wpcpm-semester-report-screen.php:1086
 msgid "No institutions match that search."
 msgstr ""
 
@@ -26482,7 +26519,7 @@ msgstr ""
 #. translators: %s: the day the applicant was selected.
 #. translators: %s: date and time.
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1722
-#: includes/modules/class-wpcpm-semester-report-screen.php:1334
+#: includes/modules/class-wpcpm-semester-report-screen.php:1335
 #, php-format
 msgid "Approved on %s."
 msgstr ""
@@ -31308,7 +31345,7 @@ msgid "Each group sees its notices at the top of its pages, the newer first. The
 msgstr ""
 
 #: includes/modules/class-wpcpm-notices-view.php:214
-#: includes/modules/class-wpcpm-semester-report-screen.php:1131
+#: includes/modules/class-wpcpm-semester-report-screen.php:1132
 msgid "Write"
 msgstr ""
 
@@ -34748,223 +34785,223 @@ msgstr ""
 msgid "Remove %s? It goes from the page and from More resources for everybody who sees it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:465
+#: includes/modules/class-wpcpm-semester-report-screen.php:466
 msgid "A semester report is a snapshot of one term: how many students took part, what they worked on, and what they said about it. It names a student only if that student said it may."
 msgstr ""
 
 #. translators: %s: a semester, e.g. "January to June 2026".
-#: includes/modules/class-wpcpm-semester-report-screen.php:472
+#: includes/modules/class-wpcpm-semester-report-screen.php:473
 #, php-format
 msgid "There is no report for %s yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:482
+#: includes/modules/class-wpcpm-semester-report-screen.php:483
 msgid "There are no students on this roster yet, so there is no semester to report on."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:541
+#: includes/modules/class-wpcpm-semester-report-screen.php:542
 msgid "Not written yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:664
+#: includes/modules/class-wpcpm-semester-report-screen.php:665
 msgid "Write the first draft"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:719
+#: includes/modules/class-wpcpm-semester-report-screen.php:720
 msgid "No semester report has been published for your institution yet."
 msgstr ""
 
 #. translators: %s: a semester, e.g. "January to June 2026".
-#: includes/modules/class-wpcpm-semester-report-screen.php:826
+#: includes/modules/class-wpcpm-semester-report-screen.php:827
 #, php-format
 msgid "Your semester report for %s is being prepared by the program team."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:844
+#: includes/modules/class-wpcpm-semester-report-screen.php:845
 msgid "Download PDF"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:924
-#: includes/modules/class-wpcpm-semester-report-screen.php:962
-#: includes/modules/class-wpcpm-semester-report-screen.php:1103
+#: includes/modules/class-wpcpm-semester-report-screen.php:925
+#: includes/modules/class-wpcpm-semester-report-screen.php:963
+#: includes/modules/class-wpcpm-semester-report-screen.php:1104
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:410
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:466
 msgid "Draft now"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1061
+#: includes/modules/class-wpcpm-semester-report-screen.php:1062
 msgid "No institution has students on its roster yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1132
+#: includes/modules/class-wpcpm-semester-report-screen.php:1133
 msgid "As it prints"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1149
+#: includes/modules/class-wpcpm-semester-report-screen.php:1150
 msgid "This is the report as it was last saved. What you type on Write and have not saved is not in it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1171
+#: includes/modules/class-wpcpm-semester-report-screen.php:1172
 msgid "The words below are the ones you last sent, which were not saved because a colleague had saved this report in the meantime. Read what they wrote on As it prints, then save again to keep yours."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1175
+#: includes/modules/class-wpcpm-semester-report-screen.php:1176
 msgid "The words below are the ones you typed before you were asked about approving. They are not saved yet: save the report, or approve it, to keep them."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1188
+#: includes/modules/class-wpcpm-semester-report-screen.php:1189
 msgid "Each line says what the report will hold there. Open one to write in it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1194
+#: includes/modules/class-wpcpm-semester-report-screen.php:1195
 msgid "The students' answers"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1199
+#: includes/modules/class-wpcpm-semester-report-screen.php:1200
 msgid "Write the report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1204
+#: includes/modules/class-wpcpm-semester-report-screen.php:1205
 msgid "Approve the report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1215
+#: includes/modules/class-wpcpm-semester-report-screen.php:1216
 msgid "This report is approved and the institution can read it. Reopen it to change anything."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1216
+#: includes/modules/class-wpcpm-semester-report-screen.php:1217
 msgid "You can read this report here. Changing it is something an Administrator does."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1230
+#: includes/modules/class-wpcpm-semester-report-screen.php:1231
 msgid "The report as it prints"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1316
+#: includes/modules/class-wpcpm-semester-report-screen.php:1317
 msgid "Drafted automatically when the semester ended."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1317
+#: includes/modules/class-wpcpm-semester-report-screen.php:1318
 msgid "Drafted by an Administrator."
 msgstr ""
 
 #. translators: 1: date and time, 2: an Administrator's name.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1329
+#: includes/modules/class-wpcpm-semester-report-screen.php:1330
 #, php-format
 msgid "Approved on %1$s by %2$s."
 msgstr ""
 
 #. translators: %s: date and time.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1344
+#: includes/modules/class-wpcpm-semester-report-screen.php:1345
 #, php-format
 msgid "Last edited on %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1402
+#: includes/modules/class-wpcpm-semester-report-screen.php:1403
 msgid "You have words here that are not saved. Leave without saving them?"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1438
+#: includes/modules/class-wpcpm-semester-report-screen.php:1439
 msgid "Save the report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1548
+#: includes/modules/class-wpcpm-semester-report-screen.php:1549
 msgid "Filled from the program records. You can add to it"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1549
+#: includes/modules/class-wpcpm-semester-report-screen.php:1550
 msgid "Empty, so it stays out of the report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1564
+#: includes/modules/class-wpcpm-semester-report-screen.php:1565
 msgid "What you want to say here"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1565
+#: includes/modules/class-wpcpm-semester-report-screen.php:1566
 msgid "Leave this section out of the report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1573
+#: includes/modules/class-wpcpm-semester-report-screen.php:1574
 msgid "Left out"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1601
+#: includes/modules/class-wpcpm-semester-report-screen.php:1602
 msgid "The quotes you keep in the next section are printed under your words."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1603
+#: includes/modules/class-wpcpm-semester-report-screen.php:1604
 msgid "From the program records. The report prints this under your words."
 msgstr ""
 
 #. translators: %s: a number of quotes.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1639
+#: includes/modules/class-wpcpm-semester-report-screen.php:1640
 #: includes/modules/class-wpcpm-sponsor-mentors.php:375
 msgid "None yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1639
+#: includes/modules/class-wpcpm-semester-report-screen.php:1640
 #, php-format
 msgid "%s quote"
 msgid_plural "%s quotes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1648
+#: includes/modules/class-wpcpm-semester-report-screen.php:1649
 msgid "The quotes your students released"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1660
+#: includes/modules/class-wpcpm-semester-report-screen.php:1661
 msgid "The students' answers could not be read just now, so nothing is shown here. Nothing has been changed. Try again shortly."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1661
+#: includes/modules/class-wpcpm-semester-report-screen.php:1662
 msgid "No student has released a quote for this semester. Nothing they wrote is shown here until they do."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1668
+#: includes/modules/class-wpcpm-semester-report-screen.php:1669
 msgid "Print this quote in the report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1669
+#: includes/modules/class-wpcpm-semester-report-screen.php:1670
 msgid "Print their name with it, as they agreed"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1670
+#: includes/modules/class-wpcpm-semester-report-screen.php:1671
 msgid "English translation, if the quote is in another language"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1671
+#: includes/modules/class-wpcpm-semester-report-screen.php:1672
 msgid "The original is always printed first. Translate it yourself; nothing here is machine translated."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1751
+#: includes/modules/class-wpcpm-semester-report-screen.php:1752
 msgid "Check the answers again before you approve the report. An answer given after the draft was made comes in only then."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1752
+#: includes/modules/class-wpcpm-semester-report-screen.php:1753
 msgid "Do both before you approve the report."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1772
+#: includes/modules/class-wpcpm-semester-report-screen.php:1773
 msgid "Approving saves what you wrote. The institution can then read and download the report."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1777
-#: includes/modules/class-wpcpm-semester-report-screen.php:1976
-#: includes/modules/class-wpcpm-semester-report-screen.php:3323
+#: includes/modules/class-wpcpm-semester-report-screen.php:1778
+#: includes/modules/class-wpcpm-semester-report-screen.php:1977
+#: includes/modules/class-wpcpm-semester-report-screen.php:3370
 msgid "Approve this report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1796
+#: includes/modules/class-wpcpm-semester-report-screen.php:1797
 msgid "Read it as it prints"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1823
+#: includes/modules/class-wpcpm-semester-report-screen.php:1824
 msgid "There is nobody to ask: every student who wrote feedback has answered."
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1827
+#: includes/modules/class-wpcpm-semester-report-screen.php:1828
 #, php-format
 msgid "%s student who wrote feedback has not answered yet."
 msgid_plural "%s students who wrote feedback have not answered yet."
@@ -34972,76 +35009,76 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of students, of those who have not answered.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1831
+#: includes/modules/class-wpcpm-semester-report-screen.php:1832
 #, php-format
 msgid "%s was asked in the last thirty days."
 msgid_plural "%s were asked in the last thirty days."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1833
+#: includes/modules/class-wpcpm-semester-report-screen.php:1834
 msgid "Nobody was asked in the last thirty days."
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1839
+#: includes/modules/class-wpcpm-semester-report-screen.php:1840
 #, php-format
 msgid "%s student answered without saying whether the report may quote them, so what they wrote is left out."
 msgid_plural "%s students answered without saying whether the report may quote them, so what they wrote is left out."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1851
+#: includes/modules/class-wpcpm-semester-report-screen.php:1852
 msgid "Ask the students sends one email to each student who wrote feedback and has not said whether the report may use it. Nobody is asked twice in thirty days. Once they have answered, check the students' answers again to bring the new ones in."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1870
-#: includes/modules/class-wpcpm-semester-report-screen.php:2135
-#: includes/modules/class-wpcpm-semester-report-screen.php:3669
+#: includes/modules/class-wpcpm-semester-report-screen.php:1871
+#: includes/modules/class-wpcpm-semester-report-screen.php:2136
+#: includes/modules/class-wpcpm-semester-report-screen.php:3760
 msgid "Ask the students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1873
+#: includes/modules/class-wpcpm-semester-report-screen.php:1874
 msgid "Checking with the program records"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1873
+#: includes/modules/class-wpcpm-semester-report-screen.php:1874
 msgid "Check the students' answers again"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1896
+#: includes/modules/class-wpcpm-semester-report-screen.php:1897
 msgid "Print this report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1916
+#: includes/modules/class-wpcpm-semester-report-screen.php:1917
 msgid "Approving lets the institution read and download the report."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1940
+#: includes/modules/class-wpcpm-semester-report-screen.php:1941
 msgid "Reopening takes the report from the institution until you approve it again. Nobody is emailed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1961
+#: includes/modules/class-wpcpm-semester-report-screen.php:1962
 msgid "Check the students' answers again brings in what they changed since, in this report and in its PDF."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1975
+#: includes/modules/class-wpcpm-semester-report-screen.php:1976
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:863
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1570
 msgid "Reopening"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1975
+#: includes/modules/class-wpcpm-semester-report-screen.php:1976
 msgid "Reopen for editing"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:1976
+#: includes/modules/class-wpcpm-semester-report-screen.php:1977
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:673
 msgid "Approving"
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1994
+#: includes/modules/class-wpcpm-semester-report-screen.php:1995
 #, php-format
 msgid "%s student has not said whether the report may quote them: what they wrote is left out."
 msgid_plural "%s students have not said whether the report may quote them: what they wrote is left out."
@@ -35049,93 +35086,93 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: the institution's name, 2: the semester, such as January to June 2026.
-#: includes/modules/class-wpcpm-semester-report-screen.php:1999
+#: includes/modules/class-wpcpm-semester-report-screen.php:2000
 #, php-format
 msgid "Approve the report for %1$s, %2$s? The institution can then read and download it. It has no account to email, so send the PDF by hand."
 msgstr ""
 
 #. translators: 1: the institution's name, 2: the semester, such as January to June 2026, 3: a number of accounts.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2007
+#: includes/modules/class-wpcpm-semester-report-screen.php:2008
 #, php-format
 msgid "Approve the report for %1$s, %2$s? The institution can then read and download it, and %3$s of its accounts is emailed."
 msgid_plural "Approve the report for %1$s, %2$s? The institution can then read and download it, and %3$s of its accounts are emailed."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2025
+#: includes/modules/class-wpcpm-semester-report-screen.php:2026
 #, php-format
 msgid "Its %s account is emailed."
 msgid_plural "Its %s accounts are emailed."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2026
+#: includes/modules/class-wpcpm-semester-report-screen.php:2027
 msgid "It has no account to email, so send the PDF by hand."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2159
+#: includes/modules/class-wpcpm-semester-report-screen.php:2160
 msgid "Earlier versions of this report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2160
+#: includes/modules/class-wpcpm-semester-report-screen.php:2161
 msgid "Put this version back"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2161
+#: includes/modules/class-wpcpm-semester-report-screen.php:2162
 msgid "Putting it back"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2170
+#: includes/modules/class-wpcpm-semester-report-screen.php:2171
 msgid "somebody who has left"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2308
+#: includes/modules/class-wpcpm-semester-report-screen.php:2309
 msgid "The students' answers could not be read just now, and this report is not shown without them. Nothing has been changed. Try again shortly."
 msgstr ""
 
 #. translators: %s: a number of quotes.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2324
+#: includes/modules/class-wpcpm-semester-report-screen.php:2325
 #, php-format
 msgid "%s quote has been withdrawn by its author since this draft was generated, and is not shown."
 msgid_plural "%s quotes have been withdrawn by their authors since this draft was generated, and are not shown."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2449
+#: includes/modules/class-wpcpm-semester-report-screen.php:2450
 msgid "Taking part now"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2451
+#: includes/modules/class-wpcpm-semester-report-screen.php:2452
 msgid "Waiting to graduate"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2452
+#: includes/modules/class-wpcpm-semester-report-screen.php:2453
 msgid "Withdrew"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2462
+#: includes/modules/class-wpcpm-semester-report-screen.php:2463
 #: includes/modules/class-wpcpm-settings-cards.php:104
 msgid "Students on the program"
 msgstr ""
 
 #. translators: %s: a semester, e.g. "July to December 2025".
-#: includes/modules/class-wpcpm-semester-report-screen.php:2488
+#: includes/modules/class-wpcpm-semester-report-screen.php:2489
 #, php-format
 msgid "There are no records here for %s, so there is nothing to compare this term against."
 msgstr ""
 
 #. translators: 1: a semester, 2: students who signed up then, 3: students who graduated then.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2493
+#: includes/modules/class-wpcpm-semester-report-screen.php:2494
 #, php-format
 msgid "In %1$s, %2$s students took part and %3$s graduated."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2699
+#: includes/modules/class-wpcpm-semester-report-screen.php:2700
 msgid "English:"
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2765
+#: includes/modules/class-wpcpm-semester-report-screen.php:2766
 #, php-format
 msgid "%s has not answered yet"
 msgid_plural "%s have not answered yet"
@@ -35143,7 +35180,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2773
+#: includes/modules/class-wpcpm-semester-report-screen.php:2774
 #, php-format
 msgid "%s asked not to be listed"
 msgid_plural "%s asked not to be listed"
@@ -35151,17 +35188,17 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a list of reasons, e.g. "2 have not answered yet, 1 asked not to be listed".
-#: includes/modules/class-wpcpm-semester-report-screen.php:2781
+#: includes/modules/class-wpcpm-semester-report-screen.php:2782
 #, php-format
 msgid "Students not listed above: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:2782
+#: includes/modules/class-wpcpm-semester-report-screen.php:2783
 msgid ", "
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2793
+#: includes/modules/class-wpcpm-semester-report-screen.php:2794
 #, php-format
 msgid "The program records of %s student could not be matched to a single row, so no project links are shown for them."
 msgid_plural "The program records of %s students could not be matched to a single row, so no project links are shown for them."
@@ -35169,43 +35206,43 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: a date.
-#: includes/modules/class-wpcpm-semester-report-screen.php:2831
+#: includes/modules/class-wpcpm-semester-report-screen.php:2832
 #, php-format
 msgid "These numbers were read from the program records on %s."
 msgstr ""
 
 #. translators: 1: a number of students, 2: the institution's name, 3: the semester, such as January to June 2026.
-#: includes/modules/class-wpcpm-semester-report-screen.php:3664
+#: includes/modules/class-wpcpm-semester-report-screen.php:3755
 #, php-format
 msgid "Ask %1$s student of %2$s to answer for the %3$s report? Each is sent one email, and nobody is asked again for 30 days."
 msgid_plural "Ask %1$s students of %2$s to answer for the %3$s report? Each is sent one email, and nobody is asked again for 30 days."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4384
+#: includes/modules/class-wpcpm-semester-report-screen.php:4475
 msgid "That report is not on this site."
 msgstr ""
 
 #. translators: 1: messages sent now, 2: messages still to go.
-#: includes/modules/class-wpcpm-semester-report-screen.php:4846
+#: includes/modules/class-wpcpm-semester-report-screen.php:4937
 #, php-format
 msgid "%1$s students have been asked. %2$s more are queued and will be written to shortly."
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-semester-report-screen.php:4854
+#: includes/modules/class-wpcpm-semester-report-screen.php:4945
 #, php-format
 msgid "%s student has been asked."
 msgid_plural "%s students have been asked."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4863
+#: includes/modules/class-wpcpm-semester-report-screen.php:4954
 msgid "Approved. No institution account to notify; send the PDF by hand."
 msgstr ""
 
 #. translators: %s: a number of accounts.
-#: includes/modules/class-wpcpm-semester-report-screen.php:4868
+#: includes/modules/class-wpcpm-semester-report-screen.php:4959
 #, php-format
 msgid "Approved. The institution can now read and download it; %s of its accounts was told."
 msgid_plural "Approved. The institution can now read and download it; %s of its accounts were told."
@@ -35213,190 +35250,190 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the reason, from the program records.
-#: includes/modules/class-wpcpm-semester-report-screen.php:4879
+#: includes/modules/class-wpcpm-semester-report-screen.php:4970
 #, php-format
 msgid "Your changes were saved, but the report was not approved: %s"
 msgstr ""
 
 #. translators: %s: the reason, from the program records.
-#: includes/modules/class-wpcpm-semester-report-screen.php:4890
+#: includes/modules/class-wpcpm-semester-report-screen.php:4981
 #, php-format
 msgid "That did not work: %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4918
+#: includes/modules/class-wpcpm-semester-report-screen.php:5009
 msgid "The program records are busy at the moment. Try again in a minute."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4934
+#: includes/modules/class-wpcpm-semester-report-screen.php:5025
 msgid "The first draft is ready. Nothing in it has been sent anywhere."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4935
+#: includes/modules/class-wpcpm-semester-report-screen.php:5026
 msgid "The report could not be written, because the program records could not be read. Nothing was saved. Try again shortly."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4936
+#: includes/modules/class-wpcpm-semester-report-screen.php:5027
 msgid "There is already a report for that semester."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4937
+#: includes/modules/class-wpcpm-semester-report-screen.php:5028
 msgid "That report is being written right now. Give it a moment and look again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4938
+#: includes/modules/class-wpcpm-semester-report-screen.php:5029
 msgid "Saved."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4942
+#: includes/modules/class-wpcpm-semester-report-screen.php:5033
 msgid "Someone else saved this report after you opened it. Nothing you sent was lost: your words are in the boxes on Write, and the version that was saved is on As it prints."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4943
+#: includes/modules/class-wpcpm-semester-report-screen.php:5034
 msgid "The draft is ready for review. Nothing in it has been sent anywhere, and the institution cannot see it until it is approved."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4944
+#: includes/modules/class-wpcpm-semester-report-screen.php:5035
 msgid "There is already a report for that semester. It is open below."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4945
+#: includes/modules/class-wpcpm-semester-report-screen.php:5036
 msgid "That institution has no students in that semester, so there is nothing to report on."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4946
+#: includes/modules/class-wpcpm-semester-report-screen.php:5037
 msgid "That is enough drafts for one day. Try again tomorrow."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4947
+#: includes/modules/class-wpcpm-semester-report-screen.php:5038
 msgid "That report is approved. Reopen it before changing anything."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4948
+#: includes/modules/class-wpcpm-semester-report-screen.php:5039
 msgid "Approved. The institution can now read and download it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4949
+#: includes/modules/class-wpcpm-semester-report-screen.php:5040
 msgid "The report was not approved, because the students' answers could not be read just now. Nothing changed. Try again shortly."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4951
+#: includes/modules/class-wpcpm-semester-report-screen.php:5042
 msgid "Your changes were saved, but the report was not approved, because the students' answers could not be read just now. Try again shortly."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4952
+#: includes/modules/class-wpcpm-semester-report-screen.php:5043
 msgid "The report was not approved: it changed after you opened it. Read it again, then approve it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4953
+#: includes/modules/class-wpcpm-semester-report-screen.php:5044
 msgid "That report is a draft already, so there was nothing to reopen."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4954
+#: includes/modules/class-wpcpm-semester-report-screen.php:5045
 msgid "This report is a draft again. The institution no longer sees it until it is approved once more."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4955
+#: includes/modules/class-wpcpm-semester-report-screen.php:5046
 msgid "That version is back."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4956
+#: includes/modules/class-wpcpm-semester-report-screen.php:5047
 msgid "That version could not be put back."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4957
+#: includes/modules/class-wpcpm-semester-report-screen.php:5048
 msgid "The students' answers have been read again, and the report shows what they say now."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4958
+#: includes/modules/class-wpcpm-semester-report-screen.php:5049
 msgid "The students' answers could not be read just now. The report is unchanged. Try again shortly."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4959
+#: includes/modules/class-wpcpm-semester-report-screen.php:5050
 msgid "The students have been asked."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4961
+#: includes/modules/class-wpcpm-semester-report-screen.php:5052
 msgid "These students are being asked right now. Nothing more was sent."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4962
+#: includes/modules/class-wpcpm-semester-report-screen.php:5053
 msgid "There is nobody to ask: everybody in this semester who has written something has either answered or been asked in the last thirty days."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4965
+#: includes/modules/class-wpcpm-semester-report-screen.php:5056
 msgid "Only an Administrator can send that request. The students who have not answered are counted below; ask an Administrator to write to them."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4966
+#: includes/modules/class-wpcpm-semester-report-screen.php:5057
 msgid "Nobody was written to, because the program records could not be read and there is no way to tell who has already answered. Try again shortly."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4967
+#: includes/modules/class-wpcpm-semester-report-screen.php:5058
 msgid "Choose the semester the report is about."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4969
+#: includes/modules/class-wpcpm-semester-report-screen.php:5060
 msgid "Semester reports are not available on this site yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report-screen.php:4970
+#: includes/modules/class-wpcpm-semester-report-screen.php:5061
 msgid "Something about that report could not be read."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:359
+#: includes/modules/class-wpcpm-semester-report.php:365
 msgid "Semester report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:430
+#: includes/modules/class-wpcpm-semester-report.php:436
 msgid "Program Overview"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:433
+#: includes/modules/class-wpcpm-semester-report.php:439
 msgid "The WordPress Credits Program places students inside the WordPress open source project for a full semester. Students work through the Learn WordPress course, then choose a contribution team and a project. The work is done in public, alongside volunteers from around the world, and what our students produce stays in the project after the term ends. This report describes one semester of that work."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:436
+#: includes/modules/class-wpcpm-semester-report.php:442
 msgid "Participation"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:442
+#: includes/modules/class-wpcpm-semester-report.php:448
 msgid "Contribution Teams"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:448
+#: includes/modules/class-wpcpm-semester-report.php:454
 msgid "Student Projects and Blogs"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:451
+#: includes/modules/class-wpcpm-semester-report.php:457
 msgid "Every student listed below asked to appear here. The links go to work they published themselves during the semester: the site each of them built, the posts they wrote as they went along, and the post they closed the term with. Students who preferred not to appear are not named anywhere in this report, and nothing on this page is an assessment of anybody."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:454
+#: includes/modules/class-wpcpm-semester-report.php:460
 msgid "Recognition and Events"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:460
+#: includes/modules/class-wpcpm-semester-report.php:466
 msgid "Continuing Engagement"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:466
+#: includes/modules/class-wpcpm-semester-report.php:472
 msgid "Student Feedback"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:469
+#: includes/modules/class-wpcpm-semester-report.php:475
 msgid "At the end of the term we ask our students what the semester was actually like. Each passage below is printed with that student's permission and in the words they wrote themselves; where a student answered in another language, our translation follows underneath. Nothing has been shortened or corrected."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:472
+#: includes/modules/class-wpcpm-semester-report.php:478
 msgid "Looking Ahead"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:475
+#: includes/modules/class-wpcpm-semester-report.php:481
 msgid "We intend to run the program again next semester. Students who have finished are welcome to carry on contributing on their own. Colleagues who would like to send students, host a contribution session, or simply hear how the term went are very welcome to ask."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:598
+#: includes/modules/class-wpcpm-semester-report.php:604
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:423
 #: includes/modules/class-wpcpm-sponsor-posts.php:1252
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:550
@@ -35404,52 +35441,52 @@ msgstr ""
 msgid "Draft"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:1224
+#: includes/modules/class-wpcpm-semester-report.php:1231
 msgid "That institution could not be identified."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:1230
+#: includes/modules/class-wpcpm-semester-report.php:1237
 msgid "That is not a semester this report can be generated for."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:1238
+#: includes/modules/class-wpcpm-semester-report.php:1245
 msgid "This report has been approved. Reopen it before generating it again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:1353
+#: includes/modules/class-wpcpm-semester-report.php:1360
 #: includes/modules/class-wpcpm-sponsor-report.php:1390
 msgid "The report could not be created."
 msgstr ""
 
 #. translators: 1: institution name, 2: semester, for example January to June 2026.
-#: includes/modules/class-wpcpm-semester-report.php:1391
+#: includes/modules/class-wpcpm-semester-report.php:1398
 #, php-format
 msgid "Semester report: %1$s, %2$s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:2778
-#: includes/modules/class-wpcpm-semester-report.php:3087
+#: includes/modules/class-wpcpm-semester-report.php:2785
+#: includes/modules/class-wpcpm-semester-report.php:3094
 msgid "This report is not attached to an institution and a semester, so consent cannot be checked."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:2794
+#: includes/modules/class-wpcpm-semester-report.php:2801
 msgid "The list of students this report was built from is not available right now, so the students' answers could not be checked. Try again in a while."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:2797
+#: includes/modules/class-wpcpm-semester-report.php:2804
 msgid "The list of students this report was built from is not available right now, so the students' answers could not be checked. Try again after the next sync."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:2860
+#: includes/modules/class-wpcpm-semester-report.php:2867
 msgid "This report is not attached to an institution and a semester, so its students cannot be found."
 msgstr ""
 
-#: includes/modules/class-wpcpm-semester-report.php:3080
+#: includes/modules/class-wpcpm-semester-report.php:3087
 msgid "This report has to be generated before its consent can be checked."
 msgstr ""
 
 #. translators: %s: a report section's title.
-#: includes/modules/class-wpcpm-semester-report.php:3318
+#: includes/modules/class-wpcpm-semester-report.php:3325
 #, php-format
 msgid "%s (hidden)"
 msgstr ""

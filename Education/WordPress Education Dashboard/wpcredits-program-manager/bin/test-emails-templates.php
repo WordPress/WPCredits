@@ -180,6 +180,7 @@ $emails = array(
 		'institution-assigned' => 'Institution assigned, to the Administrator',
 		'institution-follow-ups-weekly' => 'Institution follow-ups due this week, to the Administrator',
 		'report-drafted' => 'Semester report drafted, to Administrators',
+		'reports-drafted' => 'Semester reports drafted, to Administrators',
 		'sponsor-application' => 'New sponsor application, to Administrators',
 		'sponsor-agreement-received' => 'Collaboration Agreement received, to Administrators',
 		'sponsor-interest' => 'Sponsor interest',
@@ -248,7 +249,7 @@ foreach ( array_keys( $told ) as $list ) {
 	$told[ $list ] = count( preg_grep( '/\bthe people under Who is emailed, ' . $list . ', in Settings,/', $said ) );
 }
 
-ck( 'each of the 25 notices to Administrators names its list on the Who is emailed card', array( array_sum( $told ), min( $told ) > 0 ), array( 25, true ) );
+ck( 'each of the 26 notices to Administrators names its list on the Who is emailed card', array( array_sum( $told ), min( $told ) > 0 ), array( 26, true ) );
 ck( 'the sponsors\' invitation says when it goes out', $said['invite-sponsor'] ?? '', 'When a sponsor\'s member is sent the invitation to their account: when the sponsor\'s application is approved, or when an Administrator creates the account, attaches it to the sponsor or sends the invitation.' );
 ck( 'no word on the page says module, and there is no em or en dash', array( preg_match_all( '/\bmodules?\b/i', words_of( $page ) ), preg_match( '/\x{2013}|\x{2014}/u', $page ) ), array( 0, 0 ) );
 

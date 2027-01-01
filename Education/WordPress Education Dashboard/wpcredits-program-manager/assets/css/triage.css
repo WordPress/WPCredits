@@ -530,7 +530,9 @@
 		justify-self: start;
 	}
 
+	/* As wide as its words, or the link would lie on the left end of the column in a right-to-left language. */
 	.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__room {
+		justify-self: start;
 		margin-block: -2px -8px;
 	}
 

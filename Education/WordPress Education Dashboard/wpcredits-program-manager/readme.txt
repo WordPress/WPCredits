@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.181
+Stable tag: 1.123.182
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -212,12 +212,21 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 
 == Changelog ==
 
+= 1.123.182 =
+
+When the site drafts several semester reports on one day, one email lists them. Before, each draft was an email of its own, ten on the first day after a semester.
+
+* The new email is **Semester reports drafted**. It has a line for each draft: the institution, the semester, how many students were still in progress, and the link. Administrators can edit it under **Emails**.
+* One draft on a day still comes in the email **Semester report drafted**.
+* A run that the server cuts short, or an email that cannot be sent, no longer leaves a draft nobody was told of: the next run tells of it.
+* On a phone, in a right-to-left language, **Add a note** in **My students** stands under the student's name again.
+
 = 1.123.181 =
 
 Three accessibility points on the dashboards. The lists look as they did.
 
 * In an institution's list of students the name is a link of its own, beside the line that opens the row. Before, it stood inside that line, where a screen reader may not say it. **Add a note** in **My students** has the same change.
-* Names in that list and the "How to do this" links are easier to press: at least 24 pixels high.
+* Names in that list and the "How to do this" links in a card's head are easier to press: at least 24 pixels high.
 * The words of the **Question waiting** tag are darker.
 * A new check looks for a link, a button or a field inside a line that opens and closes, on every page the tests draw.
 * "Congo (Democratic Republic)", "Congo, Dem. Rep." and "Congo (DR)" no longer add that country a second time.

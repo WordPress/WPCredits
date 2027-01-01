@@ -6,7 +6,8 @@
  * catalog. Every sentence is the one `WPCPM_Semester_Report_Screen` wrote before 1.122.21, under the
  * same translatable string, but one: the draft's count of students still in progress, a sentence
  * `_n()` used to word whole, is a value now (`{students_in_progress}`), the counted words and their
- * verb, so the rest of the sentence can be edited.
+ * verb, so the rest of the sentence can be edited. The one exception is the email that lists the drafts of a day, which
+ * came with 1.123.182.
  *
  * @package WPCreditsProgramManager
  */
@@ -35,7 +36,7 @@ $wpcpm_semester = array(
 
 return array(
 	'report-drafted'  => array(
-		'trigger'      => __( 'When the daily job drafts a semester report for an institution: to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When the daily job drafts one semester report: to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator. Two reports or more on one day come in one email, "Semester reports drafted".', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: institution name. */
 			__( '[%1$s] Semester report drafted: %2$s', 'wpcredits-program-manager' ),
@@ -85,6 +86,52 @@ return array(
 					return WPCPM_Semester_Report_Screen::mail_url( WPCPM_Cohort::current() );
 				},
 				'required' => false,
+			),
+		),
+	),
+	'reports-drafted' => array(
+		'trigger'      => __( 'When the daily job drafts two semester reports or more on one day: one email with all of them, to the people under Who is emailed, Semester reports, in Settings, or, with none set, to every Administrator.', 'wpcredits-program-manager' ),
+		'subject'      => sprintf(
+			/* translators: 1: site name, 2: how many reports, two or more. */
+			__( '[%1$s] Semester reports drafted: %2$s', 'wpcredits-program-manager' ),
+			'{site_name}',
+			'{count}'
+		),
+		'body'         => implode(
+			"\n\n",
+			array(
+				sprintf(
+					/* translators: %s: how many reports, two or more. Two sentences: the site reads a full stop followed by a space as the end of a sentence. */
+					__( 'Semester reports drafted: %s. They are waiting for an Administrator to review and approve them; an institution cannot see its report until then.', 'wpcredits-program-manager' ),
+					'{count}'
+				),
+				'{reports_list}',
+			)
+		) . "\n",
+		'placeholders' => array(
+			'site_name'    => $wpcpm_site,
+			'count'        => array(
+				'means'    => __( 'How many reports were drafted, two or more.', 'wpcredits-program-manager' ),
+				'example'  => static function () {
+					return number_format_i18n( 2 );
+				},
+				'required' => false,
+			),
+			'reports_list' => array(
+				'means'     => __( 'The drafts, one to a line: the institution, the semester, how many of its students were still in progress when there were any, and the link to the draft. The institutions\' names go in the body alone, never in the subject. The email needs it.', 'wpcredits-program-manager' ),
+				'example'   => static function () {
+					$semester = WPCPM_Cohort::label( WPCPM_Cohort::current() );
+					$link     = WPCPM_Semester_Report_Screen::mail_url( WPCPM_Cohort::current() );
+					$link     = '' !== $link ? ': ' . $link : '';
+
+					return 'Example University, ' . $semester . $link . "\n" . 'Example College, ' . $semester . ', ' . sprintf(
+						/* translators: %s: a number of students. Part of a line in an email's list, after an institution's name and a semester. */
+						_n( '%s student still in progress', '%s students still in progress', 2, 'wpcredits-program-manager' ),
+						number_format_i18n( 2 )
+					) . $link;
+				},
+				'required'  => true,
+				'body_only' => true,
 			),
 		),
 	),

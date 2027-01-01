@@ -356,6 +356,7 @@ ck(
 		'institution-assigned',
 		'institution-follow-ups-weekly',
 		'report-drafted',
+		'reports-drafted',
 		'report-approved',
 		'report-consent',
 		'sponsor-applied',
@@ -473,7 +474,7 @@ $fingerprint = static function ( array $entries ) {
 // The Monday email of follow-ups due says Partnerships where it said Talks, in its last line, its trigger and what its
 // placeholders mean; with those words put back it is as before.
 // And the two reminders of the mentors' course are new in the Mentor applications area, and are read word for word below, as is the Monday email of applications, an area of its own.
-$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return ! in_array( $entry['module'], array( 'enrollments', 'all-applications' ), true ); } ), array( 'student-registration-confirm' => true, 'call-cancelled-mentor-away' => true, 'mentor-course-reminder' => true, 'mentor-closing-reminder' => true ) ) );
+$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return ! in_array( $entry['module'], array( 'enrollments', 'all-applications' ), true ); } ), array( 'student-registration-confirm' => true, 'call-cancelled-mentor-away' => true, 'mentor-course-reminder' => true, 'mentor-closing-reminder' => true, 'reports-drafted' => true ) ) );
 // Three sentences name the page an institution's application, or its people, are on, where they named the Institutions
 // screen, which left wp-admin in 1.123.139; with those words put back every template is as before.
 $others_139 = array(
@@ -520,6 +521,9 @@ $others_139 = array(
 	"Mentor application approved: the mentors\\' course"            => "Selected to mentor: the mentors\\' course",
 	'When an Administrator presses Approve on a mentor application:' => 'When an Administrator presses Select on a mentor application:',
 	'which an approved applicant writes to when the course is done.' => 'which a selected applicant writes to when the course is done.',
+	// And when the one draft's email is sent, now that two drafts or more of a day come in an email of their own, left out above.
+	'When the daily job drafts one semester report: to ' => 'When the daily job drafts a semester report for an institution: to ',
+	' Two reports or more on one day come in one email, "Semester reports drafted".' => '',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
@@ -708,6 +712,8 @@ $shape = array(
 	// body alone; neither list is needed, since each part is left out with its heading when it has no line.
 	'institution-follow-ups-weekly' => array( "\r\n", array( 'talks_link' ), array( 'follow_ups', 'unassigned_follow_ups' ) ),
 	'report-drafted'                => array( "\n", array( 'semester' ), array() ),
+	// The drafts of one day in one email (1 January 2027): the list needed, and in the body alone.
+	'reports-drafted'               => array( "\n", array( 'reports_list' ), array( 'reports_list' ) ),
 	'report-approved'               => array( "\n", array( 'semester' ), array() ),
 	'report-consent'                => array( "\n", array( 'semester' ), array() ),
 	'sponsor-applied'               => array( "\r\n", array(), array( 'applicant_email' ) ),
@@ -912,7 +918,7 @@ foreach ( $lists_1_123_26 as $id => $list ) {
 $details_emails = array( 'institution-details-saved', 'institution-details-request', 'institution-details-approved', 'institution-details-declined', 'institution-details-withdrawn', 'institution-assigned', 'institution-follow-ups-weekly' );
 $tutor_emails   = array( 'institution-invite-tutor', 'institution-invite-tutor-no-sender' );
 
-ck( 'the Institutions and the Semester reports have the 21 emails they had, the two invitations of a tutor of Institutions release 1 after the invitations, and the five about a school\'s details of Institutions release 2, the assignment\'s and the Monday email of follow-ups due after the Institutions\' own', array_keys( $lists_now ), array_merge( array_slice( array_keys( $lists_1_123_26 ), 0, 7 ), $tutor_emails, array_slice( array_keys( $lists_1_123_26 ), 7, 11 ), $details_emails, array_slice( array_keys( $lists_1_123_26 ), 18 ) ) );
+ck( 'the Institutions and the Semester reports have the 21 emails they had, the two invitations of a tutor of Institutions release 1 after the invitations, and the five about a school\'s details of Institutions release 2, the assignment\'s and the Monday email of follow-ups due after the Institutions\' own, and the one email of a day\'s drafts after the email of one', array_keys( $lists_now ), array_merge( array_slice( array_keys( $lists_1_123_26 ), 0, 7 ), $tutor_emails, array_slice( array_keys( $lists_1_123_26 ), 7, 11 ), $details_emails, array_slice( array_keys( $lists_1_123_26 ), 18, 1 ), array( 'reports-drafted' ), array_slice( array_keys( $lists_1_123_26 ), 19 ) ) );
 ck( 'the tutor\'s two invitations take the placeholders of the representative\'s two, with the same marks', array( $lists_now['institution-invite-tutor'], $lists_now['institution-invite-tutor-no-sender'] ), array( $lists_now['institution-invite'], $lists_now['institution-invite-no-sender'] ) );
 ck( 'no placeholder is taken out of any of their lists, none is made required and none is moved to the body alone, so no saved edit is set aside', $removed, array() );
 ck(

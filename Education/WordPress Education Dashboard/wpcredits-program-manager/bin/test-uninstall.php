@@ -752,6 +752,8 @@ $named_options = array(
 	'wpcpm_agreement_drift',
 	'wpcpm_import_log',
 	'wpcpm_report_state_version',
+	// The daily job's drafts that nobody was told of yet (1.123.182), through WPCPM_Semester_Report::delete_all().
+	'wpcpm_report_drafts_untold',
 );
 $named_options = array_merge( $named_options, $sync_options );
 

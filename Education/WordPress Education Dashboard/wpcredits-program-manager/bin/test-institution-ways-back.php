@@ -639,7 +639,7 @@ function accepted_mail_link( $method ) {
 }
 ck( 'the accepted mail links the bare page', accepted_mail_link( 'mail_accepted' ), $page );
 ck( 'and the reinstated mail', accepted_mail_link( 'mail_reinstated' ), $page );
-ck( 'the semester\'s mails are built from the address they always had', array( false !== strpos( method_body( 'WPCPM_Semester_Report_Screen', 'approved_message' ), 'self::mail_url( $cohort )' ), false !== strpos( method_body( 'WPCPM_Semester_Report_Screen', 'drafted_message' ), 'self::mail_url( $cohort )' ) ), array( true, true ) );
+ck( 'the semester\'s mails are built from the address they always had', array( false !== strpos( method_body( 'WPCPM_Semester_Report_Screen', 'approved_message' ), 'self::mail_url( $cohort )' ), false !== strpos( method_body( 'WPCPM_Semester_Report_Screen', 'drafted_message' ), 'self::draft_url( $institution, $cohort )' ), false !== strpos( method_body( 'WPCPM_Semester_Report_Screen', 'drafts_message' ), 'self::draft_url( ' ), false !== strpos( method_body( 'WPCPM_Semester_Report_Screen', 'draft_url' ), 'self::mail_url( $cohort )' ) ), array( true, true, true, true ) );
 
 /* ---- Ruling 5: a card's back link, hidden on the dashboard ---- */
 

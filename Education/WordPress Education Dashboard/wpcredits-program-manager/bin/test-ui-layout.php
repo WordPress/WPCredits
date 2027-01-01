@@ -1065,19 +1065,35 @@ for (const surface of [...new Set(all.map(c => c.surface))]) {
 			out.notes = actions.length;
 			const roomy = kind => {
 				for (const act of out.laid ? actions : []) {
-					// On a phone the box is as wide as its column, so where it starts and its height are asked, not its end.
-					const room = box(act.parentElement.querySelector('.wpcpm-roster__room'));
-					if (!near(box(act), { left: room.left, top: room.top, bottom: room.bottom, right: box(act).right })) { fault('note off its room' + kind, act); }
+					if (!near(box(act), box(act.parentElement.querySelector('.wpcpm-roster__room')))) { fault('note off its room' + kind, act); }
 				}
 			};
 			const rows = open => document.querySelectorAll('.wpcpm-mentee > details').forEach(d => { d.open = open; });
 			roomy('');
 			notes('');
+			// Under the name on a phone, from the side the language starts at, and where the facts end elsewhere.
+			const under = kind => {
+				for (const act of actions) {
+					const rtl = document.documentElement.dir === 'rtl', start = e => { const l = lines(e); return rtl ? Math.max(...l.map(q => q.right)) : Math.min(...l.map(q => q.left)); };
+					if (!(Math.abs(start(act.firstElementChild) - start(act.parentElement.querySelector('.wpcpm-ui-fold__title'))) <= 2.5)) { fault('note not under the name' + kind, act); }
+				}
+			};
 			if (out.laid) {
+				if (innerWidth < 600) { under(''); }
 				rows(true);
 				roomy(' on an opened row');
 				notes(' on an opened row');
 				rows(false);
+				document.documentElement.dir = 'rtl';
+				roomy(' right to left');
+				notes(' right to left');
+				if (innerWidth < 600) { under(' right to left'); }
+				for (const row of document.querySelectorAll('.wpcpm-ui-fold-named')) {
+					if (!drawn(row)) { continue; }
+					const a = row.querySelector(':scope > .wpcpm-ui-fold__name > a'), said = lines(row.querySelector(':scope > details > summary .wpcpm-ui-fold__title')), link = lines(a);
+					if (said.length !== link.length || !said.every((q, i) => near(q, link[i]))) { fault('name off its place right to left', a); }
+				}
+				document.documentElement.dir = '';
 			}
 			for (const sheet of document.styleSheets) {
 				for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
@@ -1087,6 +1103,8 @@ for (const surface of [...new Set(all.map(c => c.surface))]) {
 			}
 			if (!out.old && actions.length) { out.faults.push('no rules for an older browser'); }
 			notes(' in an older browser');
+			// Between the two the photo may stand on a line of its own, by the length of the facts, and the name then starts further out.
+			if (innerWidth !== 760) { under(' in an older browser'); }
 			rows(true);
 			actions.filter(drawn).forEach(act => fault('note under an opened card in an older browser', act));
 			return out;
@@ -1105,7 +1123,7 @@ JS;
 	$beside_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'beside.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) );
 	$beside_got = json_decode( $beside_out, true );
 	if ( ! is_array( $beside_got ) ) {
-		echo 'skip the rows with a control beside their head were not drawn: ' . $beside_out . "\n";
+		ck( 'the rows with a control beside their head were drawn: ' . $beside_out, false, true );
 	} else {
 		ck( 'a name that is a link and Add a note, both beside their row\'s head, are drawn where the head keeps their room and take a press of 24px, the rest of the row is the head\'s, at 960, 700 and 358 (' . $beside_got['names'] . ' names, ' . $beside_got['notes'] . ' notes)', array( $beside_got['names'] > 0, $beside_got['notes'] > 0, $beside_got['faults'] ), array( true, true, array() ) );
 	}

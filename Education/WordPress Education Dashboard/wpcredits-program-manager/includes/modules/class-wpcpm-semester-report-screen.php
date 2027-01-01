@@ -164,6 +164,7 @@ final class WPCPM_Semester_Report_Screen {
 	/** The mail log's labels: the consent request, a draft landing, an approval. */
 	const MAIL_CONTEXT  = 'report-consent';
 	const MAIL_DRAFTED  = 'report-drafted';
+	const MAIL_DRAFTS   = 'reports-drafted';
 	const MAIL_APPROVED = 'report-approved';
 
 	/**
@@ -3227,7 +3228,7 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * The daily job: draft every cohort that is due, up to the cap, and tell the managers.
+	 * The daily job: draft every cohort that is due, up to the cap, and tell the managers, in one email for the run.
 	 *
 	 * One failure is one log line and the next pair still runs; a pair somebody is generating
 	 * by hand this minute is left to them and is due again tomorrow if they gave up. Nothing
@@ -3239,6 +3240,9 @@ final class WPCPM_Semester_Report_Screen {
 		if ( ! class_exists( 'WPCPM_Semester_Report' ) || ! WPCPM_Settings::get_value( 'report_autodraft', true ) ) {
 			return 0;
 		}
+
+		// First what an earlier run did not get to tell, so a server that cuts every run short keeps nobody waiting.
+		self::tell_of_drafts();
 
 		$drafted   = 0;
 		$attempted = 0;
@@ -3271,18 +3275,61 @@ final class WPCPM_Semester_Report_Screen {
 			update_post_meta( (int) $generated, WPCPM_Semester_Report::META_IN_PROGRESS, (int) $pair['in_progress'] );
 			WPCPM_Semester_Report::log( WPCPM_Semester_Report::LOG_DRAFTED, $institution, $cohort, 0, array( 'in_progress' => (int) $pair['in_progress'] ) );
 
-			if ( class_exists( 'WPCPM_Institutions' ) ) {
-				WPCPM_Institutions::notify_managers(
-					self::MAIL_DRAFTED,
-					self::drafted_message( $institution, $cohort, (int) $pair['in_progress'] ),
-					'report_notify'
-				);
-			}
+			$untold   = (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() );
+			$untold[] = array(
+				'institution' => $institution,
+				'cohort'      => $cohort,
+				'in_progress' => (int) $pair['in_progress'],
+			);
+			update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, $untold, false );
 
 			++$drafted;
 		}
 
+		self::tell_of_drafts();
+
 		return $drafted;
+	}
+
+	/**
+	 * Tell the managers of the drafts nobody was told of yet: one by its own email, with its own address, and two or more
+	 * in one email that lists them. A report that was approved or deleted in the meantime is not told of. The list is
+	 * emptied after the email: a run that is cut short while it sends, or whose every email is refused, leaves it for the
+	 * next one, which may tell somebody twice and never nobody.
+	 */
+	private static function tell_of_drafts(): void {
+		$untold = (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() );
+
+		if ( empty( $untold ) || ! class_exists( 'WPCPM_Institutions' ) ) {
+			return;
+		}
+
+		$drafts = array();
+
+		foreach ( $untold as $one ) {
+			if ( ! is_array( $one ) || ! isset( $one['institution'], $one['cohort'], $one['in_progress'] ) ) {
+				continue;
+			}
+
+			$post = WPCPM_Semester_Report::find( (string) $one['institution'], (string) $one['cohort'] );
+
+			if ( $post instanceof WP_Post && WPCPM_Semester_Report::STATE_DRAFT === WPCPM_Semester_Report::state( $post ) ) {
+				$drafts[ $post->ID ] = $one;
+			}
+		}
+
+		$drafts = array_values( $drafts );
+		$sent   = 0;
+
+		if ( 1 === count( $drafts ) ) {
+			$sent = WPCPM_Institutions::notify_managers( self::MAIL_DRAFTED, self::drafted_message( (string) $drafts[0]['institution'], (string) $drafts[0]['cohort'], (int) $drafts[0]['in_progress'] ), 'report_notify' );
+		} elseif ( $drafts ) {
+			$sent = WPCPM_Institutions::notify_managers( self::MAIL_DRAFTS, self::drafts_message( $drafts ), 'report_notify' );
+		}
+
+		if ( $sent > 0 || ! $drafts ) {
+			delete_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD );
+		}
 	}
 
 	/**
@@ -3444,7 +3491,60 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * The message to the Administrators when the job drafts a report: the template registry's
+	 * The message to the Administrators when a run of the job drafts two reports or more: the template registry's
+	 * `reports-drafted`, filled with the site's name, how many, and a line for each.
+	 *
+	 * @param array[] $drafts Each draft's `institution`, `cohort` and `in_progress`.
+	 * @return callable A builder for `WPCPM_Mail::send()`.
+	 */
+	private static function drafts_message( array $drafts ) {
+		$site = WPCPM_Mail::site_name();
+
+		return function () use ( $site, $drafts ) {
+			$lines = array();
+
+			foreach ( $drafts as $one ) {
+				$left  = (int) $one['in_progress'];
+				$parts = array( trim( (string) preg_replace( '/\s+/', ' ', self::institution_name( (string) $one['institution'] ) ) ), WPCPM_Cohort::label( (string) $one['cohort'] ) );
+
+				if ( $left > 0 ) {
+					$parts[] = sprintf(
+						/* translators: %s: a number of students. Part of a line in an email's list, after an institution's name and a semester. */
+						_n( '%s student still in progress', '%s students still in progress', $left, 'wpcredits-program-manager' ),
+						number_format_i18n( $left )
+					);
+				}
+
+				$url     = self::draft_url( (string) $one['institution'], (string) $one['cohort'] );
+				$lines[] = implode( ', ', $parts ) . ( '' !== $url ? ': ' . $url : '' );
+			}
+
+			return self::rendered(
+				self::MAIL_DRAFTS,
+				array(
+					'site_name'    => $site,
+					'count'        => number_format_i18n( count( $drafts ) ),
+					'reports_list' => implode( "\n", $lines ),
+				)
+			);
+		};
+	}
+
+	/**
+	 * A draft's address in the emails about it: the Institution Dashboard, as the institution it was drafted for.
+	 *
+	 * @param string $institution Institutions record ID.
+	 * @param string $cohort      Cohort key.
+	 * @return string '' while that page is not published.
+	 */
+	private static function draft_url( $institution, $cohort ) {
+		$url = self::mail_url( $cohort );
+
+		return '' !== $url ? add_query_arg( WPCPM_Institution_Roster::ARG_VIEW, $institution, $url ) : '';
+	}
+
+	/**
+	 * The message to the Administrators when the job drafts one report: the template registry's
 	 * `report-drafted`, filled with the site's name, the institution, the semester, how many of its
 	 * students were still in progress, and the draft's address.
 	 *
@@ -3457,20 +3557,11 @@ final class WPCPM_Semester_Report_Screen {
 		$site = WPCPM_Mail::site_name();
 
 		return function () use ( $site, $institution, $cohort, $in_progress ) {
-			// row() answers null for a record the index has since dropped between due() and
-			// this mail being built; the institution's own ID is what the sentence falls back
-			// to; a name is never worth a fatal over.
-			$row  = class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::row( $institution ) : null;
-			$name = is_array( $row ) && isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
-			$name = '' !== $name ? $name : $institution;
-			$url  = self::mail_url( $cohort );
-			$url  = '' !== $url ? add_query_arg( WPCPM_Institution_Roster::ARG_VIEW, $institution, $url ) : '';
-
 			return self::rendered(
 				self::MAIL_DRAFTED,
 				array(
 					'site_name'            => $site,
-					'institution_name'     => $name,
+					'institution_name'     => self::institution_name( $institution ),
 					'semester'             => WPCPM_Cohort::label( $cohort ),
 					// Counted here with the verb that goes with the number, so the template never
 					// needs a plural rule; none in progress leaves the sentence out.
@@ -3481,7 +3572,7 @@ final class WPCPM_Semester_Report_Screen {
 							number_format_i18n( $in_progress )
 						)
 						: '',
-					'review_link'          => $url,
+					'review_link'          => self::draft_url( $institution, $cohort ),
 				)
 			);
 		};

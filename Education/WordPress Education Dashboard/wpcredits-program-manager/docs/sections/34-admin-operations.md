@@ -217,7 +217,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Institution details corrected** | Administrators | Somebody saves a school's details |
 | **Institution asks to correct its details** | Administrators | A school asks for a change you must approve |
 | **Institution withdrew its request to correct its details** | Administrators | The school takes the request back |
-| **Semester report drafted** | Administrators | The site drafts a report |
+| **Semester report drafted** | Administrators | The site drafts one report |
+| **Semester reports drafted** | Administrators | The site drafts two reports or more on one day |
 | **New sponsor application** | Administrators | The application passes the checks |
 | **Collaboration Agreement received** | Its Administrator | The sponsor uploads its agreement |
 | **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** or **Renew** |

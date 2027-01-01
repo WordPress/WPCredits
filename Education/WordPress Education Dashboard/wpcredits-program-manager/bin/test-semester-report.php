@@ -968,6 +968,9 @@ class WPCPM_Ceiling {
  */
 class WPCPM_Institutions {
 	public static function notify_managers( $context, $build, $setting_key = 'agreement_notify' ) {
+		if ( ! empty( $GLOBALS['mail_refused'] ) ) {
+			return 0;
+		}
 		$message = is_callable( $build ) ? call_user_func( $build, new WP_User( 99, 'Manager', 'administrator@example.test' ) ) : array();
 		$GLOBALS['mail'][] = array( 'to' => 'managers:' . $setting_key, 'context' => (string) $context, 'subject' => isset( $message['subject'] ) ? $message['subject'] : '', 'body' => isset( $message['body'] ) ? $message['body'] : '' );
 		return 1;
@@ -3219,16 +3222,66 @@ $second_pair = WPCPM_Semester_Report::due( gmdate( 'Y-m-d' ) )[1];
 $GLOBALS['opts'][ 'wpcpm_report_gen_' . md5( $first_pair['institution'] . '|' . $first_pair['cohort'] ) ] = time();
 
 ck( 'one run drafts the cap, skipping the locked pair', WPCPM_Semester_Report_Screen::autodraft_tick(), WPCPM_Semester_Report_Screen::AUTODRAFT_PER_RUN );
-ck( 'and mails the managers once per draft, through the report setting', count( array_filter( $GLOBALS['mail'], static function ( $m ) { return 'report-drafted' === $m['context'] && 'managers:report_notify' === $m['to']; } ) ), WPCPM_Semester_Report_Screen::AUTODRAFT_PER_RUN );
-ck( 'the mail names the institution, the semester and the review link', has( $GLOBALS['mail'][0]['body'], 'Job University' ) && has( $GLOBALS['mail'][0]['body'], 'January to June 2026' ) && has( $GLOBALS['mail'][0]['body'], 'wpcpm_report=2026-H1' ), true );
-ck( 'and opens it as the institution it was drafted for, through the switcher', has( $GLOBALS['mail'][0]['body'], WPCPM_Institution_Roster::ARG_VIEW . '=' . $second_pair['institution'] ), true );
-ck( 'and names that institution in the subject', has( $GLOBALS['mail'][0]['subject'], 'Job University ' . (int) substr( $second_pair['institution'], -3 ) ), true );
-ck( 'which opens with the site\'s name in brackets, as the subject of every email of the plugin does', $GLOBALS['mail'][0]['subject'], '[WordPress Credits] Semester report drafted: Job University ' . (int) substr( $second_pair['institution'], -3 ) );
+// The owner, 1 January 2027: ten drafts of one night were ten emails. Now one email lists them.
+$listing = $GLOBALS['mail'][0] ?? array( 'body' => '', 'subject' => '', 'context' => '', 'to' => '' );
+$listed  = preg_grep( '/^Job University \d+, /', explode( "\n", $listing['body'] ) );
+ck( 'and mails the managers once for all of them, through the report setting', array( count( $GLOBALS['mail'] ), $listing['context'], $listing['to'] ), array( 1, 'reports-drafted', 'managers:report_notify' ) );
+ck( 'its subject opens with the site\'s name in brackets and says how many; it names no institution', $listing['subject'], '[WordPress Credits] Semester reports drafted: ' . WPCPM_Semester_Report_Screen::AUTODRAFT_PER_RUN );
+ck( 'the body has a line for each: the institution, the semester and the draft\'s own address, opened as that institution', array( count( $listed ), array_values( $listed )[0] ?? '', substr_count( $listing['body'], WPCPM_Institution_Roster::ARG_VIEW . '=' ) ), array( WPCPM_Semester_Report_Screen::AUTODRAFT_PER_RUN, 'Job University ' . (int) substr( $second_pair['institution'], -3 ) . ', January to June 2026: ' . add_query_arg( WPCPM_Institution_Roster::ARG_VIEW, $second_pair['institution'], WPCPM_Semester_Report_Screen::mail_url( $second_pair['cohort'] ) ), WPCPM_Semester_Report_Screen::AUTODRAFT_PER_RUN ) );
+ck( 'and nothing is left to tell', get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'gone' ), 'gone' );
 ck( 'each draft is the job\'s', WPCPM_Semester_Report::queue()[0]['origin'], 'auto' );
 ck( 'and logged to actor 0', WPCPM_Semester_Report::log_entries()[0]['actor'], 0 );
 unset( $GLOBALS['opts'][ 'wpcpm_report_gen_' . md5( $first_pair['institution'] . '|' . $first_pair['cohort'] ) ] );
+$GLOBALS['mail'] = array();
 ck( 'the next run drafts the rest', WPCPM_Semester_Report_Screen::autodraft_tick(), 2 );
+ck( 'and tells of its own two alone', array( count( $GLOBALS['mail'] ), $GLOBALS['mail'][0]['subject'] ?? '' ), array( 1, '[WordPress Credits] Semester reports drafted: 2' ) );
+$GLOBALS['mail'] = array();
 ck( 'and then there is nothing due', WPCPM_Semester_Report_Screen::autodraft_tick(), 0 );
+ck( 'and nobody is written to', $GLOBALS['mail'], array() );
+
+// A run that was cut short, as by the server's time limit, had drafted and told nobody: the next one tells of those too.
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( array( 'institution' => $first_pair['institution'], 'cohort' => $first_pair['cohort'], 'in_progress' => 3 ), array( 'institution' => $second_pair['institution'], 'cohort' => $second_pair['cohort'], 'in_progress' => 0 ), array( 'institution' => $second_pair['institution'], 'cohort' => '2019-H1', 'in_progress' => 0 ), 'junk' ), false );
+ck( 'a run with nothing due tells of the drafts a run before it did not get to tell', array( WPCPM_Semester_Report_Screen::autodraft_tick(), count( $GLOBALS['mail'] ), $GLOBALS['mail'][0]['subject'] ?? '' ), array( 0, 1, '[WordPress Credits] Semester reports drafted: 2' ) );
+ck( 'with how many students were still in progress, on that line alone', array( substr_count( $GLOBALS['mail'][0]['body'] ?? '', 'still in progress' ), has( $GLOBALS['mail'][0]['body'] ?? '', 'January to June 2026, 3 students still in progress: http' ) ), array( 1, true ) );
+ck( 'once: the list is empty after it', array( get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'gone' ), WPCPM_Semester_Report_Screen::autodraft_tick(), count( $GLOBALS['mail'] ) ), array( 'gone', 0, 1 ) );
+
+// The mail server refuses the email: the drafts stay on the list, and the next run tells of them.
+$of = static function ( $pair, $left = 0 ) { return array( 'institution' => $pair['institution'], 'cohort' => $pair['cohort'], 'in_progress' => $left ); };
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( $of( $first_pair ), $of( $second_pair ), $of( $second_pair ) ), false );
+$GLOBALS['mail']         = array();
+$GLOBALS['mail_refused'] = true;
+WPCPM_Semester_Report_Screen::autodraft_tick();
+$GLOBALS['mail_refused'] = false;
+ck( 'an email that could not be sent leaves the drafts on the list', count( (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() ) ), 3 );
+WPCPM_Semester_Report_Screen::autodraft_tick();
+ck( 'the next run tells of them, each once though it stood there twice, and empties the list', array( count( $GLOBALS['mail'] ), $GLOBALS['mail'][0]['subject'] ?? '', get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'gone' ) ), array( 1, '[WordPress Credits] Semester reports drafted: 2', 'gone' ) );
+
+// A run that the server cuts short every night would never come to its end: what is left is told of first.
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( $of( $first_pair ) ), false );
+$GLOBALS['mail'] = array();
+wp_delete_post( WPCPM_Semester_Report::find( $second_pair['institution'], $second_pair['cohort'] )->ID, true );
+$kept = array( $GLOBALS['next_id'], $GLOBALS['modified'] );
+WPCPM_Semester_Report_Screen::autodraft_tick();
+// The recordings further down hold the numbers and the times of their own reports; all of these are deleted before them.
+list( $GLOBALS['next_id'], $GLOBALS['modified'] ) = $kept;
+ck( 'a draft left from a run before is told of first, by itself, and tonight\'s after it', array_map( static function ( $m ) { return $m['subject']; }, $GLOBALS['mail'] ), array_map( static function ( $pair ) { return '[WordPress Credits] Semester report drafted: Job University ' . (int) substr( $pair['institution'], -3 ); }, array( $first_pair, $second_pair ) ) );
+
+// A name that holds a line break stays on its line.
+$kept_name = $GLOBALS['inst_rows'][ $first_pair['institution'] ]['name'];
+$GLOBALS['inst_rows'][ $first_pair['institution'] ]['name'] = "Job\r\nUniversity  Example";
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( $of( $first_pair ), $of( $second_pair ) ), false );
+$GLOBALS['mail'] = array();
+WPCPM_Semester_Report_Screen::autodraft_tick();
+ck( 'an institution\'s name takes one line in the list', has( $GLOBALS['mail'][0]['body'] ?? '', "\nJob University Example, January to June 2026: http" ), true );
+$GLOBALS['inst_rows'][ $first_pair['institution'] ]['name'] = $kept_name;
+
+// A draft that was approved before anybody was told of it needs no check any more.
+$told_post = WPCPM_Semester_Report::find( $first_pair['institution'], $first_pair['cohort'] );
+update_post_meta( $told_post->ID, WPCPM_Semester_Report::META_STATE, 'approved' );
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( array( 'institution' => $first_pair['institution'], 'cohort' => $first_pair['cohort'], 'in_progress' => 0 ) ), false );
+$GLOBALS['mail'] = array();
+ck( 'a report approved in the meantime is not told of, and leaves the list', array( WPCPM_Semester_Report_Screen::autodraft_tick(), $GLOBALS['mail'], get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'gone' ) ), array( 0, array(), 'gone' ) );
+update_post_meta( $told_post->ID, WPCPM_Semester_Report::META_STATE, 'draft' );
 
 WPCPM_Semester_Report::delete_all();
 $GLOBALS['opts'][ WPCPM_Semester_Report::OPT_AUTODRAFT_SINCE ] = '2026-05-01';
@@ -3262,6 +3315,7 @@ ck( 'the job drafts it', WPCPM_Semester_Report_Screen::autodraft_tick(), 1 );
 ck( 'the draft exists', WPCPM_Semester_Report::find( 'recTESTJOBUNIV001', $test_due[0]['cohort'] ) instanceof WP_Post, true );
 $test_mails = array_values( array_filter( $GLOBALS['mail'], static function ( $m ) { return 'report-drafted' === $m['context'] && 'managers:report_notify' === $m['to']; } ) );
 ck( 'one report-drafted mail goes to the managers, its subject naming the institution', array( count( $test_mails ), isset( $test_mails[0] ) && has( $test_mails[0]['subject'], 'TEST - Job University' ) ), array( 1, true ) );
+ck( 'its body has the semester it was drafted for, and the draft\'s own address', array( has( $test_mails[0]['body'] ?? '', WPCPM_Cohort::label( $test_due[0]['cohort'] ) ), has( $test_mails[0]['body'] ?? '', 'wpcpm_report=' . $test_due[0]['cohort'] ) ), array( true, true ) );
 ck( 'and the queue lists the draft', array_column( WPCPM_Semester_Report::queue(), 'institution' ), array( 'recTESTJOBUNIV001' ) );
 WPCPM_Semester_Report::delete_all();
 $GLOBALS['mail'] = array();

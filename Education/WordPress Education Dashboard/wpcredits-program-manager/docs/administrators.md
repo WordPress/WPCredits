@@ -310,7 +310,7 @@ Do not send these students to the registration form as well. That makes a second
 
 *How a semester report is made*
 
-You get the email "Semester report drafted".
+You get the email "Semester report drafted". When the site drafts several on one day, one email lists them.
 
 1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft. It opens on **Write**, which has three steps.
 2. In **The students' answers**, press **Ask the students** if the page says that some have not answered yet. Before you approve, press **Check the students' answers again** to bring in the new answers.
@@ -1958,7 +1958,8 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 | **Institution details corrected** | Administrators | Somebody saves a school's details |
 | **Institution asks to correct its details** | Administrators | A school asks for a change you must approve |
 | **Institution withdrew its request to correct its details** | Administrators | The school takes the request back |
-| **Semester report drafted** | Administrators | The site drafts a report |
+| **Semester report drafted** | Administrators | The site drafts one report |
+| **Semester reports drafted** | Administrators | The site drafts two reports or more on one day |
 | **New sponsor application** | Administrators | The application passes the checks |
 | **Collaboration Agreement received** | Its Administrator | The sponsor uploads its agreement |
 | **Sponsor interest** | Its Administrator | The sponsor presses **Talk to your program contact** or **Renew** |

@@ -215,6 +215,7 @@ final class WPCPM_Mail_Catalog {
 			'institution-follow-ups-weekly'      => array( __( 'Institution follow-ups due this week, to the Administrator', 'wpcredits-program-manager' ), $n, self::TYPE_ADMIN ),
 			// Semester reports.
 			'report-drafted'                     => array( __( 'Semester report drafted, to Administrators', 'wpcredits-program-manager' ), $r, self::TYPE_ADMIN ),
+			'reports-drafted'                    => array( __( 'Semester reports drafted, to Administrators', 'wpcredits-program-manager' ), $r, self::TYPE_ADMIN ),
 			'report-approved'                    => array( __( 'Semester report approved, to the institution', 'wpcredits-program-manager' ), $r, self::TYPE_INSTITUTION ),
 			'report-consent'                     => array( __( 'Consent for the semester report, to the student', 'wpcredits-program-manager' ), $r, self::TYPE_STUDENT ),
 			// Sponsors. Since 1.122.22 the acknowledgement whose logo was not kept and the request to

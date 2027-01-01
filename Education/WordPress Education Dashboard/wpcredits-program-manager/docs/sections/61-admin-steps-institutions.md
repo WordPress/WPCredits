@@ -217,7 +217,7 @@ Do not send these students to the registration form as well. That makes a second
 
 {{picture:workflow-semester-report}}
 
-You get the email "Semester report drafted".
+You get the email "Semester report drafted". When the site drafts several on one day, one email lists them.
 
 1. On **Overview**, press **Review** on **Semester reports**, then **Review** beside the draft. It opens on **Write**, which has three steps.
 2. In **The students' answers**, press **Ask the students** if the page says that some have not answered yet. Before you approve, press **Check the students' answers again** to bring in the new answers.
