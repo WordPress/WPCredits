@@ -25,7 +25,7 @@ if ( ! function_exists( 'wpcpm_view_faults' ) ) {
 			'Your institution'        => array( 'Your institution', 'What the program has on record about your institution, and who can see this page.' ),
 			'Collaboration Agreement' => array( 'Collaboration Agreement', 'The agreement between your institution and the program, and the signed copy on file.' ),
 			'Events'                  => array( 'Events', 'Events the program\'s sponsors host, to join with your colleagues.' ),
-			'For Administrators'      => array( 'For Administrators', 'Only Administrators see this section.' ),
+			'For Administrators'      => array( 'Example University', 'Only Administrators see this section.' ), // The school's own name.
 		);
 	}
 

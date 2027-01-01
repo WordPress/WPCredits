@@ -245,17 +245,87 @@ final class WPCPM_Semester_Report_Screen {
 	 * on the page rather than a fatal on the page a partner institution was invited to. That
 	 * is the same promise `WPCPM_Institutions_Dashboard::card()` makes about this class.
 	 *
-	 * `$context` is accepted and not read: every card on this page's dashboard is called with
-	 * the same array, so the parameter is part of the card contract rather than this class's
-	 * own choice, and dropping it here would make this the one card the caller has to treat
-	 * differently. Who may manage is decided below from the policy, not from `can_manage`.
+	 * Of `$context` only `module_titled` is read: every card on this page's dashboard is called
+	 * with the same array, and with that key the view's head has said which report is open
+	 * (`head()`), so the card does not. Who may manage is decided from the policy, not from
+	 * `can_manage`.
 	 *
 	 * @param string $record  Airtable Institutions record ID, already resolved by the page.
 	 * @param array  $context The dashboard's context.
 	 */
 	public static function render( $record, array $context = array() ) {
-		if ( ! class_exists( 'WPCPM_Semester_Report' ) || ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+		$shown = self::shown( $record );
+
+		if ( array() === $shown ) {
 			return;
+		}
+
+		$record  = trim( (string) $record );
+		$manager = $shown['manager'];
+		$cohort  = $shown['cohort'];
+		$report  = $shown['report'];
+
+		wp_enqueue_style( self::STYLE );
+
+		// **Read once, here**, at the top of the card, and printed first: `WPCPM_Flash::take()`
+		// empties the channel, so the message is taken before anything else is drawn.
+		$flash = WPCPM_Flash::take( self::FLASH );
+		$flash = is_array( $flash ) ? $flash : array();
+
+		// The card is the Semester reports view's block on the shared parts (design 6.3): the view's head names it, so it
+		// prints no head of its own (M22) and keeps its anchor. Who is drawn what is decided in `shown()`.
+		echo '<section class="wpcpm-ui-block" id="wpcpm-report">';
+
+		// A refused save is said at the save form, after the report's header and the form's own intro and directly over
+		// it (Gate B round 2, F2); every other outcome at the block's top.
+		$at_form = $report instanceof WP_Post && $manager && isset( $flash['status'] ) && self::STALE === (string) $flash['status'];
+
+		if ( ! $at_form ) {
+			self::render_message( $flash );
+		}
+
+		if ( $report instanceof WP_Post ) {
+			if ( empty( $context['module_titled'] ) ) {
+				self::render_header( $report );
+			}
+
+			if ( $manager ) {
+				self::render_editor( $report, $record, $at_form ? $flash : array() );
+			} else {
+				self::render_reading( $report );
+			}
+		} elseif ( $manager ) {
+			self::render_index( $record, $cohort, true );
+		} else {
+			self::render_member_index( $record );
+		}
+
+		echo '</section>';
+	}
+
+	/**
+	 * Which report is open, for the head of the view the card stands on: the semester as the list names it, the state's
+	 * tag and the facts. Asked of the fence as `render()` asks it, so a draft is named to nobody it is not shown to.
+	 *
+	 * @param string $record Airtable Institutions record ID, already resolved by the page.
+	 * @return array{name: string, tag: array, facts: array}|array{} Empty while the list is shown.
+	 */
+	public static function head( $record ) {
+		$shown = self::shown( $record );
+
+		return isset( $shown['report'] ) && $shown['report'] instanceof WP_Post ? self::header( $shown['report'] ) : array();
+	}
+
+	/**
+	 * What the card shows this reader: whether they are a manager, the semester asked for and its report, if it is one
+	 * they are shown; or nothing at all.
+	 *
+	 * @param string $record Airtable Institutions record ID.
+	 * @return array{manager: bool, cohort: string, report: WP_Post|null}|array{} Empty when the card draws nothing.
+	 */
+	private static function shown( $record ) {
+		if ( ! class_exists( 'WPCPM_Semester_Report' ) || ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+			return array();
 		}
 
 		$record = trim( (string) $record );
@@ -270,23 +340,15 @@ final class WPCPM_Semester_Report_Screen {
 		);
 
 		if ( empty( $decision['allowed'] ) ) {
-			return;
+			return array();
 		}
 
 		// The ground decides which page this is. A manager gets the editor and the index;
 		// an institution gets its approved reports and a sentence about the rest (design
 		// of 4 September 2026, decision 1).
 		$manager = isset( $decision['ground'] ) && WPCPM_Institution_Policy::GROUND_MANAGER === $decision['ground'];
-
-		wp_enqueue_style( self::STYLE );
-
-		// **Read once, here**, at the top of the card, and printed first: `WPCPM_Flash::take()`
-		// empties the channel, so the message is taken before anything else is drawn.
-		$flash = WPCPM_Flash::take( self::FLASH );
-		$flash = is_array( $flash ) ? $flash : array();
-
-		$cohort = self::cohort_from_request();
-		$report = '' === $cohort ? null : WPCPM_Semester_Report::find( $record, $cohort );
+		$cohort  = self::cohort_from_request();
+		$report  = '' === $cohort ? null : WPCPM_Semester_Report::find( $record, $cohort );
 
 		// **A draft does not exist for the institution.** An address naming its cohort lands
 		// on the list, which says the report is being prepared; the editor, the forms and the
@@ -296,31 +358,11 @@ final class WPCPM_Semester_Report_Screen {
 			$cohort = '';
 		}
 
-		// The card is the Semester reports view's block on the shared parts (design 6.3): the view's head names it, so it
-		// prints no head of its own (M22) and keeps its anchor. Who is drawn what is decided above.
-		echo '<section class="wpcpm-ui-block" id="wpcpm-report">';
-
-		// A refused save is said at the save form, after the report's header and the form's own intro and directly over
-		// it (Gate B round 2, F2); every other outcome at the block's top.
-		$at_form = $report instanceof WP_Post && $manager && isset( $flash['status'] ) && self::STALE === (string) $flash['status'];
-
-		if ( ! $at_form ) {
-			self::render_message( $flash );
-		}
-
-		if ( $report instanceof WP_Post ) {
-			if ( $manager ) {
-				self::render_editor( $report, $record, $at_form ? $flash : array() );
-			} else {
-				self::render_reading( $report );
-			}
-		} elseif ( $manager ) {
-			self::render_index( $record, $cohort, true );
-		} else {
-			self::render_member_index( $record );
-		}
-
-		echo '</section>';
+		return array(
+			'manager' => $manager,
+			'cohort'  => $cohort,
+			'report'  => $report instanceof WP_Post ? $report : null,
+		);
 	}
 
 	/**
@@ -803,16 +845,14 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * One approved report, for the institution to read: the header, the PDF button, the document.
+	 * One approved report, for the institution to read: the PDF button, the document.
 	 *
 	 * The manager's ground is tried first, so a reader who holds `CAP_MANAGE` is drawn the editor
-	 * and never this view. The way back to the list is the view's side menu.
+	 * and never this view. The way back to the list stands in the view's head.
 	 *
 	 * @param WP_Post $post The report.
 	 */
 	private static function render_reading( WP_Post $post ) {
-		self::render_header( $post, WPCPM_Semester_Report::state( $post ), WPCPM_Semester_Report::snapshot( $post ) );
-
 		$pdf = WPCPM_UI::button(
 			array(
 				'label' => self::pdf_word(),
@@ -1094,8 +1134,6 @@ final class WPCPM_Semester_Report_Screen {
 			: array();
 		$shown = array() === $pages ? '' : WPCPM_Institutions_Dashboard::page_shown( WPCPM_Institutions_Dashboard::VIEW_REPORTS, $pages );
 
-		self::render_header( $post, $state, $snapshot );
-
 		if ( array() !== $pages ) {
 			$cohort = self::cohort_of( $post );
 
@@ -1198,17 +1236,17 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * What the report is: the semester, the state, when it was generated and last edited. On the parts, the item header
-	 * (design 2.10): the semester whole as an h2 under the view's H1, the state a tag (Approved green, Draft neutral),
-	 * and the same sentences as its facts, each date whole and an Administrator's name as it is.
+	 * What the report is: the semester, the state as a tag (Approved green, Draft neutral), and when it was generated and
+	 * last edited as facts, each date whole and an Administrator's name as it is.
 	 *
-	 * @param WP_Post $post     The report.
-	 * @param string  $state    `draft` or `approved`.
-	 * @param array   $snapshot The stored snapshot.
+	 * @param WP_Post $post The report.
+	 * @return array{name: string, tag: array, facts: array}
 	 */
-	private static function render_header( WP_Post $post, $state, array $snapshot ) {
-		$cohort = isset( $snapshot['cohort'] ) ? (string) $snapshot['cohort'] : (string) get_post_meta( $post->ID, WPCPM_Semester_Report::META_COHORT, true );
-		$facts  = self::header_facts( $post, $snapshot );
+	private static function header( WP_Post $post ) {
+		$state    = WPCPM_Semester_Report::state( $post );
+		$snapshot = WPCPM_Semester_Report::snapshot( $post );
+		$cohort   = isset( $snapshot['cohort'] ) ? (string) $snapshot['cohort'] : (string) get_post_meta( $post->ID, WPCPM_Semester_Report::META_COHORT, true );
+		$facts    = self::header_facts( $post, $snapshot );
 
 		$lines = array();
 
@@ -1222,15 +1260,30 @@ final class WPCPM_Semester_Report_Screen {
 			$lines[] = array( 'html' => vsprintf( esc_html( $fact['format'] ), $pieces ) );
 		}
 
+		return array(
+			'name'  => WPCPM_Cohort::label( $cohort ),
+			'tag'   => array(
+				'words' => WPCPM_Semester_Report::state_label( $state ),
+				'tone'  => self::state_tone( $state ),
+			),
+			'facts' => $lines,
+		);
+	}
+
+	/**
+	 * What the report is, over the report, where no page's head says it. On the parts, the item header (design 2.10): the
+	 * semester whole as an h2.
+	 *
+	 * @param WP_Post $post The report.
+	 */
+	private static function render_header( WP_Post $post ) {
+		$what = self::header( $post );
 		$head = WPCPM_UI::item_header(
 			array(
-				'name_html' => WPCPM_UI::whole( WPCPM_Cohort::label( $cohort ) ),
+				'name_html' => WPCPM_UI::whole( $what['name'] ),
 				'level'     => 'h2',
-				'tag'       => array(
-					'words' => WPCPM_Semester_Report::state_label( $state ),
-					'tone'  => self::state_tone( $state ),
-				),
-				'facts'     => $lines,
+				'tag'       => $what['tag'],
+				'facts'     => $what['facts'],
 			)
 		);
 

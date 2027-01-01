@@ -372,7 +372,7 @@ final class WPCPM_Mentor_Engagement {
 			self::VIEW_NEVER    => __( 'No sign-in on record', 'wpcredits-program-manager' ),
 			self::VIEW_QUIET    => __( 'Not seen in 30 days', 'wpcredits-program-manager' ),
 			self::VIEW_IDLE     => __( 'No program action', 'wpcredits-program-manager' ),
-			self::VIEW_NO_HOURS => __( 'Students, no weekly hours', 'wpcredits-program-manager' ),
+			self::VIEW_NO_HOURS => __( 'Students, no hours open for calls', 'wpcredits-program-manager' ),
 			self::VIEW_STAFF    => __( 'Administrators', 'wpcredits-program-manager' ),
 		);
 	}
@@ -571,8 +571,8 @@ final class WPCPM_Mentor_Engagement {
 			array(
 				'name' => __( 'With students now', 'wpcredits-program-manager' ),
 				'n'    => (int) $summary['with_students'],
-				/* translators: 1: a number of mentors with weekly hours, 2: a number of mentors who wrote notes. */
-				'line' => sprintf( __( '%1$s with weekly hours, %2$s wrote notes', 'wpcredits-program-manager' ), number_format_i18n( (int) $summary['with_students_hours'] ), number_format_i18n( (int) $summary['with_students_notes'] ) ),
+				/* translators: 1: a number of mentors who offer hours in which students can book a call, 2: a number of mentors who wrote notes. */
+				'line' => sprintf( __( '%1$s with hours open for calls, %2$s wrote notes', 'wpcredits-program-manager' ), number_format_i18n( (int) $summary['with_students_hours'] ), number_format_i18n( (int) $summary['with_students_notes'] ) ),
 			),
 			array(
 				'name' => __( 'Calls held', 'wpcredits-program-manager' ),

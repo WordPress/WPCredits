@@ -698,6 +698,14 @@ function draw( $viewer, $back, $uid = null ) {
 	return $html;
 }
 
+/**
+ * A list as the recordings below hold it: since 1 January 2027 a reader who never saved a time zone reads that the
+ * times are on the site's, and nothing else of the list changed, so the old words put back give the recorded bytes.
+ */
+function as_recorded( $html ) {
+	return str_replace( 'Times are in the site&#039;s time zone, ', 'Times are in your time zone, ', (string) $html );
+}
+
 /** The actions the program's card draws for one event, as one manager sees them. */
 function actions_for( $id, $uid ) {
 	$GLOBALS['uid'] = (int) $uid;
@@ -1024,12 +1032,12 @@ ck(
 	array( 2, array() )
 );
 ck(
-	'a mentor, an institution contact and a program manager each get the list on their own clock, posting their own page to come back to',
+	'a mentor, an institution contact and a program manager each get the list on their own clock, or on the site\'s, in those words, when they never saved one, posting their own page to come back to',
 	static function () {
 		$out = array();
-		foreach ( array( MENTOR => array( 'mentor', 'Asia / Tokyo' ), CONTACT => array( 'institution', 'Europe / Warsaw' ), MANAGER => array( 'admin', 'Europe / Warsaw' ) ) as $who => $page ) {
+		foreach ( array( MENTOR => array( 'mentor', 'your time zone, Asia / Tokyo' ), CONTACT => array( 'institution', 'the site&#039;s time zone, Europe / Warsaw' ), MANAGER => array( 'admin', 'the site&#039;s time zone, Europe / Warsaw' ) ) as $who => $page ) {
 			$html  = draw( $who, $page[0] );
-			$out[] = array( false !== strpos( $html, '<p class="wpcpm-sevents__zone">Times are in your time zone, ' . $page[1] . '.</p>' ), substr_count( $html, '<li class="wpcpm-sevent__item">' ), substr_count( $html, 'name="wpcpm_sevent_back" value="' . $page[0] . '"' ) );
+			$out[] = array( false !== strpos( $html, '<p class="wpcpm-sevents__zone">Times are in ' . $page[1] . '.</p>' ), substr_count( $html, '<li class="wpcpm-sevent__item">' ), substr_count( $html, 'name="wpcpm_sevent_back" value="' . $page[0] . '"' ) );
 		}
 		return $out;
 	},
@@ -1171,7 +1179,7 @@ ck(
 	array( true, 'full', true, false )
 );
 ck( 'shows() peeks and render() takes, through the one helper', array( false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event-list.php' ), 'return null !== self::drawable( $viewer, false );' ), false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event-list.php' ), '$drawable = self::drawable( $viewer );' ) ), array( true, true ) );
-ck( 'the list a contact with two events reads is today\'s, byte for byte', static function () { return md5( draw( CONTACT, 'institution' ) ); }, 'c9bac41992e301f4900997237f7c633d' );
+ck( 'the list a contact with two events reads is today\'s, byte for byte, but for whose time zone it names', static function () { return md5( as_recorded( draw( CONTACT, 'institution' ) ) ); }, 'c9bac41992e301f4900997237f7c633d' );
 ck( 'the list a graduate with no event reads is today\'s: nothing', static function () { return md5( draw( GRADUATE, 'student' ) ); }, 'd41d8cd98f00b204e9800998ecf8427e' );
 ck( 'render() and shows() ask their three questions through one helper, so the two cannot disagree', false !== strpos( body_of( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event-list.php' ), 'public static function render( $viewer, $back )' ), 'self::drawable( $viewer )' ) && false !== strpos( body_of( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event-list.php' ), 'public static function shows( WP_User $viewer ): bool' ), 'self::drawable( $viewer, false )' ), true );
 
@@ -2429,8 +2437,8 @@ if ( getenv( 'T22_PRINT' ) ) {
 	echo 'T22_RANGE_BASE ', md5( implode( '|', $t22_ranges ) ), "\n", implode( "\n", $t22_ranges ), "\n";
 }
 ck(
-	'the old branch: every state the class draws is the base\'s, byte for byte (each reader\'s list, each outcome with and without an event, each Join and Leave, the Report Cards\' lists, the program card\'s outcome)',
-	static function () use ( $t22_off ) { return array( count( $t22_off ), array_map( 'md5', array_map( 'strval', $t22_off ) ) === T22_BASE ); },
+	'the old branch: every state the class draws is the base\'s, byte for byte (each reader\'s list, each outcome with and without an event, each Join and Leave, the Report Cards\' lists, the program card\'s outcome), but for whose time zone the line over a list names',
+	static function () use ( $t22_off ) { return array( count( $t22_off ), array_map( 'md5', array_map( 'as_recorded', $t22_off ) ) === T22_BASE ); },
 	array( count( T22_BASE ), true )
 );
 ck(
@@ -2493,7 +2501,7 @@ ck(
 	'the view\'s content is one headless block, the list\'s anchor on it: no card head, no fold, none of today\'s classes, and no heading at all: "Events from our sponsors" says what the view\'s lede says one line above, and each row names its host (fix round 1, point 1)',
 	static function () use ( $t22_list ) {
 		return array(
-			0 === strpos( $t22_list, '<section class="wpcpm-ui-block" id="wpcpm-sevents"><p class="wpcpm-ui-intro">Times are in your time zone' ),
+			0 === strpos( $t22_list, '<section class="wpcpm-ui-block" id="wpcpm-sevents"><p class="wpcpm-ui-intro">Times are in the site&#039;s time zone' ),
 			substr_count( $t22_list, 'id="wpcpm-sevents"' ),
 			substr( $t22_list, -10 ),
 			preg_match( '/<h[1-6]|Events from our sponsors/', $t22_list ),
@@ -2505,11 +2513,11 @@ ck(
 	array( true, 1, '</section>', 0, false, false, 0 )
 );
 ck(
-	'the zone is named once, in today\'s words, a fact only it holds; then one list of rows, its facts under the name, a row per event, soonest first',
+	'the zone is named once, the site\'s for a contact who never saved one, a fact only it holds; then one list of rows, its facts under the name, a row per event, soonest first',
 	static function () use ( $t22_list ) {
 		preg_match_all( '/<li class="wpcpm-ui-list__row[^"]*">/', $t22_list, $rows );
 		return array(
-			substr_count( $t22_list, '<p class="wpcpm-ui-intro">Times are in your time zone, Europe / Warsaw.</p>' ),
+			substr_count( $t22_list, '<p class="wpcpm-ui-intro">Times are in the site&#039;s time zone, Europe / Warsaw.</p>' ),
 			substr_count( $t22_list, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ),
 			count( $rows[0] ),
 			strpos( $t22_list, 'Program office hours' ) < strpos( $t22_list, 'A full workshop' ) && strpos( $t22_list, 'A full workshop' ) < strpos( $t22_list, 'Exampleworkshop' ),
@@ -2671,7 +2679,7 @@ ck(
 			$alone = (string) $t22_new[ 'no event, ' . $status ];
 			$out[] = array(
 				substr_count( $with, $want ),
-				strpos( $with, 'Times are in your time zone' ) < strpos( $with, $want ) && strpos( $with, $want ) < strpos( $with, '<ul class="wpcpm-ui-list' ),
+				strpos( $with, 'Times are in the site&#039;s time zone' ) < strpos( $with, $want ) && strpos( $with, $want ) < strpos( $with, '<ul class="wpcpm-ui-list' ),
 				$alone === '<section class="wpcpm-ui-block" id="wpcpm-sevents">' . $want . '</section>',
 				false !== strpos( $want, 'error' === $said[0] ? 'role="alert"' : 'role="status"' ),
 			);
@@ -2727,16 +2735,17 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 }
 
 ck(
-	'one helper per rule: both drawings ask `press_of()` who gets which press, `press_fields()` what a press posts, `press_words()` its words, `call_link()` the link, `event_facts()` the facts, `description_shown()` the fold, `zone_sentence()` the line over the list',
+	'one helper per rule: both drawings ask `press_of()` who gets which press, `press_fields()` what a press posts, `press_words()` its words, `call_link()` the link, `event_facts()` the facts, `description_shown()` the fold; the line over the list is the calls\', `WPCPM_Mentor_Availability::zone_sentence()`, and the list has none of its own',
 	static function () use ( $list_file ) {
 		$src = (string) file_get_contents( $list_file );
 		$out = array();
-		foreach ( array( 'press_of', 'press_fields', 'press_words', 'call_link', 'event_facts', 'description_shown', 'zone_sentence' ) as $helper ) {
+		foreach ( array( 'press_of', 'press_fields', 'press_words', 'call_link', 'event_facts', 'description_shown' ) as $helper ) {
 			$out[ $helper ] = substr_count( $src, 'self::' . $helper . '(' ) >= 2;
 		}
+		$out['zone_sentence'] = array( substr_count( $src, 'WPCPM_Mentor_Availability::zone_sentence(' ), strpos( $src, 'Times are in' ) );
 		return $out;
 	},
-	array( 'press_of' => true, 'press_fields' => true, 'press_words' => true, 'call_link' => true, 'event_facts' => true, 'description_shown' => true, 'zone_sentence' => true )
+	array( 'press_of' => true, 'press_fields' => true, 'press_words' => true, 'call_link' => true, 'event_facts' => true, 'description_shown' => true, 'zone_sentence' => array( 2, false ) )
 );
 
 // Fix round 1, points 1 to 5.
@@ -2918,6 +2927,29 @@ ck(
 $rc_mentor_parts  = rc_events_draw( MENTOR, 'mentor', true );
 $rc_student_parts = rc_events_draw( STUDENT, 'student', true );
 $rc_joiner2_parts = rc_events_draw( JOINER_TWO, 'student', true );
+
+ck(
+	'whose clock the times are on is true for each reader (1 January 2027): a student, a mentor and a contact who never saved a time zone read that it is the site\'s, and once they save one, the site\'s own too, that it is theirs',
+	static function () {
+		$out = array();
+		foreach ( array( 'student' => STUDENT, 'mentor' => MENTOR, 'institution' => CONTACT ) as $back => $who ) {
+			$kept = $GLOBALS['umeta'][ $who ];
+			try {
+				foreach ( array( '', 'Europe/Warsaw' ) as $zone ) {
+					$GLOBALS['umeta'][ $who ]['wpcpm_timezone'] = $zone;
+					foreach ( array( rc_events_draw( $who, $back, true ), draw( $who, $back ) ) as $html ) {
+						preg_match_all( '#<p class="(?:wpcpm-ui-intro|wpcpm-sevents__zone)">(Times[^<]*)</p>#', $html, $said );
+						$out[ $zone ][] = implode( ' | ', $said[1] );
+					}
+				}
+			} finally {
+				$GLOBALS['umeta'][ $who ] = $kept;
+			}
+		}
+		return array_map( 'array_values', array_map( 'array_unique', $out ) );
+	},
+	array( '' => array( 'Times are in the site&#039;s time zone, Europe / Warsaw.' ), 'Europe/Warsaw' => array( 'Times are in your time zone, Europe / Warsaw.' ) )
+);
 
 ck(
 	'with report-cards live and entered, Mentor and Student Events draw the shared parts headless block with no heading and no legacy classes',

@@ -306,7 +306,7 @@ const window = {
 		today: SCENARIO.today,
 		students: infos,
 		groups: [
-			{ key: 'call', label: 'Need a call' },
+			{ key: 'call', label: 'No recent note' },
 			{ key: 'ending', label: 'Ending soon' },
 			{ key: 'ok', label: 'On track' },
 		],

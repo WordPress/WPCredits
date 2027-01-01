@@ -38,6 +38,7 @@ class WPCPM_Mentor_Records {
 	const INACTIVE       = 'inactive';
 	const META_PROFILE   = '_wpcpm_mrec_profile';
 	const META_LANGUAGES = '_wpcpm_mrec_languages';
+	const META_HOURS     = '_wpcpm_mrec_hours';
 }
 class WPCPM_Person_Notes { const MAX_LENGTH = 40; }
 /** The mentor's own page, as far as several at once ask of it: the real change is bin/test-mentor-card.php's. */
@@ -53,11 +54,16 @@ class WPCPM_Mentor_Card {
 	}
 	public static function render( $key, array $frame ) { echo '<!--card ' . $key . '-->'; }
 }
-/** The languages, the one meta the list reads for every record. */
+/** The languages and the hours a week, the two metas the list reads for every record: `$GLOBALS['mentor_meta'][ key ][ post ]`. */
 class Mentors_Wpdb {
 	public $postmeta = 'wp_postmeta';
 	public function prepare( $sql, $args ) { return $args; }
-	public function get_results( $args, $output ) { return array(); }
+	public $asked = array();
+	public function get_results( $args, $output ) {
+		$this->asked[] = $args[0];
+		$held          = array_intersect_key( $GLOBALS['mentor_meta'][ $args[0] ] ?? array(), array_flip( array_slice( $args, 1 ) ) );
+		return array_map( static function ( $id, $value ) { return array( (string) $id, is_array( $value ) ? serialize( $value ) : (string) $value ); }, array_keys( $held ), $held );
+	}
 }
 $GLOBALS['wpdb'] = new Mentors_Wpdb();
 define( 'ARRAY_N', 'ARRAY_N' );
@@ -71,6 +77,7 @@ class WPCPM_Mentors_Table {
 	}
 }
 function wpcpm_load_accounts_tables() {}
+if ( ! function_exists( 'maybe_unserialize' ) ) { function maybe_unserialize( $v ) { return is_string( $v ) && 1 === preg_match( '/^a:\d+:\{/', $v ) ? unserialize( $v ) : $v; } }
 function metadata_exists( $type, $id, $key ) { return isset( $GLOBALS['umeta'][ (int) $id ][ $key ] ); }
 function cache_users( $ids ) { $GLOBALS['cached'][] = count( $ids ); }
 function get_users( $args = array() ) { return array_values( array_map( static function ( $u ) { return (int) $u->ID; }, array_filter( $GLOBALS['users'], static function ( $u ) use ( $args ) { return in_array( $args['role'], $u->roles, true ); } ) ) ); }
@@ -93,6 +100,9 @@ $GLOBALS['views'] = array( 'mentors' );
 /** A mentor's row of the list view, how many current students they have, and what the engagement figures read of them. */
 function mentor( $key, $user, $name, $state = 'active', $students = 0, array $more = array() ) {
 	$GLOBALS['mentors'][] = array( 'key' => $key, 'post_id' => abs( crc32( $key ) ) % 100000 + 1, 'user_id' => $user, 'name' => $name, 'email' => $key . '@example.test', 'state' => $state, 'country' => $more['country'] ?? '', 'since' => $more['since'] ?? 0 );
+	foreach ( array( 'languages' => WPCPM_Mentor_Records::META_LANGUAGES, 'weekly' => WPCPM_Mentor_Records::META_HOURS ) as $what => $meta ) {
+		if ( isset( $more[ $what ] ) ) { $GLOBALS['mentor_meta'][ $meta ][ abs( crc32( $key ) ) % 100000 + 1 ] = $more[ $what ]; }
+	}
 	for ( $i = 0; $i < $students; $i++ ) { $GLOBALS['enrollments'][] = array( 'key' => $key . $i, 'mentor' => $key, 'state' => 'enrolled' ); }
 	if ( $user > 0 ) {
 		$GLOBALS['engaged'][] = array( 'id' => $user, 'name' => $name, 'login' => $key, 'email' => '', 'roles' => $GLOBALS['users'][ $user ]->roles, 'active' => 'active' === $state, 'students_now' => $students, 'students_past' => 0, 'last_sign_in' => (int) ( $GLOBALS['umeta'][ $user ][ WPCPM_Sign_Ins::META_SIGN_IN ] ?? 0 ), 'last_visit' => (int) ( $GLOBALS['umeta'][ $user ][ WPCPM_Sign_Ins::META_VISIT ] ?? 0 ), 'schedule_saved' => ! empty( $more['hours'] ), 'weekly_hours' => ! empty( $more['hours'] ), 'meeting_link' => false );
@@ -123,13 +133,14 @@ function here() {
 	$GLOBALS['mentors']     = array();
 	$GLOBALS['enrollments'] = array();
 	$GLOBALS['engaged']     = array();
-	mentor( 'ana', 301, 'Example Ana', 'active', 2, array( 'country' => 'Polska', 'hours' => true ) );
+	$GLOBALS['mentor_meta'] = array();
+	mentor( 'ana', 301, 'Example Ana', 'active', 2, array( 'country' => 'Polska', 'hours' => true, 'weekly' => '5', 'languages' => array( 'Portuguese (Brazil)', 'Chinese (Taiwan)', 'English', 'Italian' ) ) );
 	mentor( 'ben', 302, 'Example Ben' );
-	mentor( 'cora', 303, 'Example Cora', 'active', 1 );
-	mentor( 'dag', 304, 'Example Dag', 'active', 0, array( 'hours' => true ) );
+	mentor( 'cora', 303, 'Example Cora', 'active', 1, array( 'weekly' => '0', 'languages' => array( 'Polish', 'English' ) ) );
+	mentor( 'dag', 304, 'Example Dag', 'active', 0, array( 'hours' => true, 'weekly' => '12' ) );
 	mentor( 'eli', 305, 'Example Eli' );
 	mentor( 'fen', 0, 'Example Fen', 'inactive' );
-	mentor( 'gil', 307, 'Example Gil', 'active', 1 );
+	mentor( 'gil', 307, 'Example Gil', 'active', 1, array( 'weekly' => '2.5' ) );
 	mentor( 'hana', 308, 'Example Hana', 'inactive' );
 	mentor( 'ivo', 309, 'Example Ivo', 'inactive' );
 	WPCPM_Mentor_Engagement::for_tests( array( 'accounts' => $GLOBALS['engaged'], 'notes' => array(), 'calls' => array() ) );

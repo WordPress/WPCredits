@@ -1006,15 +1006,7 @@ function wp_register_script( $handle, $src = '', $deps = array(), $ver = false, 
 function wp_enqueue_script( $handle ) {}
 function wp_style_is( $handle, $list = 'enqueued' ) { return 'registered' === $list && isset( $GLOBALS['style_src'][ $handle ] ); }
 function wp_register_style( $handle, $src, $deps = array(), $ver = false ) { $GLOBALS['style_src'][ $handle ] = $src; }
-function add_query_arg( $args, $url_or_value = null, $url = null ) {
-	if ( ! is_array( $args ) ) {
-		$args = array( $args => $url_or_value );
-	} else {
-		$url = $url_or_value;
-	}
-
-	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args );
-}
+require_once __DIR__ . '/stubs/add-query-arg.php';
 
 // What a form posts and a handler checks: a nonce the suite reads by its action, a referer, and the two ways a request ends.
 function wp_create_nonce( $action ) { return 'nonce:' . $action; }
@@ -1121,6 +1113,12 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-studen
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+if ( ! function_exists( 'wp_parse_url' ) ) {
+	function wp_parse_url( $url, $part = -1 ) { return parse_url( (string) $url, $part ); }
+}
+function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
+function wp_get_referer() { return $GLOBALS['referer'] ?? false; }
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
 require_once __DIR__ . '/stubs/presence.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
@@ -1570,15 +1568,17 @@ function tr( $label, $value, $empty = false ) {
 $students_url = 'https://example.org/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=';
 $line   = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
 $line_p = '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">' . $line . '</p>';
-$head   = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard</div><p class="wpcpm-head__title">Students</p>';
-$bare   = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"></div><p class="wpcpm-head__title">Students</p></div></header>';
-$gone   = $head . '<p class="wpcpm-head__lede">This enrollment is not on the site&#039;s record.</p></div></header><div class="frame-messages">MESSAGES</div>';
+$back   = '<p class="wpcpm-ui-back"><a href="https://example.org/administrator-dashboard/?wpcpm_view=students" aria-label="Back to All students">' . WPCPM_Icons::svg( 'chevron-down', 16 ) . 'All students</a></p>';
+$top    = static function ( $page ) use ( $back ) { return '<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">' . $page . '</div>' . $back; };
+$gone   = $top( 'Administrator Dashboard' ) . '<h2 class="wpcpm-head__title">Students</h2><p class="wpcpm-head__lede">This enrollment is not on the site&#039;s record.</p></div></header><div class="frame-messages">MESSAGES</div>';
 $marker = '<div class="frame-messages">MESSAGES</div>';
 $table  = static function ( array $rows ) {
 	return '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-enrollment-record-title"><tbody role="rowgroup">' . implode( '', $rows ) . '</tbody></table>';
 };
-$header = '<h2 class="wpcpm-ui-item__title" id="wpcpm-enrollment-record-title"><a href="https://example.org/student-card/?student=101">Pădure Înaltă</a><code class="wpcpm-ui-item__ref">' . $e1 . '</code></h2>'
+$header = '<h2 class="wpcpm-head__title" id="wpcpm-enrollment-record-title">Pădure Înaltă</h2>'
 	. '<p class="wpcpm-ui-item__facts"><span class="wpcpm-status wpcpm-status--green">Enrolled</span><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Track A Label</span><span class="wpcpm-ui-item__fact">School A</span><span class="wpcpm-ui-item__fact">Started September 1, 2026</span><span class="wpcpm-ui-item__fact">Mentor: Źdźbło Łąkowe</span></span></p>';
+$head   = $top( 'Administrator Dashboard' ) . $header . '</div></header>';
+$bare   = $top( '' ) . $header . '</div></header>';
 $rows_e1 = array(
 	str_replace( 'ADDRESS', '<a href="mailto:padure@example.org">padure@example.org</a>', tr( 'Email address', 'ADDRESS' ) ),
 	tr( 'Track', 'Track A Label' ),
@@ -1590,6 +1590,8 @@ $rows_e1 = array(
 	tr( 'Hours', '12 h' ),
 	tr( 'Welcome email', 'Not sent yet' ),
 	tr( 'Graduation date', 'Not recorded', true ),
+	str_replace( 'WAY', '<a href="https://example.org/student-card/?student=101">Open the Student Report Card</a>', tr( 'Student Report Card', 'WAY' ) ),
+	str_replace( 'KEY', '<code class="wpcpm-ui-item__ref">' . $e1 . '</code>', tr( 'Enrollment key', 'KEY' ) ),
 );
 $article = '<article class="wpcpm-enrollment-record wpcpm-ui-item" id="wpcpm-enrollment-record">';
 
@@ -1666,22 +1668,22 @@ if ( class_exists( 'WPCPM_Enrollment_Card' ) ) {
 // ------------------------------------------------------------------ the setting off
 echo "--- the setting off\n";
 $off = draw( $e1, 7, false );
-ck( 'in this order: the head titled Students, the marker, the muted line, then one article holding the header and the table, and nothing after the folds', without_folds( $off ), $head . '</div></header>' . $marker . $line_p . $article . $header . $table( $rows_e1 ) . '</article>' );
+ck( 'in this order: the head, which is the way back to All students, the student\'s name as the heading and the facts, the marker, the muted line, then one article holding the table, which leads to the Student Report Card and ends with the key, and nothing after the folds', without_folds( $off ), $head . $marker . $line_p . $article . $table( $rows_e1 ) . '</article>' );
 ck( 'the line is there once, and there is no form, no field, no fold, no Certificate code row and no dashboard card', array( substr_count( $off, $line ), substr_count( $off, '<form' ), substr_count( $off, '<input' ) + substr_count( $off, '<select' ), substr_count( without_folds( $off ), 'wpcpm-ui-fold' ), false === strpos( $off, 'Certificate code' ), false === strpos( $off, 'wpcpm-dashboard-card' ) ), array( 1, 0, 0, 0, true, true ) );
 ck( 'the article is one, and the table is labelled by the header\'s id', array( substr_count( $off, '<article' ), substr_count( $off, '</article>' ), substr_count( $off, 'id="wpcpm-enrollment-record-title"' ), substr_count( $off, 'aria-labelledby="wpcpm-enrollment-record-title"' ) ), array( 1, 1, 1, 1 ) );
 ck( 'account 31, who may not manage the program, is shown nothing', draw( $e1, 31, false ), '' );
 ck( 'account 31 is shown nothing in site mode either', draw( $e1, 31, true ), '' );
 $bare_off = draw( $e1, 7, false, false );
-ck( 'called with no frame: the same drawing with an empty head row and no messages', without_folds( $bare_off ), $bare . $line_p . $article . $header . $table( $rows_e1 ) . '</article>' );
+ck( 'called with no frame: the same drawing with an empty head row and no messages', without_folds( $bare_off ), $bare . $line_p . $article . $table( $rows_e1 ) . '</article>' );
 
 // ------------------------------------------------------------------ the twin of the mentor card
 echo "--- the twin of the mentor card\n";
 $as_mentor = str_replace( 'enrollment-record', 'mentor-record', $off );
 ck(
-	'the article, the header\'s h2 and the table open as B12a draws the mentor card, once the class names are the card\'s',
+	'the heading, the facts, the article and the table open as the mentor card draws them, once the class names are the card\'s',
 	array(
-		1 === preg_match( '#<article class="wpcpm-mentor-record wpcpm-ui-item" id="wpcpm-mentor-record"><h2 class="wpcpm-ui-item__title" id="wpcpm-mentor-record-title">#', $as_mentor ),
-		1 === preg_match( '#<code class="wpcpm-ui-item__ref">[^<]+</code></h2><p class="wpcpm-ui-item__facts"><span class="wpcpm-status wpcpm-status--green">[^<]+</span><span class="wpcpm-ui-item__run">#', $as_mentor ),
+		1 === preg_match( '#<article class="wpcpm-mentor-record wpcpm-ui-item" id="wpcpm-mentor-record"><table#', $as_mentor ),
+		1 === preg_match( '#<h2 class="wpcpm-head__title" id="wpcpm-mentor-record-title">[^<]+</h2><p class="wpcpm-ui-item__facts"><span class="wpcpm-status wpcpm-status--green">[^<]+</span><span class="wpcpm-ui-item__run">#', $as_mentor ),
 		1 === preg_match( '#<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-mentor-record-title">#', $as_mentor ),
 		1 === preg_match( '#<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">#', $as_mentor ),
 	),
@@ -1700,7 +1702,7 @@ ck( 'and that line is drawn as an information message after the redirect', array
 echo "--- site mode\n";
 $site = draw( $e1, 7, true );
 $fold = fold_of( $site, 'Change the details' );
-ck( 'with the setting on: no read-only line, the same header and table, and the fold after the table, closed', array( false === strpos( $site, $line ), 0 === strpos( $site, $head . '</div></header>' . $marker . $article . $header . $table( $rows_e1 ) ), null !== $fold && false === $fold['open'] ), array( true, true, true ) );
+ck( 'with the setting on: no read-only line, the same header and table, and the fold after the table, closed', array( false === strpos( $site, $line ), 0 === strpos( $site, $head . $marker . $article . $table( $rows_e1 ) ), null !== $fold && false === $fold['open'] ), array( true, true, true ) );
 $site_card = substr( $site, 0, (int) strpos( $site, '<div class="wpcpm-ui-decide"' ) ); // What the card draws before its Decide area: the header, the table and the fold.
 ck( 'the fold holds one form that posts to admin-post, with the action, the key and a nonce for this key', array( substr_count( $site_card, '<form' ), 1 === preg_match( '#<form method="post" action="https://example.org/wp-admin/admin-post.php"#', $site_card ), ( static function ( array $values ) { ksort( $values ); return $values; } )( null !== $fold ? form_values( $fold['body'] ) : array() ) ), array( 1, true, array( '_wp_http_referer' => '/wp-admin/', '_wpnonce' => 'nonce:wpcpm_enrollment_details_' . $e1, 'action' => 'wpcpm_enrollment_details', 'end' => '', 'institution' => $school, 'key' => $e1, 'mentor' => $m1, 'start' => '2026-09-01', 'track' => 'track-a', 'tutor' => 'tutor@example.edu', 'was_end' => '', 'was_institution' => $school, 'was_mentor' => $m1, 'was_start' => '2026-09-01', 'was_track' => 'track-a', 'was_tutor' => 'tutor@example.edu' ) ) );
 ck( 'six fields in order, and nothing else is typed', null === $fold ? array() : array_values( array_unique( array_merge( array_map( static function ( $m ) { return $m; }, ( preg_match_all( '#(?:name)="(track|institution|mentor|tutor|start|end|state|status|reason|hours)"#', $fold['body'], $names ) ? $names[1] : array() ) ) ) ) ), array( 'track', 'institution', 'mentor', 'tutor', 'start', 'end' ) );
@@ -1957,7 +1959,18 @@ ck( 'a key nobody holds: the plain refusal, nothing written', array( $gone_save[
 // ------------------------------------------------------------------ an account that was deleted, and a card that is not there
 echo "--- the person and the record\n";
 $orphan = draw( $e2, 7, false );
-ck( 'an enrollment of an account that was deleted: no link and "Held by no account"', array( false === strpos( $orphan, '<a href="https' ), false !== strpos( $orphan, 'Held by no account' ), 1 === preg_match( '#<h2 class="wpcpm-ui-item__title" id="wpcpm-enrollment-record-title">Account Gone<code class="wpcpm-ui-item__ref">' . $e2 . '</code></h2>#', $orphan ) ), array( true, true, true ) );
+ck( 'an enrollment of an account that was deleted: no link and "Held by no account"', array( kv( $orphan, 'Student Report Card' ), false !== strpos( $orphan, 'Held by no account' ), 1 === preg_match( '#<h2 class="wpcpm-head__title" id="wpcpm-enrollment-record-title">Account Gone</h2>#', $orphan ), kv( $orphan, 'Enrollment key' ) ), array( 'No account', true, true, $e2 ) );
+
+// What the reader had chosen in All students comes back with them.
+$chose  = array( 'wpcpm_students_show' => 'graduated', 'wpcpm_students_find' => 'a & b', 'wpcpm_students_page' => '2' );
+$chosen = '&wpcpm_students_show=graduated&wpcpm_students_find=a%20%26%20b&wpcpm_students_page=2';
+$way    = static function ( $html ) { return preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)"#', $html, $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; };
+ck( 'the way back opens the list as the reader left it, also from a page that holds no record', array( $way( draw( $e1, 7, true, true, false, $chose ) ), $way( draw( 'abc', 7, true, true, false, $chose ) ) ), array_fill( 0, 2, 'https://example.org/administrator-dashboard/?wpcpm_view=students' . $chosen ) );
+ck( 'and what the address holds besides is not taken along', $way( draw( $e1, 7, true, true, false, array( 'wpcpm_enrollment' => $e1, 'wpcpm_decide' => 'pause', 'other' => 'x' ) ) ), 'https://example.org/administrator-dashboard/?wpcpm_view=students' );
+$GLOBALS['referer'] = $students_url . $e1 . $chosen;
+ck( 'a press on the page comes back to it with the same choices, so the way back still has them', save( $e1, array(), 7, true )['url'], $students_url . $e1 . $chosen );
+$GLOBALS['referer'] = false;
+$_GET               = array();
 foreach ( array( 'a key nobody holds' => 'enrSITE0000009999', 'a removed one' => $e7, 'abc' => 'abc', 'an empty key' => '' ) as $why => $missing_key ) {
 	ck( 'not found, ' . $why . ': the head with the sentence, the messages, the line, and no article', array( draw( $missing_key, 7, true ), draw( $missing_key, 7, false ) ), array( $gone, $gone . $line_p ) );
 }
@@ -2362,7 +2375,7 @@ ck(
 		$GLOBALS['umeta_writes'] === $flash_before,
 		without_folds( draw( $e1, 7, false ) ),
 	),
-	array( 0, 0, 0, 0, true, $head . '</div></header>' . $marker . $line_p . $article . $header . $table( $rows_e1 ) . '</article>' )
+	array( 0, 0, 0, 0, true, $head . $marker . $line_p . $article . $table( $rows_e1 ) . '</article>' )
 );
 
 // Reopen asks the person seen both ways.
@@ -4474,7 +4487,7 @@ ck(
 	array( true, 4, 4, true, true, true )
 );
 ck( 'with the setting off the run follows the table, in the article, three items', array( 1 === substr_count( $off131, '</table><ul class="wpcpm-ui-folds" role="list"><li class="wpcpm-ui-folds__item">' ), '</ul></article>' === substr( $off131, -strlen( '</ul></article>' ) ), substr_count( folds_of( $off131 ), '<li class="wpcpm-ui-folds__item">' ) ), array( true, true, 3 ) );
-ck( 'nothing of the card stands outside the article but the head, the messages, the outcome and the read-only line', array( 0 === strpos( $site131, $head . '</div></header>' . $marker . $article ), 1 === substr_count( $site131, '</article>' ), '</article>' === substr( $site131, -strlen( '</article>' ) ) ), array( true, true, true ) );
+ck( 'nothing of the card stands outside the article but the head, the messages, the outcome and the read-only line', array( 1 === preg_match( '#^' . preg_quote( $top( 'Administrator Dashboard' ), '#' ) . '<h2 class="wpcpm-head__title" id="wpcpm-enrollment-record-title">[^<]+</h2><p class="wpcpm-ui-item__facts">.*?</p></div></header>' . preg_quote( $marker . $article, '#' ) . '#', $site131 ), 1 === substr_count( $site131, '</article>' ), '</article>' === substr( $site131, -strlen( '</article>' ) ) ), array( true, true, true ) );
 ck( 'an enrollment the record does not hold, and a removed one, draw no fold', array( substr_count( draw( 'abc', 7, true ), 'wpcpm-ui-fold' ), substr_count( draw( $e7, 7, true ), 'wpcpm-ui-fold' ) ), array( 0, 0 ) );
 
 // ------------------------------------------------------------------ layout

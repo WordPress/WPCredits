@@ -756,6 +756,12 @@
 	margin-top: 16px;
 }
 
+/* A link to one report goes to its card, as the mails' links do: the head over it, which says which report it is and holds
+   the way back to the list, stays in view. */
+.wpcpm-frame .wpcpm-institution .wpcpm-head:has( .wpcpm-ui-back ) ~ #wpcpm-report {
+	scroll-margin-top: 360px;
+}
+
 /* A report being written, after a refused save: the sentence about the words kept, and the message under it, are blocks
    of their own. */
 .wpcpm-frame .wpcpm-institution #wpcpm-report > .wpcpm-report-hint + .wpcpm-report-hint,

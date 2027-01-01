@@ -214,7 +214,7 @@ foreach ( array( 'as the student' => false, 'as an Administrator viewing student
 			array( $page, WPCPM_Students_Dashboard::view_of( 'feedback' ), $viewed, 'wpcpm-feedback-' . $key ) );
 	}
 	ck( "feedback with no form named $who", destination( redirected( 'WPCPM_Student_Feedback', 'bounce', array( 'feedback-nothing', '', 12 ) ) ),
-		array( $page, WPCPM_Students_Dashboard::view_of( 'report-form' ), $viewed, 'wpcpm-report-form' ) );
+		array( $page, WPCPM_Students_Dashboard::view_of( 'feedback' ), $viewed, 'wpcpm-feedback' ) );
 	ck( "feedback keeps its flash $who", get_user_meta( get_current_user_id(), WPCPM_Flash::META, true )['feedback'] ?? '', 'feedback-nothing' );
 
 	foreach ( array( 'report-saved', 'report-refused', 'report-partly', 'report-frozen' ) as $status ) {

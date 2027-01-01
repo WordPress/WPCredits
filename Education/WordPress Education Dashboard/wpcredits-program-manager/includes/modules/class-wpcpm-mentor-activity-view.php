@@ -151,7 +151,15 @@ final class WPCPM_Mentor_Activity_View {
 			echo WPCPM_UI::list_head( $count, self::file_form( $asked, $state, $page ), $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
 		}
 
-		self::render_list( $page, $state, $asked );
+		if ( $page['total'] > 0 ) {
+			self::render_list( $page, $state, $asked );
+		} else {
+			$wide = array( 'show' => 'all' ) + $asked;
+			$more = 'all' === $asked['show'] ? array() : WPCPM_UI::wider( count( self::matching( $read['rows'], $wide ) ), self::tabs()['all'], self::address( $wide ) );
+
+			echo WPCPM_UI::none_found( __( 'No mentor matches.', 'wpcredits-program-manager' ), $fields, self::tabs()[ $asked['show'] ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
+		}
+
 		self::render_figures( $read['summary'] );
 	}
 
@@ -616,6 +624,20 @@ final class WPCPM_Mentor_Activity_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			'active'         => __( 'Active', 'wpcredits-program-manager' ),
+			'inactive'       => __( 'Inactive', 'wpcredits-program-manager' ),
+			'administrators' => __( 'Administrators', 'wpcredits-program-manager' ),
+			'all'            => __( 'All', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The filter and, under it, the fields, in one GET form with one button. The form keeps the choice shown; Sort by, which
 	 * the sheet shows only where the table stacks its rows, carries the sort through it at every width.
 	 *
@@ -627,12 +649,7 @@ final class WPCPM_Mentor_Activity_View {
 	private static function render_bar( array $asked, array $fields, array $counts, array $state ): void {
 		$items = array();
 
-		foreach ( array(
-			'active'         => __( 'Active', 'wpcredits-program-manager' ),
-			'inactive'       => __( 'Inactive', 'wpcredits-program-manager' ),
-			'administrators' => __( 'Administrators', 'wpcredits-program-manager' ),
-			'all'            => __( 'All', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,
@@ -751,20 +768,13 @@ final class WPCPM_Mentor_Activity_View {
 	}
 
 	/**
-	 * The table, a mentor a row, and under it the paging line and what the file adds; or the one line that says none
-	 * matches.
+	 * The table, a mentor a row, and under it the paging line and what the file adds.
 	 *
 	 * @param array    $page  `WPCPM_List_State::slice()`.
 	 * @param array    $state `list_state()`.
 	 * @param string[] $asked `asked_all()`.
 	 */
 	private static function render_list( array $page, array $state, array $asked ): void {
-		if ( array() === $page['rows'] ) {
-			echo WPCPM_UI::list_empty( __( 'No mentor matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
-
-			return;
-		}
-
 		$kinds   = array(
 			'text'   => 'text',
 			'date'   => 'date',

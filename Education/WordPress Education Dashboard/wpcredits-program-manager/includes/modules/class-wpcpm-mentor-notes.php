@@ -317,7 +317,7 @@ class WPCPM_Mentor_Notes {
 	 *
 	 * **Need help? notes are left out unless asked for.** They are a note about the student, not one the
 	 * mentor wrote, so the default keeps every caller (`count_notes()`, the card's "N notes" line, the
-	 * triage's "Need a call") meaning the mentor's notes. `render()` alone passes `true`, to draw them in
+	 * triage's "No recent note") meaning the mentor's notes. `render()` alone passes `true`, to draw them in
 	 * a list of their own.
 	 *
 	 * @param string $student_record  The student's enrollment key: a Students record ID, or the site's own.
@@ -611,7 +611,7 @@ class WPCPM_Mentor_Notes {
 	 *
 	 * **One post with a `META_STUDENT` row per attendee, not one post each.** `get_notes()` matches
 	 * a meta *value*, so repeated rows put the same note on every attendee's card, count for each
-	 * of them in the triage - so nobody is stranded in *Need a call* after a session they were at -
+	 * of them in the triage - so nobody is stranded in *No recent note* after a session they were at -
 	 * and one deletion removes it from everybody. Writing a copy per student would have left the
 	 * mentor deleting the same note five times, and five chances to miss one.
 	 *
@@ -1162,7 +1162,7 @@ class WPCPM_Mentor_Notes {
 	 *
 	 * **Drawn without the card's classes.** `assets/js/triage.js` counts `.wpcpm-notes__list .wpcpm-note`
 	 * and reads the first `.wpcpm-note__meta time[datetime]` of a card as the date of the last note, so
-	 * a note drawn with either would reach the browser's "Need a call" and last-note date as the mentor's.
+	 * a note drawn with either would reach the browser's "No recent note" and last-note date as the mentor's.
 	 * This one is an `li.wpcpm-need-help-note` in an `ol.wpcpm-need-help-notes`, its date is plain text with
 	 * no `datetime`, and an Administrator alone has a delete control, through the existing action.
 	 *

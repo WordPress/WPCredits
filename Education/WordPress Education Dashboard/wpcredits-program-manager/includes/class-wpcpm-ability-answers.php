@@ -2773,7 +2773,7 @@ class WPCPM_Ability_Answers {
 	 * A mentor is in several of the tab's views at once (everybody is in All, a mentor with students is
 	 * in two or three more), so the one given is the one an Administrator looks first: the Administrators
 	 * view for an Administrator who mentors, then the follow-ups in the order the tab prints them (never
-	 * signed in, not seen in 30 days, no program action, students and no weekly hours), then With students
+	 * signed in, not seen in 30 days, no program action, students and no open hours), then With students
 	 * now, then Active, and All for a mentor who stopped mentoring, whom no other view holds.
 	 *
 	 * @param array $row The mentor's row of the Engagement report.
@@ -4417,7 +4417,7 @@ class WPCPM_Ability_Answers {
 						'type' => 'string',
 						'enum' => array( 'all', 'active', 'students', 'never', 'quiet', 'idle', 'no-hours', 'staff' ),
 					),
-					__( 'What the site files the mentor under, one of `all`, `active`, `students`, `never`, `quiet`, `idle`, `no-hours` or `staff`: `staff` for an Administrator who mentors, else the first follow-up that holds the mentor (`never` with no sign-in on record, `quiet` for 30 days, `idle` with no program action, `no-hours` with students and no weekly hours), else `students` for a mentor with students now, `active`, and `all` for a mentor who stopped mentoring.', 'wpcredits-program-manager' )
+					__( 'What the site files the mentor under, one of `all`, `active`, `students`, `never`, `quiet`, `idle`, `no-hours` or `staff`: `staff` for an Administrator who mentors, else the first follow-up that holds the mentor (`never` with no sign-in on record, `quiet` for 30 days, `idle` with no program action, `no-hours` with students and no hours open for calls), else `students` for a mentor with students now, `active`, and `all` for a mentor who stopped mentoring.', 'wpcredits-program-manager' )
 				),
 				'last_sign_in'    => self::date_of_day( __( 'The day of the mentor\'s last sign-in, as Y-m-d in UTC; null when no sign-in has been recorded for them since the site began keeping the record.', 'wpcredits-program-manager' ) ),
 				'last_visit'      => self::date_of_day( __( 'The day of the mentor\'s last visit to the site, as Y-m-d in UTC; null when they never visited.', 'wpcredits-program-manager' ) ),

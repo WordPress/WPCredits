@@ -277,12 +277,15 @@ class WPCPM_Call_Calendar {
 				$upcoming[] = $call;
 			}
 		}
+		// The clock of the calls and the sessions, said once: above the first of the two lists this card draws.
+		$clock = WPCPM_Mentor_Availability::zone_sentence( (int) $student->ID, $own ? 'own' : 'student' );
 		ob_start();
 		echo $lead; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by student_notice().
 		self::render_message_parts();
 		if ( empty( $upcoming ) && ! $nobody ) {
 			echo WPCPM_UI::list_empty( __( 'Nothing booked yet.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
 		} elseif ( ! empty( $upcoming ) ) {
+			echo WPCPM_UI::intro( $clock ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
 			echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 			foreach ( $upcoming as $call ) {
 				$facts = WPCPM_Mentor_Calls::details( $call );
@@ -342,7 +345,7 @@ class WPCPM_Call_Calendar {
 				self::render_day( $by_day, $day, $zone, $student, $can_manage && ! $own );
 			}
 		}
-		self::close_student( $student, $own, $can_manage, $events );
+		self::close_student( $student, $own, $can_manage, $events, empty( $upcoming ) ? $clock : '' );
 		$body = (string) ob_get_clean();
 		if ( '</section>' === trim( $body ) ) {
 			return;
@@ -369,11 +372,13 @@ class WPCPM_Call_Calendar {
 	 * @param bool         $can_manage        Whether the viewer manages the program, and so may take
 	 *                                        the student off a session (HOTFIX-1).
 	 * @param bool         $events            Whether to draw the sponsor events list.
+	 * @param string       $clock             The sentence that names the clock, for the sessions to say; '' when it
+	 *                                        was said above.
 	 */
-	private static function close_student( $student = null, $viewer_is_student = false, $can_manage = false, bool $events = true ) {
+	private static function close_student( $student = null, $viewer_is_student = false, $can_manage = false, bool $events = true, string $clock = '' ) {
 		if ( self::parts() ) {
 			if ( $student instanceof WP_User ) {
-				self::render_student_sessions( $student, $viewer_is_student, $can_manage );
+				WPCPM_Group_Sessions::render_student_list( $student, $viewer_is_student, $can_manage, $clock );
 			}
 			if ( $events && $viewer_is_student && $student instanceof WP_User && class_exists( 'WPCPM_Sponsor_Event_List' ) ) {
 				WPCPM_Sponsor_Event_List::render( $student, WPCPM_Sponsor_Event_List::BACK_STUDENT );
@@ -1400,10 +1405,13 @@ class WPCPM_Call_Calendar {
 
 			echo WPCPM_UI::list_empty( $empty ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
 		} else {
+			$meeting = trim( (string) WPCPM_Mentor_Availability::meeting_place( $mentor->ID ) );
+
+			echo WPCPM_UI::intro( WPCPM_Mentor_Availability::zone_sentence( (int) $mentor->ID, get_current_user_id() === (int) $mentor->ID ? 'own' : 'mentor' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 			echo '<ul class="wpcpm-agenda__list">';
 
 			foreach ( $upcoming as $row ) {
-				self::render_agenda_row_parts( $row['call'], $row['facts'], $zone );
+				self::render_agenda_row_parts( $row['call'], $row['facts'], $zone, $meeting );
 			}
 
 			echo '</ul>';
@@ -1442,11 +1450,12 @@ class WPCPM_Call_Calendar {
 	/**
 	 * One row of the Calls view's list on the shared parts.
 	 *
-	 * @param WP_Post      $call  The call or session.
-	 * @param array        $facts From `WPCPM_Mentor_Calls::details()`.
-	 * @param DateTimeZone $zone  The reader's time zone.
+	 * @param WP_Post      $call    The call or session.
+	 * @param array        $facts   From `WPCPM_Mentor_Calls::details()`.
+	 * @param DateTimeZone $zone    The reader's time zone.
+	 * @param string       $meeting The mentor's meeting link, which every call and session of theirs is held at, or ''.
 	 */
-	private static function render_agenda_row_parts( WP_Post $call, array $facts, DateTimeZone $zone ): void {
+	private static function render_agenda_row_parts( WP_Post $call, array $facts, DateTimeZone $zone, string $meeting ): void {
 		$minutes = max( 1, (int) round( ( (int) $facts['end'] - (int) $facts['start'] ) / MINUTE_IN_SECONDS ) );
 		$topic   = trim( (string) $facts['topic'] );
 
@@ -1491,8 +1500,19 @@ class WPCPM_Call_Calendar {
 			);
 		}
 
+		if ( '' !== $meeting ) {
+			$meta[] = array(
+				'html' => sprintf(
+					'<a class="wpcpm-agenda__meeting" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a> %3$s',
+					esc_url( $meeting ),
+					esc_html__( 'Open the meeting link', 'wpcredits-program-manager' ),
+					esc_html__( '(opens in a new tab)', 'wpcredits-program-manager' )
+				),
+			);
+		}
+
 		echo '<li class="wpcpm-agenda__row">';
-		echo WPCPM_Report_Card_Frame::date_tile( (int) $facts['start'], $zone ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the frame, which escapes what it interpolates.
+		echo WPCPM_Report_Card_Frame::date_tile( (int) $facts['start'], $zone, true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the frame, which escapes what it interpolates.
 		echo '<div class="wpcpm-agenda__text">';
 		echo '<p class="wpcpm-agenda__title">' . WPCPM_UI::breakable( $title ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::breakable().
 		echo WPCPM_UI::facts_line( $meta, 'wpcpm-agenda__facts' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::facts_line() and agenda_time_html().

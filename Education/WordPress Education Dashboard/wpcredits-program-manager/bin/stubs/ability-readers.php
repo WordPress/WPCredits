@@ -1167,7 +1167,7 @@ class WPCPM_Mentor_Engagement {
 			self::VIEW_NEVER    => __( 'No sign-in on record', 'wpcredits-program-manager' ),
 			self::VIEW_QUIET    => __( 'Not seen in 30 days', 'wpcredits-program-manager' ),
 			self::VIEW_IDLE     => __( 'No program action', 'wpcredits-program-manager' ),
-			self::VIEW_NO_HOURS => __( 'Students, no weekly hours', 'wpcredits-program-manager' ),
+			self::VIEW_NO_HOURS => __( 'Students, no hours open for calls', 'wpcredits-program-manager' ),
 			self::VIEW_STAFF    => __( 'Administrators', 'wpcredits-program-manager' ),
 		);
 	}

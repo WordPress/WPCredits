@@ -163,7 +163,7 @@ ck( 'State keeps the tracks in one state, and both work together', array(
 	count( $found( array( 'wpcpm_tracks_state' => 'nonsense' ) ) ),
 ), array( 3, array( 'Example <Track>' ), array( 'WordPress Credits' ), array( 'Developer Track', 'Designer Track' ), 5 ) );
 $narrowed = open( T . '&wpcpm_tracks_find=nothing%20here&wpcpm_tracks_state=draft' );
-ck( 'the two fields stand in view with what was typed in them, on a page that finds nothing too, and there is a way back to all', array( has( $narrowed, 'name="wpcpm_tracks_find" ' ), has( $narrowed, 'value="nothing here"' ), has( $narrowed, '<option value="draft" selected>Draft</option>' ), has( $narrowed, 'No track matches.' ), in_array( T, links_in( $narrowed ), true ), has( $narrowed, '<details' ) ), array( true, true, true, true, true, false ) );
+ck( 'the two fields stand in view with what was typed in them, on a page that finds nothing too, and there is a way back to all', array( has( $narrowed, 'name="wpcpm_tracks_find" ' ), has( $narrowed, 'value="nothing here"' ), has( $narrowed, '<option value="draft" selected>Draft</option>' ), has( $narrowed, 'No track matches. Searched for &quot;nothing here&quot; with State: Draft.' ), in_array( T, links_in( $narrowed ), true ), has( $narrowed, '<details' ) ), array( true, true, true, true, true, false ) );
 
 update_option( WPCPM_Track_Store::OPT_SKIPPED, array( track( 'design' ) => array( 'an example rule' ) ) );
 $GLOBALS['settings']['student_statuses'] = array( 'In Sensei', 'In Sensei 50h', 'Designer Track' );

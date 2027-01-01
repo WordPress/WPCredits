@@ -1,14 +1,14 @@
 <?php
 /**
  * What waits on the Mentor Report Card, and what is good to know: the rows, the counts the menu carries and the
- * "needs a call" rule on the server.
+ * "no recent note" rule on the server.
  *
  * - `triage_group()` answers `call`, `ending` or `ok` by the rule the script holds: past is ok, no notes is call,
  *   notes with unknown dates are not stale, more than the stale window is call, a known end within the ending window
  *   (a negative count too) is ending, else ok. The same table runs through `assets/js/triage.js` (bin/js/triage-group.js),
  *   with the server's group and without it, and through the one rule the server and the script share at each boundary.
  * - `triage_facts()` and `triage_data()` hand the script the notes, the age of the newest note and the days left.
- * - `waiting_items()`: Waiting for you (the questions students sent, the students who need a call, the quiet
+ * - `waiting_items()`: Waiting for you (the questions students sent, the students with no recent note, the quiet
  *   students, availability not published), Good to know (the calls and sessions of the next 7 days, the students ending soon); the mentor's own
  *   card waits on every row, anybody else's only on the quiet student's button; `waiting_by_view()` counts them.
  * - `WPCPM_Student_Flags::quiet_line()` and `said_line()` are what `mentee_line()` prints, drawn alone.
@@ -303,7 +303,7 @@ function call( $id, $start, $name, $group = false ) {
 }
 
 /**
- * The mentor's page as the demo set holds it: one student who needs a call, one who is quiet, one ending in 40 days,
+ * The mentor's page as the demo set holds it: one student with no recent note, one who is quiet, one ending in 40 days,
  * one past student who is quiet too, availability unpublished, two calls and a session in the next 7 days, one call in 9.
  */
 function the_page() {
@@ -587,7 +587,7 @@ $rows  = rows_for( 60 );
 $byTitle = array();
 foreach ( $rows as $row ) { $byTitle[ $row['title'] . '|' . $row['card'] ] = $row; }
 $call = $byTitle['Example Student One|student'];
-ck( 'the student who needs a call is With the mentor, counted nowhere', array( $call['kind'], $call['tag'], $call['count'] ), array( 'neutral', 'With the mentor', 0 ) );
+ck( 'the student with no recent note is With the mentor, counted nowhere', array( $call['kind'], $call['tag'], $call['count'] ), array( 'neutral', 'With the mentor', 0 ) );
 $avail = $byTitle['Your availability is not published|availability'];
 ck( 'and so is availability', array( $avail['kind'], $avail['tag'], $avail['count'] ), array( 'neutral', 'With the mentor', 0 ) );
 $quiet = $byTitle['Example Student Two|student'];

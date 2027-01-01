@@ -125,6 +125,49 @@ final class WPCPM_Institution_Agreements_View {
 	}
 
 	/**
+	 * One school's page opened from the list: its address with what the reader had chosen there, for its way back.
+	 *
+	 * @param string $record The school's record ID.
+	 * @param string $show   The set it is opened from.
+	 * @return string Not escaped.
+	 */
+	private static function opened( string $record, string $show ): string {
+		return WPCPM_List_State::address( self::page( $record, $show ), self::chosen() );
+	}
+
+	/**
+	 * Where a search that finds nothing here finds something. There is no set of every school, so it is the first other
+	 * set that holds one. The template version is asked only of the agreements in force, so another set is asked without.
+	 *
+	 * @param string   $show   The set shown.
+	 * @param string   $find   Words to find.
+	 * @param string[] $narrow `narrowed()`.
+	 * @return array `WPCPM_UI::wider()`; empty when no set holds any.
+	 */
+	private static function elsewhere( string $show, string $find, array $narrow ): array {
+		$narrow = array( 'version' => '' ) + $narrow;
+
+		foreach ( array_diff_key( self::tabs(), array( $show => '' ) ) as $set => $name ) {
+			$count = count( self::picked( $set, $find, $narrow ) );
+
+			if ( $count > 0 ) {
+				return WPCPM_UI::wider( $count, $name, self::address( $set, $find, $narrow ) );
+			}
+		}
+
+		return array();
+	}
+
+	/**
+	 * What the reader had chosen in the list besides the set: the search, the narrowing, the sort and the page.
+	 *
+	 * @return array<string, string> Argument => value.
+	 */
+	private static function chosen(): array {
+		return array_diff_key( WPCPM_List_State::carried( self::PREFIX ), array( self::ARG_SHOW => '' ) );
+	}
+
+	/**
 	 * Draw the view, or one school's agreement when one is asked for.
 	 *
 	 * @param array $frame What the dashboard gives the view: `page_name` (the page's H1, escaped markup, or '') and
@@ -183,7 +226,7 @@ final class WPCPM_Institution_Agreements_View {
 			$none = '' === $find . implode( '', $narrow ) ? __( 'No agreement is in this list.', 'wpcredits-program-manager' ) : __( 'No school matches.', 'wpcredits-program-manager' );
 			$none = self::MISSING === $show && '' === $find . implode( '', $narrow ) ? __( 'Every Confirmed school has its agreement recorded.', 'wpcredits-program-manager' ) : $none;
 
-			echo WPCPM_UI::list_empty( $none ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( $none, $fields, self::tabs()[ $show ], self::elsewhere( $show, $find, $narrow ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 		} else {
 			echo WPCPM_UI::list_head( WPCPM_Institution_Talks_View::count_words( array_column( $rows, 'one' ) ), self::file_form( $show, $find, $narrow, $state, $page ), self::purpose( $show ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
 			self::render_list( $page['rows'], $show, $state, $page, $link );
@@ -714,6 +757,20 @@ final class WPCPM_Institution_Agreements_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			self::MISSING => __( 'None in force', 'wpcredits-program-manager' ),
+			self::FORCE   => __( 'In force', 'wpcredits-program-manager' ),
+			self::REVOKED => __( 'Revoked', 'wpcredits-program-manager' ),
+			self::DIFFER  => __( 'Do not match', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The filter and, under it, the fields that narrow, in one GET form with one button.
 	 *
 	 * @param string   $show   The set shown.
@@ -725,14 +782,8 @@ final class WPCPM_Institution_Agreements_View {
 	private static function render_bar( string $show, string $find, array $narrow, array $fields, array $state ): void {
 		$counts = self::counts();
 		$items  = array();
-		$labels = array(
-			self::MISSING => __( 'None in force', 'wpcredits-program-manager' ),
-			self::FORCE   => __( 'In force', 'wpcredits-program-manager' ),
-			self::REVOKED => __( 'Revoked', 'wpcredits-program-manager' ),
-			self::DIFFER  => __( 'Do not match', 'wpcredits-program-manager' ),
-		);
 
-		foreach ( $labels as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			// Offered only while something is in it: on a sound site nothing ever is.
 			if ( self::DIFFER === $key && $show !== $key && array() === self::picked( $key, '', array() ) ) {
 				continue;
@@ -936,7 +987,7 @@ final class WPCPM_Institution_Agreements_View {
 		$sides = is_array( $row['sides'] ) ? $row['sides'] : array();
 
 		return array(
-			'school'  => '<a href="' . esc_url( self::page( $row['key'], $show ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>' . WPCPM_Test_Institutions::mark( trim( (string) $row['one']['name'] ), WPCPM_Test_Institutions::MARK_DASHBOARD ),
+			'school'  => '<a href="' . esc_url( self::opened( $row['key'], $show ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>' . WPCPM_Test_Institutions::mark( trim( (string) $row['one']['name'] ), WPCPM_Test_Institutions::MARK_DASHBOARD ),
 			'country' => '' !== $land ? WPCPM_UI::breakable( $land ) : null,
 			'admin'   => WPCPM_UI::breakable( '' !== $admin ? $admin : __( 'Not assigned', 'wpcredits-program-manager' ) ),
 			// Every agreement in force is in force: that list's column says how each came to be, in plain words.
@@ -961,7 +1012,7 @@ final class WPCPM_Institution_Agreements_View {
 	 */
 	private static function action( array $row, string $show, string $name, string $block ): string {
 		$state = (string) $row['summary']['state'];
-		$href  = self::page( $row['key'], $show );
+		$href  = self::opened( $row['key'], $show );
 
 		if ( self::FORCE === $show ) {
 			$label = __( 'Revoke', 'wpcredits-program-manager' );
@@ -1071,16 +1122,19 @@ final class WPCPM_Institution_Agreements_View {
 	private static function render_school( string $record, array $frame ): void {
 		$row = self::read()[ $record ] ?? null;
 
-		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo WPCPM_UI::head_row( (string) $frame['page_name'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
+		$head = WPCPM_UI::record_head(
+			array(
+				'page_name' => (string) $frame['page_name'],
+				'back'      => array(
+					'label' => __( 'Agreements', 'wpcredits-program-manager' ),
+					'href'  => self::way_back( $row ),
+				),
+				'name'      => null !== $row ? self::name_of( $row ) : __( 'Agreements', 'wpcredits-program-manager' ),
+				'lede'      => null !== $row ? __( 'Its Collaboration Agreement.', 'wpcredits-program-manager' ) : __( 'This school is not in the site\'s list of institutions.', 'wpcredits-program-manager' ),
+			)
+		);
 
-		if ( null === $row ) {
-			printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>', esc_html__( 'Agreements', 'wpcredits-program-manager' ), esc_html__( 'This school is not in the site\'s list of institutions.', 'wpcredits-program-manager' ), self::way_back( null ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in way_back().
-		} else {
-			printf( '<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>', WPCPM_UI::breakable( self::name_of( $row ) ), esc_html__( 'Its Collaboration Agreement.', 'wpcredits-program-manager' ), self::way_back( $row ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in breakable() and way_back().
-		}
-
-		echo '</div></header>';
+		echo $head; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::record_head().
 
 		if ( is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
@@ -1098,23 +1152,20 @@ final class WPCPM_Institution_Agreements_View {
 	}
 
 	/**
-	 * The way back to a list the school is in, as a link: the one it was opened from, else its first.
+	 * Where the way back leads: the set the school was opened from, as the reader left it, while the school is still in
+	 * it, else the first set it is in.
 	 *
 	 * @param array|null $row A row of `read()`, or null.
-	 * @return string Escaped markup.
+	 * @return string Not escaped.
 	 */
 	private static function way_back( ?array $row ): string {
-		$sets   = null !== $row ? $row['in'] : array();
-		$from   = self::asked( self::ARG_SHOW );
-		$show   = in_array( $from, $sets, true ) ? $from : ( $sets[0] ?? self::MISSING );
-		$labels = array(
-			self::MISSING => __( 'Back to the schools with none in force', 'wpcredits-program-manager' ),
-			self::FORCE   => __( 'Back to the agreements in force', 'wpcredits-program-manager' ),
-			self::REVOKED => __( 'Back to the revoked agreements', 'wpcredits-program-manager' ),
-			self::DIFFER  => __( 'Back to the ones that do not match', 'wpcredits-program-manager' ),
-		);
+		$sets = null !== $row ? $row['in'] : array();
+		$from = self::asked( self::ARG_SHOW );
+		$from = '' !== $from ? $from : self::MISSING;
 
-		return '<a href="' . esc_url( self::address( $show ) ) . '">' . esc_html( $labels[ $show ] ) . '</a>';
+		return in_array( $from, $sets, true )
+			? WPCPM_List_State::address( self::address( $from ), self::chosen() )
+			: self::address( $sets[0] ?? self::MISSING );
 	}
 
 	/**

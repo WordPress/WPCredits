@@ -1481,7 +1481,7 @@ $t22_a = $t22_new['answers'];
 $t22_h = $t22_new['history'];
 
 ck(
-	'on the parts: the view\'s head says "For Administrators" and its lede "Only Administrators see this section." once, so the section prints neither; its anchor stays, around two cards',
+	'on the parts: the menu says "For Administrators" and the view\'s lede "Only Administrators see this section." once, so the section prints neither; its anchor stays, around two cards',
 	array(
 		0 === strpos( $t22_new['krakow'], '<div id="wpcpm-for-administrators">' ),
 		substr( $t22_new['krakow'], -6 ),

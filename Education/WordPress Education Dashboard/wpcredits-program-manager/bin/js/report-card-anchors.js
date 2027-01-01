@@ -313,7 +313,7 @@ if ( null === maps ) {
 			report: [ STUDENT + '?wpcpm_view=report#wpcpm-report-form' ],
 			module: [ STUDENT + '?wpcpm_view=mentor#wpcpm-module-calls' ],
 			calls: [ STUDENT + '?wpcpm_view=mentor#wpcpm-calls' ],
-			feedback: [ STUDENT + '?wpcpm_view=report#wpcpm-feedback-f2' ],
+			feedback: [ STUDENT + '?wpcpm_view=report&wpcpm_page=feedback#wpcpm-feedback-f2' ],
 			tools: [ STUDENT + '?wpcpm_view=tools#wpcpm-tools' ],
 			moduleTools: [ STUDENT + '?wpcpm_view=tools#wpcpm-module-tools' ],
 		},

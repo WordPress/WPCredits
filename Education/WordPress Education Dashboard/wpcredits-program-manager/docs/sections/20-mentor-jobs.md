@@ -61,7 +61,7 @@ Only you and the Administrators can read it. A new mentor can too, if the studen
 
 ### Cancel or move a call
 
-1. Open **Calls**, find the call and press **Cancel**. The student gets an email.
+1. Open **Calls**, find the call and press **Cancel**. The student gets an email. If you saved a meeting link, it is in the same row.
 2. To move it, ask the student to book a new time.
 
 ### Plan a group session

@@ -155,7 +155,7 @@ final class WPCPM_Institution_Reports_View {
 		echo WPCPM_UI::chosen( $fields, $without, $to( '', array_fill_keys( array_keys( $narrow ), '' ), $first ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
 
 		if ( array() === $rows ) {
-			echo WPCPM_UI::list_empty( $whole ? self::nothing( $show ) : __( 'No report matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( $whole ? self::nothing( $show ) : __( 'No report matches.', 'wpcredits-program-manager' ), $fields, self::tabs()[ $show ], self::elsewhere( $show, $find, $narrow ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 		} else {
 			echo WPCPM_UI::list_head( self::count_words( $show, $rows ), self::file_form( $show, $find, $narrow, $state, $page ), self::purpose( $show ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
 			self::render_list( $page['rows'], $show, $state, $page, $link );
@@ -718,6 +718,27 @@ final class WPCPM_Institution_Reports_View {
 	}
 
 	/**
+	 * Where a search that finds nothing here finds something. There is no set of every report, so it is the first other
+	 * set that holds one.
+	 *
+	 * @param string   $show   The set shown.
+	 * @param string   $find   Words to find.
+	 * @param string[] $narrow `narrowed()`.
+	 * @return array `WPCPM_UI::wider()`; empty when no set holds any.
+	 */
+	private static function elsewhere( string $show, string $find, array $narrow ): array {
+		foreach ( array_diff_key( self::tabs(), array( $show => '' ) ) as $set => $name ) {
+			$count = count( self::picked( $set, $find, $narrow ) );
+
+			if ( $count > 0 ) {
+				return WPCPM_UI::wider( $count, $name, self::address( $set, $find, $narrow ) );
+			}
+		}
+
+		return array();
+	}
+
+	/**
 	 * What a set with nothing in it says.
 	 *
 	 * @param string $show The set.
@@ -734,6 +755,19 @@ final class WPCPM_Institution_Reports_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			self::REVIEW   => __( 'To review', 'wpcredits-program-manager' ),
+			self::DUE      => __( 'Due for drafting', 'wpcredits-program-manager' ),
+			self::APPROVED => __( 'Approved', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The filter and, under it, the fields that narrow, in one GET form with one button.
 	 *
 	 * @param string   $show   The set shown.
@@ -746,11 +780,7 @@ final class WPCPM_Institution_Reports_View {
 		$counts = self::counts();
 		$items  = array();
 
-		foreach ( array(
-			self::REVIEW   => __( 'To review', 'wpcredits-program-manager' ),
-			self::DUE      => __( 'Due for drafting', 'wpcredits-program-manager' ),
-			self::APPROVED => __( 'Approved', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,

@@ -419,6 +419,25 @@ $none = WPCPM_Cohort_Timeline::compute( array(), 4, 3, $today );
 $none['read'] = $report['read'];
 ck( 'nothing ahead: Intakes says no intakes yet, and the row says 0', array( false !== strpos( draw_page( $none, 'intakes' ), 'No students start in the next twelve months yet.' ), pages_row( draw_page( $none ) )[3][1] ), array( true, '0' ) );
 
+ck( 'how the numbers are made names the mentors who are not among the active ones, since All mentors holds them too', substr_count( $view, '<li>Administrators who also mentor, and mentors with no account yet, are not among the active mentors.</li>' ), 1 );
+
+// A month less those finishing, and with those starting in the next, is the next month's number, but for the two kinds that
+// Finishing leaves out. The page says so only when the numbers of its table show it.
+$ct_adds = static function ( array $of ) use ( $report, $today ) {
+	$drawn = WPCPM_Cohort_Timeline::compute( $of, 4, 3, $today );
+	$apart = 0;
+	foreach ( $drawn['months'] as $i => $month ) {
+		$next   = $drawn['months'][ $i + 1 ] ?? null;
+		$apart += null !== $next && $next['total'] !== $month['total'] - $month['ending'] + $next['starts']['confirmed'] + $next['starts']['review'] ? 1 : 0;
+	}
+	return array( $apart > 0, false !== strpos( draw_page( array( 'read' => $report['read'] ) + $drawn, 'months' ), 'so one month does not always add up to the next.' ) );
+};
+$ct_sure = WPCPM_Cohort_Timeline::classify_row( trow( 'In Sensei', '2026-09-01', '2027-01-31' ), $active, $today, 'North' );
+$ct_new  = WPCPM_Cohort_Timeline::classify_row( trow( 'In Sensei', '2027-02-15', '2027-06-30' ), $active, $today, 'South' );
+$ct_late = WPCPM_Cohort_Timeline::classify_row( trow( 'In Sensei', '2026-05-01', '2026-10-31' ), $active, $today, 'North' );
+$ct_wait = WPCPM_Cohort_Timeline::classify_registration( array( 'start' => '2027-02-01', 'end' => '2027-05-31' ), $today, 'East' );
+ck( 'why a month does not add up to the next: said when a registration in review ends or a student is past the end date, and not when each month does add up', array( $ct_adds( array( $ct_sure, $ct_new ) ), $ct_adds( array( $ct_sure, $ct_new, $ct_wait ) ), $ct_adds( array( $ct_sure, $ct_late ) ), $ct_adds( array() ) ), array( array( false, false ), array( true, true ), array( true, true ), array( false, false ) ) );
+
 function ct_has( $h, $n ) { return false !== strpos( (string) $h, (string) $n ); }
 
 // The three pages of the view on the Administrator Dashboard, with the parts on.
@@ -529,9 +548,9 @@ $cv_pins = array(
 	'chart view none'     => 'e999e39314f6945b5b0deb0cd4b28893',
 	'intakes view tight'  => '95dff237cab11185712df66934ad76d3',
 	'intakes view short'  => '95dff237cab11185712df66934ad76d3',
-	'notes view tight'    => '2a6dc8e8c18bdbeba50bb79664eaade1',
-	'notes view short'    => '836c7adbcf69bba0938adeaf03beb84f',
-	'notes view none'     => '2187c186b83026693850b4ef4ccf77c5',
+	'notes view tight'    => '2eedf195421f091ae7cd8e96de6edc71',
+	'notes view short'    => '304218fc4a4e16157da2d756752d1556',
+	'notes view none'     => '185392c38752ad26fa6c2b85cfa884a2',
 );
 $cv_moved = array();
 foreach ( array( -86400, 86400, -400 * 86400 ) as $shift ) {
@@ -569,7 +588,7 @@ ck( 'on, the outlook is the state as the parts\' tag, its tone the state\'s (Sho
 ), array( true, true, true, false, false ) );
 ck( 'on, each section is today\'s named region, its heading through the heading part at today\'s level with today\'s id; how the numbers are made is a closed fold of the parts at the end of the page', array(
 	ct_has( $cv_t, '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-chart-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-chart-title">Students on the program each month</h3><figure ' ),
-	ct_has( $cv_on['view tight months'], '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-table-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table ' ),
+	ct_has( $cv_on['view tight months'], '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-table-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Finishing counts neither registrations in review nor students already past their end date, so one month does not always add up to the next.</p><table ' ),
 	ct_has( $cv_on['view tight intakes'], '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-intakes-title"><h3 class="wpcpm-ui-h" id="wpcpm-timeline-intakes-title">Intakes</h3><ol class="wpcpm-timeline-intakes">' ),
 	ct_has( $cv_t, '</section><aside class="wpcpm-timeline-notes">' . WPCPM_UI::inner_open( array( 'title' => 'How these numbers are made' ) ) . '<ul><li>' ),
 	strpos( implode( '', $cv_on ), 'wpcpm-timeline-view__heading' ),
@@ -586,7 +605,7 @@ $cv_doc = static function ( $html ) {
 $cv_m = $cv_on['view tight months'];
 $cv_x = $cv_doc( $cv_m );
 ck( 'on, the month table is the table part, named by its heading as today\'s box was, with no box that scrolls (the part stacks on a phone): the month as each row\'s header, the counts as numbers, the outlook as a short cell; every value under its column\'s name for the phone', array(
-	ct_has( $cv_m, '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-6 wpcpm-ui-table--joins" role="table" aria-labelledby="wpcpm-timeline-table-title"><thead role="rowgroup">' ),
+	ct_has( $cv_m, 'does not always add up to the next.</p><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-6 wpcpm-ui-table--joins" role="table" aria-labelledby="wpcpm-timeline-table-title"><thead role="rowgroup">' ),
 	strpos( $cv_m, 'class="wpcpm-timeline-table"' ),
 	array_map( static function ( $th ) { return $th->getAttribute( 'class' ) . ' ' . $th->textContent; }, iterator_to_array( $cv_x->query( '//table/thead//th' ) ) ),
 	$cv_x->query( '//table/tbody/tr' )->length,

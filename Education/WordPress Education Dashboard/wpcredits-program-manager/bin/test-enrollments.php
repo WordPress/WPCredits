@@ -2430,7 +2430,7 @@ $ins_id             = WPCPM_Enrollments::insert( $ins_given, 3 );
 $ins_id             = is_int( $ins_id ) ? $ins_id : 0;
 $ins_rows           = made_rows( $ins_key );
 ck( 'insert() with two arguments answers the post ID and writes every field as before', array( $ins_id > 0, get_post_meta( $ins_id, '_wpcpm_enr_name', true ), get_post_meta( $ins_id, '_wpcpm_enr_email', true ), get_post_meta( $ins_id, '_wpcpm_enr_key', true ), WPCPM_Enrollments::get( $ins_id )['answers'] ?? null ), array( true, 'Student A', strtolower( trim( $ins_given['email'] ) ), $ins_key, $ins_given['answers'] ) );
-ck( 'plus one history row: enrollment_changed, about the key, actor 3, on the system ground, evidence live, "Made on the site.", data made \'\'', array_map( 'made_row', $ins_rows ), array( array( 'enrollment_changed', $ins_key, 3, 'system', 'live', 'Made on the site.', array( 'made' => '' ) ) ) );
+ck( 'plus one history row: enrollment_changed, about the key, actor 3, on the system ground, evidence live, "The enrollment was made on the site.", data made \'\'', array_map( 'made_row', $ins_rows ), array( array( 'enrollment_changed', $ins_key, 3, 'system', 'live', 'The enrollment was made on the site.', array( 'made' => '' ) ) ) );
 ck( 'wpcpm_enrollment_made fires once, with the key, the state, the actor and the source', $GLOBALS['actions'], array( array( 'wpcpm_enrollment_made', $ins_key, 'enrolled', 3, '' ) ) );
 ck( 'the row is written under the person\'s two locks, the address\'s and the account\'s, and the action fired once both are let go', $GLOBALS['events'], array( 'lock insert', 'lock insert', 'lock insert', 'history row', 'lock delete', 'lock delete', 'lock delete', 'action wpcpm_enrollment_made' ) );
 ck(
@@ -2452,13 +2452,18 @@ ck(
 $GLOBALS['actions'] = array();
 $adm_key            = 'enrMADE0000000002';
 $adm_id             = WPCPM_Enrollments::insert( enrollment_fields( $adm_key, 61, 'registered', array( 'airtable' => array() ) ), 4, 'manager', 'administrator' );
-ck( 'with ( $fields, 4, \'manager\', \'administrator\' ): the row on the manager ground, data made administrator, "Made by an Administrator."; the action\'s fourth argument administrator', array( is_int( $adm_id ), array_map( 'made_row', made_rows( $adm_key ) ), $GLOBALS['actions'] ), array( true, array( array( 'enrollment_changed', $adm_key, 4, 'manager', 'live', 'Made by an Administrator.', array( 'made' => 'administrator' ) ) ), array( array( 'wpcpm_enrollment_made', $adm_key, 'registered', 4, 'administrator' ) ) ) );
+ck( 'with ( $fields, 4, \'manager\', \'administrator\' ): the row on the manager ground, data made administrator, "The enrollment was made by an Administrator."; the action\'s fourth argument administrator', array( is_int( $adm_id ), array_map( 'made_row', made_rows( $adm_key ) ), $GLOBALS['actions'] ), array( true, array( array( 'enrollment_changed', $adm_key, 4, 'manager', 'live', 'The enrollment was made by an Administrator.', array( 'made' => 'administrator' ) ) ), array( array( 'wpcpm_enrollment_made', $adm_key, 'registered', 4, 'administrator' ) ) ) );
 $by_source = array();
 foreach ( array( 'registration' => 'enrMADE00000000R1', 'import' => 'enrMADE00000000I1', 'switch' => 'enrMADE00000000S1' ) as $source => $source_key ) {
 	WPCPM_Enrollments::insert( enrollment_fields( $source_key, 0, 'registered', array( 'email' => $source . '.made@example.org', 'airtable' => array() ) ), 0, 'system', $source );
 	$by_source[ $source ] = array_column( made_rows( $source_key ), 'message' );
 }
-ck( 'each source has its sentence', $by_source, array( 'registration' => array( 'Made from a registration.' ), 'import' => array( 'Made by a school\'s import.' ), 'switch' => array( 'Made at the move, from a registration.' ) ) );
+ck( 'each source has its sentence', $by_source, array( 'registration' => array( 'The enrollment was made from a registration.' ), 'import' => array( 'The enrollment was made by a school\'s import.' ), 'switch' => array( 'The enrollment was made at the move, from a registration.' ) ) );
+ck( 'a row stored in the older, shorter words says what was made too, from the source it holds; another row keeps its own words', array(
+	sentence_of( array( 'kind' => 'enrollment_changed', 'message' => 'Made by an Administrator.', 'data' => array( 'made' => 'administrator' ) ) ),
+	sentence_of( array( 'kind' => 'enrollment_changed', 'message' => 'Made on the site.', 'data' => array( 'made' => '' ) ) ),
+	sentence_of( array( 'kind' => 'enrollment_changed', 'message' => 'Given the student\'s account.', 'data' => array( 'account' => 5 ) ) ),
+), array( 'The enrollment was made by an Administrator.', 'The enrollment was made on the site.', 'Given the student\'s account.' ) );
 
 WPCPM_Enrollments::insert( enrollment_fields( 'enrMADE00000000C1', 0, 'registered', array( 'email' => 'confirmed.made@example.org', 'airtable' => array() ) ), 0, 'system', 'registration', true );
 ck( 'an address the person confirmed is kept in the row beside where the enrollment came from; one nobody confirmed leaves no word of it', array( array_column( made_rows( 'enrMADE00000000C1' ), 'data' ), array_column( made_rows( 'enrMADE00000000R1' ), 'data' ) ), array( array( array( 'made' => 'registration', 'confirmed' => true ) ), array( array( 'made' => 'registration' ) ) ) );

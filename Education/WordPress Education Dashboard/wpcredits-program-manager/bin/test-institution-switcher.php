@@ -778,6 +778,7 @@ if ( ! class_exists( 'WPCPM_Institution_Roster_View' ) ) {
 		}
 		/** The cohort the Students view opens on (Task 6); the rule is the roster view suite's. */
 		public static function opening_cohort( string $record ): string { return (string) ( $GLOBALS['opening_cohort'] ?? '2026-H1' ); }
+		public static function tutor_cohort( string $record, string $name ): string { return ''; }
 		/** Nobody waits for a decision in this suite (1.123.162). */
 		public static function waiting_cohorts( string $record ): array { return array(); }
 		public static function cohort_from_request() {

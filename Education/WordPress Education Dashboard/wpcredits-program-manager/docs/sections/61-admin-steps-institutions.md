@@ -98,7 +98,7 @@ The school is emailed either way. After a revoke, representatives see only the *
 
 You get an email on Mondays when you have follow-ups due.
 
-1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**.
+1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**. **Administrator** says whose each one is.
 2. Open a school, read **Next step**, then open **Notes**, and get in touch.
 3. On **Partnership**, set a later date in **Follow up on** and press **Save**.
 

@@ -423,4 +423,49 @@ final class WPCPM_List_State {
 
 		return array() === $set ? $base : (string) add_query_arg( $set, $base );
 	}
+
+	/**
+	 * What a reader had chosen in a list, from the address of a page opened from it: the arguments under the list's
+	 * prefix, each cleaned. Only the names are trusted: the list checks each value again when it reads it.
+	 *
+	 * @param string     $prefix  The list's prefix, the start of every argument it reads.
+	 * @param array|null $request The address's arguments; null reads the request's own.
+	 * @return array<string, string> Argument => value, for `address()`; empty when nothing was chosen.
+	 */
+	public static function carried( string $prefix, ?array $request = null ): array {
+		if ( null === $request ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A list's view state, read to link back to the list; nothing is changed by it.
+			$request = $_GET;
+		}
+
+		$out = array();
+
+		foreach ( $request as $name => $value ) {
+			if ( ! is_scalar( $value ) || 1 !== preg_match( '/^' . preg_quote( $prefix, '/' ) . '_[a-z]+$/', (string) $name ) ) {
+				continue;
+			}
+
+			$word = trim( sanitize_text_field( wp_unslash( (string) $value ) ) );
+
+			if ( '' !== $word ) {
+				$out[ (string) $name ] = $word;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The arguments of the page a press was made on, as the browser names that page, for `carried()`. The address itself is
+	 * never followed: a handler builds its own and takes the list's choices from here by name.
+	 *
+	 * @return array Slashed, as a request's own arguments are; empty when the browser names no page of this site.
+	 */
+	public static function pressed_on(): array {
+		$args = array();
+
+		wp_parse_str( (string) wp_parse_url( (string) wp_get_referer(), PHP_URL_QUERY ), $args );
+
+		return (array) wp_slash( $args );
+	}
 }

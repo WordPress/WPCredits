@@ -66,10 +66,12 @@ final class WPCPM_Email_Log_View {
 		$state = WPCPM_List_State::read( self::PREFIX, array(), '', 'asc', null, get_current_user_id() );
 		$page  = self::page( $asked, $state );
 
-		self::render_narrow( $asked, $page );
+		$fields = self::fields( $asked );
+
+		self::render_narrow( $asked, $page, $fields );
 
 		if ( array() === $page['rows'] ) {
-			echo WPCPM_UI::list_empty( __( 'No email matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( __( 'No email matches.', 'wpcredits-program-manager' ), self::said( $asked, $fields ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
@@ -310,14 +312,12 @@ final class WPCPM_Email_Log_View {
 	 */
 
 	/**
-	 * The fields that narrow the list, what the statuses mean, how many emails match, and what is chosen.
-	 *
-	 * The two dates are the last fields, right after When, and stand together under one name.
+	 * The fields that narrow the list, the two dates last, right after When.
 	 *
 	 * @param string[] $asked `asked()`.
-	 * @param array    $page  `page()`'s.
+	 * @return array[] By key, as `WPCPM_UI::field()` takes them.
 	 */
-	private static function render_narrow( array $asked, array $page ): void {
+	private static function fields( array $asked ): array {
 		$labels  = array(
 			'find'   => __( 'Person or subject', 'wpcredits-program-manager' ),
 			'email'  => __( 'Email', 'wpcredits-program-manager' ),
@@ -357,9 +357,32 @@ final class WPCPM_Email_Log_View {
 			$fields[ $key ]['words'] = WPCPM_Dates::day( $asked[ $key ] );
 		}
 
+		return $fields;
+	}
+
+	/**
+	 * The fields whose choices are said in words: the two dates say what "The dates given" does, and it goes with them.
+	 *
+	 * @param string[] $asked  `asked()`.
+	 * @param array[]  $fields `fields()`.
+	 * @return array[]
+	 */
+	private static function said( array $asked, array $fields ): array {
+		return self::WHEN_RANGE === $asked['when'] ? array_diff_key( $fields, array( 'when' => '' ) ) : $fields;
+	}
+
+	/**
+	 * The fields that narrow the list, what the statuses mean, how many emails match, and what is chosen.
+	 *
+	 * The two dates stand together under one name.
+	 *
+	 * @param string[] $asked  `asked()`.
+	 * @param array    $page   `page()`'s.
+	 * @param array[]  $fields `fields()`.
+	 */
+	private static function render_narrow( array $asked, array $page, array $fields ): void {
 		$chosen = WPCPM_UI::chosen(
-			// The two dates say what "The dates given" does, and it goes with them.
-			self::WHEN_RANGE === $asked['when'] ? array_diff_key( $fields, array( 'when' => '' ) ) : $fields,
+			self::said( $asked, $fields ),
 			static function ( $key ) use ( $asked ) {
 				return self::url( array_diff_key( $asked, array( $key => '' ) ) );
 			},

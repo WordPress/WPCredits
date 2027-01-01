@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **Reading a transcript is recorded**: each time one is drawn for a valid record ID that has rows, the audit log gets a
  * row holding the record ID and the reader and nothing of the conversation, and the last five such rows are shown as
- * "Read by". The list writes nothing.
+ * "Read by". The list writes nothing, and nothing is recorded of a search.
  */
 final class WPCPM_Tutor_Transcripts_View {
 
@@ -35,6 +35,15 @@ final class WPCPM_Tutor_Transcripts_View {
 
 	/** How many readers "Read by" lists. */
 	const READERS = 5;
+
+	/** Find: a student's name or email address. */
+	const ARG_FIND = 'wpcpm_transcripts_find';
+
+	/** The list's prefix for its page and rows (`WPCPM_List_State`), and for the search a transcript leads back to. */
+	private const PREFIX = 'wpcpm_transcripts';
+
+	/** Where a transcript holds what the AI Mentor remembers about the student. */
+	private const MEMORY_ID = 'wpcpm-tutor-memory';
 
 	/**
 	 * Register (but do not enqueue) the stylesheet, over the Administrator Dashboard's.
@@ -106,8 +115,6 @@ final class WPCPM_Tutor_Transcripts_View {
 		$record = isset( $_GET[ self::RECORD_ARG ] ) ? trim( sanitize_text_field( wp_unslash( $_GET[ self::RECORD_ARG ] ) ) ) : '';
 		$rows   = WPCPM_People_Keys::is_enrollment_key( trim( (string) $record ) ) ? WPCPM_Tutor_Store::by_record( $record ) : array();
 
-		echo '<div class="wpcpm-tutor-transcripts-view">';
-
 		if ( array() === $rows ) {
 			self::render_list( $eyebrow );
 		} else {
@@ -121,37 +128,23 @@ final class WPCPM_Tutor_Transcripts_View {
 				self::render_transcript( $eyebrow, $record, $rows );
 			}
 		}
-
-		echo '</div>';
 	}
 
 	/**
-	 * The head of a view: the page's name, the title and the line under it.
-	 *
-	 * @param string $eyebrow The page's name, escaped by its builder.
-	 * @param string $title   The title.
-	 * @param string $facts   The line under it as markup the caller escaped, or ''.
-	 */
-	private static function render_head( $eyebrow, $title, $facts ) {
-		echo '<header class="wpcpm-head wpcpm-timeline-view__header"><div class="wpcpm-head__copy">';
-		echo $eyebrow; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built, WPCPM_Administrators_Dashboard::page_name().
-		printf( '<h2 class="wpcpm-head__title">%s</h2>', esc_html( $title ) );
-
-		if ( '' !== $facts ) {
-			printf( '<p class="wpcpm-head__facts">%s</p>', $facts ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
-		}
-
-		echo '</div></header>';
-	}
-
-	/**
-	 * The accounts with turns in the last 90 days, newest first.
+	 * The accounts with turns in the last 90 days, newest first: a page of them, or of those the search leaves.
 	 *
 	 * @param string $eyebrow The page's name, escaped by its builder.
 	 * @param string $notice  A notice to show above the list, or ''.
 	 */
 	private static function render_list( $eyebrow, $notice = '' ) {
-		self::render_head( $eyebrow, __( 'AI Mentor transcripts', 'wpcredits-program-manager' ), '' );
+		$head = WPCPM_UI::record_head(
+			array(
+				'page_name' => $eyebrow,
+				'name'      => __( 'AI Mentor transcripts', 'wpcredits-program-manager' ),
+			)
+		);
+
+		echo $head; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::record_head(), and the link in it where it is built.
 
 		if ( '' !== $notice ) {
 			echo WPCPM_UI::intro( $notice ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
@@ -165,6 +158,97 @@ final class WPCPM_Tutor_Transcripts_View {
 			return;
 		}
 
+		// Read once for the page: a row's name, address and school come from these.
+		cache_users( array_map( 'intval', array_column( $accounts, 'user_id' ) ) );
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A search, read to draw the list.
+		$find    = isset( $_GET[ self::ARG_FIND ] ) && is_string( $_GET[ self::ARG_FIND ] ) ? trim( sanitize_text_field( wp_unslash( $_GET[ self::ARG_FIND ] ) ) ) : '';
+		$state   = WPCPM_List_State::read( self::PREFIX, array(), '', 'asc', null, get_current_user_id() );
+		$page    = WPCPM_List_State::slice( self::matching( $accounts, $find ), $state );
+		$chosen  = array( self::ARG_FIND => $find );
+		$address = static function ( array $args ) use ( $chosen ): string {
+			return WPCPM_List_State::address( self::url(), $chosen + $args );
+		};
+		$without = static function (): string {
+			return self::url();
+		};
+		$fields  = array(
+			array(
+				'key'   => 'find',
+				'id'    => 'wpcpm-transcripts-find',
+				'name'  => self::ARG_FIND,
+				'label' => __( 'Find by name or email address', 'wpcredits-program-manager' ),
+				'type'  => 'search',
+				'value' => $find,
+			),
+		);
+
+		echo '<form method="get" role="search">' . WPCPM_UI::hidden_fields( self::url(), array() ) . WPCPM_UI::narrow( $fields ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo WPCPM_UI::chosen( $fields, $without, self::url() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
+
+		if ( $page['total'] < 1 ) {
+			echo WPCPM_UI::none_found( __( 'No student matches.', 'wpcredits-program-manager' ), $fields ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
+
+			return;
+		}
+
+		/* translators: %s: how many accounts the list holds. */
+		$count = sprintf( _n( '%s account', '%s accounts', (int) $page['total'], 'wpcredits-program-manager' ), number_format_i18n( $page['total'] ) );
+
+		echo WPCPM_UI::list_head( $count, '', __( 'Wrote with the AI Mentor in the last 90 days.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_head().
+
+		self::render_rows( $page['rows'], $chosen + WPCPM_List_State::args( $state ) );
+
+		echo WPCPM_List_State::paging( __( 'AI Mentor transcripts, pages', 'wpcredits-program-manager' ), $state, $page, $address ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::paging().
+	}
+
+	/**
+	 * The accounts a search leaves: those whose name or email address holds the words. An account that is no longer there
+	 * goes by its record, as its row does.
+	 *
+	 * @param array[] $accounts `WPCPM_Tutor_Store::accounts()`.
+	 * @param string  $find     The words; '' leaves every account.
+	 * @return array[] In the same order.
+	 */
+	private static function matching( array $accounts, string $find ): array {
+		if ( '' === $find ) {
+			return $accounts;
+		}
+
+		$words = self::fold( $find );
+		$out   = array();
+
+		foreach ( $accounts as $account ) {
+			$user = get_userdata( (int) $account['user_id'] );
+			$name = self::student_name( array( (int) $account['user_id'] ), (string) $account['student_record'] );
+
+			if ( false !== strpos( self::fold( $name . "\n" . ( $user ? (string) $user->user_email : '' ) ), $words ) ) {
+				$out[] = $account;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Text with its accents and capitals taken off, so a search finds "Łucja" by "lucja".
+	 *
+	 * @param string $text The text.
+	 * @return string
+	 */
+	private static function fold( string $text ): string {
+		$text = remove_accents( $text );
+
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+	}
+
+	/**
+	 * The list's table: a page's accounts, each name the way to its transcript, the student's school under it.
+	 *
+	 * @param array[] $accounts The page's rows of `WPCPM_Tutor_Store::accounts()`.
+	 * @param array   $chosen   What the reader had chosen in the list, which a transcript's address keeps for the way back.
+	 */
+	private static function render_rows( array $accounts, array $chosen ) {
 		$student  = array(
 			'key'    => 'student',
 			'label'  => __( 'Student', 'wpcredits-program-manager' ),
@@ -173,7 +257,7 @@ final class WPCPM_Tutor_Transcripts_View {
 		);
 		$messages = array(
 			'key'   => 'messages',
-			'label' => __( 'Messages', 'wpcredits-program-manager' ),
+			'label' => __( "Student's messages", 'wpcredits-program-manager' ),
 			'kind'  => 'num',
 		);
 		$last     = array(
@@ -189,14 +273,32 @@ final class WPCPM_Tutor_Transcripts_View {
 		foreach ( $accounts as $account ) {
 			$id   = (string) $account['student_record'];
 			$name = esc_html( self::student_name( array( (int) $account['user_id'] ), $id ) );
+			$link = WPCPM_People_Keys::is_enrollment_key( trim( $id ) ) ? '<a href="' . esc_url( WPCPM_List_State::address( self::url( $id ), $chosen ) ) . '">' . $name . '</a>' : $name;
 			$out .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $student, WPCPM_People_Keys::is_enrollment_key( trim( (string) $id ) ) ? '<a href="' . esc_url( self::url( $id ) ) . '">' . $name . '</a>' : $name )
+				. WPCPM_UI::cell( $student, $link . self::school_line( (int) $account['user_id'] ) )
 				. WPCPM_UI::cell( $messages, esc_html( number_format_i18n( (int) $account['turns'] ) ) )
 				. WPCPM_UI::cell( $last, esc_html( self::when( (string) $account['last'] ) ) )
 				. WPCPM_UI::row_close();
 		}
 
 		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value through esc_html() above, the link through esc_url().
+	}
+
+	/**
+	 * The line under a student's name: their school, or that they have none. Nothing for an account that is no longer
+	 * there, of which the site knows no school.
+	 *
+	 * @param int $account The student's account.
+	 * @return string Escaped markup.
+	 */
+	private static function school_line( int $account ): string {
+		if ( ! get_userdata( $account ) ) {
+			return '';
+		}
+
+		$school = WPCPM_Quiet_Students::school( $account );
+
+		return WPCPM_UI::cell_sub( '' !== $school ? $school : __( 'No institution', 'wpcredits-program-manager' ), '', true );
 	}
 
 	/**
@@ -223,7 +325,7 @@ final class WPCPM_Tutor_Transcripts_View {
 	}
 
 	/**
-	 * One account's transcript, then who read it.
+	 * One account's transcript: the conversation, then what the AI Mentor remembers about the student, then who read it.
 	 *
 	 * @param string $eyebrow The page's name, escaped by its builder.
 	 * @param string $record  The student's record ID.
@@ -240,17 +342,30 @@ final class WPCPM_Tutor_Transcripts_View {
 			}
 		}
 
-		self::render_head(
-			$eyebrow,
-			sprintf(
-				/* translators: %s: the student's name, or their record ID when their account is no longer there. */
-				__( 'Transcript of %s', 'wpcredits-program-manager' ),
-				self::student_name( $transcript_uids, $record )
-			),
-			'<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'All AI Mentor transcripts', 'wpcredits-program-manager' ) . '</a>'
+		$memory_entries = self::memory_entries( $record, $rows );
+		$school         = 1 === count( $transcript_uids ) ? WPCPM_Quiet_Students::school( $transcript_uids[0] ) : '';
+
+		$head = WPCPM_UI::record_head(
+			array(
+				'page_name' => $eyebrow,
+				'back'      => array(
+					'label' => __( 'AI Mentor transcripts', 'wpcredits-program-manager' ),
+					'href'  => WPCPM_List_State::address( self::url(), WPCPM_List_State::carried( self::PREFIX ) ),
+				),
+				'name'      => sprintf(
+					/* translators: %s: the student's name, or their record ID when their account is no longer there. */
+					__( 'Transcript of %s', 'wpcredits-program-manager' ),
+					self::student_name( $transcript_uids, $record )
+				),
+				'facts'     => array(
+					$school,
+					// A long conversation stands over it, so the head leads there.
+					array( 'html' => array() === $memory_entries ? '' : '<a href="#' . esc_attr( self::MEMORY_ID ) . '">' . esc_html( self::memory_title() ) . '</a>' ),
+				),
+			)
 		);
 
-		$memory_entries = self::memory_entries( $record, $rows );
+		echo $head; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::record_head(), and the link in it where it is built.
 
 		$all_uids = $transcript_uids;
 
@@ -263,8 +378,6 @@ final class WPCPM_Tutor_Transcripts_View {
 		}
 
 		$shared_accounts = count( $all_uids ) > 1;
-
-		self::render_memory( $memory_entries, $shared_accounts );
 
 		$when    = array(
 			'key'    => 'when',
@@ -315,6 +428,9 @@ final class WPCPM_Tutor_Transcripts_View {
 
 		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each cell through esc_html() or message_html().
 
+		self::render_memory( $memory_entries, $shared_accounts );
+
+		echo '<section>';
 		echo WPCPM_UI::heading( __( 'Read by', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 
 		$lines = array();
@@ -330,6 +446,7 @@ final class WPCPM_Tutor_Transcripts_View {
 		}
 
 		echo WPCPM_UI::checklist( $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::checklist().
+		echo '</section>';
 	}
 
 	/**
@@ -426,8 +543,17 @@ final class WPCPM_Tutor_Transcripts_View {
 	}
 
 	/**
-	 * Draw the student's learner profile and daily summaries above the transcript, read-only.
-	 * Uses the same shared-account flag as the transcript's From column.
+	 * What the notes under a conversation are called, in their heading and in the head's link to them.
+	 *
+	 * @return string
+	 */
+	private static function memory_title(): string {
+		return __( 'What the AI Mentor remembers about the student', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Draw the student's learner profile and daily summaries under the conversation, read-only, headed for the
+	 * Administrator who reads them. Uses the same shared-account flag as the transcript's From column.
 	 *
 	 * @param array $entries         Memory entries returned by `memory_entries()`.
 	 * @param bool  $shared_accounts Whether more than one account appears across transcript or memory.
@@ -437,10 +563,10 @@ final class WPCPM_Tutor_Transcripts_View {
 			return;
 		}
 
-		$headings = WPCPM_Tutor_Memory::list_headings();
+		$headings = WPCPM_Tutor_Memory::headings_about();
 
-		echo '<section class="wpcpm-tutor-memory">';
-		echo WPCPM_UI::heading( __( 'AI Mentor memory', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+		echo '<section class="wpcpm-tutor-memory" id="' . esc_attr( self::MEMORY_ID ) . '">';
+		echo WPCPM_UI::heading( self::memory_title(), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 
 		foreach ( $entries as $entry ) {
 			echo '<div class="wpcpm-tutor-memory__account">';

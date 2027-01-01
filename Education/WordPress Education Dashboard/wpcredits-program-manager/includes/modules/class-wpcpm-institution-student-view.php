@@ -107,6 +107,31 @@ class WPCPM_Institution_Student_View {
 	}
 
 	/**
+	 * Whose page a student's card is, for the head of the view it stands on, when the card draws for this reader: the
+	 * name, the program as a status tag, the placement's dates and cohort from the cells this reader may read, and the
+	 * photo. Asked of the fence as `render()` asks it, so the head names nobody whose card is refused.
+	 *
+	 * @param string $record_id Institutions record ID whose roster the reader came from.
+	 * @param int    $user_id   The student's account.
+	 * @return array{name: string, tag: array|null, facts: array, media: string, initials: string}|array{} Empty when the
+	 *                        card does not draw.
+	 */
+	public static function head( $record_id, $user_id ) {
+		$user_id  = (int) $user_id;
+		$student  = self::student( $user_id );
+		$decision = self::decision( $user_id );
+
+		if ( ! $student instanceof WP_User || empty( $decision['allowed'] ) ) {
+			return array();
+		}
+
+		$drawn = self::drawn( $record_id, $user_id );
+		$cells = WPCPM_Institution_Policy::scope( $decision, self::cells( $student, $drawn['program'], $drawn['row'], $drawn['mentor'] ) );
+
+		return self::identity( $student, $drawn['program'], $drawn['row'], $cells );
+	}
+
+	/**
 	 * One student's card.
 	 *
 	 * `$record_id` is not a second fence and no institution ID is compared here: it names
@@ -118,7 +143,8 @@ class WPCPM_Institution_Student_View {
 	 * @param array  $context {
 	 *     What the dashboard already knows, so the card does not read it again.
 	 *
-	 *     @type int $read Unix time the roster index was read. Read from the index when absent.
+	 *     @type int  $read          Unix time the roster index was read. Read from the index when absent.
+	 *     @type bool $module_titled Whether the page's own head says whose card it is (`head()`), so the card does not.
 	 * }
 	 */
 	public static function render( $record_id, $user_id, array $context ) {
@@ -145,11 +171,13 @@ class WPCPM_Institution_Student_View {
 		$cells = WPCPM_Institution_Policy::scope( $decision, self::cells( $student, $program, $row, $mentor ) );
 
 		// Drawn with the shared parts (the Institution Dashboard, design 6.1): the card is a block of the Students view,
-		// under the view's own head, with no inset and no box of its own (the view's head is the card's edge). The side
-		// menu's Students item is the way back to the roster, so the card prints none of its own.
+		// under the view's own head, with no inset and no box of its own (the view's head is the card's edge). That head
+		// names the student and holds the way back to the roster; anywhere else the card names the student itself.
 		echo '<section class="wpcpm-ui-block">';
 
-		self::render_identity_parts( $student, $program, $row, $cells );
+		if ( empty( $context['module_titled'] ) ) {
+			self::render_identity_parts( self::identity( $student, $program, $row, $cells ) );
+		}
 
 		self::render_invite( $student );
 
@@ -494,18 +522,17 @@ class WPCPM_Institution_Student_View {
 	}
 
 	/**
-	 * The identity block on the shared parts: the parts' item header (design 2.10), as the Administrator Dashboard heads an
-	 * item. The photo in its box (today's portrait, for the same students; with none, the name's first letter, as the
-	 * roster's students draw it), the name as the card's one heading (the view's head holds the
-	 * page's H1), the program as a status tag in today's words, green for a track as the roster's tags are, and the
-	 * placement's dates and cohort as facts, from the cells this reader may read.
+	 * Who the card is about: the name, the program as a status tag in today's words, green for a track as the roster's
+	 * tags are, the placement's dates and cohort as facts, from the cells this reader may read, and the photo (today's
+	 * portrait, for the same students; with none, the name's first letter, as the roster's students draw it).
 	 *
 	 * @param WP_User $student The student.
 	 * @param array   $program Their cached program row.
 	 * @param array   $row     Their roster index row.
 	 * @param array   $cells   The table's cells this reader may read, keyed by column.
+	 * @return array{name: string, tag: array|null, facts: array, media: string, initials: string}
 	 */
-	private static function render_identity_parts( WP_User $student, array $program, array $row, array $cells ) {
+	private static function identity( WP_User $student, array $program, array $row, array $cells ) {
 		$name   = self::name( $student, $program, $row );
 		$status = self::status( $program );
 		$avatar = self::portrait( $program, $row );
@@ -523,20 +550,27 @@ class WPCPM_Institution_Student_View {
 			$facts[] = (string) $cells['site|cohort']['value'];
 		}
 
-		$html = WPCPM_UI::item_header(
-			array(
-				'name'     => $name,
-				'level'    => 'h2',
-				// Decoration beside the name the heading already says: an empty alt, so the name is not heard twice.
-				'media'    => '' !== $avatar ? sprintf( '<img class="wpcpm-avatar" src="%s" width="44" height="44" alt="" loading="lazy" decoding="async" />', esc_url( $avatar ) ) : '',
-				'initials' => WPCPM_UI::initials( $name ),
-				'tag'      => '' !== $status ? array(
-					'words' => WPCPM_Program::status_words( $status ),
-					'tone'  => WPCPM_Program::tone( $status ),
-				) : null,
-				'facts'    => $facts,
-			)
+		return array(
+			'name'     => $name,
+			'tag'      => '' !== $status ? array(
+				'words' => WPCPM_Program::status_words( $status ),
+				'tone'  => WPCPM_Program::tone( $status ),
+			) : null,
+			'facts'    => $facts,
+			// Decoration beside the name the heading already says: an empty alt, so the name is not heard twice.
+			'media'    => '' !== $avatar ? sprintf( '<img class="wpcpm-avatar" src="%s" width="44" height="44" alt="" loading="lazy" decoding="async" />', esc_url( $avatar ) ) : '',
+			'initials' => WPCPM_UI::initials( $name ),
 		);
+	}
+
+	/**
+	 * The identity block on the shared parts, where no page's head names the student: the parts' item header (design
+	 * 2.10), as the Administrator Dashboard heads an item, the name as the card's one heading, the photo in its box.
+	 *
+	 * @param array $who From `identity()`.
+	 */
+	private static function render_identity_parts( array $who ) {
+		$html = WPCPM_UI::item_header( $who + array( 'level' => 'h2' ) );
 
 		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_header(); the photo and the dates escaped here.
 	}

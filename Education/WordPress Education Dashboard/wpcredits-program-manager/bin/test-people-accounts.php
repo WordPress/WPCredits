@@ -1346,7 +1346,7 @@ ck( 'its display name and nickname are the student\'s name, byte for byte', arra
 ck( 'a password of 24, and no profile with no username', array( strlen( $data['user_pass'] ), $data['user_url'] ), array( 24, '' ) );
 ck( 'with invitations on, one invitation queued, for it', $GLOBALS['invites'], array( $id ) );
 ck( 'the enrollment\'s author is the account', record( KEY_ONE )['user_id'], $id );
-ck( 'one "Given the student\'s account." row, the store\'s, after the made row', rows( KEY_ONE ), array( array( 'Made by a school\'s import.', array( 'made' => 'import' ) ), array( 'Given the student\'s account.', array( 'account' => true ) ) ) );
+ck( 'one "Given the student\'s account." row, the store\'s, after the made row', rows( KEY_ONE ), array( array( 'The enrollment was made by a school\'s import.', array( 'made' => 'import' ) ), array( 'Given the student\'s account.', array( 'account' => true ) ) ) );
 ck( 'the account holds one stamp, the key', $GLOBALS['umeta'][ $id ][ STAMP ], array( KEY_ONE ) );
 ck( 'the store announced the account once, from no account to it', $GLOBALS['changes'], array( array( KEY_ONE, array( 'user_id' => array( 'from' => 0, 'to' => $id ) ) ) ) );
 ck( 'when the made action fired, no lock was held', $GLOBALS['locks_at_made'], array() );

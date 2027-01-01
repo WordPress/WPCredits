@@ -165,7 +165,7 @@ final class WPCPM_Sponsor_Event_List {
 		self::render_heading( $back, $program );
 
 		if ( array() !== $events ) {
-			printf( '<p class="wpcpm-sevents__zone">%s</p>', esc_html( self::zone_sentence( $zone ) ) );
+			printf( '<p class="wpcpm-sevents__zone">%s</p>', esc_html( WPCPM_Mentor_Availability::zone_sentence( (int) $viewer->ID ) ) );
 		}
 
 		self::draw_message( $message );
@@ -531,7 +531,7 @@ final class WPCPM_Sponsor_Event_List {
 		printf( '<section class="wpcpm-ui-block" id="%s">', esc_attr( self::ANCHOR ) );
 
 		if ( array() !== $events ) {
-			echo WPCPM_UI::intro( self::zone_sentence( $zone ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			echo WPCPM_UI::intro( WPCPM_Mentor_Availability::zone_sentence( (int) $viewer->ID ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
 		self::draw_message( $message );
@@ -777,20 +777,6 @@ final class WPCPM_Sponsor_Event_List {
 		}
 
 		return mb_strlen( (string) $text ) <= self::DESCRIPTION_SHOWN ? 'whole' : 'folded';
-	}
-
-	/**
-	 * The sentence that names the reader's clock, once, above the list.
-	 *
-	 * @param DateTimeZone $zone The reader's clock.
-	 * @return string
-	 */
-	private static function zone_sentence( DateTimeZone $zone ) {
-		return sprintf(
-			/* translators: %s: the time zone's name, e.g. America / New York. */
-			__( 'Times are in your time zone, %s.', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Availability::zone_label( $zone->getName() )
-		);
 	}
 
 	/**

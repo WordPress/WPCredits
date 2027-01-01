@@ -254,12 +254,14 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 ### The cohort timeline's figures
 
-- **Mentor places** is the number of active mentors times **Students per mentor** in Settings, which is 3 at first.
+- **Mentor places** is the number of active mentors times **Students per mentor** in Settings, which is 3 at first. Administrators who also mentor, and mentors with no account yet, are not counted.
 - A student with no end date counts for four months. A student with no start date does not count.
 
 See [[Read the cohort timeline: do we need more mentors?]].
 
 ### AI Mentor transcripts
+
+Find a student by name or email address. The conversation comes first, and what the AI Mentor remembers about the student is under it.
 
 The site records each time you open a transcript. **Read by** shows the last five readers.
 
@@ -269,9 +271,10 @@ The site makes the list every day at 06:00 UTC. It leaves out students with a ca
 
 | Reminder | What it means |
 |---|---|
-| **Would remind** | **Daily list** is on **Preview**, so nothing was sent |
 | **Not mailed: test institution** | The site never reminds these students |
-| **Not mailed: quiet before the switch went On** | The site reminds them the next time they go quiet |
+| **Not mailed: already quiet** | The site reminds them the next time they go quiet |
+
+While **Daily list** is on **Preview**, nobody is reminded, and the line over the list says so.
 
 See [[Follow up students who have gone quiet]].
 

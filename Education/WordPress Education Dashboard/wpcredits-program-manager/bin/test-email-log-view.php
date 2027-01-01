@@ -185,7 +185,7 @@ ck( 'each choice is said in words and comes off alone; dates are two choices, no
 ) );
 ck( 'and Clear all leads to the whole log', links_of( $html )['Clear all'] ?? '', LOG );
 $html = log_page( array( 'find' => 'nobody', 'area' => 'wordpress' ) );
-ck( 'when nothing matches the page says so, and the fields still hold what was asked', array( has( words_of( $html ), '0 emails match.' ), has( words_of( $html ), 'No email matches.' ), has( $html, '<table' ), holds( $html, 'find' ), holds( $html, 'area' ) ), array( true, true, false, 'nobody', 'wordpress' ) );
+ck( 'when nothing matches the page says so, and the fields still hold what was asked', array( has( words_of( $html ), '0 emails match.' ), has( words_of( $html ), 'No email matches. Searched for "nobody" with Area: WordPress.' ), has( $html, '<table' ), holds( $html, 'find' ), holds( $html, 'area' ) ), array( true, true, false, 'nobody', 'wordpress' ) );
 
 // When, in the site's time zone: Today from its midnight, whole local days for From and To.
 $now    = strtotime( '2026-10-10 08:00:00 UTC' ); // 10:00 in Warsaw.

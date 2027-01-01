@@ -474,7 +474,7 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
-	 * How long a student can go without a note before they need a call, in days: one place for the filter.
+	 * How long a student can go without a note before they are grouped as with no recent note, in days: one place for the filter.
 	 *
 	 * Matches the wording on the card - "no note in the last 30 days" - so the grouping and the notice cannot
 	 * contradict each other.
@@ -483,7 +483,7 @@ class WPCPM_Mentors_Dashboard {
 	 */
 	private static function stale_note_days(): int {
 		/**
-		 * Filter how long a student can go without a note before they need a call.
+		 * Filter how long a student can go without a note before they are grouped as with no recent note.
 		 *
 		 * @param int $days Default 30.
 		 */
@@ -493,9 +493,9 @@ class WPCPM_Mentors_Dashboard {
 	/**
 	 * Which pile a current student belongs in, by the rule `assets/js/triage.js` holds, so the Overview and the
 	 * list of students answer alike. First match wins: a student who is past is on track; with no notes at all
-	 * they need a call; notes whose dates are unknown are not stale; more than the stale window since the last
-	 * note needs a call; a known end within the ending window (a negative count too, for an end already passed)
-	 * is ending soon; anything else is on track.
+	 * they have no recent note (`call`); notes whose dates are unknown are not stale; more than the stale window
+	 * since the last note is no recent note either; a known end within the ending window (a negative count too, for
+	 * an end already passed) is ending soon; anything else is on track.
 	 *
 	 * @param bool     $is_past        Whether mentoring has finished.
 	 * @param int      $notes          How many notes the student has.
@@ -1525,7 +1525,15 @@ class WPCPM_Mentors_Dashboard {
 
 		// A press of "We've already talked" is told first under Waiting for you, as the student's own card told it.
 		$said   = class_exists( 'WPCPM_Student_Flags' ) ? WPCPM_Student_Flags::said_line( false ) : '';
-		$groups = WPCPM_Report_Card_Frame::groups( self::FRAME_PAGE, self::waiting_items( $mentor, $viewer, $can_manage ), array( 'waiting' => $said ) );
+		$items  = self::waiting_items( $mentor, $viewer, $can_manage );
+		$groups = WPCPM_Report_Card_Frame::groups(
+			self::FRAME_PAGE,
+			$items,
+			array(
+				'waiting' => $said,
+				'known'   => WPCPM_Report_Card_Frame::times_line( $items, (int) $mentor->ID, $own ? 'own' : 'mentor' ),
+			)
+		);
 
 		echo $groups; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the frame, which escapes what it interpolates.
 
@@ -1656,18 +1664,20 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
-	 * The Overview head's lede sentence: how many current students need a call, followed by the earliest upcoming
-	 * call or group session when one is booked.
+	 * The Overview head's lede sentence: how many current students have no recent note, in the rule's own words, since a
+	 * student with a call booked can be one of them; then the earliest upcoming call or group session when one is booked.
 	 *
 	 * @param WP_User $mentor    The mentor whose card is open.
 	 * @param WP_User $viewer    The person reading it.
 	 * @param bool    $own       Whether the reader is the mentor.
 	 * @param int     $count     Current students assigned.
-	 * @param int     $need_call Current students who need a call.
+	 * @param int     $need_call Current students with no recent note, the rule's group `call`.
 	 * @param int     $now       Current Unix timestamp.
 	 * @return string
 	 */
 	private static function overview_lede( WP_User $mentor, WP_User $viewer, bool $own, int $count, int $need_call, int $now ): string {
+		$days = self::stale_note_days();
+
 		if ( 0 === $count ) {
 			$lead = $own
 				? __( 'No students are assigned to you right now.', 'wpcredits-program-manager' )
@@ -1675,32 +1685,38 @@ class WPCPM_Mentors_Dashboard {
 		} elseif ( 0 === $need_call ) {
 			$lead = $own
 				? sprintf(
-					/* translators: %d: number of current students assigned to the mentor. */
-					_n( 'Your %d student does not need a call.', 'None of your %d students needs a call.', $count, 'wpcredits-program-manager' ),
-					$count
+					/* translators: 1: number of current students assigned to the mentor, 2: number of days. */
+					_n( 'Your %1$d student has a note from the last %2$d days.', 'Each of your %1$d students has a note from the last %2$d days.', $count, 'wpcredits-program-manager' ),
+					$count,
+					$days
 				)
 				: sprintf(
-					/* translators: %d: number of current students assigned to the mentor. */
-					_n( '%d student does not need a call.', 'None of %d students needs a call.', $count, 'wpcredits-program-manager' ),
-					$count
+					/* translators: 1: number of current students assigned to the mentor, 2: number of days. */
+					_n( '%1$d student has a note from the last %2$d days.', 'Each of the %1$d students has a note from the last %2$d days.', $count, 'wpcredits-program-manager' ),
+					$count,
+					$days
 				);
 		} elseif ( 1 === $count ) {
 			$lead = $own
-				? __( 'Your 1 student needs a call.', 'wpcredits-program-manager' )
-				: __( '1 student needs a call.', 'wpcredits-program-manager' );
+				/* translators: %d: number of days. */
+				? sprintf( __( 'Your 1 student has no note in the last %d days.', 'wpcredits-program-manager' ), $days )
+				/* translators: %d: number of days. */
+				: sprintf( __( '1 student has no note in the last %d days.', 'wpcredits-program-manager' ), $days );
 		} else {
 			$lead = $own
 				? sprintf(
-					/* translators: 1: number of students needing a call, 2: total current students assigned to the mentor. */
-					_n( '%1$d of your %2$d students needs a call.', '%1$d of your %2$d students need a call.', $need_call, 'wpcredits-program-manager' ),
+					/* translators: 1: number of students with no note in those days, 2: total current students assigned to the mentor, 3: number of days. */
+					_n( '%1$d of your %2$d students has no note in the last %3$d days.', '%1$d of your %2$d students have no note in the last %3$d days.', $need_call, 'wpcredits-program-manager' ),
 					$need_call,
-					$count
+					$count,
+					$days
 				)
 				: sprintf(
-					/* translators: 1: number of students needing a call, 2: total current students assigned to the mentor. */
-					_n( '%1$d of %2$d students needs a call.', '%1$d of %2$d students need a call.', $need_call, 'wpcredits-program-manager' ),
+					/* translators: 1: number of students with no note in those days, 2: total current students assigned to the mentor, 3: number of days. */
+					_n( '%1$d of %2$d students has no note in the last %3$d days.', '%1$d of %2$d students have no note in the last %3$d days.', $need_call, 'wpcredits-program-manager' ),
 					$need_call,
-					$count
+					$count,
+					$days
 				);
 		}
 
@@ -1715,7 +1731,7 @@ class WPCPM_Mentors_Dashboard {
 		$date_format = (string) get_option( 'date_format' );
 		$time_format = (string) get_option( 'time_format' );
 		$format      = trim( $date_format . ' ' . $time_format );
-		$when        = (string) wp_date( '' !== $format ? $format : 'M j, Y H:i', $next['start'], $zone );
+		$when        = WPCPM_Mentor_Availability::with_zone( (string) wp_date( '' !== $format ? $format : 'M j, Y H:i', $next['start'], $zone ), $zone );
 
 		if ( $next['is_group'] ) {
 			$title       = '' !== $next['topic'] ? $next['topic'] : __( 'Group session', 'wpcredits-program-manager' );
@@ -1893,9 +1909,9 @@ class WPCPM_Mentors_Dashboard {
 			),
 			array(
 				'value' => $need_call,
-				'label' => _n( 'needs a call', 'need a call', $need_call, 'wpcredits-program-manager' ),
+				'label' => _n( 'has no recent note', 'have no recent note', $need_call, 'wpcredits-program-manager' ),
 				'sub'   => sprintf(
-					/* translators: %d: number of days without a note before a student needs a call. */
+					/* translators: %d: number of days without a note. */
 					_n( 'no note in the last %d day', 'no note in the last %d days', $stale_days, 'wpcredits-program-manager' ),
 					$stale_days
 				),
@@ -2561,7 +2577,7 @@ class WPCPM_Mentors_Dashboard {
 		return array(
 			array(
 				'key'   => 'call',
-				'label' => __( 'Need a call', 'wpcredits-program-manager' ),
+				'label' => __( 'No recent note', 'wpcredits-program-manager' ),
 				/* translators: %d: number of days since the last note. */
 				'why'   => sprintf( __( 'No note in the last %d days, or no note yet.', 'wpcredits-program-manager' ), self::stale_note_days() ),
 			),

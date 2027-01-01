@@ -493,6 +493,8 @@ $others_139 = array(
 	"To renew it, move the day in the company\\'s record: " => 'Renewal is moving the day on the Sponsors screen: ',
 	// And the one that names the Sponsorship card's button, which is Renew near and after a term's end since 1.123.160.
 	'presses Talk to your program contact or Renew on' => 'presses Talk to your program contact on',
+	// And the mentor's invitation's words for the list of students, the Mentor Report Card's own (1 January 2027).
+	'a list that shows who has no recent note,' => 'a triage of who needs a call,',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 

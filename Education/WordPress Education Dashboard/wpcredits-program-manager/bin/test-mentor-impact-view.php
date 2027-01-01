@@ -209,7 +209,7 @@ function figures( $html ) {
 	$out = array();
 
 	foreach ( array_slice( explode( '<div class="wpcpm-figure">', (string) $html ), 1 ) as $part ) {
-		preg_match( '#^<h3 [^>]*>([^<]*)</h3><p class="wpcpm-figure__value">([^<]*)(?:<small> / ([^<]*)</small>)?</p><p class="wpcpm-figure__label">([^<]*)</p>#', $part, $h );
+		preg_match( '#^<h3 [^>]*>([^<]*)</h3><p class="wpcpm-figure__value">([^<]*)(?:<small> / ([^<]*)</small>)?</p><p class="wpcpm-figure__label">(?:<a [^>]*>)?([^<]*)(?:</a>)?</p>#', $part, $h );
 		preg_match_all( '#<div><dt>(?:<a href="([^"]*)">)?([^<]*)(?:</a>)?</dt><dd>([^<]*)</dd></div>#', $part, $m, PREG_SET_ORDER );
 		$out[ $h[1] ?? '' ] = array( $h[2] ?? '', $h[3] ?? '', $h[4] ?? '', array_map( static function ( $row ) { return array_filter( array( $row[2], $row[3], html_entity_decode( $row[1] ) ), 'strlen' ); }, $m ) );
 	}
@@ -350,15 +350,16 @@ ck( 'the figures: three blocks, each a number of a whole, then what else is coun
 		array( 'Without a student', '2', $list . 'without#wpcpm-mentor-impact-list' ),
 		array( 'With more than five students', '1', $list . 'over#wpcpm-mentor-impact-list' ),
 		array( 'Students on the longest list', '6' ),
-		array( 'Students on a typical list (median)', '4.5' ),
+		array( 'Students on a typical list, empty lists left out (median)', '4.5' ),
 	) ),
-	'To date'  => array( '3', '16', 'students who had a mentor have graduated', array(
+	'To date'  => array( '3', '16', 'students who have or had a mentor have graduated', array(
 		array( 'Mentors with a graduate', '2', $list . 'graduate#wpcpm-mentor-impact-list' ),
 		array( 'Inactive mentors', '1', $list . 'inactive#wpcpm-mentor-impact-list' ),
 	) ),
 ) );
 $linked = array();
 foreach ( figures( $figures ) as $block ) { foreach ( $block[3] as $line ) { if ( isset( $line[2] ) && preg_match( '#impact_show=([a-z]+)#', $line[2], $m ) ) { $linked[ $m[1] ] = $line[1]; } } }
+ck( 'the active mentors who have students lead to them on Mentors, as many as the number says; the two numbers of students have no list of the same people', array( substr_count( $figures, '<p class="wpcpm-figure__label"><a href="' . esc_url( $list . 'with#wpcpm-mentor-impact-list' ) . '">active mentors have students now</a></p>' ), filter_counts( $page )['with'][1], substr_count( $figures, '<p class="wpcpm-figure__label"><a ' ) ), array( 1, '2', 1 ) );
 ck( 'each linked number is the number its filter shows on Mentors', $linked, array_map( static function ( $one ) { return $one[1]; }, array_intersect_key( filter_counts( $page ), $linked ) ) );
 ck( 'what is to be put right in the records, a sentence each', to_fix( $figures ), array( '1 student in the program names an inactive mentor.', '1 student in the program names a mentor with no record.', 'Of all students so far, 2 name a mentor with no record.', '1 active mentor is not on the Mentors page.' ) );
 $GLOBALS['report'] = array( 'totals' => array_fill_keys( array( 'naming_inactive', 'naming_no_record', 'of_no_record', 'active_not_listed' ), 0 ) + $base_report['totals'] ) + $base_report;
@@ -379,7 +380,8 @@ ck( 'no cell holds a hyphen alone, and a blank cell is marked blank for the stac
 // Counted in the table's rows alone: the row of pages, the bar's six choices and the paging line are links too.
 ck( 'a name is text, and the row\'s one link, to the mentor\'s card in the Mentors view', array( false === strpos( $page, '<b>Înaltă' ), substr_count( (string) strstr( (string) strstr( $page, '<tbody' ), '</tbody>', true ), '<a ' ), 1 === substr_count( $page, 'href="https://example.org/administrator-dashboard/?wpcpm_view=mentors&amp;wpcpm_mentor=mP"' ) ), array( true, 5, true ) );
 ck( 'the areas, the small one marked, a name as text', array( table_rows( $areas ), false === strpos( $areas, '<i>more' ) ), array( array( array( 'Core & <i>more</i>', '5', 'Yes' ), array( 'Docs', '2', 'No: fewer than five mentors' ) ), true ) );
-ck( 'the muted line on who counts, and why the two lists can show other numbers, once, on Figures, last', array( substr_count( $figures, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">A student counts once, from Enrolled on and from their start day, and test schools are left out. All students and All mentors also hold registered students and test schools, so their numbers can differ.</p></div>' ), has( $page . $areas, 'A student counts once' ) ), array( 1, false ) );
+ck( 'the muted line on who counts, and why the two lists can show other numbers, once, on Figures, last', array( substr_count( $figures, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">A student counts once, from Enrolled on and from their start day, and test schools are left out. &quot;With no active mentor&quot; counts those who name no mentor, an inactive one, or one with no record. &quot;With a mentor, not started yet&quot; is counted apart. All students and All mentors also hold registered students and test schools, so their numbers can differ.</p></div>' ), has( $page . $areas, 'A student counts once' ) ), array( 1, false ) );
+ck( 'the areas can add up to more than the mentors, and say why, over their table', substr_count( $areas, '</nav><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Counts the active mentors on the Mentors page, each in every area they name, so the numbers can add up to more than the mentors.</p><table' ), 1 );
 // Design, section 14: To date counts a student whatever the start, and no column says how many are still to start.
 // From the release review of 1.123.127: Left counts whatever the start as well, so the line names it.
 // From the final review: a blank engagement cell is not a nought, and the page has to say what it means. The design
@@ -399,6 +401,8 @@ ck( 'a filter that is none of the six is All', array( table_rows( draw( array( '
 $found = draw( array( 'wpcpm_impact_show' => 'with', 'wpcpm_impact_find' => 'made-up "<script>' ) );
 ck( 'a search never narrows the filter\'s counts, keeps the filter, and is text in its field', array( filter_counts( $found ) === filter_counts( $page ), has( $found, 'No mentor matches.' ), false === strpos( $found, '"<script>' ), has( $found, 'name="wpcpm_impact_show" value="with"' ) ), array( true, true, true, true ) );
 $kept = draw( array( 'wpcpm_impact_show' => 'with', 'wpcpm_impact_find' => 'made-up' ) );
+ck( 'and says where it looked', has( draw( array( 'wpcpm_impact_show' => 'with', 'wpcpm_impact_find' => 'nobody' ) ), 'No mentor matches. Searched for &quot;nobody&quot; under With students. None under All either.' ), true );
+ck( 'one that All holds: how many, with the way there and the words kept', 1 === preg_match( '#Searched for &quot;made-up&quot; under Inactive\. <a href="[^"]*wpcpm_impact_find=made-up[^"]*">Show 1 under All</a>#', draw( array( 'wpcpm_impact_show' => 'inactive', 'wpcpm_impact_find' => 'made-up' ) ) ), true );
 ck( 'a name with an ampersand stays whole in every address the list writes', substr_count( draw( array( 'wpcpm_impact_find' => 'Smith & Co' ) ), 'wpcpm_impact_find=Smith%20%26%20Co' ) > 0, true );
 ck( 'a find that matches: its row, the words kept in the field and in every choice\'s and heading\'s address, the row\'s counts as they were', array( array_column( table_rows( $kept ), 0 ), has( $kept, 'value="made-up"' ), substr_count( $kept, 'wpcpm_impact_find=made-up' ), pages_row( $kept ) === pages_row( $page ) ), array( array( 'Made-up Mentor' ), true, 16, true ) );
 

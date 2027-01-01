@@ -27,7 +27,9 @@ require __DIR__ . '/stubs/mentors-world.php';
 
 const ALL = array( 'wpcpm_mentors_show' => 'all' );
 /** The names a list draws. */
-function names( array $get ) { return array_column( rows_in( page( $get ) ), 0 ); }
+function names( array $get ) { return names_in( page( $get ) ); }
+/** The same of a page drawn: the languages under a name are no part of it. */
+function names_in( $html ) { return array_column( rows_in( preg_replace( '#<span class="wpcpm-ui-cell__sub">.*?</span>#s', '', $html ) ), 0 ); }
 /** The bar's links as drawn: the words and the address of each. */
 function lines_in( $html ) {
 	preg_match_all( '#<a class="wpcpm-ui-pick-bar__link" href="([^"]*)"[^>]*>([^<]*)</a>#', $html, $m, PREG_SET_ORDER );
@@ -47,21 +49,26 @@ echo "=== The list ===\n";
 here();
 $list = page( ALL );
 $day  = static function ( $ago ) { return WPCPM_Dates::day( time() - $ago * DAY_IN_SECONDS ); };
-ck( 'a mentor a row, with when each was last seen, or that there is no record of it, or no account', array( heads_in( $list ), rows_in( $list ) ), array(
-	array( 'Mentor', 'Country', 'Current students', 'Since', 'Last seen', 'State' ),
+ck( 'a mentor a row, with their languages under the name, as many as fit one line, the hours a week they said they have, or that none are recorded, when each was last seen, or that there is no record of it, or no account', array( heads_in( $list ), rows_in( $list ) ), array(
+	array( 'Mentor', 'Country', 'Hours a week', 'Current students', 'Last seen', 'State' ),
 	array(
-		array( 'Example Ana', 'Polska', '2', 'Not recorded', $day( 2 ), 'Active' ),
-		array( 'Example Ben', 'Not recorded', '0', 'Not recorded', 'Not on record', 'Active' ),
-		array( 'Example Cora', 'Not recorded', '1', 'Not recorded', $day( 40 ), 'Active' ),
-		array( 'Example Dag', 'Not recorded', '0', 'Not recorded', 'Not on record', 'Active' ),
-		array( 'Example Eli', 'Not recorded', '0', 'Not recorded', 'Not on record', 'Active' ),
-		array( 'Example Fen', 'Not recorded', '0', 'Not recorded', 'No account', 'Inactive' ),
-		array( 'Example Gil', 'Not recorded', '1', 'Not recorded', $day( 1 ), 'Active' ),
-		array( 'Example Hana', 'Not recorded', '0', 'Not recorded', $day( 50 ), 'Inactive' ),
-		array( 'Example Ivo', 'Not recorded', '0', 'Not recorded', 'Not on record', 'Inactive' ),
+		array( 'Example Ana Portuguese (Brazil), and 3 more', 'Polska', '5', '2', $day( 2 ), 'Active' ),
+		array( 'Example Ben', 'Not recorded', 'Not recorded', '0', 'Not on record', 'Active' ),
+		array( 'Example Cora Polish, English', 'Not recorded', 'Not recorded', '1', $day( 40 ), 'Active' ),
+		array( 'Example Dag', 'Not recorded', '12', '0', 'Not on record', 'Active' ),
+		array( 'Example Eli', 'Not recorded', 'Not recorded', '0', 'Not on record', 'Active' ),
+		array( 'Example Fen', 'Not recorded', 'Not recorded', '0', 'No account', 'Inactive' ),
+		array( 'Example Gil', 'Not recorded', '2.5', '1', $day( 1 ), 'Active' ),
+		array( 'Example Hana', 'Not recorded', 'Not recorded', '0', $day( 50 ), 'Inactive' ),
+		array( 'Example Ivo', 'Not recorded', 'Not recorded', '0', 'Not on record', 'Inactive' ),
 	),
 ) );
-ck( 'every heading sorts but Since and State', sorts_in( $list ), array( 'Mentor', 'Country', 'Current students', 'Last seen' ) );
+ck( 'the languages and the hours are read once for the list, not once a row', array_count_values( $GLOBALS['wpdb']->asked ), array( WPCPM_Mentor_Records::META_LANGUAGES => 1, WPCPM_Mentor_Records::META_HOURS => 1 ) );
+ck( 'by hours a week, as numbers, and whoever gave none, a 0 among them, last both ways', array( array_slice( names( ALL + array( 'wpcpm_mentors_sort' => 'hours' ) ), 0, 4 ), array_slice( names( ALL + array( 'wpcpm_mentors_sort' => 'hours', 'wpcpm_mentors_dir' => 'desc' ) ), 0, 4 ) ), array(
+	array( 'Example Gil', 'Example Ana', 'Example Dag', 'Example Ben' ),
+	array( 'Example Dag', 'Example Ana', 'Example Gil', 'Example Ben' ),
+) );
+ck( 'every heading sorts but State', sorts_in( $list ), array( 'Mentor', 'Country', 'Hours a week', 'Current students', 'Last seen' ) );
 ck( 'by Last seen, the longest ago first, and whoever was never seen last both ways', array( names( ALL + array( 'wpcpm_mentors_sort' => 'seen' ) ), array_slice( names( ALL + array( 'wpcpm_mentors_sort' => 'seen', 'wpcpm_mentors_dir' => 'desc' ) ), 0, 5 ) ), array(
 	array( 'Example Hana', 'Example Cora', 'Example Ana', 'Example Gil', 'Example Ben', 'Example Dag', 'Example Eli', 'Example Fen', 'Example Ivo' ),
 	array( 'Example Gil', 'Example Ana', 'Example Cora', 'Example Hana', 'Example Ben' ),
@@ -76,7 +83,7 @@ $never = page( ALL + array( 'wpcpm_mentors_invite' => 'never' ) );
 ck( 'Never invited: every account with the Mentor role that was not, the one waiting and the one on hold among them; no Administrator, no other role, nobody without an account', array( heads_in( $never ), array_map( static function ( $r ) { return array_slice( $r, 0, 5 ); }, rows_in( $never ) ) ), array(
 	array( 'Mentor', 'Current students', 'Last seen', 'Invitation sent', 'State', 'Action' ),
 	array(
-		array( 'Example Ana', '2', $day( 2 ), 'Never', 'Active' ),
+		array( 'Example Ana Portuguese (Brazil), and 3 more', '2', $day( 2 ), 'Never', 'Active' ),
 		array( 'Example Ben', '0', 'Not on record', 'Never', 'Active' ),
 		array( 'Example Dag', '0', 'Not on record', 'Waiting to be sent', 'Active' ),
 		array( 'Example Eli', '0', 'Not on record', 'On hold Check that the account is this person\'s, then press Send invite.', 'Active' ),
@@ -84,7 +91,7 @@ ck( 'Never invited: every account with the Mentor role that was not, the one wai
 ) );
 ck( 'each has its button, but the one whose invitation is on its way', array_map( static function ( $r ) { return has( $r[5], 'Send invite' ); }, rows_in( $never ) ), array( true, true, false, true ) );
 $sent = page( ALL + array( 'wpcpm_mentors_invite' => 'sent' ) );
-ck( 'Invited: the day each was, and a button for another; an inactive mentor has the reason and no button', array_map( static function ( $r ) { return array( $r[0], $r[3], has( $r[5], 'Resend invite' ) ); }, rows_in( $sent ) ), array( array( 'Example Cora', WPCPM_Dates::day( strtotime( '2026-09-03 10:00 UTC' ) ), true ), array( 'Example Hana', WPCPM_Dates::day( strtotime( '2026-09-10 10:00 UTC' ) ) . ' Inactive, so press Make active before you invite them', false ) ) );
+ck( 'Invited: the day each was, and a button for another; an inactive mentor has the reason and no button', array_map( static function ( $r ) { return array( $r[0], $r[3], has( $r[5], 'Resend invite' ) ); }, rows_in( $sent ) ), array( array( 'Example Cora Polish, English', WPCPM_Dates::day( strtotime( '2026-09-03 10:00 UTC' ) ), true ), array( 'Example Hana', WPCPM_Dates::day( strtotime( '2026-09-10 10:00 UTC' ) ) . ' Inactive, so press Make active before you invite them', false ) ) );
 ck( 'the one an invitation went to last first', names( way( 'redirect:' . View::invited_last() ) ), array( 'Example Hana', 'Example Cora' ) );
 ck( 'an unknown choice narrows nothing', count( names( ALL + array( 'wpcpm_mentors_invite' => 'sometimes' ) ) ), 9 );
 preg_match( '#<form (?:(?!</form>).)*name="wpcpm_invite_mentor" value="301".*?</form>#s', $never, $m );
@@ -119,7 +126,7 @@ ck( 'each choice finds whom the figure of the same name counts: active mentors, 
 	'idle'     => array( 'Example Ben', 'Example Cora', 'Example Eli' ),
 ) );
 ck( 'and as many as the figure says', count( $found['never'] ), (int) $summary['never'] );
-ck( 'the choices are named as the figures are', preg_match( '#<select[^>]*name="wpcpm_mentors_follow"[^>]*>(.*?)</select>#s', page(), $m ) ? plain( $m[1] ) : '', 'All Students, no weekly hours Not seen in 30 days No sign-in on record No program action' );
+ck( 'the choices are named as the figures are', preg_match( '#<select[^>]*name="wpcpm_mentors_follow"[^>]*>(.*?)</select>#s', page(), $m ) ? plain( $m[1] ) : '', 'All Students, no hours open for calls Not seen in 30 days No sign-in on record No program action' );
 ck( 'an address the other places link to', array( View::list_url( array( 'follow' => 'quiet' ) ), View::list_url( array( 'show' => 'all', 'invite' => 'never' ) ), View::list_url() ), array( HERE . '&wpcpm_mentors_follow=quiet', HERE . '&wpcpm_mentors_show=all&wpcpm_mentors_invite=never', HERE ) );
 
 echo "\n=== The bar and the boxes ===\n";
@@ -170,11 +177,11 @@ ck( 'one invited before, and one whose account has another role', array_slice( o
 ck( 'an Administrator who mentors is not invited either, and the page says so', out_in( opened( 'invite', array( 'ana', 'gil' ) ) ), array( '1 of the 2 you selected is left out', 'Administrators, who need no invitation: Example Gil.' ) );
 ck( 'whom it is for, with their students and when they were invited', array( heads_in( $page ), rows_in( $page ) ), array( array( 'Mentor', 'Current students', 'Invitation sent' ), array( array( 'Example Ben', '0', 'Never' ) ) ) );
 $page = opened( 'inactive', array( 'ana', 'cora', 'hana' ) );
-ck( 'Make inactive: how many students each keeps, the state now and after, and the note it may hold', array( title_in( $page ), ledes_in( $page )[0], heads_in( $page ), rows_in( $page ), has( $page, 'name="note"' ), out_in( $page ) ), array(
+ck( 'Make inactive: the languages, the hours a week, how many students each keeps, the state now and after, and the note it may hold', array( title_in( $page ), ledes_in( $page )[0], heads_in( $page ), rows_in( $page ), has( $page, 'name="note"' ), out_in( $page ) ), array(
 	'Make 2 mentors inactive',
 	'Their current students keep them as their mentor until you change it on each enrollment. The mentors keep their accounts. Nobody is emailed.',
-	array( 'Mentor', 'Current students', 'Now', 'After' ),
-	array( array( 'Example Ana', '2', 'Active', 'Inactive' ), array( 'Example Cora', '1', 'Active', 'Inactive' ) ),
+	array( 'Mentor', 'Hours a week', 'Current students', 'Now', 'After' ),
+	array( array( 'Example Ana Portuguese (Brazil), and 3 more', '5', '2', 'Active', 'Inactive' ), array( 'Example Cora Polish, English', 'Not recorded', '1', 'Active', 'Inactive' ) ),
 	true,
 	array( '1 of the 3 you selected is left out', 'Inactive already: Example Hana.' ),
 ) );

@@ -390,6 +390,8 @@ function on_track( $key, $now, $past = 0, $waiting = 0 ) {
 /** The two pages whose sheets dress the form of the Student Report Card; the button is the page's own. */
 class WPCPM_Students_Dashboard {
 	const STYLE = 'wpcpm-student-dashboard';
+	/** Whether nothing comes next for a student: nobody in this world has finished or left. */
+	public static function over( array $program ): bool { return false; }
 	public static function render_course_button( $course ) { printf( '<p class="wpcpm-student__actions"><a class="wpcpm-button" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a></p>', esc_url( $course ), 'Open your course' ); }
 }
 class WPCPM_Call_Calendar {

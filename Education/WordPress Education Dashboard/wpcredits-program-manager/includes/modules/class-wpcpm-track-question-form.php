@@ -356,12 +356,10 @@ final class WPCPM_Track_Question_Form {
 		);
 		$means   = __( 'Nobody is stopped from saving. The row stays To do until it is answered.', 'wpcredits-program-manager' );
 
-		// What `WPCPM_Student_Report_Form::proof_state()` makes of a tick box. One that was another kind of question before may
-		// have kept that it may stay empty, and its row says so.
-		if ( $ticked && ! empty( $values['optional'] ) ) {
+		// What `WPCPM_Student_Report_Form::proof_state()` makes of a tick box: beside other questions the row goes by those,
+		// and a row of boxes that may stay unticked alone reads Optional until one is ticked.
+		if ( $ticked ) {
 			$means = __( 'Nobody is stopped from saving. With "Yes", the row stays To do until the box is ticked; with "No", the row does not wait for it and may read Optional.', 'wpcredits-program-manager' );
-		} elseif ( $ticked ) {
-			$means = __( 'Nobody is stopped from saving. With "Yes", the row stays To do until the box is ticked; with "No", only when the row holds nothing but tick boxes with "No".', 'wpcredits-program-manager' );
 		}
 
 		if ( ! empty( $under['one'] ) ) {

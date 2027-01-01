@@ -1294,7 +1294,12 @@ $w_meta_order = array_keys( $GLOBALS['pmeta'][ $w_id ] ?? array() );
 ck( 'the key is written last of the record', end( $w_meta_order ), '_wpcpm_mrec_key' );
 ck( 'the readers answer it', array( WPCPM_Mentor_Records::find_by_key( $w_key ), WPCPM_Mentor_Records::for_user( 41 ) ), array( $w_id, $w_id ) );
 $w_rows = wpcpm_test_mrec_rows( $w_key );
-ck( 'one mentor_rec_changed row keyed by the key, its subject the key, actor 7 on the manager ground', $w_rows, array( array( 'kind' => 'mentor_rec_changed', 'subject' => $w_key, 'actor' => 7, 'ground' => 'manager', 'message' => 'Made on the site.', 'data' => array( 'made' => 'activation' ) ) ) );
+ck( 'one mentor_rec_changed row keyed by the key, its subject the key, actor 7 on the manager ground', $w_rows, array( array( 'kind' => 'mentor_rec_changed', 'subject' => $w_key, 'actor' => 7, 'ground' => 'manager', 'message' => 'The mentor\'s record was made on the site.', 'data' => array( 'made' => 'activation' ) ) ) );
+ck( 'a row stored in the older, shorter words says what was made too; every other row keeps its own words', array_map( array( 'WPCPM_Mentor_Records', 'history_sentence' ), array(
+	array( 'kind' => 'mentor_rec_changed', 'message' => 'Made on the site.', 'data' => array( 'made' => 'activation' ) ),
+	array( 'kind' => 'mentor_rec_changed', 'message' => 'Country changed.', 'data' => array( 'changes' => array() ) ),
+	array( 'kind' => 'mentor_rec_changed' ),
+) ), array( 'The mentor\'s record was made on the site.', 'Country changed.', '' ) );
 ck( 'one action, with made, for actor 7', array_map( static function ( $a ) { return array_merge( array( $a['hook'] ), $a['args'] ); }, $GLOBALS['actions'] ), array( array( 'wpcpm_mentor_rec_changed', $w_key, array( 'made' => array( 'from' => false, 'to' => true ) ), 7 ) ) );
 ck( 'the action is fired after the lock row is gone, the history row written while it was held', array( $GLOBALS['actions'][0]['locks'] ?? null, $GLOBALS['events'] ), array( array(), array( 'lock insert', 'lock insert', 'history row', 'lock delete', 'lock delete', 'action wpcpm_mentor_rec_changed' ) ) );
 

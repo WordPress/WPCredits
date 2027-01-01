@@ -226,7 +226,9 @@ final class WPCPM_Institution_Accounts_View {
 		if ( array() === $rows ) {
 			$other = self::is_people( $show ) ? __( 'No account matches.', 'wpcredits-program-manager' ) : __( 'No school matches.', 'wpcredits-program-manager' );
 
-			echo WPCPM_UI::list_empty( $whole ? self::nothing( $show ) : $other ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			$more = self::EVERY === $show ? array() : WPCPM_UI::wider( count( self::picked( self::EVERY, $find, $narrow ) ), self::tabs()[ self::EVERY ], self::address( self::EVERY, $find, $narrow ) );
+
+			echo WPCPM_UI::none_found( $whole ? self::nothing( $show ) : $other, $fields, self::tabs()[ $show ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
@@ -1363,6 +1365,20 @@ final class WPCPM_Institution_Accounts_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			self::MISSING => __( 'No account', 'wpcredits-program-manager' ),
+			self::NEVER   => __( 'Never invited', 'wpcredits-program-manager' ),
+			self::CONTACT => __( 'Contact has no account', 'wpcredits-program-manager' ),
+			self::EVERY   => __( 'All accounts', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The filter and, under it, the fields that narrow, in one GET form with one button.
 	 *
 	 * @param string   $show   The set shown.
@@ -1375,12 +1391,7 @@ final class WPCPM_Institution_Accounts_View {
 		$counts = self::counts();
 		$items  = array();
 
-		foreach ( array(
-			self::MISSING => __( 'No account', 'wpcredits-program-manager' ),
-			self::NEVER   => __( 'Never invited', 'wpcredits-program-manager' ),
-			self::CONTACT => __( 'Contact has no account', 'wpcredits-program-manager' ),
-			self::EVERY   => __( 'All accounts', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,

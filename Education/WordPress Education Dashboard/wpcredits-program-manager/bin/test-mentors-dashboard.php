@@ -222,6 +222,8 @@ class WPCPM_Group_Sessions {
 	public static function for_mentor( $id ) { return array(); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function is_published( $id ) { return true; }
 	public static function summary( $id ) { return ''; }
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }
@@ -436,6 +438,8 @@ ck( 'the roster has six span column heads, hidden from screen readers', 1 === pr
 ck( 'the list explains its grouping before the filter', strpos( $page, 'Grouped by what they need from you, soonest internship end first.' ) < strpos( $page, 'wpcpm-ui-filter' ) && false !== strpos( $page, 'wpcpm-ui-filter' ) );
 ck( 'the filter has All and only groups with students, then the search', array( substr_count( $page, 'data-wpcpm-filter=' ), false !== strpos( $page, 'data-wpcpm-filter="all"' ), strpos( $page, 'wpcpm-ui-filter' ) < strpos( $page, 'id="wpc-student-search"' ) ), array( 2, true, true ) );
 ck( 'the server draws the group and its rule without a script', false !== strpos( $page, 'wpcpm-roster__group' ) && false !== strpos( $page, 'No note in the last 30 days, or no note yet.' ) );
+// The rule reads notes alone, so a student with a call booked can be in the group: its name says what the rule is.
+ck( 'the group and its filter are named after the rule, not after a call (1 January 2027)', array( false !== strpos( $page, '<span class="wpcpm-roster__group-name">No recent note <' ), false !== strpos( $page, 'data-wpcpm-filter="call"><span class="wpcpm-ui-filter__label">No recent note</span>' ), false !== stripos( $page, 'need a call' ) ), array( true, true, false ) );
 ck( 'the closed row has a 40px face and its hours bar', array( false !== strpos( $summary, 'wpcpm-face--40' ), false !== strpos( $summary, 'wpcpm-bar__track' ), trim( strip_tags( $summary ) ) !== '' ), array( true, true, true ) );
 ck( 'the row has labels for Team, Hours, Last call and Ends', substr_count( $summary, 'class="wpcpm-roster__label"' ), 4 );
 ck( 'a row without calls says No call yet', false !== strpos( $summary, 'No call yet' ) );
@@ -886,7 +890,8 @@ $off_page = page_for( 30 );
 ck( 'with the setting off the card draws the escaped copy disclosure', card_row( $off_page, 'Ada Example', 'Accessibility needs' ), '&lt;p&gt;Copy needs &amp; details&lt;/p&gt;' );
 ck( 'with the setting off the empty disclosure still means None', card_row( $off_page, 'Bo Example', 'Accessibility needs' ), 'None' );
 ck( 'with the setting off drawing the card reads no enrollment', $GLOBALS['access_reads'], array() );
-ck( 'the off card drawing stays pinned', md5( $off_page ), '2fcc82151e36d1b65ab58e10d3073526' );
+// Pinned with the group's name of before 1 January 2027, the one word of this drawing that changed.
+ck( 'the off card drawing stays pinned', md5( str_replace( 'No recent note', 'Need a call', $off_page ) ), '2fcc82151e36d1b65ab58e10d3073526' );
 // The release surface owns the new roster drawing.
 WPCPM_UI::set_live( array( 'report-cards' ) );
 $parts_page = page_for( 30 );

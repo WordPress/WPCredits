@@ -1871,7 +1871,7 @@ class WPCPM_Student_Feedback {
 		if ( ! $read['ready'] ) {
 			self::render_message_parts();
 
-			echo WPCPM_UI::heading( __( 'Feedback forms', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+			echo WPCPM_UI::heading( __( 'Feedback forms', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
 			echo WPCPM_UI::intro( is_wp_error( $record ) ? $record->get_error_message() : '', 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
 			return;
@@ -1892,7 +1892,13 @@ class WPCPM_Student_Feedback {
 			self::render_message_parts();
 		}
 
-		echo WPCPM_UI::heading( __( 'Feedback forms', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+		echo WPCPM_UI::heading( __( 'Feedback forms', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+
+		// The report's page says which earlier track is open and how to close it; this page is read without that one.
+		if ( $earlier ) {
+			echo WPCPM_Student_Report_Form::shown_line( $student, $read['shown'], true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- shown_line() escapes everything it prints.
+		}
+
 		echo WPCPM_UI::intro( __( 'The forms below are feedback about the program itself. They are not part of your report, they are not marked, and your institution does not see them, so please say what you actually think. The one exception is the permissions box at the end of the last form: it asks what your institution may put in its own semester report, and nothing from it is shared unless you say yes.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
 		if ( $unread ) {
@@ -1984,9 +1990,10 @@ class WPCPM_Student_Feedback {
 
 		if ( $can ) {
 			printf(
-				'<form class="wpcpm-feedback__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-feedback>',
+				'<form class="wpcpm-feedback__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-feedback%3$s>',
 				esc_url( admin_url( 'admin-post.php' ) ),
-				esc_attr__( 'Sending…', 'wpcredits-program-manager' )
+				esc_attr__( 'Sending…', 'wpcredits-program-manager' ),
+				WPCPM_Student_Report_Form::leave_attrs( array() !== $kept['values'] && ! self::frozen() ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped there.
 			);
 
 			wp_nonce_field( self::ACTION_SAVE . '_' . (int) $student->ID . '_' . $key, self::nonce_name( $key ) );
@@ -2727,9 +2734,7 @@ class WPCPM_Student_Feedback {
 
 		// Back to the card the form was on: an Administrator keeps the student they were viewing (1.123.99).
 		$managed = WPCPM_Students_Dashboard::managed_student( (int) $student_id );
-		$url     = '' !== $form_key
-			? WPCPM_Students_Dashboard::view_card_url( 'feedback', $managed, 'wpcpm-feedback-' . $form_key )
-			: WPCPM_Students_Dashboard::view_card_url( 'report-form', $managed, 'wpcpm-report-form' );
+		$url     = WPCPM_Students_Dashboard::view_card_url( 'feedback', $managed, '' !== $form_key ? 'wpcpm-feedback-' . $form_key : '' );
 
 		// A copy with no published page keeps the address the form always went back to.
 		wp_safe_redirect( '' !== $url ? $url : WPCPM_Students_Dashboard::card_url( $student_id ) . ( '' !== $form_key ? '#wpcpm-feedback-' . $form_key : '#wpcpm-report-form' ) );

@@ -3383,42 +3383,57 @@ $qv_names = static function ( $html ) use ( $qv_cells ) { return array_column( $
 $qv_say   = static function ( $html, $class ) { return 1 === preg_match( '#<p class="' . $class . '">(.*?)</p>#s', (string) $html, $m ) ? html_entity_decode( strip_tags( $m[1] ), ENT_QUOTES ) : null; };
 
 $qv_five = $q_snapshot['rows'];
+foreach ( array( 901 => 'ann', 902 => 'ben', 905 => 'tess' ) as $qid => $qname ) {
+	$GLOBALS['users'][ $qid ]                                       = new WP_User( $qid, $qname, $qname . '@example.test' );
+	$GLOBALS['umeta'][ $qid ][ WPCPM_Students_Sync::META_INSTITUTION ] = 'recQUIET0000000' . $qid;
+}
+$GLOBALS['inst_rows'] = ( $GLOBALS['inst_rows'] ?? array() ) + array( 'recQUIET0000000901' => array( 'name' => 'Example University' ), 'recQUIET0000000905' => array( 'name' => 'Example College' ) );
+$GLOBALS['gr_cached'] = array();
 $qv      = $qv_page( $qv_five );
+$qv_read = $GLOBALS['gr_cached'];
 ck( 'the view is the page\'s own, at the anchor an email\'s link lands on, with its name in the head and none of the Overview', array(
 	has( $qv, 'wpcpm-administrator--students-quiet' ),
 	substr_count( $qv, 'id="wpcpm-quiet-students"' ),
 	$qv_say( $qv, 'wpcpm-head__title' ),
 	has( $qv, 'Waiting for you' ),
 ), array( true, 1, 'Students gone quiet', false ) );
-ck( 'the head says who is on the list, for how long, and when it was made', 0 === strpos( (string) $qv_say( $qv, 'wpcpm-head__lede' ), 'Students on a track who, for 14 days or more, have not signed in, visited, had a call or group session, or saved or edited their report. The list was made on 15 January 2027.' ), true );
-ck( 'one table with no groups: the student as its row\'s header, the days, when last seen, the Administrator, the mentor, the reminder and the press', array(
+ck( 'the head says who is on the list, for how long, and when it was made', 0 === strpos( (string) $qv_say( $qv, 'wpcpm-head__lede' ), 'Students on a track who, for 14 days or more, have not signed in, visited, had a call or group session, or saved or edited their report. The list was made on 15 January 2027 and counts the days up to then.' ), true );
+ck( 'one table with no groups: the student as its row\'s header, the school, when last seen, the Administrator, the mentor and the press', array(
 	array_map( static function ( $th ) { return trim( $th->textContent ); }, iterator_to_array( $qv_x( $qv_main( $qv ) )->query( '//table/thead//th' ) ) ),
 	$qv_x( $qv_main( $qv ) )->query( '//table' )->length,
 	$qv_x( $qv_main( $qv ) )->query( '//h3|//h4' )->length,
-), array( array( 'Student', 'Days quiet', 'Last seen', 'Administrator', 'Mentor', 'Reminder', 'Action' ), 1, 0 ) );
+), array( array( 'Student', 'Institution', 'Last seen', 'Administrator', 'Mentor', 'Action' ), 1, 0 ) );
 $qv_day = static function ( $days ) use ( $qT, $qD ) { return gmdate( 'j F Y', $qT - $days * $qD ); };
-ck( 'each row, in the list\'s own order: nobody named is said in words, a test school\'s student is marked, and a reminder says when it went or why none will', $qv_cells( $qv ), array(
-	array( 'Ann Student', '40', 'Signed in, ' . $qv_day( 40 ), 'Manager Three', 'No mentor', 'Would remind', 'We\'ve already talked for Ann Student' ),
-	array( 'Ben Student', '30', 'Signed in, ' . $qv_day( 30 ), 'Zoe Manager', 'Mia Mentor', 'Reminded ' . $qv_day( 5 ) . ', no reply', 'We\'ve already talked for Ben Student' ),
-	array( 'Cat Student', '20', 'Mentor call, ' . $qv_day( 20 ), 'Adam Manager', 'No mentor', '', 'We\'ve already talked for Cat Student' ),
-	array( 'Dan Student', '15', 'Track started, ' . $qv_day( 15 ), 'Not assigned', 'No mentor', '', 'We\'ve already talked for Dan Student' ),
-	array( 'TEST Tess ' . trim( strip_tags( WPCPM_Test_Institutions::badge( WPCPM_Test_Institutions::MARK_DASHBOARD ) ) ), '16', 'Signed in, ' . $qv_day( 16 ), 'Manager Three', 'No mentor', 'Not mailed: test institution', 'We\'ve already talked for TEST Tess' ),
+ck( 'each row, in the list\'s own order: the address under the name, the school or that none is recorded, nobody named is said in words, a test school\'s student is marked, and under when they were last seen the day a reminder went', $qv_cells( $qv ), array(
+	array( 'Ann Student ann@example.test', 'Example University', 'Signed in, 40 days ago', 'Manager Three', 'No mentor', 'We\'ve already talked for Ann Student' ),
+	array( 'Ben Student ben@example.test', 'Not recorded', 'Signed in, 30 days ago Reminded ' . $qv_day( 5 ), 'Zoe Manager', 'Mia Mentor', 'We\'ve already talked for Ben Student' ),
+	array( 'Cat Student', 'Not recorded', 'Mentor call, 20 days ago', 'Adam Manager', 'No mentor', 'We\'ve already talked for Cat Student' ),
+	array( 'Dan Student', 'Not recorded', 'Track started, 15 days ago', 'Not assigned', 'No mentor', 'We\'ve already talked for Dan Student' ),
+	array( 'TEST Tess ' . trim( strip_tags( WPCPM_Test_Institutions::badge( WPCPM_Test_Institutions::MARK_DASHBOARD ) ) ) . ' tess@example.test', 'Example College', 'Signed in, 16 days ago', 'Manager Three', 'No mentor', 'We\'ve already talked for TEST Tess' ),
 ) );
+ck( 'the address stays on one line, and its title has the whole of it', has( $qv, '<span class="wpcpm-ui-cell__sub wpcpm-ui-cell__sub--one" title="ann@example.test">ann@example.test</span>' ), true );
+ck( 'the accounts the page names are read at once: the students, their Administrators and their mentors', $qv_read, array( array( 901, 902, 903, 904, 905, 3, 72, 71, 74 ) ) );
+ck( 'with the reminders off nothing "would" be sent', has( $qv, 'Would remind' ), false );
+ck( 'the day a student was last seen is the words\' title', has( $qv, '<span title="' . $qv_day( 40 ) . '"><span class="wpcpm-ui-whole">Signed in, 40 days ago</span></span>' ), true );
 ck( 'the student\'s name leads to them on the Student Report Card', has( $qv, '<a href="https://example.test/student-report-card/?wpcpm_student_view=901">Ann Student</a>' ), true );
+$qv_long = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/administrator.css' );
+ck( 'while the table stacks the words of Last seen go on to a second line, and the longest of them a little before it stacks, so the page is never wider than the screen', array( has( $qv_page( array( $q_row( 901, 'Ann Student', 130, 0, array( 'last_kind' => 'talked' ) ) ) ), '<span class="wpcpm-quiet-seen--long" title="' . $qv_day( 130 ) . '"><span class="wpcpm-ui-whole">Talked with the program, 130 days ago</span></span>' ), 1 === preg_match( '/@container wpcpm-main \( max-width: 935\.98px \) \{\s*\.wpcpm-administrator--students-quiet \.wpcpm-ui-table \.wpcpm-ui-whole \{\s*white-space: normal;/', $qv_long ), 1 === preg_match( '/@container wpcpm-main \( max-width: 959\.98px \) \{\s*\.wpcpm-administrator--students-quiet \.wpcpm-quiet-seen--long \.wpcpm-ui-whole \{\s*white-space: normal;/', $qv_long ) ), array( true, true, true ) );
 ck( 'the count is of the program\'s students, a test school\'s told apart, so it agrees with the pages under it', $qv_say( $qv, 'wpcpm-ui-list-head__count' ), '4 students and 1 of a test school' );
-ck( 'and beside it, what the press does, the button named as one', $qv_say( $qv, 'wpcpm-ui-list-head__note' ), 'Press "We\'ve already talked" to take a student off the list until they go quiet again.' );
+ck( 'and beside it, that the reminders are off, and what the press does, the button named as one', $qv_say( $qv, 'wpcpm-ui-list-head__note' ), 'Reminders are off, so nobody on this list gets one. Press "We\'ve already talked" to take a student off the list until they go quiet again.' );
 $GLOBALS['opt_reads'] = array();
 $qv_page( $qv_five );
 ck( 'the list the page has collected is the list the view draws: the night\'s list is read once a load, not twice', $GLOBALS['opt_reads'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] ?? 0, 1 );
 $GLOBALS['opts'][ WPCPM_Student_Flags::OPT_ON_SINCE ] = $qT - 10 * $qD;
-$qv_on = array_column( $qv_cells( $qv_page( $qv_five, array(), 'on' ) ), 5 );
+$qv_sent = $qv_page( $qv_five, array(), 'on' );
+$qv_on   = array_column( $qv_cells( $qv_sent ), 2 );
 unset( $GLOBALS['opts'][ WPCPM_Student_Flags::OPT_ON_SINCE ] );
-ck( 'with the reminders On nothing "would" be sent, and a student quiet from before the switch is said never to be mailed', $qv_on, array( 'Not mailed: quiet before the switch went On', 'Reminded ' . $qv_day( 5 ) . ', no reply', '', '', 'Not mailed: test institution' ) );
+ck( 'with the reminders On the line over the list says nothing of them', $qv_say( $qv_sent, 'wpcpm-ui-list-head__note' ), 'Press "We\'ve already talked" to take a student off the list until they go quiet again.' );
+ck( 'and a student quiet from before the switch is said never to be mailed', $qv_on, array( 'Signed in, 40 days ago Not mailed: already quiet', 'Signed in, 30 days ago Reminded ' . $qv_day( 5 ), 'Mentor call, 20 days ago', 'Track started, 15 days ago', 'Signed in, 16 days ago Not mailed: test institution' ) );
 ck( 'a student never seen: the clock started with the track or with the account, and a list stored before it said which counts from the date', array_column( $qv_cells( $qv_page( array(
 	$q_row( 911, 'Ida Student', 22, 3, array( 'last_kind' => 'start', 'start_from' => 'account' ) ),
 	$q_row( 912, 'Jo Student', 21, 3, array( 'last_kind' => 'start', 'start_from' => 'track' ) ),
 	$q_row( 913, 'Kim Student', 20, 3, array( 'last_kind' => 'start' ) ),
-) ) ), 2 ), array( 'Account made, ' . $qv_day( 22 ), 'Track started, ' . $qv_day( 21 ), 'Counting from ' . $qv_day( 20 ) ) );
+) ) ), 2 ), array( 'Account made, 22 days ago', 'Track started, 21 days ago', 'Counting from ' . $qv_day( 20 ) ) );
 ck( 'an empty list, and one not made yet, say which they are, and offer no file', array_map( static function ( $html ) use ( $qv_say ) { return array( $qv_say( $html, 'wpcpm-ui-list__empty' ), has( $html, 'wpcpm_quiet_csv' ) ); }, array( $qv_page( array() ), $qv_page( array(), array(), 'preview', 0 ) ) ), array( array( 'No student has been quiet that long.', false ), array( 'Not checked yet, the first check runs overnight.', false ) ) );
 
 // Drawn and in the menu only while the site looks for quiet students.
@@ -4565,6 +4580,9 @@ $ref_pinned = (string) preg_replace( '~<li class="wpcpm-programs__tile"><span cl
 ck( 'Off: the Reference view has one box more, for Pending graduation (1.123.137)', $ref_apart, 1 );
 $ref_pinned = preg_replace( array( '~(?:<span id="wpcpm-programs-list"></span>)?<form method="get" action="[^"]*" class="wpcpm-ui-sort-by .*?</form>~s', '~(<th [^>]*?)(?: aria-sort="[a-z]+")?><a class="wpcpm-ui-sort[^>]*>.*?</a><span class="wpcpm-ui-sort__plain">([^<]*)</span></th>~' ), array( '', '$1>$2</th>' ), $ref_pinned, -1, $ref_sorts );
 ck( 'Off: the Reference view sorts one table, by its seven headings and by Sort by', $ref_sorts, 8 );
+// The figure of the mentors with students says "hours open for calls" since 1 January 2027: read in its older words.
+$ref_pinned = str_replace( ' with hours open for calls, ', ' with weekly hours, ', (string) $ref_pinned, $ref_open );
+ck( 'Off: the Reference view says once how many mentors have hours open for calls', $ref_open, 1 );
 // The page before the menu's sections (30 December 2026), hashed the same way without its menu, gives this very hash.
 ck( 'Off: the Reference view draws byte for byte as before the Students view, the menu left out', array( md5( $ref_pinned ), has( $out_ref, 'wpcpm_view=students' ) ), array( 'd01a77434adfdff5022f7797360182b9', true ) );
 ck( 'the menu lists the page\'s views, Overview, Students and Reference (the Students view since the Students view was built, the wp-admin screens of the same name kept under In wp-admin), then the screens in wp-admin, each marked as leaving the dashboard, then the help', array(
@@ -10191,6 +10209,7 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	$lk_views( 'the fixture' );
 	// Two more of the page's own: a list in the one form its rows post, and the folds under All sponsors' list.
 	wpcpm_layout_keep( 'Administrator Dashboard: Students gone quiet', $lk_main( $qv ), 'administrator/students-quiet' );
+	wpcpm_layout_keep( 'Administrator Dashboard: Students gone quiet, the reminders On', $lk_main( $qv_sent ), 'administrator/students-quiet' );
 	wpcpm_layout_keep( 'Administrator Dashboard: the folds under All sponsors', '<div class="wpcpm-dashboard wpcpm-administrator wpcpm-administrator--sponsors wpcpm-ui-on">' . WPCPM_UI::intro( 'A line under the list.' ) . $int . $tiers_ending_card . '</div>', 'administrator/sponsors' );
 	$GLOBALS['offer_reviews'] = array( array( 'id' => 931, 'record' => 'recSPN00000000001', 'company' => 'TEST Sponsor', 'title' => 'A year of hosting', 'change' => 'new', 'by' => 'Member One', 'at' => time() - 600, 'fields' => array() ) );
 	$GLOBALS['unlinked']      = pending_unlinked();

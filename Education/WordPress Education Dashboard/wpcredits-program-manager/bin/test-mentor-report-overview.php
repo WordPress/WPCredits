@@ -1,7 +1,7 @@
 <?php
 /**
  * The Mentor Report Card's Overview: the head with the mentor's 96px face photo, the lede sentence naming
- * students who need a call and the next booked call, the frozen line while frozen, the one primary action,
+ * students with no recent note and the next booked call, the frozen line while frozen, the one primary action,
  * the four figures with their sub lines and source line, then what waits.
  *
  * - The head holds the 96px face (`wpcpm-head--photo`, `wpcpm-face--96`), the name, and the lede sentence
@@ -10,7 +10,7 @@
  * - The facts line prints only the frozen line while frozen (`WPCPM_People_Freeze::card_line()`).
  * - "Add a note" is the head's one action while there are current students: the student's card when there is
  *   exactly one, My students otherwise; with an Administrator it keeps the mentor.
- * - Four figures always render in order: students assigned, need a call, calls this month, and internships
+ * - Four figures always render in order: students assigned, no recent note, calls this month, and internships
  *   ending within 30 days, each with its sub line and the "As of" source line under the band.
  * - After a press of "We've already talked" the said line is the first thing under "Waiting for you".
  *
@@ -219,6 +219,8 @@ class WPCPM_Group_Sessions {
 	public static function for_mentor( $id ) { return isset( $GLOBALS['sessions'][ $id ] ) ? $GLOBALS['sessions'][ $id ] : array(); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function is_published( $id ) { return ! empty( $GLOBALS['published'][ $id ] ); }
 	public static function summary( $id ) { return 'No availability set.'; }
 	public static function viewer_timezone( $id ) {
@@ -475,7 +477,7 @@ function parse_figures( $html ) {
 	return $out;
 }
 
-// Two students who need a call (no note at all), one on track (a note three days ago, ending in 200 days), and a
+// Two students with no recent note (no note at all), one on track (a note three days ago, ending in 200 days), and a
 // past student who is counted nowhere. Built fresh per scene so earlier scenes' notes never linger.
 function three_mentees() {
 	return array( mentee( 1 ), mentee( 2 ), mentee( 3, 3 ), mentee( 4, null, -90, true ) );
@@ -489,7 +491,7 @@ $head = head_of( $out );
 ck( 'the head holds the 96px face photo beside the name', has( $head, 'wpcpm-head wpcpm-head--photo' ) && has( $head, '<span class="wpcpm-face wpcpm-face--96"' ) );
 ck( 'the name is the title', has( $head, '<h2 class="wpcpm-head__title">Example Mentor One</h2>' ) );
 ck( 'the face requests the 192px image with a blank default and draws at 96px', has( $head, 'width="96" height="96"' ) && has( $head, 's=192' ) && has( $head, 'd=blank' ) );
-ck( 'the lede says how many of the mentor\'s current students need a call', has( $head, '<p class="wpcpm-head__lede">2 of your 3 students need a call.</p>' ) );
+ck( 'the lede says how many of the mentor\'s current students have no recent note, in the rule\'s words', has( $head, '<p class="wpcpm-head__lede">2 of your 3 students have no note in the last 30 days.</p>' ) );
 ck( 'a past student is not counted in the lede', has( $head, '4 students' ), false );
 ck( 'the facts line and "Last updated" are gone when not frozen', array( has( $head, 'wpcpm-head__facts' ), has( $head, 'Last updated' ) ), array( false, false ) );
 keep( 'Mentor Report Card Overview: the head', $out );
@@ -500,16 +502,16 @@ ck( 'while frozen the frozen line prints in the facts line', has( $frozen_head, 
 $GLOBALS['frozen_line'] = '';
 
 world( array( mentee( 1 ), mentee( 2, 3 ), mentee( 3, 3 ) ) );
-ck( 'one of three needing a call reads singular verb', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">1 of your 3 students needs a call.</p>' ) );
+ck( 'one of three with no recent note reads singular verb', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">1 of your 3 students has no note in the last 30 days.</p>' ) );
 
 world( array( mentee( 1, 3 ), mentee( 2, 3 ), mentee( 3, 3 ) ) );
-ck( 'none of three needing a call reads "None of your %d students needs a call."', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">None of your 3 students needs a call.</p>' ) );
+ck( 'with a recent note on each of three, it says that of each', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">Each of your 3 students has a note from the last 30 days.</p>' ) );
 
 world( array( mentee( 1 ) ) );
-ck( 'one student needing a call reads singular', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">Your 1 student needs a call.</p>' ) );
+ck( 'one student with no recent note reads singular', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">Your 1 student has no note in the last 30 days.</p>' ) );
 
 world( array( mentee( 1, 3 ) ) );
-ck( 'one student not needing a call reads singular', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">Your 1 student does not need a call.</p>' ) );
+ck( 'one student with a recent note reads singular', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">Your 1 student has a note from the last 30 days.</p>' ) );
 
 world( array( mentee( 4, null, -90, true ) ) );
 ck( 'no current students reuses the card\'s no-students words', has( head_of( page( 100 ) ), '<p class="wpcpm-head__lede">No students are assigned to you right now.</p>' ) );
@@ -537,19 +539,19 @@ $GLOBALS['mentor_calls'][100] = array(
 	array( 'id' => 12, 'start' => $later_call, 'end' => $later_call + 1800, 'name' => 'Example Student Later', 'is_group' => false, 'topic' => '' ),
 	array( 'id' => 13, 'start' => $soon_call, 'end' => $soon_call + 1800, 'name' => 'Example Student Soon', 'is_group' => false, 'topic' => '' ),
 );
-$mentor_when = wp_date( 'M j, Y H:i', $soon_call, new DateTimeZone( 'America/New_York' ) );
+$mentor_when = wp_date( 'M j, Y H:i', $soon_call, new DateTimeZone( 'America/New_York' ) ) . ' (America / New_York)';
 $admin_when  = $mentor_when;
 $call_head   = head_of( page( 100 ) );
-ck( 'earliest upcoming one-to-one call prints in the mentor\'s time zone with the student\'s name', has( $call_head, '<p class="wpcpm-head__lede">2 of your 3 students need a call. Your next call is on ' . $mentor_when . ', with Example Student Soon.</p>' ) );
+ck( 'earliest upcoming one-to-one call prints in the mentor\'s time zone with the student\'s name', has( $call_head, '<p class="wpcpm-head__lede">2 of your 3 students have no note in the last 30 days. Your next call is on ' . $mentor_when . ', with Example Student Soon.</p>' ) );
 $admin_call_head = head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) );
-ck( 'for an Administrator the next call prints in third person and in the mentor\'s time zone, as the Calls view prints it', has( $admin_call_head, '<p class="wpcpm-head__lede">2 of 3 students need a call. The next call is on ' . $admin_when . ', with Example Student Soon.</p>' ) );
+ck( 'for an Administrator the next call prints in third person and in the mentor\'s time zone, as the Calls view prints it', has( $admin_call_head, '<p class="wpcpm-head__lede">2 of 3 students have no note in the last 30 days. The next call is on ' . $admin_when . ', with Example Student Soon.</p>' ) );
 
 $group_start                  = time() + DAY_IN_SECONDS;
 $GLOBALS['mentor_calls'][100] = array(
 	array( 'id' => 14, 'start' => $soon_call, 'end' => $soon_call + 1800, 'name' => 'Example Student Soon', 'is_group' => false, 'topic' => '' ),
 	array( 'id' => 15, 'start' => $group_start, 'end' => $group_start + 3600, 'name' => '', 'is_group' => true, 'topic' => 'Office hours on strings' ),
 );
-$group_when_mentor = wp_date( 'M j, Y H:i', $group_start, new DateTimeZone( 'America/New_York' ) );
+$group_when_mentor = wp_date( 'M j, Y H:i', $group_start, new DateTimeZone( 'America/New_York' ) ) . ' (America / New_York)';
 $group_when_admin  = $group_when_mentor;
 ck( 'when a group session is earliest its topic prints in the lede', has( head_of( page( 100 ) ), 'Your next call is on ' . $group_when_mentor . ': Office hours on strings.' ) );
 ck( 'and for an Administrator in third person', has( head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) ), 'The next call is on ' . $group_when_admin . ': Office hours on strings.' ) );
@@ -586,14 +588,14 @@ world( three_mentees() );
 $GLOBALS['umeta'][100][ WPCPM_Mentors_Sync::META_UPDATED ] = time() - 2 * DAY_IN_SECONDS;
 $admin_out  = page( 60, array( 'wpcpm_mentor' => '100' ) );
 $admin_head = head_of( $admin_out );
-ck( 'an Administrator reads the third person', has( $admin_head, '<p class="wpcpm-head__lede">2 of 3 students need a call.</p>' ) );
+ck( 'an Administrator reads the third person', has( $admin_head, '<p class="wpcpm-head__lede">2 of 3 students have no note in the last 30 days.</p>' ) );
 ck( 'and the head never says "you"', stripos( $admin_head, 'you' ), false );
 ck( 'it names the mentor and holds the 96px face photo', has( $admin_head, '<h2 class="wpcpm-head__title">Example Mentor One</h2>' ) && has( $admin_head, 'wpcpm-head--photo' ) && has( $admin_head, 'wpcpm-face--96' ) );
 ck( 'the facts line is absent when not frozen', has( $admin_head, 'wpcpm-head__facts' ), false );
 world( array( mentee( 1 ) ) );
-ck( 'one student needing a call reads singular in the third person', has( head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) ), '<p class="wpcpm-head__lede">1 student needs a call.</p>' ) );
+ck( 'one student with no recent note reads singular in the third person', has( head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) ), '<p class="wpcpm-head__lede">1 student has no note in the last 30 days.</p>' ) );
 world( array( mentee( 1, 3 ), mentee( 2, 3 ), mentee( 3, 3 ) ) );
-ck( 'none needing a call reads third person for an Administrator', has( head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) ), '<p class="wpcpm-head__lede">None of 3 students needs a call.</p>' ) );
+ck( 'a recent note on each reads third person for an Administrator', has( head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) ), '<p class="wpcpm-head__lede">Each of the 3 students has a note from the last 30 days.</p>' ) );
 world( array() );
 $empty_admin_head = head_of( page( 60, array( 'wpcpm_mentor' => '100' ) ) );
 ck( 'no students reads third person for an Administrator and never says "you"', has( $empty_admin_head, '<p class="wpcpm-head__lede">No students are assigned right now.</p>' ) && false === stripos( $empty_admin_head, 'you' ) );
@@ -633,7 +635,7 @@ ck(
 	parse_figures( $figures ),
 	array(
 		array( 'value' => '3', 'label' => 'students assigned to you', 'sub' => '1 on track, 0 pending graduation' ),
-		array( 'value' => '2', 'label' => 'need a call', 'sub' => 'no note in the last 30 days' ),
+		array( 'value' => '2', 'label' => 'have no recent note', 'sub' => 'no note in the last 30 days' ),
 		array( 'value' => '0', 'label' => 'calls this month', 'sub' => '0 one-to-one, 0 group sessions' ),
 		array( 'value' => '0', 'label' => 'internships end within 30 days', 'sub' => '' ),
 	)
@@ -678,7 +680,7 @@ ck(
 	parse_figures( figures_of( page( 100 ) ) ),
 	array(
 		array( 'value' => '6', 'label' => 'students assigned to you', 'sub' => '1 on track, 1 pending graduation' ),
-		array( 'value' => '1', 'label' => 'needs a call', 'sub' => 'no note in the last 30 days' ),
+		array( 'value' => '1', 'label' => 'has no recent note', 'sub' => 'no note in the last 30 days' ),
 		array( 'value' => '3', 'label' => 'calls this month', 'sub' => '2 one-to-one, 1 group session' ),
 		array( 'value' => '2', 'label' => 'internships end within 30 days', 'sub' => 'Example Student 2, ' . $soon_date . ', and 1 more' ),
 	)
@@ -696,7 +698,7 @@ ck(
 	$filtered_figs[3],
 	array( 'value' => '1', 'label' => 'internship ends within 30 days', 'sub' => 'Example Student 1, ' . $one_end_date )
 );
-ck( 'the need-a-call sub follows the stale-note window filter', $filtered_figs[1]['sub'], 'no note in the last 14 days' );
+ck( 'the line under the students with no recent note follows the stale-note window filter', $filtered_figs[1]['sub'], 'no note in the last 14 days' );
 unset( $GLOBALS['filters']['wpcpm_ending_soon_days'], $GLOBALS['filters']['wpcpm_stale_note_days'] );
 world( array( mentee( 1, 3, 0 ), mentee( 2, 3, 30 ), mentee( 3, 3, 31 ) ) );
 ck( 'the 30-day window holds an internship ending today and one ending in exactly 30 days, not one in 31', parse_figures( figures_of( page( 100 ) ) )[3]['value'], '2' );
@@ -707,7 +709,7 @@ ck(
 	parse_figures( figures_of( page( 100 ) ) ),
 	array(
 		array( 'value' => '0', 'label' => 'students assigned to you', 'sub' => '0 on track, 0 pending graduation' ),
-		array( 'value' => '0', 'label' => 'need a call', 'sub' => 'no note in the last 30 days' ),
+		array( 'value' => '0', 'label' => 'have no recent note', 'sub' => 'no note in the last 30 days' ),
 		array( 'value' => '0', 'label' => 'calls this month', 'sub' => '0 one-to-one, 0 group sessions' ),
 		array( 'value' => '0', 'label' => 'internships end within 30 days', 'sub' => '' ),
 	)
@@ -746,14 +748,18 @@ for ( $i = 1; $i <= 4; $i++ ) {
 }
 $GLOBALS['mentor_calls'][100] = $calls;
 $long_out = page( 100 );
-ck( 'the long name (broken through breakable()) and the 13 current students needing a call are in the head', array( has( head_of( $long_out ), WPCPM_UI::breakable( 'Examplementorwithaveryveryverylongnamexy' ) ), has( head_of( $long_out ), '13 of your 13 students need a call.' ) ), array( true, true ) );
+ck( 'the long name (broken through breakable()) and the 13 current students with no recent note are in the head', array( has( head_of( $long_out ), WPCPM_UI::breakable( 'Examplementorwithaveryveryverylongnamexy' ) ), has( head_of( $long_out ), '13 of your 13 students have no note in the last 30 days.' ) ), array( true, true ) );
 ck( 'the four calls are rows', substr_count( $long_out, 'See the calls' ), 4 );
+// "Find it faster", 1 January 2027: the rows gave a time and no clock.
+ck( 'over them the page names, once, the clock their times are on', array( substr_count( $long_out, 'Times of ' ), 1 === preg_match( '#id="wpcpm-mentor-overview-known">Good to know</h2><p class="wpcpm-ui-intro">Times of 100, for own\.</p>#', $long_out ) ), array( 1, true ) );
 keep( 'Mentor Report Card Overview: long fixture', $long_out );
 $long_admin = page( 60, array( 'wpcpm_mentor' => '100' ) );
 keep( 'Mentor Report Card Overview: long fixture, an Administrator viewing', $long_admin );
+ck( 'an Administrator reads that it is the mentor\'s', array( substr_count( $long_admin, 'Times of ' ), has( $long_admin, 'Times of 100, for mentor.' ) ), array( 1, true ) );
 
 echo "\n=== The hours the mentor gave ===\n";
 world( array( mentee( 1 ) ) );
+ck( 'with no call, session or event there is no clock to name', has( page( 100 ), 'Times of ' ), false );
 ck( 'without the class of the hours the page is drawn as before', has( page( 100 ), 'data-hours' ), false );
 if ( ! class_exists( 'WPCPM_Mentor_Hours_Card' ) ) {
 	/** The card, its suite bin/test-mentor-hours.php: here where the page draws it, and for whom. */

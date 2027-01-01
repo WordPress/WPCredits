@@ -158,6 +158,8 @@ class WPCPM_Students_Sync {
 class WPCPM_Mentor_Calls {
 	const ACTION_CANCEL = 'wpcpm_cancel_call';
 	const ACTION_BOOK   = 'wpcpm_book_call';
+	const META_START    = '_start';
+	const META_MENTOR   = '_mentor';
 	const ACTION_ZONE   = 'wpcpm_set_timezone';
 	const MAX_TOPIC     = 1000;
 	public static $calls = array();
@@ -196,6 +198,12 @@ class WPCPM_Mentor_Calls {
 	public static function cancel_line( $call, $facts ) { return 'Who gets an email for ' . $call->ID . '.'; }
 }
 
+function human_time_diff( $from, $to = 0 ) { return '2 days'; }
+/** What a session's list asks the post itself for: when it starts and whose it is. */
+function get_post_meta( $id, $key = '', $single = false ) {
+	$facts = WPCPM_Mentor_Calls::details( new WP_Post( $id ) );
+	return array( '_start' => $facts['start'], '_mentor' => $facts['mentor_id'] )[ $key ] ?? '';
+}
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-icons.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-form-errors.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-ui.php';
@@ -562,6 +570,28 @@ ck( 'parts Calls forms keep the hidden action, id and nonce action on cancel, no
 	array( 'action' => WPCPM_Mentor_Calls::ACTION_CANCEL, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Calls::ACTION_CANCEL . '_3', 'call' => '3' ),
 	array( 'action' => WPCPM_Group_Sessions::ACTION_CREATE, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_CREATE, 'mentor' => '7' ),
 ) );
+// "Find it faster", 1 January 2027: a row gave a weekday and a day, and no page named the clock its times are on.
+$clock_said = static function ( $html ) {
+	preg_match_all( '#<p class="wpcpm-ui-intro">(Times are in [^<]*)</p>#', $html, $m );
+	return $m[1];
+};
+ck( 'parts Calls: each row\'s date names its month', array( substr_count( $parts_mixed, '<span class="wpcpm-date-tile__num">14</span><span class="wpcpm-date-tile__day">Dec</span></time>' ), substr_count( $parts_mixed, '<span class="wpcpm-date-tile__day">Dec</span>' ) ), array( 1, 3 ) );
+ck( 'parts Calls: a mentor who has saved no time zone reads that the times are on the site\'s clock', $clock_said( $parts_mixed ), array( 'Times are in the site&#039;s time zone, UTC.' ) );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META_TIMEZONE ] = 'America/New_York';
+$parts_clock = drawing( 'render_mentor_calls', $mentor );
+ck( 'with one saved the sentence is the events\' own, once, above the list', array( $clock_said( $parts_clock ), strpos( $parts_clock, 'Times are in' ) < strpos( $parts_clock, 'wpcpm-agenda__list' ) ), array( array( 'Times are in your time zone, America / New York.' ), true ) );
+$GLOBALS['uid'] = 1;
+ck( 'an Administrator reads whose time zone it is', $clock_said( drawing( 'render_mentor_calls', $mentor ) ), array( 'Times are in the mentor&#039;s time zone, America / New York.' ) );
+$GLOBALS['uid'] = 7;
+ck( 'with no meeting link saved a row has none', substr_count( $parts_clock, 'Open the meeting link' ), 0 );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array( 'meeting_url' => 'https://meet.example.com/room' ) + $schedule;
+$parts_linked = drawing( 'render_mentor_calls', $mentor );
+ck( 'with one, each call and session has it among its facts, in a new tab', array( substr_count( $parts_linked, '<a class="wpcpm-agenda__meeting" href="https://meet.example.com/room" target="_blank" rel="noopener noreferrer">Open the meeting link</a> (opens in a new tab)' ), preg_match_all( '#<p class="wpcpm-ui-item__facts wpcpm-agenda__facts">(?:(?!</p>).)*wpcpm-agenda__meeting#s', $parts_linked ) ), array( 3, 3 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor calls: parts, each row with the meeting link', $parts_linked, 'mentor/calls' );
+}
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+unset( $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META_TIMEZONE ] );
 WPCPM_Mentor_Calls::$can_cancel = false;
 WPCPM_Mentor_Calls::$facts      = array();
 WPCPM_Mentor_Calls::$calls      = array( new WP_Post( 1 ) );
@@ -843,6 +873,26 @@ ck( 'student booked diary says who gets an email once in each cancel form, above
 	$said_above[1],
 	substr_count( $booked_parts, 'Who gets an email for' ),
 ), array( 4, array( '1', '2', '3', '4' ), 4 ) );
+// The clock is said once: over the calls, or over the sessions when no call is booked ("Find it faster", 1 January 2027).
+ck( 'the student\'s card says once, over the calls, that the times are on the site\'s clock', array( $clock_said( $booked_parts ), strpos( $booked_parts, 'Times are in' ) < strpos( $booked_parts, 'wpcpm-ui-list' ) ), array( array( 'Times are in the site&#039;s time zone, UTC.' ), true ) );
+$GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] = 'Europe/Warsaw';
+WPCPM_Mentor_Calls::$facts = array( 2 => array( 'is_group' => true, 'capacity' => 6, 'topic' => 'Example walkthrough' ) );
+$with_both                  = drawing( 'render_student', $student, false, '', false );
+ck( 'with a call and a session too', array( $clock_said( $with_both ), false !== strpos( $with_both, 'wpcpm-sessions--student' ) ), array( array( 'Times are in your time zone, Europe / Warsaw.' ), true ) );
+WPCPM_Mentor_Calls::$student_calls = array( new WP_Post( 2 ) );
+$session_only                       = drawing( 'render_student', $student, false, '', false );
+ck( 'with a session alone it stands under that list\'s heading', array( $clock_said( $session_only ), 1 === preg_match( '#Group sessions[^<]*</h4><p class="wpcpm-ui-intro">Times are in your time zone#', $session_only ) ), array( array( 'Times are in your time zone, Europe / Warsaw.' ), true ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'My mentor: parts, a session and no call', $session_only, 'student/mentor' );
+}
+$GLOBALS['uid'] = 1;
+ck( 'an Administrator reads that they are the student\'s', $clock_said( drawing( 'render_student', $student, true, '', false ) ), array( 'Times are in the student&#039;s time zone, Europe / Warsaw.' ) );
+$GLOBALS['uid'] = 12;
+WPCPM_Mentor_Calls::$student_calls = array();
+WPCPM_Mentor_Calls::$facts          = array();
+ck( 'with neither there is no time to name it for', $clock_said( drawing( 'render_student', $student, false, '', false ) ), array() );
+WPCPM_Mentor_Calls::$student_calls = array( new WP_Post( 1 ), new WP_Post( 2 ), new WP_Post( 3 ), new WP_Post( 4 ) );
+unset( $GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] );
 WPCPM_Mentor_Calls::$can_cancel = false;
 ck( 'student diary honors cancel permission', strpos( drawing( 'render_student', $student, false, '', false ), 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_CANCEL . '"' ), false );
 WPCPM_Mentor_Calls::$can_cancel = true;

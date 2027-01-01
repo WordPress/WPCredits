@@ -86,7 +86,11 @@ final class WPCPM_Quiet_Students_View {
 		$file  = WPCPM_Quiet_Students::file_form( WPCPM_Work_Filter::args( $asked ), count( $rows ), (int) $page['pages'] );
 		$count = self::count_words( $real, count( $rows ) - $real, $chosen ? WPCPM_Administrators_Cards::quiet_real( $all ) : null );
 
-		echo WPCPM_UI::list_head( $count, $file, __( 'Press "We\'ve already talked" to take a student off the list until they go quiet again.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_head() and in file_form().
+		$press = __( 'Press "We\'ve already talked" to take a student off the list until they go quiet again.', 'wpcredits-program-manager' );
+		$on    = WPCPM_Student_Flags::MODE_ON === WPCPM_Student_Flags::mode();
+		$note  = $on ? $press : __( 'Reminders are off, so nobody on this list gets one.', 'wpcredits-program-manager' ) . ' ' . $press;
+
+		echo WPCPM_UI::list_head( $count, $file, $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_head() and in file_form().
 		self::render_list( $page, $state, $asked );
 	}
 
@@ -116,7 +120,7 @@ final class WPCPM_Quiet_Students_View {
 
 		if ( $at > 0 ) {
 			/* translators: %s: a date. The list is of the students gone quiet, made once a night. */
-			$lede .= ' ' . sprintf( esc_html__( 'The list was made on %s.', 'wpcredits-program-manager' ), WPCPM_UI::whole( self::day( $at ) ) );
+			$lede .= ' ' . sprintf( esc_html__( 'The list was made on %s and counts the days up to then.', 'wpcredits-program-manager' ), WPCPM_UI::whole( self::day( $at ) ) );
 		}
 
 		echo '<header class="wpcpm-head" id="wpcpm-' . esc_attr( self::CARD ) . '"><div class="wpcpm-head__copy">';
@@ -178,13 +182,12 @@ final class WPCPM_Quiet_Students_View {
 	 */
 	private static function render_list( array $page, array $state, array $asked ): void {
 		$columns = array(
-			'student'  => array( __( 'Student', 'wpcredits-program-manager' ), 'text' ),
-			'days'     => array( __( 'Days quiet', 'wpcredits-program-manager' ), 'num' ),
-			'seen'     => array( __( 'Last seen', 'wpcredits-program-manager' ), 'text' ),
-			'admin'    => array( __( 'Administrator', 'wpcredits-program-manager' ), 'text' ),
-			'mentor'   => array( __( 'Mentor', 'wpcredits-program-manager' ), 'text' ),
-			'reminder' => array( __( 'Reminder', 'wpcredits-program-manager' ), 'text' ),
-			'action'   => array( '', 'action' ),
+			'student' => array( __( 'Student', 'wpcredits-program-manager' ), 'text' ),
+			'school'  => array( __( 'Institution', 'wpcredits-program-manager' ), 'text' ),
+			'seen'    => array( __( 'Last seen', 'wpcredits-program-manager' ), 'text' ),
+			'admin'   => array( __( 'Administrator', 'wpcredits-program-manager' ), 'text' ),
+			'mentor'  => array( __( 'Mentor', 'wpcredits-program-manager' ), 'text' ),
+			'action'  => array( '', 'action' ),
 		);
 
 		foreach ( $columns as $key => $column ) {
@@ -203,23 +206,26 @@ final class WPCPM_Quiet_Students_View {
 				array_values( $columns ),
 				array(
 					'caption' => __( 'Students gone quiet', 'wpcredits-program-manager' ),
-					// Seven columns with two names of people beside the student's: it stacks under 936px.
+					// Two names of people and a school's beside the student's: it stacks under 936px.
 					'wide'    => 936,
 				)
 			);
+
+		// The accounts the page names, each once: the students, their Administrators and their mentors.
+		$ids = array_merge( array_column( $page['rows'], 'user_id' ), array_column( $page['rows'], 'manager_id' ), array_column( $page['rows'], 'mentor_id' ) );
+		cache_users( array_values( array_unique( array_filter( array_map( 'intval', $ids ) ) ) ) );
 
 		foreach ( $page['rows'] as $row ) {
 			$id    = (int) $row['user_id'];
 			$name  = trim( (string) $row['name'] );
 			$cells = array(
-				'student'  => ( '' === $cards ? WPCPM_UI::breakable( $name ) : '<a href="' . esc_url( add_query_arg( 'wpcpm_student_view', $id, $cards ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>' )
-					. ( empty( $row['test'] ) ? '' : WPCPM_Test_Institutions::badge( WPCPM_Test_Institutions::MARK_DASHBOARD ) ),
-				'days'     => esc_html( number_format_i18n( (int) $row['days'] ) ),
-				'seen'     => self::last( $row ),
-				'admin'    => self::person( (int) ( $row['manager_id'] ?? 0 ) ),
-				'mentor'   => self::person( (int) ( $row['mentor_id'] ?? 0 ) ),
-				'reminder' => self::reminder( $row, $on ),
-				'action'   => WPCPM_UI::button(
+				'student' => ( '' === $cards ? WPCPM_UI::breakable( $name ) : '<a href="' . esc_url( add_query_arg( 'wpcpm_student_view', $id, $cards ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>' )
+					. ( empty( $row['test'] ) ? '' : WPCPM_Test_Institutions::badge( WPCPM_Test_Institutions::MARK_DASHBOARD ) ) . self::address_line( $id ),
+				'school'  => WPCPM_UI::breakable( WPCPM_Quiet_Students::school( $id ) ),
+				'seen'    => self::last( $row ) . self::reminder( $row, $on ),
+				'admin'   => self::person( (int) ( $row['manager_id'] ?? 0 ) ),
+				'mentor'  => self::person( (int) ( $row['mentor_id'] ?? 0 ) ),
+				'action'  => WPCPM_UI::button(
 					array(
 						'label'      => __( 'We\'ve already talked', 'wpcredits-program-manager' ),
 						'kind'       => 'quiet',
@@ -232,8 +238,9 @@ final class WPCPM_Quiet_Students_View {
 					)
 				),
 			);
-			// A person nobody has named keeps the cell's words, muted.
+			// A school or a person nobody has named keeps the cell's words, muted.
 			$none = array(
+				'school' => __( 'Not recorded', 'wpcredits-program-manager' ),
 				'admin'  => __( 'Not assigned', 'wpcredits-program-manager' ),
 				'mentor' => __( 'No mentor', 'wpcredits-program-manager' ),
 			);
@@ -285,23 +292,28 @@ final class WPCPM_Quiet_Students_View {
 	}
 
 	/**
-	 * What was last seen of a student and when. One never seen counts from the day the track started or the account was
-	 * made, and the cell says which; a row stored before the list said which reads "Counting from" the date.
+	 * What was last seen of a student, and how many days before the list was made; the day itself is the words' title. One
+	 * never seen counts from the day the track started or the account was made, and the cell says which; a row stored
+	 * before the list said which reads "Counting from" the date.
 	 *
-	 * @param array $row A row of the list: `last_kind`, `last_at`, and `start_from` for kind `start`.
+	 * @param array $row A row of the list: `days`, `last_kind`, `last_at`, and `start_from` for kind `start`.
 	 * @return string Escaped.
 	 */
 	private static function last( array $row ): string {
-		$date = WPCPM_UI::whole( self::day( (int) ( $row['last_at'] ?? 0 ) ) );
+		$date = self::day( (int) ( $row['last_at'] ?? 0 ) );
+		$days = (int) $row['days'];
 		$what = self::seen( $row );
 
 		if ( '' === $what ) {
 			/* translators: %s: a date. */
-			return sprintf( esc_html__( 'Counting from %s', 'wpcredits-program-manager' ), $date );
+			return sprintf( esc_html__( 'Counting from %s', 'wpcredits-program-manager' ), WPCPM_UI::whole( $date ) );
 		}
 
-		/* translators: 1: what was last seen, such as "Signed in", 2: the date. */
-		return sprintf( esc_html__( '%1$s, %2$s', 'wpcredits-program-manager' ), esc_html( $what ), $date );
+		/* translators: 1: what was last seen, such as "Signed in", 2: how many days ago. */
+		$words = sprintf( _n( '%1$s, %2$s day ago', '%1$s, %2$s days ago', $days, 'wpcredits-program-manager' ), $what, number_format_i18n( $days ) );
+
+		// The longest of these words may wrap a little before the table stacks (administrator.css).
+		return '<span' . ( 'talked' === (string) ( $row['last_kind'] ?? '' ) ? ' class="wpcpm-quiet-seen--long"' : '' ) . ' title="' . esc_attr( $date ) . '">' . WPCPM_UI::whole( $words ) . '</span>';
 	}
 
 	/**
@@ -332,26 +344,39 @@ final class WPCPM_Quiet_Students_View {
 	}
 
 	/**
-	 * A row's Reminder cell. A student who will never be mailed is said to be one, and why, rather than left blank. Preview
-	 * does not read when the switch went On, so only On says "quiet before the switch went On".
+	 * The student's address, on the line under the name, as Registrations has it.
+	 *
+	 * @param int $student The student's account.
+	 * @return string Escaped; '' while the account has none.
+	 */
+	private static function address_line( int $student ): string {
+		$user = get_userdata( $student );
+		$mail = $user ? trim( (string) $user->user_email ) : '';
+
+		return '' === $mail ? '' : WPCPM_UI::cell_sub( $mail, '', true );
+	}
+
+	/**
+	 * The line on the reminder, under when the student was last seen: the day it went, or why none will. While the
+	 * reminders are off the line over the list says that nobody gets one, and the row only what went out before.
 	 *
 	 * @param array $row A row of the list.
 	 * @param bool  $on  Whether the reminders are On.
-	 * @return string Escaped.
+	 * @return string Escaped; '' while there is nothing to say.
 	 */
 	private static function reminder( array $row, bool $on ): string {
+		$words = '';
+
 		if ( ! empty( $row['reminded_at'] ) ) {
-			return sprintf( /* translators: %s: a date. */ esc_html__( 'Reminded %s, no reply', 'wpcredits-program-manager' ), WPCPM_UI::whole( self::day( (int) $row['reminded_at'] ) ) );
+			/* translators: %s: a date. */
+			$words = sprintf( __( 'Reminded %s', 'wpcredits-program-manager' ), self::day( (int) $row['reminded_at'] ) );
+		} elseif ( $on && ! empty( $row['test'] ) ) {
+			$words = __( 'Not mailed: test institution', 'wpcredits-program-manager' );
+		} elseif ( $on && ! WPCPM_Student_Flags::reached_since_on( (int) $row['last_at'] ) ) {
+			/* translators: a student who was quiet already on the day the reminders were switched On: they get none. */
+			$words = __( 'Not mailed: already quiet', 'wpcredits-program-manager' );
 		}
 
-		if ( ! empty( $row['test'] ) ) {
-			return esc_html__( 'Not mailed: test institution', 'wpcredits-program-manager' );
-		}
-
-		if ( ! $on && ! empty( $row['would_remind'] ) ) {
-			return WPCPM_UI::whole( __( 'Would remind', 'wpcredits-program-manager' ) );
-		}
-
-		return $on && ! WPCPM_Student_Flags::reached_since_on( (int) $row['last_at'] ) ? esc_html__( 'Not mailed: quiet before the switch went On', 'wpcredits-program-manager' ) : '';
+		return '' === $words ? '' : WPCPM_UI::cell_sub( '', WPCPM_UI::whole( $words ) );
 	}
 }

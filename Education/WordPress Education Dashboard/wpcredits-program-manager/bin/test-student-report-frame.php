@@ -205,12 +205,13 @@ class WPCPM_Student_Report_Form {
 	public static function render( $s, $p ) { echo '<!-- report-form -->'; }
 	public static function render_hours( $s, $p ) { echo '<!-- hours -->'; }
 	public static function enrollment_key( $id ) { return $GLOBALS['shown'][ (int) $id ] ?? ''; }
-	public static function shown_key( $id ) { return $GLOBALS['shown'][ (int) $id ] ?? ''; }
+	public static function shown_key( $id ) { return $GLOBALS['asked_key'] ?? $GLOBALS['shown'][ (int) $id ] ?? ''; }
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
 	public static function code_row( $id ) { return null; }
 }
 class WPCPM_Student_Feedback {
+	public static function forms() { return array( 'f1' => array(), 'f2' => array(), 'f3' => array(), 'f4' => array() ); }
 	public static function render( $s, $p ) { echo '<!-- feedback -->'; }
 	public static function waiting_forms( $s, $p ) { return array(); }
 }
@@ -227,6 +228,8 @@ class WPCPM_Mentor_Calls {
 	public static function for_student( $id, $upcoming = true ) { return array(); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function slots( $id, $days = 0 ) { return array(); }
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }
 }
@@ -412,7 +415,7 @@ echo "\n=== One view per menu item ===\n";
 $GLOBALS['tutor_on'] = true;
 $expect = array(
 	'program'   => array( 'ids' => array( 'course' ), 'in' => array( 'My hours' => false, 'Program row' => true, 'My programs</h3>' => true, 'Internship duration' => false, 'Earlier tracks' => false, '<!-- hours -->' => true ), 'lede' => 'Your programs, past and current, then the course or the hours on record and your profile.', 'title' => 'My programs' ),
-	'report'    => array( 'ids' => array( 'forms' ), 'in' => array( '<!-- report-form -->' => true, '<!-- feedback -->' => true ), 'lede' => 'The report form and the feedback forms.', 'title' => 'Report form' ),
+	'report'    => array( 'ids' => array( 'forms' ), 'in' => array( '<!-- report-form -->' => true, '<!-- feedback -->' => false ), 'lede' => 'The report form and the feedback forms.', 'title' => 'Report form' ),
 	'mentor'    => array( 'ids' => array( 'calls' ), 'in' => array( '<!-- calendar -->' => true, 'My mentor</h3>' => true, 'wpcpm-sevents' => false ), 'lede' => '', 'title' => 'My mentor' ),
 	'ai-mentor' => array( 'ids' => array( 'tutor' ), 'in' => array( '<!-- tutor -->' => true ), 'lede' => '', 'title' => 'AI Mentor' ),
 	'events'    => array( 'ids' => array(), 'in' => array( 'id="wpcpm-sevents"' => true, '<!-- calendar -->' => false ), 'lede' => 'Events the program\'s sponsors host for students.', 'title' => 'Events' ),
@@ -445,6 +448,36 @@ ck( 'and says so under its title while the student has a mentor; with none it do
 unset( $GLOBALS['mentor'] );
 $html = page( 30, false, array( 'wpcpm_view' => 'mentor' ) );
 ck( 'My mentor draws the mentor card first and the calendar without the events list', array( strpos( $html, 'My mentor</h3>' ) < strpos( $html, '<!-- calendar -->' ), $GLOBALS['calendar'] ), array( true, array( array( 30, false ) ) ) );
+echo "\n=== The report and the feedback, a tab each ===\n";
+// "Find it faster", 1 January 2027: the feedback forms stood under the last row of the report.
+$tabs_of = static function ( $html ) {
+	$row = array();
+	preg_match( '#<nav class="wpcpm-ui-pages" aria-label="Report form">(.*?)</nav>#', $html, $nav );
+	preg_match_all( '#<a href="([^"]*)"( aria-current="page")? data-wpcpm-anchors="([^"]*)">([^<]*)</a>#', $nav[1] ?? '', $links, PREG_SET_ORDER );
+	foreach ( $links as $link ) {
+		$row[ $link[4] ] = array( html_entity_decode( $link[1] ), '' !== $link[2], $link[3] );
+	}
+	return $row;
+};
+$at      = 'https://example.test/student-dashboard/?wpcpm_view=report';
+$parts   = array( 'wpcpm-report-form', 'wpcpm-feedback wpcpm-feedback-f1 wpcpm-feedback-f2 wpcpm-feedback-f3 wpcpm-feedback-f4' );
+$html    = page( 30, false, array( 'wpcpm_view' => 'report' ) );
+$holds   = array( has( $html, 'id="wpcpm-report-form"' ), has( $html, 'id="wpcpm-feedback"' ), in_array( 'wpcpm-unsaved', $GLOBALS['enqueued'], true ) );
+ck( 'the view\'s own address opens the report, with the other tab beside it', array( $tabs_of( $html ), $holds ), array( array( 'Report' => array( $at, true, $parts[0] ), 'Feedback' => array( $at . '&wpcpm_page=feedback', false, $parts[1] ) ), array( true, false, true ) ) );
+$html    = page( 30, false, array( 'wpcpm_view' => 'report', 'wpcpm_page' => 'feedback' ) );
+$holds   = array( has( $html, '<section class="wpcpm-ui-block" id="wpcpm-feedback"><!-- feedback --></section>' ), has( $html, '<!-- report-form -->' ), module_ids( $html ), in_array( 'wpcpm-unsaved', $GLOBALS['enqueued'], true ) );
+ck( 'the other opens the feedback alone', array( $tabs_of( $html ), $holds ), array( array( 'Report' => array( $at, false, $parts[0] ), 'Feedback' => array( $at . '&wpcpm_page=feedback', true, $parts[1] ) ), array( true, false, array( 'forms' ), true ) ) );
+$html    = page( 30, false, array( 'wpcpm_view' => 'report', 'wpcpm_page' => 'nonsense' ) );
+ck( 'a page the view does not have opens the report', array( has( $html, '<!-- report-form -->' ), has( $html, '<!-- feedback -->' ) ), array( true, false ) );
+$html    = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'report' ) );
+ck( 'an Administrator keeps the student on both tabs', array_column( $tabs_of( $html ), 0 ), array( $at . '&wpcpm_student_view=30', $at . '&wpcpm_page=feedback&wpcpm_student_view=30' ) );
+$GLOBALS['asked_key'] = 'enrEXAMPLEPAST030';
+$html                 = page( 30, false, array( 'wpcpm_view' => 'report', 'wpcpm_enrollment' => 'enrEXAMPLEPAST030' ) );
+unset( $GLOBALS['asked_key'] );
+ck( 'and an earlier track opened on the card stays open on both', array_column( $tabs_of( $html ), 0 ), array( $at . '&wpcpm_enrollment=enrEXAMPLEPAST030', $at . '&wpcpm_page=feedback&wpcpm_enrollment=enrEXAMPLEPAST030' ) );
+page( 30, false, array( 'wpcpm_view' => 'mentor' ) );
+ck( 'no other view loads the script that asks about unsaved typing', in_array( 'wpcpm-unsaved', $GLOBALS['enqueued'], true ), false );
+
 $html = page( 30, false, array( 'wpcpm_view' => 'events' ) );
 ck( 'Events draws the sponsors\' events for the student', array( has( $html, 'id="wpcpm-sevents"' ), $GLOBALS['calendar'] ), array( true, array() ) );
 $GLOBALS['tools_empty'] = true;

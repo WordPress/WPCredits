@@ -249,15 +249,30 @@ final class WPCPM_Students_View {
 		self::render_bar( $show, $find, $narrow, $fields, $counts, $state );
 		echo WPCPM_UI::chosen( $fields, $without, $to( '', array_fill_keys( array_keys( $narrow ), '' ), $first ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
 
-		if ( $total > 0 ) {
-			/* translators: %s: how many enrollments the list holds. */
-			$count = sprintf( _n( '%s enrollment', '%s enrollments', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) );
+		if ( $total < 1 ) {
+			$all  = self::tabs()['all'];
+			$more = 'all' === $show ? array() : WPCPM_UI::wider( count( self::picked( 'all', $find, $narrow ) ), $all, self::address( 'all', $find, $narrow ) );
 
-			$note = WPCPM_People::on_site() ? __( 'Press a name to open one student and change their track, mentor or dates.', 'wpcredits-program-manager' ) : '';
+			echo WPCPM_UI::none_found( __( 'No student matches.', 'wpcredits-program-manager' ), $fields, self::tabs()[ $show ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
-			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ), $note ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
+			return;
 		}
 
+		/* translators: %s: how many enrollments the list holds. */
+		$count = sprintf( _n( '%s enrollment', '%s enrollments', $total, 'wpcredits-program-manager' ), number_format_i18n( $total ) );
+		$notes = array();
+
+		// Current holds the paused and the pending, who have tabs of their own, so the tabs add up to more than All. Said
+		// where the two numbers are read, and only while there is such a student.
+		if ( in_array( $show, array( 'current', 'all' ), true ) && $counts['paused'] + $counts['pending'] > 0 ) {
+			$notes[] = __( 'Current includes Paused and Pending graduation.', 'wpcredits-program-manager' );
+		}
+
+		if ( WPCPM_People::on_site() ) {
+			$notes[] = __( 'Press a name to open one student and change their track, mentor or dates.', 'wpcredits-program-manager' );
+		}
+
+		echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $narrow, $state, $page ), implode( ' ', $notes ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts and in file_form().
 		self::render_list( $rows, $state, $page, $link, $narrow['invite'], $picked );
 	}
 
@@ -1172,7 +1187,8 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * The list a press was made on, as it stood, or the student's card it was made on: built from the choices its form
+	 * The list a press was made on, as it stood, or the student's card it was made on, whose way back keeps the list's
+	 * choices: built from the choices its form
 	 * carried, never from an address.
 	 *
 	 * @param array $from The fields posted, whose nonce the handler has checked.
@@ -1183,7 +1199,7 @@ final class WPCPM_Students_View {
 		$show = self::shown( $from );
 
 		if ( '' !== $key ) {
-			return self::url( array( self::ARG_ENROLLMENT => $key ) );
+			return self::url( array( self::ARG_ENROLLMENT => $key ) + WPCPM_List_State::carried( self::PREFIX, $from ) );
 		}
 
 		return self::address( 'current' === $show ? '' : $show, self::asked( self::ARG_FIND, $from ), self::narrowed( $from ), WPCPM_List_State::args( self::list_state( 0, $from ) ) );
@@ -1292,6 +1308,23 @@ final class WPCPM_Students_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			'current'    => __( 'Current', 'wpcredits-program-manager' ),
+			'registered' => __( 'Waiting for a decision', 'wpcredits-program-manager' ),
+			'paused'     => __( 'Paused', 'wpcredits-program-manager' ),
+			'pending'    => __( 'Pending graduation', 'wpcredits-program-manager' ),
+			'graduated'  => __( 'Graduated', 'wpcredits-program-manager' ),
+			'left'       => __( 'Left', 'wpcredits-program-manager' ),
+			'all'        => __( 'All', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The filter and, under it, the fields that narrow, in one GET form with one button. The form keeps the state shown;
 	 * Sort by and Order, which the sheet shows only where the table stacks its rows and draws no headings, carry the sort
 	 * through it at every width.
@@ -1308,15 +1341,7 @@ final class WPCPM_Students_View {
 		// Another state of the filter keeps the search, the narrowing and the sort, and starts at its first page.
 		$kept = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
 
-		foreach ( array(
-			'current'    => __( 'Current', 'wpcredits-program-manager' ),
-			'registered' => __( 'Waiting for a decision', 'wpcredits-program-manager' ),
-			'paused'     => __( 'Paused', 'wpcredits-program-manager' ),
-			'pending'    => __( 'Pending graduation', 'wpcredits-program-manager' ),
-			'graduated'  => __( 'Graduated', 'wpcredits-program-manager' ),
-			'left'       => __( 'Left', 'wpcredits-program-manager' ),
-			'all'        => __( 'All', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,
@@ -1566,8 +1591,7 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * The table, an enrollment a row, each heading a link that sorts the list, and under it the paging line; or the one
-	 * line that says none matches.
+	 * The table, an enrollment a row, each heading a link that sorts the list, and under it the paging line.
 	 *
 	 * @param array[]  $rows    The page's rows, as `rows()` shapes them, each with its `waits()`.
 	 * @param array    $chosen  `list_state()`.
@@ -1578,12 +1602,6 @@ final class WPCPM_Students_View {
 	 * @param array[]  $picked  The rows of every page, as the list view holds them, in the order asked.
 	 */
 	private static function render_list( array $rows, array $chosen, array $page, callable $address, string $invite, array $picked ): void {
-		if ( array() === $rows ) {
-			echo WPCPM_UI::list_empty( __( 'No student matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
-
-			return;
-		}
-
 		$student = array(
 			'key'    => 'student',
 			'label'  => __( 'Student', 'wpcredits-program-manager' ),
@@ -1672,7 +1690,7 @@ final class WPCPM_Students_View {
 		foreach ( $rows as $i => $row ) {
 			$fact  = $facts[ $i ] ?? array();
 			$name  = '' !== $row['name'] ? $row['name'] : $row['key'];
-			$link  = '<a href="' . esc_url( add_query_arg( self::ARG_ENROLLMENT, $row['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW ) ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>';
+			$link  = '<a href="' . esc_url( WPCPM_List_State::address( $here, array( self::ARG_ENROLLMENT => $row['key'] ) ) ) . '">' . WPCPM_UI::breakable( $name ) . '</a>';
 			$link .= '' !== $row['institution'] ? WPCPM_UI::cell_sub( $row['institution'] ) : '';
 			$link .= $row['unconfirmed'] ? WPCPM_UI::cell_sub( __( 'Address not confirmed', 'wpcredits-program-manager' ) ) : '';
 			$day   = WPCPM_Dates::day( $row['start'] );

@@ -232,7 +232,14 @@ final class WPCPM_Mentor_Impact_View {
 			echo WPCPM_UI::list_head( $count, self::file_form( $show, $find, $state, $page ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the part and in file_form().
 		}
 
-		self::render_list( $page['rows'], $engaged, $state, $page, $link );
+		if ( $page['total'] > 0 ) {
+			self::render_list( $page['rows'], $engaged, $state, $page, $link );
+		} else {
+			$more = 'all' === $show ? array() : WPCPM_UI::wider( count( self::matching( $rows, 'all', $find ) ), self::tabs()['all'], self::address( 'all', $find ) );
+
+			echo WPCPM_UI::none_found( __( 'No mentor matches.', 'wpcredits-program-manager' ), self::fields( $find ), self::tabs()[ $show ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
+		}
+
 		echo '</div>';
 	}
 
@@ -659,6 +666,9 @@ final class WPCPM_Mentor_Impact_View {
 	 * A mentors' number whose filter is on Mentors links to it: both count the same rows. The students' numbers do not
 	 * link, since All students also holds test schools and students who start later.
 	 *
+	 * Two numbers need a word: With no active mentor is more than the students who name nobody, and the students who have a
+	 * mentor and start later are not among those the number over them counts.
+	 *
 	 * @param array $totals    The report's `totals`.
 	 * @param array $mentoring The report's `mentoring`.
 	 */
@@ -695,12 +705,14 @@ final class WPCPM_Mentor_Impact_View {
 				'value' => self::whole( $totals, 'with_students' ),
 				'of'    => $active,
 				'label' => _n( 'active mentor has students now', 'active mentors have students now', $active, 'wpcredits-program-manager' ),
+				'href'  => self::address( 'with', '' ),
 				'rows'  => array(
 					$line( __( 'Without a student', 'wpcredits-program-manager' ), 'without_students', 'without' ),
 					$line( __( 'With more than five students', 'wpcredits-program-manager' ), 'over_five', 'over' ),
 					$line( __( 'Students on the longest list', 'wpcredits-program-manager' ), 'largest' ),
+					// The median of the lists that hold somebody: with the empty ones it would be lower.
 					array(
-						'label' => __( 'Students on a typical list (median)', 'wpcredits-program-manager' ),
+						'label' => __( 'Students on a typical list, empty lists left out (median)', 'wpcredits-program-manager' ),
 						'value' => $median,
 					),
 				),
@@ -709,7 +721,8 @@ final class WPCPM_Mentor_Impact_View {
 				'title' => __( 'To date', 'wpcredits-program-manager' ),
 				'value' => self::whole( $mentoring, 'graduates' ),
 				'of'    => $ever,
-				'label' => _n( 'student who had a mentor has graduated', 'students who had a mentor have graduated', $ever, 'wpcredits-program-manager' ),
+				// Everyone with a mentor so far, those still in the program too.
+				'label' => _n( 'student who has or had a mentor has graduated', 'students who have or had a mentor have graduated', $ever, 'wpcredits-program-manager' ),
 				'rows'  => array(
 					$line( __( 'Mentors with a graduate', 'wpcredits-program-manager' ), 'with_a_graduate', 'graduate' ),
 					$line( __( 'Inactive mentors', 'wpcredits-program-manager' ), 'inactive', 'inactive' ),
@@ -721,7 +734,7 @@ final class WPCPM_Mentor_Impact_View {
 
 		self::render_to_fix( $totals );
 
-		echo WPCPM_UI::intro( __( 'A student counts once, from Enrolled on and from their start day, and test schools are left out. All students and All mentors also hold registered students and test schools, so their numbers can differ.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		echo WPCPM_UI::intro( __( 'A student counts once, from Enrolled on and from their start day, and test schools are left out. "With no active mentor" counts those who name no mentor, an inactive one, or one with no record. "With a mentor, not started yet" is counted apart. All students and All mentors also hold registered students and test schools, so their numbers can differ.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 	}
 
 	/**
@@ -762,6 +775,23 @@ final class WPCPM_Mentor_Impact_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			'all'      => __( 'All', 'wpcredits-program-manager' ),
+			'with'     => __( 'With students', 'wpcredits-program-manager' ),
+			'without'  => __( 'Without a student', 'wpcredits-program-manager' ),
+			// Five is WPCPM_Mentor_Impact::MANY.
+			'over'     => __( 'More than five students', 'wpcredits-program-manager' ),
+			'graduate' => __( 'With a graduate', 'wpcredits-program-manager' ),
+			'inactive' => __( 'Inactive', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The bar: the filter and the search, in one GET form that keeps the choice shown.
 	 *
 	 * @param string $show   The choice shown.
@@ -772,15 +802,7 @@ final class WPCPM_Mentor_Impact_View {
 	private static function render_bar( string $show, string $find, array $counts, array $state ): void {
 		$items = array();
 
-		foreach ( array(
-			'all'      => __( 'All', 'wpcredits-program-manager' ),
-			'with'     => __( 'With students', 'wpcredits-program-manager' ),
-			'without'  => __( 'Without a student', 'wpcredits-program-manager' ),
-			// Five is WPCPM_Mentor_Impact::MANY.
-			'over'     => __( 'More than five students', 'wpcredits-program-manager' ),
-			'graduate' => __( 'With a graduate', 'wpcredits-program-manager' ),
-			'inactive' => __( 'Inactive', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,
@@ -836,8 +858,7 @@ final class WPCPM_Mentor_Impact_View {
 	}
 
 	/**
-	 * The table, a mentor a row, each heading a link that sorts, and under it the paging line; or the one line that says
-	 * none matches.
+	 * The table, a mentor a row, each heading a link that sorts, and under it the paging line.
 	 *
 	 * @param array[]  $rows    The page's rows.
 	 * @param array    $engaged `engagement()`.
@@ -846,12 +867,6 @@ final class WPCPM_Mentor_Impact_View {
 	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.
 	 */
 	private static function render_list( array $rows, array $engaged, array $state, array $page, callable $address ): void {
-		if ( array() === $rows ) {
-			echo WPCPM_UI::list_empty( __( 'No mentor matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
-
-			return;
-		}
-
 		$columns = array();
 
 		foreach ( self::columns() as $key => $of ) {
@@ -1011,7 +1026,8 @@ final class WPCPM_Mentor_Impact_View {
 			'label' => __( 'On the public page', 'wpcredits-program-manager' ),
 			'kind'  => 'text',
 		);
-		$out     = WPCPM_UI::table_open( array( $area, $mentors, $public ), array( 'caption' => __( 'Contribution areas', 'wpcredits-program-manager' ) ) );
+		$out     = WPCPM_UI::intro( __( 'Counts the active mentors on the Mentors page, each in every area they name, so the numbers can add up to more than the mentors.', 'wpcredits-program-manager' ), 'muted' );
+		$out    .= WPCPM_UI::table_open( array( $area, $mentors, $public ), array( 'caption' => __( 'Contribution areas', 'wpcredits-program-manager' ) ) );
 
 		foreach ( $areas as $one ) {
 			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $area, WPCPM_UI::breakable( $one['name'] ) );

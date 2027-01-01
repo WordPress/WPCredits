@@ -2193,7 +2193,7 @@ $view_css_text  = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/tut
 ck( 'the card\'s CSS dresses a pre of the text class to look as the paragraph did: the font inherited, wrapping, no margin or background',
     1 === preg_match( '/\.wpcpm-tutor \.wpcpm-tutor__text \{[^}]*font: inherit;[^}]*margin: 0;[^}]*overflow-wrap: anywhere;[^}]*white-space: pre-wrap;/s', $tutor_css_text ) && 1 === preg_match( '/\.wpcpm-tutor \.wpcpm-tutor__text \{[^}]*background: none;/s', $tutor_css_text ), true );
 ck( 'and the Administrators\' view does the same for its rows, over the table\'s own rule for a pre',
-    1 === preg_match( '/\.wpcpm-tutor-transcripts-view \.wpcpm-ui-table pre\.wpcpm-tutor__text \{[^}]*font: inherit;[^}]*white-space: pre-wrap;/s', $view_css_text ), true );
+    1 === preg_match( '/\.wpcpm-administrator--ai-mentor \.wpcpm-ui-table pre\.wpcpm-tutor__text \{[^}]*font: inherit;[^}]*white-space: pre-wrap;/s', $view_css_text ), true );
 ck( 'the working line is drawn empty by the server, as its words would be texturized, and the script is handed them',
     array( false !== strpos( $texturize_panel, 'data-wpcpm-tutor-working role="status" hidden></p>' ), $GLOBALS['assets']['localized']['wpcpm-tutor'][1]['strings']['working'] ?? null ),
     array( true, 'The AI Mentor is thinking...' ) );

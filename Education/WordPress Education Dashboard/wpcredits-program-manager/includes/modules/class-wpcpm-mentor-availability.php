@@ -1107,6 +1107,43 @@ class WPCPM_Mentor_Availability {
 	}
 
 	/**
+	 * The sentence that names the clock a list of calls, sessions or events is on, once, above the list. Somebody who
+	 * never saved a time zone is shown the site's, and the sentence says so.
+	 *
+	 * @param int    $user_id Whose clock it is, as `viewer_timezone()` reads it.
+	 * @param string $whose   'own' when they are the reader; 'student' or 'mentor' when somebody else reads their card.
+	 * @return string
+	 */
+	public static function zone_sentence( int $user_id, string $whose = 'own' ): string {
+		if ( ! self::has_timezone( $user_id ) ) {
+			/* translators: %s: the time zone's name, e.g. America / New York. */
+			$words = __( 'Times are in the site\'s time zone, %s.', 'wpcredits-program-manager' );
+		} elseif ( 'student' === $whose ) {
+			/* translators: %s: the time zone's name, e.g. America / New York. */
+			$words = __( 'Times are in the student\'s time zone, %s.', 'wpcredits-program-manager' );
+		} elseif ( 'mentor' === $whose ) {
+			/* translators: %s: the time zone's name, e.g. America / New York. */
+			$words = __( 'Times are in the mentor\'s time zone, %s.', 'wpcredits-program-manager' );
+		} else {
+			/* translators: %s: the time zone's name, e.g. America / New York. */
+			$words = __( 'Times are in your time zone, %s.', 'wpcredits-program-manager' );
+		}
+
+		return sprintf( $words, self::zone_label( self::viewer_timezone( $user_id )->getName() ) );
+	}
+
+	/**
+	 * A time with its clock after it, for the one time a sentence names, as the call emails write it.
+	 *
+	 * @param string       $when A date and time, already in that zone.
+	 * @param DateTimeZone $zone The zone it is in.
+	 * @return string Plain text.
+	 */
+	public static function with_zone( string $when, DateTimeZone $zone ): string {
+		return $when . ' (' . self::zone_label( $zone->getName() ) . ')';
+	}
+
+	/**
 	 * Whether the availability editor draws on the shared parts.
 	 *
 	 * @return bool

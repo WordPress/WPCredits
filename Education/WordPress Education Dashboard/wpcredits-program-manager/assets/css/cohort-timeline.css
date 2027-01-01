@@ -55,6 +55,11 @@
 	margin: 32px 0 0;
 }
 
+/* The line that says what Finishing leaves out, over the months, as the line over a list stands. */
+.wpcpm-timeline-view__section > .wpcpm-ui-intro--muted + .wpcpm-ui-table {
+	margin-top: var( --wpcpm-f-gap );
+}
+
 .wpcpm-timeline-view__heading {
 	font-size: 1.125em;
 	line-height: 1.4;

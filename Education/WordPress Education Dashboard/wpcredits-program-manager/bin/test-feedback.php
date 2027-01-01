@@ -1932,9 +1932,9 @@ $f5_admin_unknown = $GLOBALS['redirect'];
 post_form( STUDENT, false, $f5_answer, true, 'f1' );
 $f5_own = $GLOBALS['redirect'];
 ck( 'F5: an Administrator\'s feedback save, and one refused as an unknown form, carry the student they were viewing; the student\'s own as before', array( $f5_admin, $f5_admin_unknown, $f5_own ), array(
-	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-f1',
-	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-nonsense',
-	'https://example.test/student-report-card/?wpcpm_view=report#wpcpm-feedback-f1',
+	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-f1',
+	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-nonsense',
+	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_page=feedback#wpcpm-feedback-f1',
 ) );
 
 echo "\n=== While the record is frozen for the move, a send waits with what was typed (People R2) ===\n";
@@ -2749,9 +2749,11 @@ ck( 'off: a student\'s save of Form 3 with the consents is one PATCH carrying th
 	array( count( $sw_off['f3']['requests'] ), $sw_off['f3']['requests'][0][2]['records'][0]['fields'][ $list_column ] ?? null, $sw_off['f3']['requests'][0][2]['records'][0]['fields'][ $contact ] ?? null, $sw_off['f3']['requests'][0][2]['records'][0]['fields']['F3 - Mentor'] ?? null, in_array( 'wpcpm_report_permissions', array_column( $sw_off['f3']['meta'], 2 ), true ), in_array( 'wpcpm_report_permissions', array_column( $sw_off['f1']['meta'], 2 ), true ), $sw_off['f3']['rows'], $sw_off['f1']['posts'] === $sw_off['f3']['posts'] ),
 	array( 1, 'Yes, with my name', true, array( 'recMNT0000000001A' ), true, false, array(), true ) );
 // Taken before the answer comparison changed: request for request, every account meta write in its order, where
-// each save went, what it left cached and every action's name and argument count in order.
+// each save went, what it left cached and every action's name and argument count in order. Where it goes has a page of its
+// own since ("Find it faster", 1 January 2027), which is checked at F5; it is taken out here.
+$sw_page = static function ( $went ) { return str_replace( '&wpcpm_page=feedback', '', (string) $went ); };
 ck( 'off: the requests, account meta writes and actions of both saves are the ones recorded on the class before',
-	sha1( serialize( array( $sw_off['f1']['requests'], $sw_off['f1']['meta'], $sw_off['f1']['went'], $sw_off['f1']['cached'], $sw_off['f1']['actions'], $sw_off['f3']['requests'], $sw_off['f3']['meta'], $sw_off['f3']['went'], $sw_off['f3']['cached'], $sw_off['f3']['actions'] ) ) ),
+	sha1( serialize( array( $sw_off['f1']['requests'], $sw_off['f1']['meta'], $sw_page( $sw_off['f1']['went'] ), $sw_off['f1']['cached'], $sw_off['f1']['actions'], $sw_off['f3']['requests'], $sw_off['f3']['meta'], $sw_page( $sw_off['f3']['went'] ), $sw_off['f3']['cached'], $sw_off['f3']['actions'] ) ) ),
 	'590044a3f60e4816e07b75dea2c8093f9eded3b5' );
 feedback_post( array( 'F1 - What helped you most in getting started?' => 'The mentor calls.' ), 'f1', 422 );
 ck( 'off: a write Airtable refuses keeps its outcome and its sentence, letter for letter',
@@ -3423,7 +3425,7 @@ $parts_nr    = $parts_on( static function () { return parts_draw_not_ready(); } 
 
 ck( 'parts branch: section heading, intro, inner folds, fieldsets, and primary button use shared parts with no legacy shell classes',
 	array(
-		false !== strpos( $parts_own, '<h4 class="wpcpm-ui-h">Feedback forms</h4>' ),
+		false !== strpos( $parts_own, '<h3 class="wpcpm-ui-h">Feedback forms</h3>' ),
 		false !== strpos( $parts_own, '<p class="wpcpm-ui-intro">The forms below are feedback about the program itself.' ),
 		false !== strpos( $parts_own, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f1">' ),
 		false !== strpos( $parts_own, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f2">' ),
@@ -3579,7 +3581,7 @@ ck( 'parts branch: refused checkbox uses WPCPM_UI::choices() error marking and k
 
 ck( 'parts branch: no-record state uses shared heading and muted intro with no form',
 	array(
-		false !== strpos( $parts_nr, '<h4 class="wpcpm-ui-h">Feedback forms</h4>' ),
+		false !== strpos( $parts_nr, '<h3 class="wpcpm-ui-h">Feedback forms</h3>' ),
 		false !== strpos( $parts_nr, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">You have no feedback record yet.</p>' ),
 		false === strpos( $parts_nr, '<form' ),
 		false === strpos( $parts_nr, '<details' ),
@@ -3625,11 +3627,21 @@ foreach ( array( false, true ) as $use_parts ) {
 		sr_on_site( false );
 		return $html;
 	} );
-	$earlier_head = substr( $earlier_html, 0, (int) strpos( $earlier_html, '<h4' ) );
+	$earlier_head = substr( $earlier_html, 0, (int) strpos( $earlier_html, $use_parts ? '<h3' : '<h4' ) );
 	ck( 'an earlier track has no outcome above the heading and no not-editable note (' . ( $use_parts ? 'parts' : 'old' ) . ')',
-		array( false !== strpos( $earlier_html, 'Exams' ), false !== strpos( $earlier_html, 'Feedback forms</h4>' ), strpos( $earlier_head, 'wpcpm-calls__message' ), strpos( $earlier_head, 'Thank you.' ), strpos( $earlier_html, 'not editable' ) ),
+		array( false !== strpos( $earlier_html, 'Exams' ), false !== strpos( $earlier_html, $use_parts ? 'Feedback forms</h3>' : 'Feedback forms</h4>' ), strpos( $earlier_head, 'wpcpm-calls__message' ), strpos( $earlier_head, 'Thank you.' ), strpos( $earlier_html, 'not editable' ) ),
 		array( true, true, false, false, false ) );
+	// The feedback has a page of its own on the shared parts, so the line that says which track is open stands there too.
+	ck( 'an earlier track is named over its feedback, with the way back to the current one, on the page of its own alone (' . ( $use_parts ? 'parts' : 'old' ) . ')',
+		array( 1 === preg_match( '/<p class="wpcpm-student__note">This is the feedback for [^<(]+ \([^<)]+\)\. It is shown for reading and cannot be changed\. <a href="[^"]*wpcpm_page=feedback[^"]*#wpcpm-feedback">Close/', $earlier_html ), substr_count( $earlier_html, 'cannot be changed' ) ),
+		$use_parts ? array( true, 1 ) : array( false, 0 ) );
 }
+
+// What bin/test-unsaved.php's script reads: each form somebody may send asks before its typing is left behind.
+$parts_ask = ' data-wpcpm-leave="You have answers here that are not saved. Leave without saving them?"';
+ck( 'each form carries the question the script asks, and only the one drawn from refused typing is unsaved as it stands',
+	array( substr_count( $parts_own, '<form ' ), substr_count( $parts_own, $parts_ask . '>' ), substr_count( $parts_ref, $parts_ask . '>' ), substr_count( $parts_ref, $parts_ask . ' data-wpcpm-unsaved-now="1">' ), substr_count( $parts_ro, 'data-wpcpm-leave' ) ),
+	array( 3, 3, 2, 1, 0 ) );
 
 $rating_legends = array();
 foreach ( array( 'f1', 'f2', 'f3' ) as $rating_form ) {

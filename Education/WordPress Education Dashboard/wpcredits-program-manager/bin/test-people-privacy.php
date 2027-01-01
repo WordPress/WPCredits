@@ -2298,7 +2298,7 @@ ck(
 	)
 );
 ck( 'the record ID of that school is nowhere in the export', held( $plain, array( 'recSCH00000000002' ) ), array() );
-ck( 'an enrollment made on the site has its one history row, by its sentence', whats( $plain, 'enrSITE000000000C' ), array( 'Made on the site.' ) );
+ck( 'an enrollment made on the site has its one history row, by its sentence', whats( $plain, 'enrSITE000000000C' ), array( 'The enrollment was made on the site.' ) );
 
 echo "\n=== The Administrators' notes ===\n";
 
@@ -2332,14 +2332,14 @@ ck(
 	array(
 		'About: enrSITE0000000001',
 		'When: ' . gmdate( 'Y-m-d H:i', 1764000000 + $first_row['id'] ) . ' UTC',
-		'What: Made by an Administrator.',
+		'What: The enrollment was made by an Administrator.',
 	)
 );
 ck(
 	'the rows of the first enrollment: a mentor is a role, never a name or a key, in the row\'s own words',
 	whats( $items, $e1 ),
 	array(
-		'Made by an Administrator.',
+		'The enrollment was made by an Administrator.',
 		'Mentor changed from one mentor to another. Start date changed.',
 		'The mentor was unassigned.',
 		'A mentor was assigned.',
@@ -2368,15 +2368,15 @@ ck(
 		'Note: Asked for a break',
 	)
 );
-ck( 'the removed enrollment: made, then removed', whats( $items, $e2 ), array( 'Made on the site.', 'Removed from the site\'s record.' ) );
-ck( 'the mentor record: made, moved, changed', whats( $items, $m1 ), array( 'Made on the site.', 'Moved from Active to Inactive.', 'Country changed.' ) );
+ck( 'the removed enrollment: made, then removed', whats( $items, $e2 ), array( 'The enrollment was made on the site.', 'Removed from the site\'s record.' ) );
+ck( 'the mentor record: made, moved, changed', whats( $items, $m1 ), array( 'The mentor\'s record was made on the site.', 'Moved from Active to Inactive.', 'Country changed.' ) );
 
 // Every other kind of row a class writes about an enrollment or a mentor record, each with the sentence its writer
 // stores, read here from the writer's own file so that the list cannot drift from the code.
 $kinds = array(
-	array( 'enrollment_changed', 'Made from a registration.', array( 'made' => 'registration' ), 'class-wpcpm-enrollments.php' ),
-	array( 'enrollment_changed', 'Made by a school\'s import.', array( 'made' => 'import' ), 'class-wpcpm-enrollments.php' ),
-	array( 'enrollment_changed', 'Made at the move, from a registration.', array( 'made' => 'switch' ), 'class-wpcpm-enrollments.php' ),
+	array( 'enrollment_changed', 'The enrollment was made from a registration.', array( 'made' => 'registration' ), 'class-wpcpm-enrollments.php' ),
+	array( 'enrollment_changed', 'The enrollment was made by a school\'s import.', array( 'made' => 'import' ), 'class-wpcpm-enrollments.php' ),
+	array( 'enrollment_changed', 'The enrollment was made at the move, from a registration.', array( 'made' => 'switch' ), 'class-wpcpm-enrollments.php' ),
 	array( 'enrollment_changed', 'Given the student\'s account.', array( 'account' => true ), 'class-wpcpm-enrollments.php' ),
 	array( 'enrollment_changed', 'The accessibility needs were deleted.', array( 'access' => array( 'changed' => true ) ), 'class-wpcpm-enrollments.php' ),
 	array( 'enrollment_changed', 'Erased at the person\'s request.', array( 'erased' => true ), 'class-wpcpm-enrollments.php' ),
@@ -2437,8 +2437,8 @@ foreach ( array( 'The mentor' => '%s was unassigned.', 'A mentor' => '%s was ass
 }
 
 ck( 'each of the four words that stand for a mentor tells a translator the sentence of the store it goes into', $placed, array( 'The mentor' => true, 'A mentor' => true, 'one mentor' => true, 'another' => true ) );
-ck( 'every kind of row about an enrollment is exported by its sentence, and one with no words by a sentence of its kind', whats( $again, $e6 ), array_merge( array( 'Made on the site.' ), $sentences['enrollment'], array( 'The enrollment was moved.', 'The enrollment was changed.', 'Mentor changed from one mentor to another.', 'Start date changed.', 'Hours changed.', 'End date changed.', 'Track changed.' ) ) );
-ck( 'and every kind about a mentor record', whats( $again, $m1 ), array_merge( array( 'Made on the site.', 'Moved from Active to Inactive.', 'Country changed.' ), $sentences['mentor'], array( 'The mentor record was changed.' ) ) );
+ck( 'every kind of row about an enrollment is exported by its sentence, and one with no words by a sentence of its kind', whats( $again, $e6 ), array_merge( array( 'The enrollment was made on the site.' ), $sentences['enrollment'], array( 'The enrollment was moved.', 'The enrollment was changed.', 'Mentor changed from one mentor to another.', 'Start date changed.', 'Hours changed.', 'End date changed.', 'Track changed.' ) ) );
+ck( 'and every kind about a mentor record', whats( $again, $m1 ), array_merge( array( 'The mentor\'s record was made on the site.', 'Moved from Active to Inactive.', 'Country changed.' ), $sentences['mentor'], array( 'The mentor record was changed.' ) ) );
 ck( 'every history item is About, When and What, and a Note after them when its row kept one', array_values( array_unique( array_map( static function ( $item ) { return implode( ', ', array_column( $item['data'], 'name' ) ); }, of_group( $again, 'wpcpm-people-history' ) ) ) ), array( 'About, When, What', 'About, When, What, Note' ) );
 ck(
 	'a graduation day\'s note is exported with its row, and nothing else of the row\'s data',
@@ -2524,7 +2524,7 @@ $gone = export_all( 'gone.mentor@example.org' )['items'];
 ck(
 	'a removed mentor record is exported with its history: its values are still stored, so they are the person\'s',
 	array( get_post_status( WPCPM_Mentor_Records::find_by_key( $m8, true ) ), lines( item_of( $gone, 'wpcpm-people-mentor-' . $m8 ) ), whats( $gone, $m8 ) ),
-	array( 'wpcpm_removed', array( 'Reference: mntSITE0000000008', 'Name: Mentor L', 'Email address: gone.mentor@example.org', 'Country: Poland', 'State: Active' ), array( 'Made on the site.' ) )
+	array( 'wpcpm_removed', array( 'Reference: mntSITE0000000008', 'Name: Mentor L', 'Email address: gone.mentor@example.org', 'Country: Poland', 'State: Active' ), array( 'The mentor\'s record was made on the site.' ) )
 );
 
 $state_words = array();
@@ -2625,7 +2625,7 @@ ck(
 
 $holder = export_all( 'student.b@example.org' )['items'];
 
-ck( 'the account that holds it is given it whole, with its notes and its history, beside its own', array( array_column( of_group( $holder, 'wpcpm-people-enrollments' ), 'item_id' ), lines( item_of( $holder, 'wpcpm-people-enrollments-' . $e5 ) ), count( of_group( $holder, 'wpcpm-people-notes' ) ), whats( $holder, $e5 ) ), array( array( 'wpcpm-people-enrollments-' . $e5, 'wpcpm-people-enrollments-' . $e10 ), array( 'Reference: enrSITE0000000005', 'Name: Student B', 'Email address: zdzblo@example.org', 'Track: Track A', 'State: Graduated', 'Answer: Main Contribution Team: Sekret-Student-B' ), 1, array( 'Made on the site.' ) ) );
+ck( 'the account that holds it is given it whole, with its notes and its history, beside its own', array( array_column( of_group( $holder, 'wpcpm-people-enrollments' ), 'item_id' ), lines( item_of( $holder, 'wpcpm-people-enrollments-' . $e5 ) ), count( of_group( $holder, 'wpcpm-people-notes' ) ), whats( $holder, $e5 ) ), array( array( 'wpcpm-people-enrollments-' . $e5, 'wpcpm-people-enrollments-' . $e10 ), array( 'Reference: enrSITE0000000005', 'Name: Student B', 'Email address: zdzblo@example.org', 'Track: Track A', 'State: Graduated', 'Answer: Main Contribution Team: Sekret-Student-B' ), 1, array( 'The enrollment was made on the site.' ) ) );
 ck( 'and nothing of the person whose address it stores', held( $holder, array( 'Źdźbło', 'Pădure', 'الواحة', '花子', 'Rampă', $e1, $e2, $e6, $m1 ) ), array() );
 
 $lookalike = WPCPM_People_Privacy::export( 'lakowe@example.org' );

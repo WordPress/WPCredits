@@ -77,6 +77,13 @@ class WPCPM_Administrators_Dashboard {
 	public static function page_url() { return 'https://example.test/administrators/'; }
 	public static function view_url( $view = 'overview' ) { return 'overview' === $view ? self::page_url() : self::page_url() . '?wpcpm_view=' . $view; }
 }
+// The student's school, as the sync keeps it with the account, and the schools the site knows.
+class WPCPM_Students_Sync {
+	const META_INSTITUTION = 'wpcpm_institution';
+}
+class WPCPM_Institutions_Index {
+	public static function row( $id ) { return 'recSCHOOL00000001' === $id ? array( 'name' => 'Example University' ) : null; }
+}
 class WPCPM_Tutor {
 	public static function accounts() { return $GLOBALS['logins']; }
 	// The suite's site keeps the list unless a check sets Every student.
@@ -101,12 +108,29 @@ function wp_json_encode( $v, $f = 0 ) { return json_encode( $v, $f ); }
 function wp_check_invalid_utf8( $s, $strip = false ) { return (string) $s; }
 function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? time() : $t ); }
 function number_format_i18n( $n ) { return (string) $n; }
-function add_query_arg( $k, $v, $url ) { return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . rawurlencode( $k ) . '=' . rawurlencode( $v ); }
+function add_query_arg( $k, $v, $url = '' ) {
+	// An address of many choices: `WPCPM_List_State::address()` encodes each value itself, as WordPress asks.
+	if ( is_array( $k ) ) {
+		foreach ( $k as $name => $value ) { $v .= ( false === strpos( $v, '?' ) ? '?' : '&' ) . $name . '=' . $value; }
+		return $v;
+	}
+	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . rawurlencode( $k ) . '=' . rawurlencode( $v );
+}
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
 function current_user_can( $cap ) { return WPCPM_Roles::CAP_MANAGE === $cap && $GLOBALS['can']; }
 function get_current_user_id() { return $GLOBALS['uid']; }
-function get_userdata( $id ) { return isset( $GLOBALS['names'][ $id ] ) ? (object) array( 'ID' => $id, 'display_name' => $GLOBALS['names'][ $id ] ) : false; }
+function get_userdata( $id ) { return isset( $GLOBALS['names'][ $id ] ) ? (object) array( 'ID' => $id, 'display_name' => $GLOBALS['names'][ $id ], 'user_email' => 'account-' . $id . '@example.org' ) : false; }
+function is_admin() { return false; }
+function home_url( $path = '' ) { return 'https://example.test' . $path; }
+function wp_unique_id( $prefix = '' ) { static $n = 0; return $prefix . ( ++$n ); }
+function cache_users( $ids ) { ++$GLOBALS['cached']; }
+function get_user_meta( $id, $k, $single = false ) { return isset( $GLOBALS['umeta'][ $id ][ $k ] ) ? $GLOBALS['umeta'][ $id ][ $k ] : ''; }
+function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ $id ][ $k ] = $v; return true; }
+function remove_accents( $s ) { return strtr( (string) $s, array( 'é' => 'e', 'É' => 'E', 'ł' => 'l', 'Ł' => 'L' ) ); }
+function wp_parse_url( $url, $part = -1 ) { return parse_url( $url, $part ); }
+function wp_parse_str( $s, &$out ) { parse_str( (string) $s, $out ); }
+function _n( $one, $many, $n, $d = null ) { return 1 === (int) $n ? $one : $many; }
 function wp_style_is( $h, $s = 'enqueued' ) { return isset( $GLOBALS['styles'][ $h ] ); }
 function wp_register_style( $h, $src, $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = array( $src, $deps ); }
 function add_action( $h, $cb, $p = 10, $n = 1 ) { return true; }
@@ -156,7 +180,14 @@ function get_posts( array $args ) {
 require __DIR__ . '/stubs/sqlite-wpdb.php';
 $GLOBALS['wpdb'] = new WPCPM_Test_Wpdb();
 
+$GLOBALS['umeta']  = array( 7 => array( 'wpcpm_institution' => 'recSCHOOL00000001' ) );
+$GLOBALS['cached'] = 0;
+
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
+require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
@@ -251,7 +282,7 @@ age( $b2, ago( 500 ) );
 age( $c1, ago( 100 * DAY_IN_SECONDS ) );
 
 $list = draw();
-ck( 'the columns', array( has( $list, '>Student<' ), has( $list, '>Messages<' ), has( $list, '>Last message<' ), has( $list, '>Record<' ) ), array( true, true, true, false ) );
+ck( 'the columns', array( has( $list, '>Student<' ), has( $list, ">Student's messages<" ) || has( $list, '>Student&#039;s messages<' ), has( $list, '>Last message<' ), has( $list, '>Record<' ) ), array( true, true, true, false ) );
 ck( 'newest first: record B before record A, and the one 100 days old is not listed', array( strpos( $list, $B ) < strpos( $list, $A ), has( $list, 'recOLDSTUDENT001' ) ), array( true, false ) );
 ck( 'each record links to its transcript', array( has( $list, '<a href="https://example.test/administrators/?wpcpm_view=ai-mentor&amp;wpcpm_tutor_record=' . $A . '"' ), has( $list, 'wpcpm_tutor_record=' . $B . '"' ) ), array( true, true ) );
 ck( 'each row names its student by the account\'s name, the link to the record\'s transcript, never the record ID as the words', array( has( $list, 'wpcpm_tutor_record=' . $A . '">Student Seven</a>' ), has( $list, 'wpcpm_tutor_record=' . $B . '">Student Eight</a>' ), has( $list, '>' . $A . '<' ), has( $list, '>' . $B . '<' ) ), array( true, true, false, false ) );
@@ -259,16 +290,64 @@ unset( $GLOBALS['names'][8] );
 $gone = draw();
 $GLOBALS['names'][8] = 'Student Eight';
 ck( 'an account that is no longer there is named by its record, as before', array( has( $gone, 'wpcpm_tutor_record=' . $B . '">' . $B . '</a>' ), has( $gone, '">Student Seven</a>' ) ), array( true, true ) );
-ck( 'the messages are the student\'s turns', array( 1 === preg_match( '/role="cell" data-label="Messages">2</', $list ), 1 === preg_match( '/role="cell" data-label="Messages">1</', $list ) ), array( true, true ) );
+ck( 'the messages are the student\'s turns', array( 1 === preg_match( '/role="cell" data-label="Student&#039;s messages">2</', $list ), 1 === preg_match( '/role="cell" data-label="Student&#039;s messages">1</', $list ) ), array( true, true ) );
 ck( 'the last message is a time in the site\'s format', has( $list, wp_date( 'j F Y H:i', time() - 500 ) ), true );
 ck( 'drawing the list writes no audit row', all_audit_rows(), 0 );
 ck( 'its heading and lede name the view', array( has( $list, '<h2 class="wpcpm-head__title">AI Mentor transcripts</h2>' ), has( $list, 'Administrator Dashboard' ) ), array( true, true ) );
+
+echo "\n=== Finding a student ===\n";
+
+/** The list for a search, and the students it names, in order. */
+function find_in( $words, array $more = array() ) {
+	$_GET = array( 'wpcpm_view' => 'ai-mentor', 'wpcpm_transcripts_find' => $words ) + $more;
+	$html = draw();
+	$_GET = array( 'wpcpm_view' => 'ai-mentor' );
+	preg_match_all( '#>(Student [A-Z][a-zé]+)</a>#', $html, $names );
+	return array( $html, $names[1] );
+}
+
+ck( 'the school is under the name, and who has none reads so', array( 1 === preg_match( '#">Student Seven</a> <span class="wpcpm-ui-cell__sub[^>]*>Example University</span>#', $list ), 1 === preg_match( '#">Student Eight</a> <span class="wpcpm-ui-cell__sub[^>]*>No institution</span>#', $list ) ), array( true, true ) );
+ck( 'an account that is no longer there has no such line', 1 === preg_match( '#' . $B . '</a></#', $gone ), true );
+ck( 'the line over the list says how many accounts, and of what time', array( has( $list, '<p class="wpcpm-ui-list-head__count">2 accounts</p>' ), has( $list, 'Wrote with the AI Mentor in the last 90 days.' ) ), array( true, true ) );
+ck( 'the list has one search, by name or email address', array( substr_count( $list, 'type="search"' ), has( $list, 'name="wpcpm_transcripts_find"' ), has( $list, 'Find by name or email address' ), has( $list, 'name="wpcpm_view" value="ai-mentor"' ) ), array( 1, true, true, true ) );
+list( $by_name )             = array( find_in( 'seven' ) );
+list( $by_mail, $mail_rows ) = find_in( 'ACCOUNT-8@' );
+ck( 'it finds a student by a part of the name', $by_name[1], array( 'Student Seven' ) );
+ck( 'and by a part of the address, which the page does not print', array( $mail_rows, has( $by_mail, 'account-8@example.org' ) ), array( array( 'Student Eight' ), false ) );
+$GLOBALS['names'][8] = 'Student Éight';
+ck( 'accents and capitals do not matter', has( find_in( 'student eight' )[0], 'Student Éight</a>' ), true );
+$GLOBALS['names'][8] = 'Student Eight';
+ck( 'the name keeps the search in its address, for the way back', has( $by_name[0], 'wpcpm_tutor_record=' . $A . '&amp;wpcpm_transcripts_find=seven">Student Seven</a>' ), true );
+ck( 'what is searched for can be taken off', has( $by_name[0], 'href="https://example.test/administrators/?wpcpm_view=ai-mentor" aria-label="Remove ' ), true );
+$nobody = find_in( 'nobody' )[0];
+ck( 'a search that finds nobody says where it looked, and keeps the field', array( has( $nobody, 'No student matches. Searched for &quot;nobody&quot; in the whole list.' ), has( $nobody, '<table' ), has( $nobody, 'value="nobody"' ) ), array( true, false, true ) );
+ck( 'a search writes no audit row', all_audit_rows(), 0 );
+
+for ( $i = 1; $i <= 25; $i++ ) {
+	$GLOBALS['names'][ 200 + $i ] = sprintf( 'Example Writer %02d', $i );
+	age( WPCPM_Tutor_Store::add( 200 + $i, sprintf( 'recWRITER%08d', $i ), 'student', 'Hello' ), ago( 10000 + $i ) );
+}
+$GLOBALS['cached'] = 0;
+$long              = find_in( 'writer' )[0];
+ck( 'a page holds 20 rows, the count all of them, and the accounts are read once', array( substr_count( $long, '>Example Writer ' ), has( $long, '>25 accounts</p>' ), $GLOBALS['cached'] ), array( 20, true, 1 ) );
+ck( 'the next page keeps the search', has( $long, 'wpcpm_transcripts_find=writer&amp;wpcpm_transcripts_page=2' ), true );
+$second = find_in( 'writer', array( 'wpcpm_transcripts_page' => '2' ) )[0];
+ck( 'and holds the rest', substr_count( $second, '>Example Writer ' ), 5 );
+$_GET += array( 'wpcpm_transcripts_find' => 'writer', 'wpcpm_transcripts_page' => '2' );
+$from_list = draw( $A );
+$_GET      = array( 'wpcpm_view' => 'ai-mentor' );
+ck( 'a transcript opened from there leads back to that page of that search', has( $from_list, '<p class="wpcpm-ui-back"><a href="https://example.test/administrators/?wpcpm_view=ai-mentor&amp;wpcpm_transcripts_find=writer&amp;wpcpm_transcripts_page=2"' ), true );
+$GLOBALS['posts'] = array();
+$GLOBALS['pmeta'] = array();
+$GLOBALS['wpdb']->query( 'DELETE FROM wp_wpcpm_tutor_turns WHERE user_id > 200' );
 
 echo "\n=== A transcript ===\n";
 
 $out = draw( $A );
 ck( 'the heading names the student', array( has( $out, '<h2 class="wpcpm-head__title">Transcript of Student Seven</h2>' ), has( $out, 'Transcript of ' . $A ) ), array( true, false ) );
-ck( 'a link back to the list', has( $out, '<a href="https://example.test/administrators/?wpcpm_view=ai-mentor">All AI Mentor transcripts</a>' ), true );
+ck( 'the way back to the list stands over the heading, by the name the menu has',
+	array( 1 === preg_match( '#<p class="wpcpm-ui-back"><a href="https://example\.test/administrators/\?wpcpm_view=ai-mentor" aria-label="Back to AI Mentor transcripts">.*?AI Mentor transcripts</a></p><h2 #s', $out ), has( $out, 'All AI Mentor transcripts' ) ), array( true, false ) );
+ck( 'the student\'s school is under the heading', has( $out, '<span class="wpcpm-ui-item__fact">Example University</span>' ), true );
 ck( 'the three roles are labelled Student, AI Mentor and Tool call', array( has( $out, '>Student<' ), has( $out, '>AI Mentor<' ), has( $out, '>Tool call<' ) ), array( true, true, true ) );
 ck( 'every row of the record, in order, and none of another record', array( strpos( $out, 'What is a pull request?' ) < strpos( $out, 'find_steps' ), strpos( $out, 'find_steps' ) < strpos( $out, 'It is a proposal' ), strpos( $out, 'It is a proposal' ) < strpos( $out, 'Thanks' ), has( $out, 'Another student asks' ) ), array( true, true, true, false ) );
 ck( 'a reply\'s text is escaped and keeps its line breaks, in a pre that core\'s texturizing leaves alone', array( has( $out, '&lt;script&gt;alert(1)&lt;/script&gt;' ), has( $out, '<script>' ), has( $out, "merge code.\nSecond line" ), has( $out, "<br" ), has( $out, '<pre class="wpcpm-tutor__text">' ) ), array( true, false, true, false, true ) );
@@ -482,7 +561,7 @@ echo "\n=== House rules ===\n";
 
 $src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php' );
 ck( 'no em or en dash in the view', preg_match( '/\x{2013}|\x{2014}/u', $src ), 0 );
-ck( 'the view never reads the account\'s login or address', array( has( $src, 'user_login' ), has( $src, 'user_email' ) ), array( false, false ) );
+ck( 'the view never reads the account\'s login, and its address in one place, to match a search', array( has( $src, 'user_login' ), substr_count( $src, 'user_email' ) ), array( false, 1 ) );
 
 printf( "\n%s (%d checks)\n", $fails ? "$fails FAILED" : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

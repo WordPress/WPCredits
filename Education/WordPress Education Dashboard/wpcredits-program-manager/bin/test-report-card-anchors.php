@@ -418,6 +418,8 @@ class WPCPM_Group_Sessions {
 }
 
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function is_published( $id ) { return true; }
 	public static function summary( $id ) { return ''; }
 	public static function slots( $id, $days = 0 ) { return array(); }
@@ -748,10 +750,10 @@ ck( 'the student: every card of every view of theirs, each at its view, each fee
 	'wpcpm-module-course' => $student_page . '?wpcpm_view=program',
 	'wpcpm-report-form'   => $student_page . '?wpcpm_view=report',
 	'wpcpm-module-forms'  => $student_page . '?wpcpm_view=report',
-	'wpcpm-feedback'      => $student_page . '?wpcpm_view=report',
-	'wpcpm-feedback-f1'   => $student_page . '?wpcpm_view=report',
-	'wpcpm-feedback-f2'   => $student_page . '?wpcpm_view=report',
-	'wpcpm-feedback-f3'   => $student_page . '?wpcpm_view=report',
+	'wpcpm-feedback'      => $student_page . '?wpcpm_view=report&wpcpm_page=feedback',
+	'wpcpm-feedback-f1'   => $student_page . '?wpcpm_view=report&wpcpm_page=feedback',
+	'wpcpm-feedback-f2'   => $student_page . '?wpcpm_view=report&wpcpm_page=feedback',
+	'wpcpm-feedback-f3'   => $student_page . '?wpcpm_view=report&wpcpm_page=feedback',
 	'wpcpm-calls'         => $student_page . '?wpcpm_view=mentor',
 	'wpcpm-module-calls'  => $student_page . '?wpcpm_view=mentor',
 	'wpcpm-tutor'         => $student_page . '?wpcpm_view=ai-mentor',
@@ -770,10 +772,10 @@ ck( 'an Administrator viewing the student: each address at the student, and no E
 	'wpcpm-module-course' => $student_page . '?wpcpm_view=program&wpcpm_student_view=21',
 	'wpcpm-report-form'   => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
 	'wpcpm-module-forms'  => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
-	'wpcpm-feedback'      => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
-	'wpcpm-feedback-f1'   => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
-	'wpcpm-feedback-f2'   => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
-	'wpcpm-feedback-f3'   => $student_page . '?wpcpm_view=report&wpcpm_student_view=21',
+	'wpcpm-feedback'      => $student_page . '?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=21',
+	'wpcpm-feedback-f1'   => $student_page . '?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=21',
+	'wpcpm-feedback-f2'   => $student_page . '?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=21',
+	'wpcpm-feedback-f3'   => $student_page . '?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=21',
 	'wpcpm-calls'         => $student_page . '?wpcpm_view=mentor&wpcpm_student_view=21',
 	'wpcpm-module-calls'  => $student_page . '?wpcpm_view=mentor&wpcpm_student_view=21',
 	'wpcpm-tutor'         => $student_page . '?wpcpm_view=ai-mentor&wpcpm_student_view=21',

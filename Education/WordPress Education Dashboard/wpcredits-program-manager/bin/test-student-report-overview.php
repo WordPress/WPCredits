@@ -220,7 +220,13 @@ class WPCPM_Flash { public static function peek( $channel ) { return $GLOBALS['r
 class WPCPM_Student_Report_Form {
 	public static function render( $s, $p ) { echo '<!-- report-form -->'; }
 	public static function render_hours( $s, $p ) { $GLOBALS['hours_renders'] = ( $GLOBALS['hours_renders'] ?? 0 ) + 1; if ( $GLOBALS['hours_box'] ) { echo '<!-- hours -->'; } }
-	public static function fields( $track ) { $GLOBALS['fields_track'] = $track; return $GLOBALS['fields']; }
+	// Every question of a track stands in a group, or the form does not draw it; one named here without a group is Project's.
+	public static function fields( $track ) {
+		$GLOBALS['fields_track'] = $track;
+		$fields                  = $GLOBALS['fields'];
+		foreach ( $fields as $name => $spec ) { $fields[ $name ] = $spec + array( 'group' => 'Hours' === $name ? 'hours' : 'project' ); }
+		return $fields;
+	}
 	public static function groups() { return array( 'hours' => 'Total hours', 'onboarding' => 'Onboarding', 'project' => 'Project', 'wrapup' => 'Wrap-up' ); }
 	public static function values( $record ) { $GLOBALS['values_record'] = $record; $GLOBALS['value_reads'][] = $record; return $GLOBALS['answers_by_record'][ $record ] ?? $GLOBALS['answers']; }
 	public static function status() { return $GLOBALS['report_status']; }
@@ -230,43 +236,15 @@ class WPCPM_Student_Report_Form {
 	public static function tracks_of( $id ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }
 	public static function code_row( $id ) { return null; }
-	// As the real one, which bin/test-report-proofs.php holds: a tick box, the alumni email or one its track says may stay
-	// empty, unless marked required.
-	public static function is_optional( array $spec, $name ): bool { return empty( $spec['required'] ) && ( 'checkbox' === ( $spec['type'] ?? '' ) || ! empty( $spec['optional'] ) || 'Alumni program: personal email' === $name ); }
-	// As the real two, for leads alone, which bin/test-report-proofs.php holds: the rows one answer is enough for, and whether one has it.
-	public static function one_answer_rows( array $fields ): array {
-		$rows = array();
-		$on   = false;
-		$in   = '';
-		foreach ( $fields as $name => $spec ) {
-			if ( ! empty( $spec['lead'] ) || $in !== ( $spec['group'] ?? '' ) ) {
-				$on = ! empty( $spec['one_answer'] );
-				$in = $spec['group'] ?? '';
-				if ( $on ) {
-					$rows[] = array( 'title' => (string) $spec['lead'], 'names' => array() );
-				}
-			}
-			if ( $on ) {
-				$rows[ count( $rows ) - 1 ]['names'][] = $name;
-			}
-		}
-		return $rows;
-	}
-	public static function one_answer_given( array $names, array $fields, callable $given ): bool {
-		$any = false;
-		foreach ( $names as $name ) {
-			if ( $given( $name ) ) {
-				$any = true;
-			} elseif ( ! empty( $fields[ $name ]['required'] ) ) {
-				return false;
-			}
-		}
-		return $any;
-	}
-	// As the real one, which bin/test-report-proofs.php holds: true, or one of 1, true and yes.
-	public static function is_ticked( $value ) { return is_bool( $value ) ? $value : ( is_scalar( $value ) && in_array( strtolower( trim( (string) $value ) ), array( '1', 'true', 'yes' ), true ) ); }
+	// The rows are the real form's own reading of them, so what the Overview counts here is what the form draws.
+	public static function rows( ...$read ): array { return WPCPM_Real_Report_Form::rows( ...$read ); }
+	public static function next_row( array $rows ): ?array { return WPCPM_Real_Report_Form::next_row( $rows ); }
+	public static function images( $id, $key = '' ) { return $GLOBALS['site'] ? array() : ( $GLOBALS['images'] ?? array() ); }
+	public static function file_counts( $id, $key ) { $GLOBALS['counted_files_of'] = $key; return $GLOBALS['earlier_files'] ?? array(); }
 }
+eval( '?>' . str_replace( 'class WPCPM_Student_Report_Form', 'class WPCPM_Real_Report_Form', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php' ) ) );
 class WPCPM_Student_Feedback {
+	public static function forms() { return array( 'f1' => array(), 'f2' => array(), 'f3' => array(), 'f4' => array() ); }
 	public static function render( $s, $p ) { echo '<!-- feedback -->'; }
 	public static function waiting_forms( $s, $p ) { return $GLOBALS['feedback_forms'] ?? array(); }
 }
@@ -288,6 +266,8 @@ class WPCPM_Mentor_Calls {
 	public static function format_range( $start, $end, $zone ) { return wp_date( 'F j, Y H:i', $start, $zone ); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function slots( $id, $days = 0 ) { return array(); }
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }
 }
@@ -556,7 +536,11 @@ ck( 'the course is primary and Log hours is secondary on My program at its ancho
 ck( 'four recorded figures sit between the head and Waiting for you', array( substr_count( $figures, 'class="wpcpm-figure"' ), strpos( $html, '</header>' ) < strpos( $html, 'wpcpm-figures' ), strpos( $html, 'wpcpm-figures' ) < strpos( $html, 'wpcpm-report-card__waiting' ) ), array( 4, true, true ) );
 ck( 'hours have their target, bar and remaining count, read with the student account', array( has( $figures, '96<small> / 150</small>' ), has( $figures, 'width: 64%' ), has( $figures, '54 to go on this 150-hour track' ), $GLOBALS['hours_reader'] ), array( true, true, true, 30 ) );
 ck( 'days have both whole dates from the record', array( has( plain( $figures ), 'September 1, 2026 to December 15, 2026' ), has( $figures, "September\u{00a0}1,\u{00a0}2026" ) ), array( true, true ) );
-ck( 'questions count saved zero and exclude fields the program fills in and the hours (their own figure), naming the next unanswered question', array( has( $figures, '1<small> / 2</small>' ), has( $figures, 'wpcpm-figure__base">Next: Example project</p>' ), $GLOBALS['values_record'], $GLOBALS['fields_track'] ), array( true, true, 'recExample0000030', '150h' ) );
+ck( 'the rows of the report form count a saved zero, and leave out the one the program fills in and the hours (their own figure); the next one is named', array( has( $figures, '1<small> / 2</small>' ), has( $figures, 'wpcpm-figure__label">row done in the report form</p>' ), has( plain( $figures ), 'Next: Example project' ), $GLOBALS['values_record'], $GLOBALS['fields_track'] ), array( true, true, true, 'recExample0000030', '150h' ) );
+$row_link = static function ( $name, $args = '' ) { return 'https://example.test/student-dashboard/?wpcpm_view=report' . $args . '#wpcpm-report-row-' . WPCPM_Real_Report_Form::key( $name ); };
+ck( 'and the next row leads to that row of the form, in the figure and beside the head; an Administrator keeps the student',
+	array( has( $figures, '<p class="wpcpm-figure__base"><a href="' . $row_link( 'Example project' ) . '">Next: Example project</a></p>' ), has( $head, '<span class="wpcpm-climb__line"><a href="' . $row_link( 'Example project' ) . '">Next: Example project</a></span>' ), has( figures_of( page( 1, true, array( 'wpcpm_student_view' => '30' ) ) ), '<a href="' . $row_link( 'Example project', '&wpcpm_student_view=30' ) . '">Next: Example project</a>' ) ),
+	array( true, true, true ) );
 ck( 'calls count only past live bookings and give the latest date', array( has( plain( $figures ), '2calls with the mentorthe last on October 28, 2026' ), in_array( array( 30, false ), $GLOBALS['call_reads'], true ) ), array( true, true ) );
 ck( 'the source gives the site date below the band', has( plain( $figures ), 'As of December 13, 2026.' ), true );
 $GLOBALS['program']['hours'] = '1';
@@ -614,7 +598,7 @@ ck( 'whole days cross the site daylight saving change without losing a day', has
 $GLOBALS['today'] = '2026-12-13 23:30:00';
 $GLOBALS['program'] = $full_program;
 $GLOBALS['fields'] = array();
-ck( 'a form with no questions has no questions figure', has( figures_of( page( 30, false ) ), 'questions answered in the report form' ), false );
+ck( 'a form with no questions has no figure of its rows', has( figures_of( page( 30, false ) ), 'in the report form' ), false );
 $GLOBALS['assigned_mentor'] = null;
 ck( 'no assigned mentor leaves the calls figure out', has( figures_of( page( 30, false ) ), 'calls with the mentor' ), false );
 $GLOBALS['assigned_mentor'] = new WP_User( 50, 'Example Mentor' );
@@ -641,28 +625,40 @@ $GLOBALS['program'] = $full_program;
 $GLOBALS['fields'] = array( 'Example project' => array( 'type' => 'url', 'label' => 'Example project' ) );
 $GLOBALS['answers'] = new WP_Error();
 $GLOBALS['enrollment'] = array( 'track' => 'dev' );
-ck( 'a report that cannot be read has no questions figure', has( figures_of( page( 30, false ) ), 'questions answered in the report form' ), false );
+ck( 'a report that cannot be read has no figure of its rows', has( figures_of( page( 30, false ) ), 'in the report form' ), false );
 $GLOBALS['answers'] = array();
 $html = page( 30, false );
-ck( 'the site report uses the shown enrollment and its own track, with zero questions answered', array( $GLOBALS['values_record'], $GLOBALS['fields_track'], has( figures_of( $html ), '0<small> / 1</small>' ) ), array( 'enrEXAMPLE0000030', 'dev', true ) );
+ck( 'the site report uses the shown enrollment and its own track, with no row done', array( $GLOBALS['values_record'], $GLOBALS['fields_track'], has( figures_of( $html ), '0<small> / 1</small>' ) ), array( 'enrEXAMPLE0000030', 'dev', true ) );
 $GLOBALS['answers'] = array( 'Example project' => 'https://example.test/project/' );
-ck( 'all questions answered leaves the next question line out', has( figures_of( page( 30, false ) ), 'Next:' ), false );
+ck( 'with every row done no row is next', has( figures_of( page( 30, false ) ), 'Next:' ), false );
 $GLOBALS['fields']  = array( 'Hours' => array( 'type' => 'number', 'label' => 'Hours contributed' ), 'Example project' => array( 'type' => 'url', 'label' => 'Example project' ) );
 $GLOBALS['answers'] = array( 'Hours' => 13 );
 $html               = page( 30, false );
-ck( 'saved hours alone are no answered question: the form reads nothing saved, as Waiting for you says', array( has( figures_of( $html ), '0<small> / 1</small>' ), has( figures_of( $html ), 'Next: Example project' ) ), array( true, true ) );
+ck( 'saved hours alone are no row done: the form reads nothing saved, as Waiting for you says', array( has( figures_of( $html ), '0<small> / 1</small>' ), has( figures_of( $html ), 'Next: Example project' ) ), array( true, true ) );
 $GLOBALS['fields'] = array( 'Hours' => array( 'type' => 'number', 'label' => 'Hours contributed' ) );
-ck( 'a form asking only the hours has no questions figure', has( figures_of( page( 30, false ) ), 'questions answered in the report form' ), false );
+ck( 'a form asking only the hours has no figure of its rows', has( figures_of( page( 30, false ) ), 'in the report form' ), false );
+// A row counts here as it does over the form's rows (find it faster, 1 January 2027): a picture is an answer like any other.
 $GLOBALS['fields']  = array( 'Example screenshot' => array( 'type' => 'image', 'label' => 'Example screenshot' ), 'Example project' => array( 'type' => 'url', 'label' => 'Example project' ) );
 $GLOBALS['answers'] = array( 'Example project' => 'https://example.test/project/' );
-$html               = page( 30, false );
-ck( 'a picture question, kept apart from the saved answers, is left out of both counts', array( has( figures_of( $html ), '1<small> / 1</small>' ), has( figures_of( $html ), 'Next:' ) ), array( true, false ) );
-$GLOBALS['fields']['Example mentoring'] = array( 'type' => 'checkbox', 'label' => 'Example mentoring' );
-$left_empty                             = figures_of( page( 30, false ) );
-$GLOBALS['answers']['Example mentoring'] = '1';
-$ticked                                 = figures_of( page( 30, false ) );
-ck( 'a tick box is left out of both counts, empty or ticked: leaving it empty is an answer too',
-	array( has( $left_empty, '1<small> / 1</small>' ), has( $left_empty, 'Next:' ), has( $ticked, '1<small> / 1</small>' ) ), array( true, false, true ) );
+$no_picture         = figures_of( page( 30, false ) );
+$GLOBALS['program']['report_files'] = array( 'Example screenshot' => 1 );
+$with_picture                       = figures_of( page( 30, false ) );
+$GLOBALS['program'] = $full_program;
+ck( 'a row that asks for a picture counts: it is to do, and next, until the record holds one',
+	array( has( $no_picture, '1<small> / 2</small>' ), has( plain( $no_picture ), 'Next: Example screenshot' ), has( $with_picture, '2<small> / 2</small>' ), has( $with_picture, 'Next:' ) ), array( true, true, true, false ) );
+unset( $GLOBALS['fields']['Example screenshot'] );
+// A tick box that may stay unticked holds nothing back, beside another question or in a row of its own: that row is out of
+// the count until the box is ticked (review of 1 January 2027).
+$GLOBALS['fields']['Example project']['lead'] = 'Example project row';
+$GLOBALS['fields']['Example mentoring']       = array( 'type' => 'checkbox', 'label' => 'Example mentoring' );
+$beside                                       = figures_of( page( 30, false ) );
+$GLOBALS['fields']['Example mentoring']['lead'] = 'Example tick row';
+$alone                                        = figures_of( page( 30, false ) );
+$GLOBALS['answers']['Example mentoring']      = '1';
+$ticked                                       = figures_of( page( 30, false ) );
+ck( 'a tick box beside another question holds no row back, and a row of tick boxes alone is in the count only once ticked, and never next',
+	array( has( $beside, '1<small> / 1</small>' ), has( $beside, 'Next:' ), has( $alone, '1<small> / 1</small>' ), has( plain( $alone ), 'Next:' ), has( $ticked, '2<small> / 2</small>' ) ), array( true, false, true, false, true ) );
+unset( $GLOBALS['fields']['Example mentoring'], $GLOBALS['answers']['Example mentoring'], $GLOBALS['fields']['Example project']['lead'] );
 // The outside review of the departments build: a tick box the form marks required is a question the student owes. It counts in
 // both figures, names itself as the next one while empty, and a stored "0" is an empty box.
 $GLOBALS['fields']['Example agreement'] = array( 'type' => 'checkbox', 'label' => 'Example agreement', 'required' => true );
@@ -675,17 +671,39 @@ ck( 'a required tick box counts: owed while empty or stored as 0, answered once 
 	array( has( $owed_empty, '1<small> / 2</small>' ), has( $owed_empty, 'Next: Example agreement' ), has( $owed_zero, '1<small> / 2</small>' ), has( $owed_ticked, '2<small> / 2</small>' ), has( $owed_ticked, 'Next:' ) ),
 	array( true, true, true, true, false ) );
 unset( $GLOBALS['fields']['Example agreement'], $GLOBALS['answers']['Example agreement'] );
-// The owner, 29 December 2026: the alumni program's personal email is optional on every track.
+// The owner, 29 December 2026: the alumni program's personal email is optional on every track. A row the student may leave
+// out counts only once it is answered, as in the form.
 $GLOBALS['fields']['Alumni program: personal email'] = array( 'type' => 'email', 'label' => 'Example alumni email' );
 $mail_empty = figures_of( page( 30, false ) );
 $GLOBALS['answers']['Alumni program: personal email'] = 'alum@example.org';
 $mail_given = figures_of( page( 30, false ) );
-ck( 'the alumni email is left out of both counts, empty or given',
-	array( has( $mail_empty, '1<small> / 1</small>' ), has( $mail_empty, 'Next:' ), has( $mail_given, '1<small> / 1</small>' ) ), array( true, false, true ) );
+ck( 'the alumni email is never owed: out of the count while empty, in it once given',
+	array( has( $mail_empty, '1<small> / 1</small>' ), has( $mail_empty, 'Next:' ), has( $mail_given, '2<small> / 2</small>' ) ), array( true, false, true ) );
 unset( $GLOBALS['fields']['Alumni program: personal email'], $GLOBALS['answers']['Alumni program: personal email'] );
+// The site review of 31 December 2026: the certificate's row counted as to do, and a graduate was told what was next.
+$GLOBALS['fields']['Example other']    = array( 'type' => 'text', 'label' => 'Example other' );
+$GLOBALS['fields']['Example code row'] = array( 'type' => 'text', 'label' => 'Example code row', 'read_only' => true );
+ck( 'the row the program fills in, the certificate\'s, is in no count: with nothing else to do the count is full once the rest is done',
+	array( has( figures_of( page( 30, false ) ), '1<small> / 2</small>' ), has( figures_of( page( 30, false ) ), 'Next: Example other' ) ), array( true, true ) );
+foreach ( array( 'Pending graduation', 'Graduate', 'Dropped out', 'Fail', 'Not moving forward' ) as $over ) {
+	$GLOBALS['program'] = array_merge( $full_program, array( 'status' => $over, 'program' => $over ) );
+	$html               = page( 30, false );
+	ck( "nothing comes next for a student whose program is over ($over): the count stays, no row is named", array( has( figures_of( $html ), '1<small> / 2</small>' ), has( $html, 'Next:' ) ), array( true, false ) );
+}
+$GLOBALS['program'] = $full_program;
+// An earlier enrollment opened on the card is there to read: its rows are counted with its own files and its hours, which
+// stand in its form, and nothing of it comes next.
+$GLOBALS['drawn'][30]      = 'enrEXAMPLEOTHER30';
+$GLOBALS['fields']        += array( 'Example screenshot' => array( 'type' => 'image', 'label' => 'Example screenshot' ), 'Hours' => array( 'type' => 'number', 'label' => 'Hours contributed' ) );
+$GLOBALS['answers']       += array( 'Hours' => 12 );
+$GLOBALS['earlier_files']  = array( 'Example screenshot' => 1 );
+$html                      = page( 30, false );
+ck( 'an earlier enrollment on the card: counted as its form counts it, with no row next and no step',
+	array( has( figures_of( $html ), '3<small> / 4</small>' ), $GLOBALS['counted_files_of'] ?? '', has( $html, 'Next:' ), has( $html, 'wpcpm-climb' ) ), array( true, 'enrEXAMPLE0000030', false, false ) );
+unset( $GLOBALS['drawn'][30], $GLOBALS['earlier_files'], $GLOBALS['answers']['Hours'] );
 echo "\n=== The climb: the step the report form's answers put the student on ===\n";
-// Each group of questions the student answers is a step, in the form's order, and Graduate comes last. The current
-// step is the first with a question left; the questions are the ones the questions figure counts.
+// Each group with a row the student has to do is a step, in the form's order, and Graduate comes last. The current step is
+// the one of the next row; the rows are the ones the figure counts.
 $GLOBALS['fields']  = array(
 	'Hours'                => array( 'type' => 'number', 'label' => 'Hours contributed', 'group' => 'hours' ),
 	'Example site'         => array( 'type' => 'url', 'label' => 'Example site', 'group' => 'onboarding' ),
@@ -697,33 +715,51 @@ $GLOBALS['fields']  = array(
 );
 $GLOBALS['answers'] = array( 'Hours' => 96, 'Example site' => 'https://example.test/site/', 'Example grade' => '0' );
 $head               = head_of( page( 30, false ) );
-ck( 'the climb sits in the head after the copy: step 2 of 4, Project, and the next question',
-	array( has( $head, 'wpcpm-head--climb' ), strpos( $head, 'wpcpm-head__copy' ) < strpos( $head, 'class="wpcpm-climb"' ), has( $head, '<span class="wpcpm-climb__small">Step 2 of 4</span>' ), has( $head, '<span class="wpcpm-climb__name">Project</span>' ), has( $head, '<span class="wpcpm-climb__line">Next: Example contribution</span>' ) ),
+ck( 'the climb sits in the head after the copy: step 2 of 4, Project, and the next row, which opens in the form',
+	array( has( $head, 'wpcpm-head--climb' ), strpos( $head, 'wpcpm-head__copy' ) < strpos( $head, 'class="wpcpm-climb"' ), has( $head, '<span class="wpcpm-climb__small">Step 2 of 4</span>' ), has( $head, '<span class="wpcpm-climb__name">Project</span>' ), has( $head, '<span class="wpcpm-climb__line"><a href="' . $row_link( 'Example contribution' ) . '">Next: Example contribution</a></span>' ) ),
 	array( true, true, true, true, true ) );
 ck( 'the path is for the eye only and draws Onboarding done, Project current, Wrap-up and Graduate ahead',
 	array( 1 === preg_match( '#<svg class="wpcpm-climb__path"[^>]*aria-hidden="true"#', $head ), substr_count( $head, 'wpcpm-climb__node--done' ), substr_count( $head, 'wpcpm-climb__node--current' ), substr_count( $head, 'class="wpcpm-climb__node"' ) + substr_count( $head, 'class="wpcpm-climb__node wpcpm-climb__goal"' ), has( $head, '>Onboarding</text>' ), has( $head, '>Wrap-up</text>' ), has( $head, '>Graduate</text>' ) ),
 	array( true, 1, 1, 2, true, true, true ) );
 keep( 'Student Report Card, Overview with the climb on step 2 of 4', page( 30, false, array(), array( 'student' ) ) );
 $GLOBALS['answers']['Example contribution'] = 'https://example.test/contribution/';
-ck( 'with Project answered, Wrap-up is current: the read-only and picture questions never hold a step back',
+ck( 'a screenshot holds its step as any answer does', has( head_of( page( 30, false ) ), 'Next: Example screenshot' ), true );
+$GLOBALS['program']['report_files'] = array( 'Example screenshot' => 1 );
+ck( 'with Project answered, Wrap-up is current: the row the program fills in never holds a step back',
 	array( has( head_of( page( 30, false ) ), '<span class="wpcpm-climb__small">Step 3 of 4</span>' ), has( head_of( page( 30, false ) ), 'Next: Example closing post' ) ), array( true, true ) );
 $GLOBALS['answers']['Example closing post'] = 'https://example.test/closing/';
 $head = head_of( page( 30, false ) );
-ck( 'every question answered puts the student on Graduate, saying so',
-	array( has( $head, 'Step 4 of 4' ), has( $head, '<span class="wpcpm-climb__name">Graduate</span>' ), has( $head, '<span class="wpcpm-climb__line">Every question in the report form is answered.</span>' ), has( $head, 'Next:' ) ),
+ck( 'with no row left to do the student is on Graduate, and the line says so',
+	array( has( $head, 'Step 4 of 4' ), has( $head, '<span class="wpcpm-climb__name">Graduate</span>' ), has( $head, '<span class="wpcpm-climb__line">Nothing is left to do in the report form.</span>' ), has( $head, 'Next:' ) ),
 	array( true, true, true, false ) );
-$GLOBALS['fields']['Example mentoring'] = array( 'type' => 'checkbox', 'label' => 'Example mentoring', 'group' => 'project' );
-$head                                   = head_of( page( 30, false ) );
-ck( 'a tick box left empty never holds a step back, on the student\'s card and in the mentor\'s table',
+$GLOBALS['fields']['Example screenshot']['lead'] = 'Example practical';
+$GLOBALS['fields']['Example mentoring']          = array( 'type' => 'checkbox', 'label' => 'Example mentoring', 'group' => 'project' );
+$head                                            = head_of( page( 30, false ) );
+ck( 'a tick box left empty beside another question never holds a step back, on the student\'s card and in the mentor\'s table',
 	array( has( $head, 'Step 4 of 4' ), has( $head, 'Next:' ), WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' )['current'] ?? null ), array( true, false, 3 ) );
+// Nor does one in a row of its own, here or as all that Wrap-up asks: a group the student may leave out is no step.
+$GLOBALS['fields']['Example mentoring']['lead'] = 'Example tick row';
+$own_row                                       = array( head_of( page( 30, false ) ), WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' ) );
+$wrapup_field                                  = $GLOBALS['fields']['Example closing post'];
+unset( $GLOBALS['fields']['Example closing post'] );
+$GLOBALS['fields']['Example mentoring']['group'] = 'wrapup';
+$own_group                                       = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
+ck( 'a row of tick boxes alone, left empty, holds no step back either, on the student\'s card and in the mentor\'s table, nor is its group a step',
+	array( has( $own_row[0], 'Step 4 of 4' ), has( $own_row[0], 'Next:' ), $own_row[1]['current'] ?? null, $own_row[1]['next'] ?? null, $own_group['names'] ?? null, $own_group['current'] ?? null ),
+	array( true, false, 3, '', array( 'Onboarding', 'Project', 'Graduate' ), 2 ) );
+$GLOBALS['fields']['Example mentoring']['required'] = true;
+$must_row                                           = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
+ck( 'marked required, the same row is owed, and its group is a step', array( $must_row['names'] ?? null, $must_row['current'] ?? null, $must_row['next'] ?? null ), array( array( 'Onboarding', 'Project', 'Wrap-up', 'Graduate' ), 2, 'Example tick row' ) );
+$GLOBALS['fields']['Example mentoring']    = array( 'type' => 'checkbox', 'label' => 'Example mentoring', 'group' => 'project' );
+$GLOBALS['fields']['Example closing post'] = $wrapup_field;
 // And a required tick box left empty holds its step, on the student's card and in the mentor's table, until it is ticked.
 $GLOBALS['fields']['Example agreement'] = array( 'type' => 'checkbox', 'label' => 'Example agreement', 'required' => true, 'group' => 'project' );
 $held_head                               = head_of( page( 30, false ) );
 $held_step                               = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
 $GLOBALS['answers']['Example agreement'] = true;
 $free_step                               = WPCPM_Students_Dashboard::step_of( new WP_User( 30 ), 'In Sensei' );
-ck( 'a required tick box left empty holds its step and names itself; ticked, the step moves on',
-	array( has( $held_head, 'Step 4 of 4' ), has( $held_head, 'Next: Example agreement' ), ( $held_step['current'] ?? null ) < ( $free_step['current'] ?? null ), $free_step['current'] ?? null ),
+ck( 'a required tick box left empty holds its step, and its row is named; ticked, the step moves on',
+	array( has( $held_head, 'Step 4 of 4' ), has( $held_head, 'Next: Example practical' ), ( $held_step['current'] ?? null ) < ( $free_step['current'] ?? null ), $free_step['current'] ?? null ),
 	array( false, true, true, 3 ) );
 unset( $GLOBALS['fields']['Example agreement'], $GLOBALS['answers']['Example agreement'] );
 $GLOBALS['fields']['Alumni program: personal email'] = array( 'type' => 'email', 'label' => 'Example alumni email', 'group' => 'project' );
@@ -733,6 +769,7 @@ ck( 'the alumni email left empty never holds a step back, on the student\'s card
 unset( $GLOBALS['fields']['Alumni program: personal email'] );
 unset( $GLOBALS['fields']['Example mentoring'] );
 // The owner, 30 December 2026: courses the form calls optional, or one of several, hold no step back.
+$GLOBALS['fields']['Example site']['lead'] = 'Example first steps';
 $kept_fields       = $GLOBALS['fields'];
 $kept_answers      = $GLOBALS['answers'];
 $GLOBALS['fields'] = array(
@@ -775,18 +812,17 @@ ck( 'two rows under one heading each need an answer; an optional question\'s ans
 		$row_of( array( 'first' => array( 'required' => true ), 'answers' => array( 'Example first B' => '80', 'Example again B' => '75' ) ) ),
 	),
 	array( array( '6 of 7', 0 ), array( '7 of 7', 3 ), array( '7 of 7', 3 ), array( '6 of 7', 0 ) ) );
-// A picture in such a row is not read here, as no picture question is: the row counts by its other questions, and is left
-// out only while nothing but the picture could be its answer. What the program fills in counts as the form counts it.
+// A picture in such a row is an answer like any other, and one the program fills in is not the student's, as in the form.
 $again   = array( 'Example again B' => '75' );
 $picture = array( 'type' => 'image' );
-ck( 'a row with a picture counts by its other questions; one the program fills in has its answer',
+ck( 'a row whose other answer could be a picture waits for either; one the program fills in holds nothing back',
 	array(
 		$row_of( array( 'second' => $picture, 'answers' => array( 'Example first A' => '80' ) + $again ) ),
 		$row_of( array( 'second' => $picture, 'answers' => $again ) ),
 		$row_of( array( 'first' => array( 'required' => true ), 'second' => $picture, 'answers' => $again ) ),
 		$row_of( array( 'second' => array( 'read_only' => true, 'required' => true ), 'answers' => array( 'Example first A' => '80', 'Example first B' => '60' ) + $again ) ),
 	),
-	array( array( '7 of 7', 3 ), array( '6 of 6', 3 ), array( '6 of 7', 0 ), array( '7 of 7', 3 ) ) );
+	array( array( '7 of 7', 3 ), array( '6 of 7', 0 ), array( '6 of 7', 0 ), array( '7 of 7', 3 ) ) );
 $GLOBALS['fields']  = $kept_fields;
 $GLOBALS['answers'] = $kept_answers;
 $GLOBALS['answers']            = array();
@@ -881,7 +917,7 @@ $html = page( 30, false );
 ck( 'the questions count uses the form record while the hours action uses the program row record', array( has( figures_of( $html ), '1<small> / 2</small>' ), has( head_of( $html ), '>Log hours</a>' ), in_array( 'recExample0000031', $GLOBALS['value_reads'], true ) ), array( true, true, true ) );
 $GLOBALS['answers_by_record']['recExample0000031'] = new WP_Error();
 $html = page( 30, false );
-ck( 'an unreadable report suppresses its figure while a readable hours box keeps its link', array( has( figures_of( $html ), 'questions answered in the report form' ), has( head_of( $html ), '>Log hours</a>' ) ), array( false, true ) );
+ck( 'an unreadable report suppresses its figure while a readable hours box keeps its link', array( has( figures_of( $html ), 'in the report form' ), has( head_of( $html ), '>Log hours</a>' ) ), array( false, true ) );
 $GLOBALS['answers_by_record']['recExample0000031'] = array( 'Example project' => 'https://example.test/project/' );
 unset( $GLOBALS['program']['record_id'] );
 $html = page( 30, false );
@@ -914,6 +950,16 @@ for ( $i = 1; $i <= 4; ++$i ) {
 	$GLOBALS['next_calls'][] = $call;
 	$GLOBALS['call_facts'][ $call->ID ] = $call;
 }
+
+echo "\n=== The next call names its clock (Find it faster, 1 January 2027) ===\n";
+$said_for = static function ( $html ) { preg_match_all( '#<p class="wpcpm-ui-intro">(Times of [^<]*)</p>#', group_of( $html, 'known' ), $m ); return $m[1]; };
+ck( 'the clock is said once, over the rows of Good to know, for the student\'s own account', array( $said_for( page( 30, false ) ), strpos( group_of( page( 30, false ), 'known' ), 'Times of' ) < strpos( group_of( page( 30, false ), 'known' ), 'Next call' ) ), array( array( 'Times of 30, for own.' ), true ) );
+ck( 'an Administrator reads that it is the student\'s', $said_for( page( 1, true, array( 'wpcpm_student_view' => '30' ) ) ), array( 'Times of 30, for student.' ) );
+$kept_next             = $GLOBALS['next_calls'];
+$GLOBALS['next_calls'] = array();
+ck( 'without a call there is no clock to name', has( page( 30, false ), 'Times of' ), false );
+$GLOBALS['next_calls'] = $kept_next;
+
 $GLOBALS['feedback_forms'] = array(
 	array( 'key' => 'example-first', 'title' => 'Example first feedback' ),
 	array( 'key' => 'example-second', 'title' => 'Example second feedback' ),

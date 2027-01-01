@@ -168,6 +168,8 @@ class WPCPM_Students_Sync {
 	public static function get_mentor( $id ) { return array(); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }
 	public static function is_published( $id ) { return true; }
 }

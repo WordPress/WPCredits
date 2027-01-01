@@ -254,14 +254,43 @@ final class WPCPM_Cohort_Timeline_View {
 	}
 
 	/**
-	 * Month by month: the month table.
+	 * Month by month: the month table. Over it, while a month's numbers do not add up to the next month's, why they do not.
 	 *
 	 * @param array $report The report.
 	 */
 	private static function render_months( array $report ) {
 		echo '<section class="wpcpm-timeline-view__section" aria-labelledby="wpcpm-timeline-table-title">' . WPCPM_UI::heading( __( 'Month by month', 'wpcredits-program-manager' ), 'h3', 'wpcpm-timeline-table-title' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+
+		if ( ! self::adds_up( $report['months'] ) ) {
+			echo WPCPM_UI::intro( __( 'Finishing counts neither registrations in review nor students already past their end date, so one month does not always add up to the next.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+
 		self::render_table_parts( $report );
 		echo '</section>';
+	}
+
+	/**
+	 * Whether each month, less those finishing and with those starting in the next, gives the next month's number. It does
+	 * but for the two kinds `WPCPM_Cohort_Timeline::compute()` leaves out of Finishing: a registration in review that ends,
+	 * and a student past the end date, who is counted in the first month alone.
+	 *
+	 * @param array[] $months The report's months, in order.
+	 * @return bool
+	 */
+	private static function adds_up( array $months ): bool {
+		$left = null;
+
+		foreach ( $months as $month ) {
+			$starting = (int) $month['starts']['confirmed'] + (int) $month['starts']['review'];
+
+			if ( null !== $left && $left + $starting !== (int) $month['total'] ) {
+				return false;
+			}
+
+			$left = (int) $month['total'] - (int) $month['ending'];
+		}
+
+		return true;
 	}
 
 	/**
@@ -856,6 +885,9 @@ final class WPCPM_Cohort_Timeline_View {
 			),
 			WPCPM_Settings_View::link( 'mentors-on-program', __( 'Change students per mentor', 'wpcredits-program-manager' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		);
+
+		// WPCPM_Mentor_Engagement's count of the active ones, which All mentors does not share.
+		printf( '<li>%s</li>', esc_html__( 'Administrators who also mentor, and mentors with no account yet, are not among the active mentors.', 'wpcredits-program-manager' ) );
 
 		printf(
 			'<li>%s</li>',

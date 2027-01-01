@@ -207,7 +207,8 @@ ck( 'no word of an edited text is on the list', has( $list, 'PRIVATE-MARKER' ) |
 
 foreach ( array( 'example.test/private', 'and no link to set a password' ) as $words ) {
 	$found = page( array( 'wpcpm_emails_find' => $words ) );
-	ck( "and a search for \"$words\" finds nothing, and says only what was typed", array( folds_of( $found ), has( words_of( $found ), '0 emails match.' ), has( words_of( $found ), 'No email matches.' ), substr_count( $found, $words ) ), array( array(), true, true, 3 ) );
+	ck( "a search for \"$words\" with no result says that it looked in the whole list", has( words_of( $found ), 'No email matches. Searched for "' . $words . '" in the whole list.' ), true );
+	ck( "and a search for \"$words\" finds nothing, and says only what was typed", array( folds_of( $found ), has( words_of( $found ), '0 emails match.' ), has( words_of( $found ), 'No email matches.' ), substr_count( $found, $words ) ), array( array(), true, true, 4 ) );
 }
 
 ck( 'nor is a word that only an original body holds found', folds_of( page( array( 'wpcpm_emails_find' => 'replaces the link in the ones before it' ) ) ), array() );

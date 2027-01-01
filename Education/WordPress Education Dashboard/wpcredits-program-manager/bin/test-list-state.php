@@ -51,6 +51,12 @@ function update_user_meta( $user_id, $key, $value ) {
 
 function __( $s, $d = null ) { return $s; }
 function number_format_i18n( $n ) { return number_format( $n ); }
+function wp_unslash( $v ) { return is_array( $v ) ? array_map( 'wp_unslash', $v ) : stripslashes( (string) $v ); }
+function wp_slash( $v ) { return is_array( $v ) ? array_map( 'wp_slash', $v ) : addslashes( (string) $v ); }
+function sanitize_text_field( $s ) { return trim( (string) preg_replace( '/\s+/', ' ', strip_tags( (string) $s ) ) ); }
+function wp_parse_url( $url, $part = -1 ) { return parse_url( $url, $part ); }
+function wp_parse_str( $query, &$out ) { parse_str( (string) $query, $out ); }
+function wp_get_referer() { return $GLOBALS['referer'] ?? false; }
 
 require_once __DIR__ . '/stubs/add-query-arg.php';
 
@@ -270,6 +276,19 @@ $more = method_exists( 'WPCPM_List_State', 'address' ) ? add_query_arg( 'wpcpm_m
 parse_str( (string) parse_url( $more, PHP_URL_QUERY ), $later );
 ck( 'and still does when one more argument is added after them', array( $later['wpcpm_mentors_country'] ?? null, $later['wpcpm_mentors_find'] ?? null, $later['wpcpm_mentors_rows'] ?? null ), array( 'Trinidad & Tobago', 'R&D + C#', '20' ) );
 ck( 'nothing to add: the address as it was', method_exists( 'WPCPM_List_State', 'address' ) ? array( WPCPM_List_State::address( $base, array() ), WPCPM_List_State::address( $base, array( 'wpcpm_mentors_find' => '' ) ) ) : null, array( $base, $base ) );
+
+// ------------------------------------------------------------------ a page opened from the list
+echo "--- a page opened from the list\n";
+$asked = array( 'wpcpm_view' => 'mentors', 'wpcpm_mentor' => 'KEY', 'wpcpm_mentors_find' => ' R&D <b>x</b> ', 'wpcpm_mentors_page' => '2', 'wpcpm_mentors_show' => '', 'wpcpm_mentors_language' => array( 'x' ), 'wpcpm_mentorsx_find' => 'no', 'wpcpm_students_find' => 'no' );
+$kept  = method_exists( 'WPCPM_List_State', 'carried' ) ? WPCPM_List_State::carried( 'wpcpm_mentors', $asked ) : null;
+ck( 'the list\'s own choices and nothing else, each cleaned; a list and an empty one are left out', $kept, array( 'wpcpm_mentors_find' => 'R&D x', 'wpcpm_mentors_page' => '2' ) );
+$_GET = array( 'wpcpm_mentors_sort' => 'since' );
+ck( 'with none handed over the request\'s own are read', method_exists( 'WPCPM_List_State', 'carried' ) ? WPCPM_List_State::carried( 'wpcpm_mentors' ) : null, array( 'wpcpm_mentors_sort' => 'since' ) );
+$_GET = array();
+$GLOBALS['referer'] = $made . '&wpcpm_mentor=KEY';
+ck( 'after a press the choices come from the page it was made on, by name', method_exists( 'WPCPM_List_State', 'pressed_on' ) ? WPCPM_List_State::carried( 'wpcpm_mentors', WPCPM_List_State::pressed_on() ) : null, array( 'wpcpm_mentors_find' => 'R&D + C#', 'wpcpm_mentors_country' => 'Trinidad & Tobago', 'wpcpm_mentors_lang' => "\u{0141}\u{00F3}d\u{017A} = 100%", 'wpcpm_mentors_page' => '2' ) );
+$GLOBALS['referer'] = false;
+ck( 'and a browser that names no page brings none', method_exists( 'WPCPM_List_State', 'pressed_on' ) ? WPCPM_List_State::pressed_on() : null, array() );
 
 // ------------------------------------------------------------------ the links that select rows
 echo "--- the links that select rows\n";

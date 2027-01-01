@@ -7,11 +7,11 @@ How you get in depends on who invited you:
 - The program: open the link in the email within a day and set your password. If the link has stopped working, press **Lost your password?** on the login page.
 - A colleague: open the link in the email within 14 days and press **Accept invitation**. If you are new to the site, a second email lets you set your password.
 
-A **Representative** can add and change things. A **Tutor** can only read.
+A **Representative** can add and change things. A **Tutor** can only read. The figures on **Overview** are for the whole institution: a tutor presses **See your own students** for theirs.
 
 | Menu | What you do there |
 |---|---|
-| **Overview** | Start here. It shows what waits, and your contact at the program |
+| **Overview** | Start here. It shows your figures, what waits, and your contact at the program. Press a figure to see its students |
 | **Students** | See your students and open a page for each one |
 | **Enroll students** | Add one student or a list |
 | **Semester reports** | Read the reports the program makes for you |

@@ -544,15 +544,15 @@ final class WPCPM_Enrollments {
 	private static function made_message( $source ): string {
 		switch ( $source ) {
 			case 'registration':
-				return __( 'Made from a registration.', 'wpcredits-program-manager' );
+				return __( 'The enrollment was made from a registration.', 'wpcredits-program-manager' );
 			case 'import':
-				return __( 'Made by a school\'s import.', 'wpcredits-program-manager' );
+				return __( 'The enrollment was made by a school\'s import.', 'wpcredits-program-manager' );
 			case 'switch':
-				return __( 'Made at the move, from a registration.', 'wpcredits-program-manager' );
+				return __( 'The enrollment was made at the move, from a registration.', 'wpcredits-program-manager' );
 			case 'administrator':
-				return __( 'Made by an Administrator.', 'wpcredits-program-manager' );
+				return __( 'The enrollment was made by an Administrator.', 'wpcredits-program-manager' );
 			default:
-				return __( 'Made on the site.', 'wpcredits-program-manager' );
+				return __( 'The enrollment was made on the site.', 'wpcredits-program-manager' );
 		}
 	}
 
@@ -3617,7 +3617,8 @@ final class WPCPM_Enrollments {
 	 * A history row's sentence as it is drawn. A row about a change of an enrollment's mentor or its track stores both
 	 * by key (so no row holds a mentor's name): its sentence is built again from its data, the same sentences,
 	 * each mentor named by the record that holds the key now, and a key no record holds printed as the key; the track
-	 * named as the site names it now. Every other row answers its stored message.
+	 * named as the site names it now. A row about the making of an enrollment is told by where it came from, so an older
+	 * one, stored in shorter words, names what was made too. Every other row answers its stored message.
 	 *
 	 * @param array $entry A row as `WPCPM_Institution_Audit::entries_for_enrollment()` answers it.
 	 * @return string
@@ -3625,6 +3626,10 @@ final class WPCPM_Enrollments {
 	public static function history_sentence( array $entry ): string {
 		$message = self::old_records_words( isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? (string) $entry['message'] : '' );
 		$data    = isset( $entry['data'] ) && is_array( $entry['data'] ) ? $entry['data'] : array();
+
+		if ( isset( $entry['kind'], $data['made'] ) && WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED === $entry['kind'] ) {
+			return self::made_message( $data['made'] );
+		}
 
 		if ( ! isset( $entry['kind'] ) || WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED !== $entry['kind'] || ( ! self::has_both( $data['mentor'] ?? null ) && ! self::has_both( $data['track'] ?? null ) ) ) {
 			return $message;

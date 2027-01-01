@@ -428,9 +428,29 @@ if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
 		),
 		array( 'done', 'done', 'done' ) );
 	ck( 'a ticked box does not answer the questions beside it', WPCPM_Student_Report_Form::proof_state( $box_run, $state_fields, array( 'Mentor later' => '1' ), array() ), 'todo' );
-	ck( 'a run of tick boxes alone reads done once one is ticked',
-		array( WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '' ), array() ), WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '1' ), array() ) ),
-		array( 'todo', 'done' ) );
+	// The review of 1 January 2027: a row of tick boxes alone was to do until one was ticked, so a student who left them
+	// empty, which is an answer too, never saw the form full and never reached Graduate.
+	$state_fields['Speak later'] = array( 'type' => 'checkbox' );
+	$two_boxes                   = array( 'Mentor later', 'Speak later' );
+	ck( 'a row of tick boxes that may stay unticked is optional until one is ticked, and then done',
+		array(
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => '1' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( $two_boxes, $state_fields, array(), array() ),
+			WPCPM_Student_Report_Form::proof_state( $two_boxes, $state_fields, array( 'Speak later' => '1' ), array() ),
+		),
+		array( 'optional', 'done', 'optional', 'done' ) );
+	$asks_one                                = $state_fields;
+	$asks_one['Mentor later']['one_answer']  = true;
+	$asks_one['Filled box']                  = array( 'type' => 'checkbox', 'read_only' => true );
+	ck( 'under a heading that says one answer is enough one of them is still asked for, and a box the program ticks is not the student\'s to leave out',
+		array(
+			WPCPM_Student_Report_Form::proof_state( $two_boxes, $asks_one, array(), array() ),
+			WPCPM_Student_Report_Form::proof_state( $two_boxes, $asks_one, array( 'Speak later' => '1' ), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Filled box' ), $asks_one, array(), array() ),
+			WPCPM_Student_Report_Form::proof_state( array( 'Filled box' ), $asks_one, array( 'Filled box' => true ), array() ),
+		),
+		array( 'todo', 'done', 'todo', 'done' ) );
 	// The outside review of the departments build: the rule above also let a REQUIRED tick box left empty read as done, and a
 	// stored "0" count as a tick. A tick box the form marks required is owed like any question, and a tick box that
 	// is judged is done only when the form would draw it ticked.
@@ -460,7 +480,7 @@ if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
 			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => true ), array() ),
 			WPCPM_Student_Report_Form::proof_state( array( 'Mentor later' ), $state_fields, array( 'Mentor later' => 'Yes' ), array() ),
 		),
-		array( 'todo', 'todo', 'todo', 'done', 'done' ) );
+		array( 'optional', 'optional', 'optional', 'done', 'done' ) );
 	// The owner, 30 December 2026: a course the form calls optional, or one of several, does not hold the student back.
 	$course_fields = array(
 		'Course A' => array( 'type' => 'number', 'group' => 'onboarding', 'lead' => 'Complete one of the following courses', 'one_answer' => true ),
@@ -710,7 +730,83 @@ preg_match_all( '/<details class="(wpcpm-proof\b[^"]*)"[^>]*>.*?<span class="(wp
 ck( 'a run of program-filled questions reads View and is not next; the next row is the first the student can answer',
 	array_map( static function ( $r ) { return array( $r[1], $r[3] ); }, $rows ),
 	array( array( 'wpcpm-proof wpcpm-proof--todo', 'View' ), array( 'wpcpm-proof wpcpm-proof--todo wpcpm-proof--next', 'Answer' ) ) );
+// The site review of 31 December 2026: the certificate's row stood as to do and kept the count short.
+ck( 'the row the program fills in says so, and is in no count: one row is the student\'s here',
+	array( false !== strpos( $program_only, '</span> the program fills this in</span>' ), substr_count( $program_only, '> to do<' ), false !== strpos( $program_only, '>0 of 1 done<' ) ), array( true, 0, true ) );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$program_parts = render_report( $student, $program, true );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array() );
+ck( 'on the shared parts the words stand in a tag of no color',
+	false !== strpos( $program_parts, '<span class="wpcpm-status">the program fills this in</span>' ), true );
+keep_case( 'Student report proofs, a row the program fills in', $program_parts );
+
+echo "\n=== A row of tick boxes that may stay unticked ===\n";
+$box_form = static function ( array $more ) use ( $standin_fields, $student, $program ): array {
+	$GLOBALS['active_fields'] = array(
+		'Profile URL' => $standin_fields['Profile URL'],
+		'Box One'     => array( 'label' => 'Example box one', 'lead' => 'Example later', 'type' => 'checkbox', 'group' => 'wrapup' ) + $more,
+		'Box Two'     => array( 'label' => 'Example box two', 'type' => 'checkbox', 'group' => 'wrapup' ),
+	);
+	WPCPM_UI::set_live( array( 'report-cards' ) );
+	WPCPM_UI::enter( 'report-cards' );
+	$html = render_report( $student, $program, true );
+	WPCPM_UI::leave();
+	WPCPM_UI::set_live( array() );
+	preg_match_all( '#<span class="wpcpm-status[^"]*">(?:<svg.*?</svg>)?([^<]*)</span>#s', $html, $m );
+	return array( $m[1], preg_match( '/(\d+ of \d+ done)/', $html, $c ) ? $c[1] : '', $html );
+};
+$free_boxes = $box_form( array() );
+ck( 'left empty it reads optional, is not next and keeps no count short', array_slice( $free_boxes, 0, 2 ), array( array( 'done', 'optional' ), '1 of 1 done' ) );
+ck( 'with a box the track marks required it is owed: next, and in the count', array_slice( $box_form( array( 'required' => true ) ), 0, 2 ), array( array( 'done', 'next' ), '1 of 2 done' ) );
+keep_case( 'Student report proofs, a row of tick boxes that may stay unticked', $free_boxes[2] );
 $GLOBALS['active_fields'] = $standin_fields;
+
+echo "\n=== A row has an address of its own ===\n";
+$row_ids = static function ( string $html ): array { preg_match_all( '/ id="(wpcpm-report-row-[^"]+)"/', $html, $m ); return $m[1]; };
+$want_ids = array_map( static function ( $first ) { return 'wpcpm-report-row-' . WPCPM_Student_Report_Form::key( $first ); }, array( 'Profile URL', 'Slack Handle', 'Grade One', 'Optional Grade', 'Site Shot', 'Closing Post' ) );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$parts_rows = render_report( $student, $program, true );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array() );
+ck( 'each row carries its address, in both drawings, so a link can open it', array( $row_ids( render_report( $student, $program, true ) ), $row_ids( $parts_rows ) ), array( $want_ids, $want_ids ) );
+$read = WPCPM_Student_Report_Form::rows( $standin_fields, $stored_values, array( 'Site Shot' => 501 ) );
+ck( 'rows() answers what the form draws: the same rows, in order, the same states, and the same one next',
+	array( array_column( $read, 'id' ), array_column( $read, 'state' ), WPCPM_Student_Report_Form::next_row( $read )['title'] ),
+	array( $want_ids, array( 'done', 'done', 'todo', 'todo', 'done', 'todo' ), 'Course grades' ) );
+ck( 'a picture the record counts is given without its address being asked for', WPCPM_Student_Report_Form::rows( $standin_fields, $stored_values, array( 'Site Shot' => 999 ), array( 'Site Shot' => 1 ) )[4]['state'], 'done' );
+
+echo "\n=== Save my report from inside a row ===\n";
+// The one button stood under the last row, out of reach of a row opened at the top ("Find it faster", 1 January 2027).
+$saves_of = static function ( string $html ): array {
+	$out = array();
+	foreach ( array_slice( explode( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"', $html ), 1 ) as $row ) {
+		$out[] = substr_count( strstr( $row, '</details>', true ), '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Save my report</button>' );
+	}
+	return $out;
+};
+ck( 'each row has the button, and the form keeps its own under the last one', array( $saves_of( $parts_rows ), substr_count( $parts_rows, '<button type="submit" class="wpcpm-btn">Save my report</button>' ) ), array( array_fill( 0, 6, 1 ), 1 ) );
+ck( 'not the row the program fills in', $saves_of( $program_parts ), array( 0, 1 ) );
+ck( 'on a phone the buttons that save are 44px high to press', 1 === preg_match( '/@container wpcpm-main \( max-width: 760px \) \{(?:(?!@container).)*\.wpcpm-student--report \.wpcpm-ui-actions > \.wpcpm-btn \{ min-height: 44px; \}/s', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ), true );
+$GLOBALS['uid'] = 99;
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$read_rows = render_report( $student, $program, true );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array() );
+$GLOBALS['uid'] = 41;
+ck( 'nor any row for a reader who may not save', array( $saves_of( $read_rows ), substr_count( $read_rows, 'Save my report' ) ), array( array_fill( 0, 6, 0 ), 0 ) );
+ck( 'the form carries the question asked before its typing is left behind, and a reader\'s page does not',
+	array( substr_count( $parts_rows, ' data-wpcpm-leave="You have answers here that are not saved. Leave without saving them?">' ), substr_count( $read_rows, 'data-wpcpm-leave' ) ), array( 1, 0 ) );
+
+echo "\n=== Nothing comes next once the program is over ===\n";
+ck( 'with the program going on one row is next', substr_count( render_report( $student, $program, true ), 'wpcpm-proof--next' ), 1 );
+eval( 'class WPCPM_Students_Dashboard { public static function over( array $program ): bool { return "Graduate" === $program["program"]; } }' );
+$after = render_report( $student, array( 'program' => 'Graduate' ) + $program, true );
+ck( 'a graduate\'s rows say what is done and what is not, and none of them is next', array( substr_count( $after, 'wpcpm-proof--next' ), substr_count( $after, '</span> next<' ), false !== strpos( $after, '3 of 6 done' ) ), array( 0, 0, true ) );
+ck( 'the same class leaves a student in the program with their next row', substr_count( render_report( $student, $program, true ), 'wpcpm-proof--next' ), 1 );
 
 echo "\n=== Long title layout case ===\n";
 $GLOBALS['uid']           = 41;

@@ -698,8 +698,10 @@ $rf_unsaid = static function ( callable $draw ) {
 	WPCPM_Tracks::flush();
 	return $html;
 };
+// Each row has an address of its own since "Find it faster" (1 January 2027); the drawings are otherwise the ones they were.
+$rf_no_ids = static function ( string $html ): string { return (string) preg_replace( '/ id="wpcpm-report-row-[^"]+"/', '', $html ); };
 $rf_view_legacy = $rf_view_draw();
-ck( 'Report form view legacy bytes match base', md5( $rf_unsaid( $rf_view_draw ) ), '313b31e748a0d39fc90a1e29c379a8ff' );
+ck( 'Report form view legacy bytes match base', md5( $rf_no_ids( $rf_unsaid( $rf_view_draw ) ) ), '313b31e748a0d39fc90a1e29c379a8ff' );
 $rf_report_legacy = body( false, true );
 ck( 'report form legacy bytes match base', md5( $rf_report_legacy ), 'b0408a864953f2e9fa978d16e76e359c' );
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
@@ -775,7 +777,7 @@ $rf_proof_draw = static function ( $read = false ) use ( $sid ) {
 };
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 $rf_proof_legacy = $rf_proof_draw();
-ck( 'proof report legacy bytes match base', md5( $rf_unsaid( $rf_proof_draw ) ), 'f44f7d41a3aaf9c9bd156fd3b621d8fd' );
+ck( 'proof report legacy bytes match base', md5( $rf_no_ids( $rf_unsaid( $rf_proof_draw ) ) ), 'f44f7d41a3aaf9c9bd156fd3b621d8fd' );
 ck( 'and what a track says about its questions changes the state of the optional courses\' row and the count, nothing else',
 	(string) preg_replace( '/\d+ of \d+ done/', 'N of N done', $rf_unsaid( $rf_proof_draw ) ),
 	(string) preg_replace( '/\d+ of \d+ done/', 'N of N done', str_replace( '</span> optional</span>', '</span> to do</span>', $rf_proof_legacy ) ) );
@@ -976,7 +978,7 @@ ck(
 	array(
 		array_map(
 			static function ( $tag ) {
-				return false !== strpos( $tag, ' open>' );
+				return false !== strpos( $tag, ' open ' );
 			},
 			$rf_typing_rows[0]
 		),
@@ -1682,9 +1684,10 @@ $consent = function ( array $extra ) {
 	return ob_get_clean();
 };
 
-ck( 'a checkbox marked Required says so in its label, after the words, as every other control does',
-	array( substr_count( $consent( array( 'required' => true ) ), 'I agree to the terms <span class="wpcpm-field__required">Required</span></label>' ), substr_count( $consent( array() ), 'wpcpm-field__required' ) ),
-	array( 1, 0 ) );
+$consent_says = static function ( $html ) { return preg_match( '#I agree to the terms(?: <span class="wpcpm-field__required">([^<]*)</span>)?</label>#', $html, $m ) ? ( $m[1] ?? '' ) : null; };
+ck( 'a checkbox marked Required says so in its label, after the words, as every other control does; one that is not, in a row of its own, says Optional there, as its row does on the student\'s page',
+	array( $consent_says( $consent( array( 'required' => true ) ) ), $consent_says( $consent( array() ) ) ),
+	array( 'Required', 'Optional' ) );
 
 echo "\n=== Paired fields stay together ===\n";
 

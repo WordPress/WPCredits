@@ -243,7 +243,7 @@ function wp_register_script( $h, $src = '', $deps = array(), $ver = false, $foot
 function wp_enqueue_script( $h = '' ) {}
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function home_url( $p = '/' ) { return 'https://example.test' . $p; }
-function add_query_arg( $args, $url_or_value, $url = null ) { if ( ! is_array( $args ) ) { $args = array( $args => $url_or_value ); } else { $url = $url_or_value; } return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $args ); }
+require_once __DIR__ . '/add-query-arg.php';
 function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
 function wp_safe_redirect( $to ) { throw new Exception( 'redirect:' . $to ); }
 function wp_die( $m = '', $c = 0 ) { throw new Exception( 'wp_die:' . $m ); }

@@ -61,9 +61,11 @@ echo "== Preview: the rows of the student's own page, for a student who has answ
 
 /** The rows of the Report form in some markup, with the count over them, byte for byte. */
 function rows_of( $html ) { return element( $html, '<div class="wpcpm-proofs__head">' ) . element( $html, '<div class="wpcpm-proofs">' ); }
+/** The student's rows without the Save inside each, which Preview has none of: nothing typed there is kept. */
+function unsaved( $html ) { return preg_replace( '#<div class="wpcpm-ui-actions[^>]*>\s*<button[^>]*>\s*Save my report\s*</button>\s*</div>#', '', $html ); }
 /** Each row's title, its part of the form and its state, as they read; and whether it is open. */
 function row_words( $html ) {
-	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"( open)?>.*?fold__title">(.*?)</span>.*?fold__second">(.*?)</span>.*?<span class="wpcpm-status[^>]*>(.*?)</span>#s', (string) $html, $found, PREG_SET_ORDER );
+	preg_match_all( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"(?: id="[^"]*")?( open)?>.*?fold__title">(.*?)</span>.*?fold__second">(.*?)</span>.*?<span class="wpcpm-status[^>]*>(.*?)</span>#s', (string) $html, $found, PREG_SET_ORDER );
 	return array_map( static function ( $row ) { return implode( ' | ', array_map( 'plain', array( $row[2], $row[3], $row[4] ) ) ) . ( '' === $row[1] ? '' : ' | open' ); }, $found );
 }
 /** What Preview says of the copy it draws, with the links of that line. */
@@ -75,13 +77,13 @@ $keys         = array( '150h' => '150h', '50h' => '50h', 'dev' => 'dev', 'design
 $theirs       = array();
 $ours         = array();
 foreach ( $ids as $key => $id ) {
-	$theirs[ $key ] = rows_of( students_page( $keys[ $key ] ) );
+	$theirs[ $key ] = unsaved( rows_of( students_page( $keys[ $key ] ) ) );
 	$ours[ $key ]   = rows_of( open( page_of( $id, 'preview' ) ) );
 }
 ck( 'the student\'s own page has rows for each of the six tracks: the four original ones, one with every property and one with a question of each kind', array_map( static function ( $html ) { return count( row_words( $html ) ); }, $theirs ), array( '150h' => 12, '50h' => 8, 'dev' => 11, 'design' => 20, 'every' => 12, 'kinds' => 10 ) );
 ck( 'and Preview draws the same rows, byte for byte: their titles, their states, the count, and every question under them', array_map( 'md5', $ours ), array_map( 'md5', $theirs ) );
 ck( 'every row is closed, the first one the student owes says NEXT, the others TO DO, and one that may stay empty OPTIONAL', array( row_words( $ours['50h'] )[0], row_words( $ours['50h'] )[1], preg_grep( '/\| open$/', array_merge( ...array_values( array_map( 'row_words', $ours ) ) ) ), array_values( preg_grep( '/optional$/', row_words( $ours['150h'] ) ) ) ), array( 'Your WordPress.org profile | Onboarding | next', 'Your Slack name | Onboarding | to do', array(), array( 'Optional courses | Onboarding | optional' ) ) );
-ck( 'the count starts at none, and leaves out the row that may stay empty', array_map( static function ( $html ) { return plain( element( $html, '<p class="wpcpm-proofs__count">' ) ); }, $ours ), array( '150h' => '0 of 11 done', '50h' => '0 of 8 done', 'dev' => '0 of 10 done', 'design' => '0 of 19 done', 'every' => '0 of 11 done', 'kinds' => '0 of 10 done' ) );
+ck( 'the count starts at none, and leaves out the rows that may stay empty, a tick box in a row of its own among them, and the one the program fills in', array_map( static function ( $html ) { return plain( element( $html, '<p class="wpcpm-proofs__count">' ) ); }, $ours ), array( '150h' => '0 of 11 done', '50h' => '0 of 8 done', 'dev' => '0 of 10 done', 'design' => '0 of 19 done', 'every' => '0 of 10 done', 'kinds' => '0 of 9 done' ) );
 
 $html = open( page_of( $ids['every'], 'preview' ) );
 $text = plain( $html );
@@ -134,7 +136,7 @@ ck( 'one with a change students would see has both: The draft, which is open, an
 ck( 'the draft\'s page says so', $over( $live ), array( 'This is the draft, with changes that are not on the live site yet. Students on this track still have the form as it was last published. Go to Publish.', array( 'Publish' => page_of( $live, 'publish' ) ) ) );
 $now = open( $other );
 ck( 'each is drawn alone, with its own words', array( has( $first, 'Your name on Slack' ), has( $first, 'Your Slack name' ), has( $now, 'Your name on Slack' ), has( $now, 'Your Slack name' ) ), array( true, false, false, true ) );
-ck( 'what students see now is the student\'s page as it stands, and the draft what it would be', array( rows_of( $now ) === rows_of( students_page( 'dev' ) ), rows_of( $first ) === rows_of( students_page( 'dev', WPCPM_Track_Definition::compile_fields( WPCPM_Track_Store::get( $live ) ) ) ), rows_of( $first ) === rows_of( $now ) ), array( true, true, false ) );
+ck( 'what students see now is the student\'s page as it stands, and the draft what it would be', array( rows_of( $now ) === unsaved( rows_of( students_page( 'dev' ) ) ), rows_of( $first ) === unsaved( rows_of( students_page( 'dev', WPCPM_Track_Definition::compile_fields( WPCPM_Track_Store::get( $live ) ) ) ) ), rows_of( $first ) === rows_of( $now ) ), array( true, true, false ) );
 ck( 'and says that it is the live one', array( $over( $live, '&wpcpm_track_form=live' ), plain( element( $switch( $now ), '<a class="wpcpm-ui-filter__item wpcpm-ui-filter__item--current"' ) ) ), array( array( 'This is the form students on this track have now, as it was last published. The draft has changes that are not on the live site yet. Go to Publish.', array( 'Publish' => page_of( $live, 'publish' ) ) ), 'What students see now ' . count( $count ) ) );
 ck( 'asked for on a track with one form, or by another word, it draws the draft', array( $over( $draft, '&wpcpm_track_form=live' )[0], rows_of( open( page_of( $live, 'preview' ) . '&wpcpm_track_form=other' ) ) === rows_of( $first ) ), array( 'This is the draft. Students do not see it until the track is published. Go to Publish.', true ) );
 $html = open( page_of( $bare, 'preview' ) );

@@ -179,7 +179,10 @@ Reg::set_state( $two, 'already', array() );
 update_post_meta( $two, Reg::META_FIRST, $jan );
 update_post_meta( $two, Reg::META_SENT_ON, strtotime( '2026-12-11 10:00:00 UTC' ) );
 $again = rows_in( page() )[0];
-ck( 'a second form from one address is named by the first, and leads to its student', array( $again[0], $again[1], $again[3], $again[4] ), array( 'Example Jan jan@example.test', 'Example University', 'Registered already Now: Enrolled', 'Open the student Example Jan' ) );
+ck( 'a second form from one address is named by the first, and leads to its student', array( $again[0], $again[1], $again[3], $again[4] ), array( 'Example Jan jan@example.test', 'Example University', 'Registered already Now: Enrolled. Earlier registration', 'Open the student Example Jan' ) );
+$to_first = static function ( array $asked ) use ( $jan ) { return preg_match( '#<a href="([^"]*)">Earlier registration</a>#', page( $asked ), $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; };
+ck( 'Registered already links the earlier registration, from the list with the reader\'s search, and from its own page', array( $to_first( array( 'wpcpm_registrations_find' => 'jan' ) ), $to_first( array( 'wpcpm_registrations_one' => (string) $two ) ) ), array( HERE . '&wpcpm_registrations_one=' . $jan . '&wpcpm_registrations_find=jan', HERE . '&wpcpm_registrations_one=' . $jan ) );
+ck( 'no other registration has one', substr_count( page(), '>Earlier registration</a>' ), 1 );
 
 $mail = here();
 update_post_meta( $mail['ada'], Reg::META_SIGNALS, array( WPCPM_Student_Registration_Process::SIGNAL_MAIL_FAILED ) );
@@ -206,18 +209,37 @@ ck( 'by the address', names_in( $by( 'fay@example' ) ), array( 'Fay' ) );
 ck( 'one that is not there', array( names_in( $by( 'nobody' ) ), says( $by( 'nobody' ), 'No registration matches.' ) ), array( array(), true ) );
 $spam = $by( 'gus' );
 ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return page( array( 'wpcpm_registrations_show' => 'needs' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'student-registrations', 'wpcpm_registrations_show' => 'needs' ) );
-ck( 'one the site took for spam is pointed to, with the search kept', array( names_in( $spam ), says( $spam, '1 more matches under Spam' ), false !== strpos( $spam, esc_url( HERE . '&wpcpm_registrations_show=spam&wpcpm_registrations_find=gus' ) ) ), array( array(), true, true ) );
+ck( 'one the site took for spam is pointed to, with the search kept', array( names_in( $spam ), says( $spam, 'No registration matches. Searched for "gus" under All. Show 1 under Spam' ), false !== strpos( $spam, esc_url( HERE . '&wpcpm_registrations_show=spam&wpcpm_registrations_find=gus' ) ) ), array( array(), true, true ) );
 $fail = $by( 'ada', 'needs' );
-ck( 'a search in one set says what All holds', array( says( $fail, '1 more matches under All' ), false !== strpos( $fail, esc_url( HERE . '&wpcpm_registrations_find=ada' ) ) ), array( true, true ) );
+ck( 'a search with no result in one set says where it looked and what All holds, once', array( says( $fail, 'No registration matches. Searched for "ada" under Needs you. Show 1 under All' ) && ! says( $fail, 'more match' ), false !== strpos( $fail, esc_url( HERE . '&wpcpm_registrations_find=ada' ) ) ), array( true, true ) );
+ck( 'one that no set holds: that All holds none either', says( $by( 'nobody', 'needs' ), 'No registration matches. Searched for "nobody" under Needs you. None under All either.' ), true );
 ck( 'and nothing is said when there is nothing more', array( says( $by( 'ada' ), 'under Spam' ), says( page(), 'under Spam' ) ), array( false, false ) );
 $chosen = $by( 'ada' );
 ck( 'what was typed stays in the field, and one press takes it away', array( false !== strpos( $chosen, 'value="ada"' ), false !== strpos( $chosen, 'href="' . esc_url( HERE ) . '"' ) ), array( true, true ) );
 
+$since = static function ( $day, array $more = array() ) { return page( array( 'wpcpm_registrations_from' => $day ) + $more ); };
+$late  = $since( '2026-12-04' );
+$counts = static function ( $html ) { preg_match_all( '#<span class="wpcpm-ui-count">([^<]*)<#', $html, $m ); return $m[1]; };
+ck( 'Sent on or after keeps that day and the later ones, newest first', names_in( $late ), array( 'Ida', 'Hal', 'Fay', 'Eve', 'Dan' ) );
+ck( 'the list\'s own count follows it, the filter\'s counts stay those of the whole sets, as under a search', array( says( $late, '4 registrations and 1 of a test school' ), $counts( $late ), $counts( page() ) ), array( true, array( '7', '2', '1', '1', '1' ), array( '7', '2', '1', '1', '1' ) ) );
+ck( 'one field, which keeps the day, and the chip that says it, with the way to take it off', array( preg_match_all( '#<input[^>]* type="date"[^>]* name="wpcpm_registrations_from"[^>]* value="2026-12-04"|<input[^>]* name="wpcpm_registrations_from"[^>]* type="date"[^>]* value="2026-12-04"#', $late ), says( $late, 'Sent on or after: December 4, 2026' ), false !== strpos( $late, 'href="' . esc_url( HERE ) . '"' ) ), array( 1, true, true ) );
+ck( 'the sets, the headings, a registration\'s page and its way back, and a press keep it', array(
+	false !== strpos( $late, esc_url( HERE . '&wpcpm_registrations_show=needs&wpcpm_registrations_from=2026-12-04' ) ),
+	1 === preg_match( '#href="[^"]*wpcpm_registrations_from=2026-12-04[^"]*wpcpm_registrations_sort=student#', $late ),
+	false !== strpos( $late, esc_url( HERE . '&wpcpm_registrations_one=' . $ids['dan'] . '&wpcpm_registrations_from=2026-12-04' ) ),
+	false !== strpos( page( array( 'wpcpm_registrations_one' => (string) $ids['dan'], 'wpcpm_registrations_from' => '2026-12-04' ) ), 'href="' . esc_url( HERE . '&wpcpm_registrations_from=2026-12-04' ) . '"' ),
+	false !== strpos( $since( '2026-12-02', array( 'wpcpm_registrations_show' => 'needs' ) ), '[wpcpm_registrations_from]" value="2026-12-02"' ),
+), array( true, true, true, true, true ) );
+ck( 'with the search and the set, both stand', array( names_in( $since( '2026-12-04', array( 'wpcpm_registrations_find' => 'cid' ) ) ), says( $since( '2026-12-04', array( 'wpcpm_registrations_find' => 'cid', 'wpcpm_registrations_show' => 'needs' ) ), 'No registration matches. Searched for "cid" under Needs you, with Sent on or after: December 4, 2026. None under All either.' ) ), array( array(), true ) );
+ck( 'a later day than any: where it looked', says( $since( '2027-02-01' ), 'No registration matches. Looked under All, with Sent on or after: February 1, 2027.' ), true );
+ck( 'a value that is no day narrows nothing, and is not said as chosen', array( count( names_in( $since( '2026-02-31' ) ) ), count( names_in( $since( 'yesterday' ) ) ), says( $since( 'yesterday' ), 'Sent on or after:' ) ), array( 8, 8, false ) );
 $sorted = static function ( $sort, $dir ) { return names_in( page( array( 'wpcpm_registrations_sort' => $sort, 'wpcpm_registrations_dir' => $dir ) ) ); };
 ck( 'the order: by the student, by the institution, by the day', array( $sorted( 'student', 'asc' ), $sorted( 'institution', 'desc' )[0], $sorted( 'sent', 'asc' )[0] ), array( array( 'Ada', 'Bob', 'Cid', 'Dan', 'Eve', 'Fay', 'Hal', 'Ida' ), 'Ida', 'Ada' ) );
 
 foreach ( range( 1, 55 ) as $n ) { sent( 'More' . $n, 'written', '2026-11-01', array( 'record' => 'recSTUDENTROW0002' ) ); }
 $first = page();
+$many = $since( '2026-11-01' );
+ck( 'its pages follow it: none past the last row it leaves', array( count( rows_in( $since( '2026-12-04', array( 'wpcpm_registrations_page' => '4' ) ) ) ), false !== strpos( $many, 'wpcpm_registrations_from=2026-11-01&#038;wpcpm_registrations_page=2' ) ), array( 5, true ) );
 ck( 'more than one page: twenty rows and the way to the next', array( count( rows_in( $first ) ), false !== strpos( $first, 'wpcpm_registrations_page=2' ), count( rows_in( page( array( 'wpcpm_registrations_page' => '4' ) ) ) ) ), array( 20, true, 3 ) );
 
 echo "\n=== Nothing there ===\n";

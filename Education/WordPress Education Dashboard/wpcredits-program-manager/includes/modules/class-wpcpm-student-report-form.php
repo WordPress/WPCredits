@@ -538,7 +538,7 @@ class WPCPM_Student_Report_Form {
 	 * @param string $key        An enrollment key.
 	 * @return array<string, int>
 	 */
-	private static function file_counts( $student_id, $key ) {
+	public static function file_counts( $student_id, $key ) {
 		$files  = self::files_of( $student_id, $key );
 		$counts = array();
 
@@ -888,10 +888,12 @@ class WPCPM_Student_Report_Form {
 		// no nonce, no student ID and no submit path in markup nobody may submit.
 		if ( $can ) {
 			printf(
-				'<form class="wpcpm-report" method="post" action="%1$s"%3$s data-wpcpm-once data-wpcpm-busy="%2$s">',
+				'<form class="wpcpm-report" method="post" action="%1$s"%3$s data-wpcpm-once data-wpcpm-busy="%2$s"%4$s>',
 				esc_url( admin_url( 'admin-post.php' ) ),
 				esc_attr__( 'Saving…', 'wpcredits-program-manager' ),
-				$has_files ? ' enctype="multipart/form-data"' : ''
+				$has_files ? ' enctype="multipart/form-data"' : '',
+				// Typing the freeze refused is kept until it can be saved, so leaving the page does not lose it.
+				self::hours_parts() ? self::leave_attrs( array() !== $kept['values'] && ! $frozen ) : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped there.
 			);
 
 			wp_nonce_field( self::ACTION_SAVE . '_' . (int) $student->ID );
@@ -914,6 +916,7 @@ class WPCPM_Student_Report_Form {
 		// The proof list's states and count read the saved answers; the kept typing is drawn in the fields.
 		if ( $proofs ) {
 			$context['saved'] = $values;
+			$context['over']  = $earlier || ( class_exists( 'WPCPM_Students_Dashboard' ) && WPCPM_Students_Dashboard::over( $program ) );
 		}
 
 		$values              = self::with_kept( $fields, $values, $kept['values'] );
@@ -984,21 +987,33 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * The line over an earlier track opened on the card: which track it is and its state, that it is for reading, and
-	 * the link "Close", back to the card without the asked key, at the report form (its track's name for a screen
-	 * reader). Drawn as the card draws its notes and its small links.
+	 * What a form of the card carries for `assets/js/unsaved.js`: the question asked before typing in it is left behind, and
+	 * the mark of a form drawn from typing a refused save kept, which is not saved although nothing was typed since.
 	 *
-	 * @param WP_User $student The student whose card this is.
-	 * @param string  $key     The opened enrollment's key.
+	 * @param bool $kept Whether the form is drawn from kept typing.
+	 * @return string Escaped attributes, with a space before them.
+	 */
+	public static function leave_attrs( bool $kept ): string {
+		return ' data-wpcpm-leave="' . esc_attr__( 'You have answers here that are not saved. Leave without saving them?', 'wpcredits-program-manager' ) . '"' . ( $kept ? ' data-wpcpm-unsaved-now="1"' : '' );
+	}
+
+	/**
+	 * The line over an earlier track opened on the card: which track it is and its state, that it is for reading, and
+	 * the link "Close", back to the card without the asked key, at the report form or the feedback forms (its track's
+	 * name for a screen reader). Drawn as the card draws its notes and its small links.
+	 *
+	 * @param WP_User $student  The student whose card this is.
+	 * @param string  $key      The opened enrollment's key.
+	 * @param bool    $feedback Whether it stands over the feedback forms, a page of their own.
 	 * @return string Escaped markup.
 	 */
-	private static function shown_line( WP_User $student, $key ) {
+	public static function shown_line( WP_User $student, $key, bool $feedback = false ) {
 		$enrollment = WPCPM_People::enrollment( $key, WPCPM_People::SOURCE_RECORD );
 		$status     = null !== $enrollment && is_scalar( $enrollment['status'] ) ? trim( (string) $enrollment['status'] ) : '';
 		$names      = WPCPM_Program::labels();
 		$name       = isset( $names[ $status ] ) ? (string) $names[ $status ] : $status;
 		$state      = null !== $enrollment && is_string( $enrollment['state'] ) && class_exists( 'WPCPM_Enrollment_States' ) ? WPCPM_Enrollment_States::words( $enrollment['state'] ) : '';
-		$card       = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::view_card_url( 'report-form', WPCPM_Students_Dashboard::managed_student( (int) $student->ID ), 'wpcpm-report-form' ) : '';
+		$card       = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::view_card_url( $feedback ? 'feedback' : 'report-form', WPCPM_Students_Dashboard::managed_student( (int) $student->ID ) ) : '';
 		$close      = '' === $card ? '' : sprintf(
 			' <a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
 			esc_url( $card ),
@@ -1008,8 +1023,11 @@ class WPCPM_Student_Report_Form {
 
 		return '<p class="wpcpm-student__note">' . esc_html(
 			sprintf(
-				/* translators: 1: the track's name, 2: the state of the student's enrollment on it, such as Dropped out. */
-				__( 'This is the report for %1$s (%2$s). It is shown for reading and cannot be changed.', 'wpcredits-program-manager' ),
+				$feedback
+					/* translators: 1: the track's name, 2: the state of the student's enrollment on it, such as Dropped out. */
+					? __( 'This is the feedback for %1$s (%2$s). It is shown for reading and cannot be changed.', 'wpcredits-program-manager' )
+					/* translators: 1: the track's name, 2: the state of the student's enrollment on it, such as Dropped out. */
+					: __( 'This is the report for %1$s (%2$s). It is shown for reading and cannot be changed.', 'wpcredits-program-manager' ),
 				$name,
 				$state
 			)
@@ -1147,6 +1165,60 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * The form's rows and where each stands: the one reading behind the rows the form draws, the two counts of them (over
+	 * the form and on the Overview), the row that comes next and the student's step.
+	 *
+	 * @param array $fields     The fields, column name => spec.
+	 * @param array $values     Saved answers, column name => value.
+	 * @param array $images     Saved screenshots, column name => attachment ID or private entry (`images()`).
+	 * @param array $files      Files the record holds for a picture question, column name => count.
+	 * @param bool  $with_hours Whether the Total hours group is among them.
+	 * @return array[] A run of `proof_runs()` each, with `id` (its place on the page), `state` (`proof_state()`), `theirs`
+	 *                 (whether the student answers any of it: a row the program alone fills in, such as the certificate's,
+	 *                 is not theirs), `optional` (whether they may leave it out) and `counted` (whether the counts hold
+	 *                 it: a row of theirs, and one they may leave out only once it is answered).
+	 */
+	public static function rows( array $fields, array $values, array $images = array(), array $files = array(), bool $with_hours = false ): array {
+		$rows = array();
+
+		foreach ( self::proof_runs( $fields, $with_hours ) as $run ) {
+			$state  = self::proof_state( $run['names'], $fields, $values, $images, $files );
+			$theirs = array() !== array_filter(
+				$run['names'],
+				static function ( $name ) use ( $fields ) {
+					return empty( $fields[ $name ]['read_only'] );
+				}
+			);
+
+			$rows[] = $run + array(
+				'id'       => 'wpcpm-report-row-' . self::key( $run['names'][0] ),
+				'state'    => $state,
+				'theirs'   => $theirs,
+				'optional' => 'optional' === self::proof_state( $run['names'], $fields, array(), array() ),
+				'counted'  => $theirs && 'optional' !== $state,
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Of `rows()`, the one to answer next: the first the student still has to do.
+	 *
+	 * @param array[] $rows As `rows()` answers them.
+	 * @return array|null The row, or null with none left.
+	 */
+	public static function next_row( array $rows ): ?array {
+		foreach ( $rows as $row ) {
+			if ( $row['theirs'] && 'todo' === $row['state'] ) {
+				return $row;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Whether the student may leave a question empty: then it holds back no row, no step and no figure.
 	 *
 	 * A tick box, since leaving it empty is an answer too, the alumni program's personal email, on every track, and one
@@ -1161,8 +1233,8 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * Whether a row of such questions reads optional while it is empty: the alumni email, or one its track says may stay
-	 * empty. A row of tick boxes alone does not say so.
+	 * Whether a question says by itself that it may stay empty: the alumni email, or one its track says so of. A tick box
+	 * says nothing, and may stay unticked all the same (`is_optional()`).
 	 *
 	 * @param array      $spec The question's field.
 	 * @param string|int $name The question's name.
@@ -1225,8 +1297,7 @@ class WPCPM_Student_Report_Form {
 	 * @param array    $values Saved answers, column name => value.
 	 * @param array    $images Saved screenshots, column name => attachment ID or private entry (`images()`).
 	 * @param array    $files  Files the record holds for a picture question the card has no copy of, column name => count.
-	 * @return string `done`, `todo`, or `optional` for a run that asks nothing the student owes, says so
-	 *                (`says_optional()`) and has no answer yet.
+	 * @return string `done`, `todo`, or `optional` for a run that asks nothing the student owes and has no answer yet.
 	 */
 	public static function proof_state( array $names, array $fields, array $values, array $images, array $files = array() ): string {
 		if ( array() === $names ) {
@@ -1247,9 +1318,8 @@ class WPCPM_Student_Report_Form {
 		);
 		$names  = array() !== $theirs ? $theirs : $names;
 
-		// A question the student may leave empty does not hold back a run with other questions. A run of tick boxes alone
-		// follows their values, so it reads done once ticked. A run of optional questions, one of them saying so, is
-		// done once any is answered, and until then says it is optional.
+		// A question the student may leave empty does not hold back a run with other questions. A run of such questions
+		// alone, tick boxes included, is done once any is answered, and until then says it is optional.
 		$asked = array_values(
 			array_filter(
 				$names,
@@ -1259,12 +1329,18 @@ class WPCPM_Student_Report_Form {
 			)
 		);
 
-		$may_stay_empty = array() === $asked && array() !== array_filter(
-			$names,
-			static function ( $name ) use ( $fields ) {
-				return self::says_optional( $fields[ $name ] ?? array(), $name );
-			}
-		);
+		$may_stay_empty = array() === $asked;
+
+		// Two runs of tick boxes alone are to do until one is ticked: one whose heading asks for one answer, as the Track
+		// Builder says of it, and one the program fills in, which is not the student's to leave out.
+		if ( $may_stay_empty && ( $one_answer || array() === $theirs ) ) {
+			$may_stay_empty = array() !== array_filter(
+				$names,
+				static function ( $name ) use ( $fields ) {
+					return self::says_optional( $fields[ $name ] ?? array(), $name );
+				}
+			);
+		}
 
 		if ( $may_stay_empty || $one_answer ) {
 			$given = static function ( $name ) use ( $fields, $values, $images, $files ) {
@@ -1304,7 +1380,8 @@ class WPCPM_Student_Report_Form {
 		$spec = isset( $fields[ $name ] ) && is_array( $fields[ $name ] ) ? $fields[ $name ] : array();
 
 		if ( 'image' === ( $spec['type'] ?? '' ) ) {
-			return self::picture_held( $images[ $name ] ?? 0 ) || ( ! empty( $files[ $name ] ) && (int) $files[ $name ] > 0 );
+			// The count first: it is in hand, and a picture's address is read from the database.
+			return ( ! empty( $files[ $name ] ) && (int) $files[ $name ] > 0 ) || self::picture_held( $images[ $name ] ?? 0 );
 		}
 
 		return 'done' === self::proof_answer( $spec, $values[ $name ] ?? null );
@@ -1497,40 +1574,28 @@ class WPCPM_Student_Report_Form {
 	 * @param array $fields     The fields, column name => spec.
 	 * @param array $values     The student's answers, column name => value.
 	 * @param bool  $can        Whether the controls are drawn editable.
-	 * @param array $context    `student`, `images`, `files` and `problems`, as `render_field()` reads them.
+	 * @param array $context    `student`, `images`, `files` and `problems`, as `render_field()` reads them; `over` when no
+	 *                          row comes next: the program is over for the student, or the report is an earlier one.
+	 *                          `preview` on the Track Builder's Preview, where nothing can be saved.
 	 * @param bool  $with_hours Whether the Total hours group is drawn with the others.
 	 */
 	private static function render_proofs( array $fields, array $values, $can, array $context, bool $with_hours ) {
-		$runs = self::proof_runs( $fields, $with_hours );
+		$images   = isset( $context['images'] ) && is_array( $context['images'] ) ? $context['images'] : array();
+		$files    = isset( $context['files'] ) && is_array( $context['files'] ) ? $context['files'] : array();
+		$problems = isset( $context['problems'] ) && is_array( $context['problems'] ) ? $context['problems'] : array();
+		$saved    = isset( $context['saved'] ) && is_array( $context['saved'] ) ? $context['saved'] : $values;
+
+		// Done and to do are what is saved: typing a refused save kept is drawn in its field, and counts only once saved.
+		$given = self::with_code_state( $fields, $saved, isset( $context['enrollment'] ) && is_string( $context['enrollment'] ) ? $context['enrollment'] : '' );
+		$runs  = self::rows( $fields, $given, $images, $files, $with_hours );
 
 		if ( array() === $runs ) {
 			return;
 		}
 
-		$images   = isset( $context['images'] ) && is_array( $context['images'] ) ? $context['images'] : array();
-		$files    = isset( $context['files'] ) && is_array( $context['files'] ) ? $context['files'] : array();
-		$problems = isset( $context['problems'] ) && is_array( $context['problems'] ) ? $context['problems'] : array();
-		$saved    = isset( $context['saved'] ) && is_array( $context['saved'] ) ? $context['saved'] : $values;
-		$states   = array();
-		$done     = 0;
-		$owed     = 0;
-
-		// Done and to do are what is saved: typing a refused save kept is drawn in its field, and counts only once saved.
-		$given = self::with_code_state( $fields, $saved, isset( $context['enrollment'] ) && is_string( $context['enrollment'] ) ? $context['enrollment'] : '' );
-
-		foreach ( $runs as $index => $run ) {
-			$state            = self::proof_state( $run['names'], $fields, $given, $images, $files );
-			$states[ $index ] = $state;
-
-			// A row the student may leave out is counted only once answered, so an empty one never keeps the count short.
-			if ( 'optional' !== $state ) {
-				++$owed;
-			}
-
-			if ( 'done' === $state ) {
-				++$done;
-			}
-		}
+		$counted = array_filter( array_column( $runs, 'counted' ) );
+		$done    = array_intersect_key( array_column( $runs, 'state' ), $counted );
+		$next    = empty( $context['over'] ) ? self::next_row( $runs ) : null;
 
 		echo '<div class="wpcpm-proofs__head">';
 		printf(
@@ -1543,8 +1608,8 @@ class WPCPM_Student_Report_Form {
 				sprintf(
 					/* translators: 1: number of answered rows in the report form, 2: total number of rows. */
 					__( '%1$d of %2$d done', 'wpcredits-program-manager' ),
-					$done,
-					$owed
+					count( array_keys( $done, 'done', true ) ),
+					count( $counted )
 				)
 			)
 		);
@@ -1552,24 +1617,17 @@ class WPCPM_Student_Report_Form {
 
 		echo '<div class="wpcpm-proofs">';
 
-		$next_seen = false;
-
-		foreach ( $runs as $index => $run ) {
-			$state       = $states[ $index ];
+		foreach ( $runs as $run ) {
+			$state       = $run['state'];
 			$has_problem = false;
 			$has_typing  = false;
-			$theirs      = false;
+			$theirs      = $run['theirs'];
 			$had_before  = true;
 			$slice       = array();
 
 			foreach ( $run['names'] as $name ) {
 				if ( isset( $fields[ $name ] ) ) {
 					$slice[ $name ] = $fields[ $name ];
-				}
-
-				// A question the program fills in is not the student's: a run of those alone is read, never answered.
-				if ( empty( $fields[ $name ]['read_only'] ) ) {
-					$theirs = true;
 				}
 
 				$key = self::key( $name );
@@ -1588,11 +1646,7 @@ class WPCPM_Student_Report_Form {
 				}
 			}
 
-			$is_next = 'todo' === $state && $theirs && ! $next_seen;
-
-			if ( $is_next ) {
-				$next_seen = true;
-			}
+			$is_next = null !== $next && $next['id'] === $run['id'];
 
 			// A refused answer was not saved, whatever the row held before: it never reads done, and says whether an
 			// earlier answer is still saved (1.123.160). The count over the rows goes by what is saved.
@@ -1605,6 +1659,12 @@ class WPCPM_Student_Report_Form {
 				$row_class  = 'wpcpm-proof wpcpm-proof--done';
 				$state_word = __( 'done', 'wpcredits-program-manager' );
 				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--done" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" focusable="false"><path d="M2 6.2l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" /></svg></span>';
+			} elseif ( ! $theirs ) {
+				// The certificate's row before there is a code: nothing in it is the student's to do.
+				$state      = 'optional';
+				$row_class  = 'wpcpm-proof wpcpm-proof--todo';
+				$state_word = __( 'the program fills this in', 'wpcredits-program-manager' );
+				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--todo" aria-hidden="true"></span>';
 			} elseif ( $is_next ) {
 				$row_class  = 'wpcpm-proof wpcpm-proof--todo wpcpm-proof--next';
 				$state_word = __( 'next', 'wpcredits-program-manager' );
@@ -1626,6 +1686,7 @@ class WPCPM_Student_Report_Form {
 						'second' => $run['section'],
 						'tag'    => $has_problem ? WPCPM_UI::tag( $state_word, 'red' ) : WPCPM_UI::state_tag( $is_next ? 'next' : $state, $state_word ),
 						'open'   => $has_problem || $has_typing,
+						'id'     => $run['id'],
 					)
 				);
 				echo $part; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts escape the title, section and state.
@@ -1640,9 +1701,10 @@ class WPCPM_Student_Report_Form {
 				}
 
 				printf(
-					'<details class="%1$s"%2$s>',
+					'<details class="%1$s" id="%3$s"%2$s>',
 					esc_attr( $row_class ),
-					$has_problem || $has_typing ? ' open' : ''
+					$has_problem || $has_typing ? ' open' : '',
+					esc_attr( $run['id'] )
 				);
 				echo '<summary class="wpcpm-proof__summary">';
 				echo $mark; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup built above.
@@ -1663,6 +1725,24 @@ class WPCPM_Student_Report_Form {
 
 			self::render_field_slice( $slice, $values, $can, $context, false );
 			if ( self::hours_parts() ) {
+				// The form's own button stands under the last row, far from a row opened at the top. This one saves the same
+				// whole form, and is not drawn in a row the student has nothing to fill in, nor on the Track Builder's Preview,
+				// which keeps nothing.
+				if ( $can && $theirs && empty( $context['preview'] ) ) {
+					$part = WPCPM_UI::actions(
+						array(
+							WPCPM_UI::button(
+								array(
+									'label' => __( 'Save my report', 'wpcredits-program-manager' ),
+									'kind'  => 'secondary',
+									'side'  => 'front',
+								)
+							),
+						)
+					);
+					echo $part; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts escape the label.
+				}
+
 				echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static shared markup.
 			} else {
 				echo '</div>';
@@ -2412,6 +2492,7 @@ class WPCPM_Student_Report_Form {
 			'student' => 0,
 			'images'  => array(),
 			'files'   => array(),
+			'preview' => true,
 		);
 
 		WPCPM_UI::enter( 'report-cards' );

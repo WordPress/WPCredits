@@ -224,6 +224,8 @@ class WPCPM_Mentor_Calls {
 	}
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function slots( $id, $days = 0 ) { return array(); }
 	public static function viewer_timezone( $id ) {
 		$name = isset( $GLOBALS['zones'][ (int) $id ] ) ? $GLOBALS['zones'][ (int) $id ] : 'UTC';
@@ -496,7 +498,7 @@ $GLOBALS['call_details'] = array(
 $html = render_mentor_view( 30, false );
 ck( 'booked call: callout prints Your next call with the soonest 1-to-1 call with this mentor in the student timezone', array(
 	has( $html, '<div class="wpcpm-callout">' ),
-	has( $html, 'Your next call: <strong><span class="wpcpm-ui-whole">January 15, 2037</span> <span class="wpcpm-ui-whole">14:00</span></strong>, 30 minutes.' ),
+	has( $html, 'Your next call: <strong><span class="wpcpm-ui-whole">January 15, 2037</span> <span class="wpcpm-ui-whole">14:00</span></strong> (America / New_York), 30 minutes.' ),
 	has( $html, 'Next call:' ),
 ), array( true, true, false ) );
 ck( 'booked call with meeting place: prints Open the meeting link in a new tab with the plugin new-tab words', array(
@@ -514,7 +516,7 @@ keep( 'My mentor: full card, booked call, long fixture', $html );
 $GLOBALS['meeting_place'] = '';
 $no_link = render_mentor_view( 30, false );
 ck( 'booked call without meeting place: callout prints the sentence without Open the meeting link or new-tab words', array(
-	has( $no_link, 'Your next call: <strong><span class="wpcpm-ui-whole">January 15, 2037</span> <span class="wpcpm-ui-whole">14:00</span></strong>, 30 minutes.' ),
+	has( $no_link, 'Your next call: <strong><span class="wpcpm-ui-whole">January 15, 2037</span> <span class="wpcpm-ui-whole">14:00</span></strong> (America / New_York), 30 minutes.' ),
 	has( $no_link, 'Open the meeting link' ),
 	has( $no_link, '(opens in a new tab)' ),
 ), array( true, false, false ) );
@@ -523,7 +525,7 @@ echo "\n=== Administrator viewing (third person and reader timezone) ===\n";
 $GLOBALS['meeting_place'] = 'https://meet.example.org/room-123';
 $admin_html = render_mentor_view( 1, true, array( 'wpcpm_student_view' => '30' ) );
 ck( 'Administrator reads Next call in the student\'s timezone, as the calendar under it prints the call, never Your next call', array(
-	has( $admin_html, 'Next call: <strong><span class="wpcpm-ui-whole">January 15, 2037</span> <span class="wpcpm-ui-whole">14:00</span></strong>, 30 minutes.' ),
+	has( $admin_html, 'Next call: <strong><span class="wpcpm-ui-whole">January 15, 2037</span> <span class="wpcpm-ui-whole">14:00</span></strong> (America / New_York), 30 minutes.' ),
 	has( $admin_html, 'Your next call:' ),
 	has( $admin_html, 'Open the meeting link' ),
 ), array( true, false, true ) );

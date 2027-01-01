@@ -156,8 +156,8 @@ final class WPCPM_Mentors_Bulk_View extends WPCPM_Bulk_Screen {
 	}
 
 	/**
-	 * Who the action is for: how many students each mentor has now, then when they were invited, or the state they are in
-	 * and the one they go to.
+	 * Who the action is for, with their languages: how many students each mentor has now, then when they were invited, or
+	 * their hours a week, the state they are in and the one they go to.
 	 *
 	 * @param string  $action The action.
 	 * @param array[] $rows   The records, by key.
@@ -193,11 +193,14 @@ final class WPCPM_Mentors_Bulk_View extends WPCPM_Bulk_Screen {
 			'label' => __( 'After', 'wpcredits-program-manager' ),
 			'kind'  => 'short',
 		);
-		$columns  = $invites ? array( $mentor, $current, $invited ) : array( $mentor, $current, $now, $after );
+		$columns  = $invites ? array( $mentor, $current, $invited ) : array( $mentor, WPCPM_Mentors_View::hours_column(), $current, $now, $after );
 		$out      = WPCPM_UI::table_open( $columns, array( 'label' => self::words()['table'] ) );
 
 		foreach ( $rows as $key => $record ) {
-			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $mentor, WPCPM_UI::breakable( WPCPM_Mentors_Bulk::name_of( $record ) ) );
+			$speaks = WPCPM_Mentors_View::spoken( (int) $record['post_id'] );
+
+			$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $mentor, WPCPM_UI::breakable( WPCPM_Mentors_Bulk::name_of( $record ) ) . ( '' !== $speaks ? WPCPM_UI::cell_sub( $speaks ) : '' ) );
+			$out .= $invites ? '' : WPCPM_Mentors_View::hours_cell( (int) $record['post_id'] );
 			$out .= WPCPM_UI::cell( $current, esc_html( number_format_i18n( $students[ $key ] ?? 0 ) ) );
 			$out .= $invites
 				? WPCPM_UI::cell( $invited, WPCPM_Invites::words( $facts[ (int) $record['user_id'] ] ) )

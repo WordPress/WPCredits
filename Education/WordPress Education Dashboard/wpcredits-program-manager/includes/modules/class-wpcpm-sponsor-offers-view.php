@@ -939,8 +939,9 @@ final class WPCPM_Sponsor_Offers_View {
 	}
 
 	/**
-	 * What a list with no row says. When the search or the company leaves offers of other states out, it names those states,
-	 * with the way there: the list opens with one state chosen, so a reader may not know that it is.
+	 * What a list with no row says. When the search or the company leaves offers of other states out, it says where it
+	 * looked and names those states, with the way there: the list opens with one state chosen, so a reader may not know
+	 * that it is.
 	 *
 	 * @param string $show    The set shown.
 	 * @param string $find    Words to find.
@@ -953,23 +954,21 @@ final class WPCPM_Sponsor_Offers_View {
 			return;
 		}
 
-		$others = self::picked( self::ALL, $find, $company );
+		$sets   = self::sets();
+		$others = self::ALL === $show ? array() : self::picked( self::ALL, $find, $company );
 		$count  = count( $others );
+		$more   = self::ALL === $show ? array() : WPCPM_UI::wider( 0, $sets[ self::ALL ], '' );
 
-		if ( 0 === $count ) {
-			echo WPCPM_UI::list_empty( __( 'No offer matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
-
-			return;
+		if ( $count > 0 ) {
+			$states = array_intersect_key( $sets, array_flip( array_column( $others, 'set' ) ) );
+			$more   = array(
+				/* translators: 1: how many offers, 2: the state they are in, or a list of states: "Paused and Ended". */
+				'label' => sprintf( _n( 'Show the %1$s offer under %2$s', 'Show the %1$s offers under %2$s', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ), wp_sprintf( '%l', array_values( $states ) ) ),
+				'href'  => self::address( 1 === count( $states ) ? (string) key( $states ) : self::ALL, $find, $company ),
+			);
 		}
 
-		$states = array_intersect_key( self::sets(), array_flip( array_column( $others, 'set' ) ) );
-		$where  = array(
-			/* translators: 1: how many offers, 2: the state they are in, or a list of states: "Paused and Ended". */
-			'label' => sprintf( _n( 'Show the %1$s offer under %2$s', 'Show the %1$s offers under %2$s', $count, 'wpcredits-program-manager' ), number_format_i18n( $count ), wp_sprintf( '%l', array_values( $states ) ) ),
-			'href'  => self::address( 1 === count( $states ) ? (string) key( $states ) : self::ALL, $find, $company ),
-		);
-
-		echo WPCPM_UI::list_empty( __( 'No offer matches here.', 'wpcredits-program-manager' ), $where ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+		echo WPCPM_UI::none_found( __( 'No offer matches.', 'wpcredits-program-manager' ), self::fields( $find, $company ), $sets[ $show ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 	}
 
 	/**
@@ -1217,7 +1216,7 @@ final class WPCPM_Sponsor_Offers_View {
 			self::render_ways( $row );
 			// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in facts(), numbers() and the parts.
 			echo WPCPM_UI::heading( __( 'The offer', 'wpcredits-program-manager' ), 'h2' ) . WPCPM_UI::facts( self::facts( $row ) );
-			echo WPCPM_UI::heading( __( 'Codes', 'wpcredits-program-manager' ), 'h2' ) . WPCPM_UI::facts( self::numbers( $row ) );
+			echo WPCPM_UI::heading( __( 'Codes', 'wpcredits-program-manager' ), 'h2' ) . WPCPM_UI::facts( self::numbers( $row ) ) . self::void_line( $row, $chosen );
 			// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 
@@ -1424,6 +1423,29 @@ final class WPCPM_Sponsor_Offers_View {
 			},
 			$pairs
 		);
+	}
+
+	/**
+	 * Why the count on Who claimed is more than the number of those who claimed, while a claim of the offer is void, and the
+	 * way to the claims: that page lists the void ones too.
+	 *
+	 * @param array $row    A row of `read()`.
+	 * @param array $chosen `carried()`.
+	 * @return string Escaped markup; '' while no claim is void.
+	 */
+	private static function void_line( array $row, array $chosen ): string {
+		$claims = WPCPM_Sponsor_Codes::claims( $row['id'] );
+		$voided = count( array_filter( array_column( $claims, 'v' ) ) );
+
+		if ( $voided < 1 ) {
+			return '';
+		}
+
+		/* translators: 1: how many claims are void, 2: how many claims there are. */
+		$words = sprintf( __( 'Void claims do not count as claimed: %1$s of %2$s.', 'wpcredits-program-manager' ), number_format_i18n( $voided ), number_format_i18n( count( $claims ) ) );
+		$link  = '<a href="' . esc_url( WPCPM_List_State::address( self::url( $row['id'], self::PART_CLAIMS ), $chosen ) ) . '">' . esc_html__( 'Show who claimed', 'wpcredits-program-manager' ) . '</a>';
+
+		return WPCPM_UI::intro( '', 'muted', '', esc_html( $words ) . ' ' . $link );
 	}
 
 	/**

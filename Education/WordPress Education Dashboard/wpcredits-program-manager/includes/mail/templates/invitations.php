@@ -123,7 +123,7 @@ $wpcpm_welcome = implode(
 		'',
 		__( 'Here are a few details you will need for now.', 'wpcredits-program-manager' ),
 		'',
-		__( 'Your Mentor Report Card on this site has your students on it, a triage of who needs a call, your call notes, and a calendar students book directly from. Once you have set your password, check that your account details look right and set your availability: students cannot book a call with you until you have.', 'wpcredits-program-manager' ),
+		__( 'Your Mentor Report Card on this site has your students on it, a list that shows who has no recent note, your call notes, and a calendar students book directly from. Once you have set your password, check that your account details look right and set your availability: students cannot book a call with you until you have.', 'wpcredits-program-manager' ),
 		'',
 		__( 'Start here:', 'wpcredits-program-manager' ),
 		'- ' . sprintf(

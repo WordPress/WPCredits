@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.166
+Stable tag: 1.123.167
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,22 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.167 =
+
+Pages say who they are about, where a search looked and what a number counts.
+
+* The page of one student, mentor, school or semester report starts with its name, and a link over it leads back to the list as it was left. The record's key moved to the details.
+* **All mentors** shows each mentor's hours a week and languages, in the file too. **Students gone quiet** shows the address and the school. **Follow-ups due** says whose each one is.
+* A search with no result says where it looked and links to the same search in another tab that has a match.
+* **Registrations** can be narrowed to those sent on or after a day, and **Registered already** links the earlier registration.
+* **AI Mentor transcripts** has a search. In a transcript the conversation comes first, and what the AI Mentor remembers is under it.
+* Counts that do not add up say why, and lead to their list where there is one.
+* On a student's **Overview**, **Next** opens the row it names, and the count is the same as in the report form. The report and the feedback forms stand on two tabs, and the page asks before answers that are not saved are lost.
+* Calls and sessions name their month and their time zone. A mentor's row has the meeting link.
+* A school's figures lead to their students, and a tutor reads that they are for the whole institution.
+* A school corrects one mistake in a checked list of students without typing the rest again.
+* The Mentor Report Card says "No recent note" where it said "Need a call". The rule is the same.
 
 = 1.123.166 =
 

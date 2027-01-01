@@ -242,6 +242,7 @@ ck( 'the filter\'s counts stay the whole program\'s', chips( page( array( 'wpcpm
 ck( 'the day sorts the list in force, newest first when asked', names_in( page( array( 'wpcpm_agreements_show' => 'force', 'wpcpm_agreements_sort' => 'day', 'wpcpm_agreements_dir' => 'desc' ) ) ), array( 'Example Half College', 'Wyższa Szkoła Górnołąćka', 'Szkoła Studencka' ) );
 ck( 'a sort another list has is the name\'s here', names_in( page( array( 'wpcpm_agreements_sort' => 'day' ) ) ), names_in( $html ) );
 ck( 'another list opens at its first page, in its own order, with the choices kept', has( page( array( 'wpcpm_agreements_sort' => 'country', 'wpcpm_agreements_page' => '2', 'wpcpm_agreements_country' => 'Polska' ) ), 'href="' . esc_url( 'https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements&wpcpm_agreements_show=revoked&wpcpm_agreements_country=Polska' ) . '"' ), true );
+ck( 'a search with no result says where it looked', has( plain( page( array( 'wpcpm_agreements_find' => 'zzz' ) ) ), 'No school matches. Searched for "zzz" under ' ), true );
 ck( 'a choice that leaves nothing says so and offers to clear it', array( has( plain( page( array( 'wpcpm_agreements_find' => 'zzz' ) ) ), 'No school matches.' ), has( plain( page( array( 'wpcpm_agreements_find' => 'zzz' ) ) ), 'Clear all' ) ), array( true, true ) );
 foreach ( range( 1, 60 ) as $i ) {
 	$id = sprintf( 'recMANY%010d', $i );
@@ -273,17 +274,21 @@ echo "\n=== One school ===\n";
 $ids  = here();
 $one  = page( array( 'wpcpm_institution' => S ) );
 $text = plain( $one );
-ck( 'its name is the title, with the way back to the list it is in', array( has( $one, '<p class="wpcpm-head__title">' . WPCPM_UI::breakable( 'Wyższa Szkoła Górnołąćka' ) . '</p>' ), has( $one, esc_url( 'https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements&wpcpm_agreements_show=force' ) ), has( $text, 'Back to the agreements in force' ) ), array( true, true, true ) );
+ck( 'its name is the title, under the way back to the list it is in', has( $one, '<p class="wpcpm-ui-back"><a href="' . esc_url( 'https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements&wpcpm_agreements_show=force' ) . '" aria-label="Back to Agreements">' ) && has( $one, 'Agreements</a></p><h2 class="wpcpm-head__title">' . WPCPM_UI::breakable( 'Wyższa Szkoła Górnołąćka' ) . '</h2>' ), true );
 ck( 'what stands', array( has( $text, 'Accepted on the site' ), has( $text, '1 October 2026' ), has( $text, '2025-11-04' ), has( $text, 'Confirmed' ) ), array( true, true, true, true ) );
 ck( 'and its own Agreement page', has( $one, esc_url( WPCPM_Institutions_Dashboard::card_url( 'agreement', S, WPCPM_Institution_Panel::ANCHOR ) ) ), true );
 $list = page( array( 'wpcpm_agreements_show' => 'revoked' ) );
 $back = page( array( 'wpcpm_institution' => BACK, 'wpcpm_agreements_show' => 'revoked' ) );
-$lost = page( array( 'wpcpm_institution' => BACK, 'wpcpm_agreements_show' => 'force' ) );
+$lost = page( array( 'wpcpm_institution' => BACK, 'wpcpm_agreements_show' => 'force', 'wpcpm_agreements_find' => 'a & b' ) );
+$kept = page( array( 'wpcpm_institution' => BACK, 'wpcpm_agreements_show' => 'revoked', 'wpcpm_agreements_find' => 'a & b', 'wpcpm_agreements_page' => '2' ) );
+$way  = static function ( $html ) { return preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)"#', $html, $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; };
+$at   = 'https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements';
 ck( 'opened from a list, it leads back to that list; one it is not in is not offered', array(
 	has( $list, esc_url( 'https://example.test/administrator-dashboard/?wpcpm_view=institution-agreements&wpcpm_agreements_show=revoked&wpcpm_institution=' . BACK ) ),
-	has( plain( $back ), 'Back to the revoked agreements' ),
-	has( plain( $lost ), 'Back to the schools with none in force' ),
-), array( true, true, true ) );
+	$way( $back ),
+	$way( $lost ),
+	$way( $kept ),
+), array( true, $at . '&wpcpm_agreements_show=revoked', $at, $at . '&wpcpm_agreements_show=revoked&wpcpm_agreements_find=a%20%26%20b&wpcpm_agreements_page=2' ) );
 $own = '<a href="' . esc_url( WPCPM_Institutions_Dashboard::card_url( 'agreement', BACK, WPCPM_Institution_Panel::RECORD_ANCHOR ) ) . '">';
 ck( 'a school with a revoked one can be given a new one: its page here says where, beside Reinstate; one in force has its documents there', array( has( plain( $back ), 'A new agreement Record it on its Agreement page' ), has( $back, $own ), has( plain( $back ), 'Reinstate this agreement' ), has( $text, 'A new agreement' ), has( $text, 'Documents Open its Agreement page' ) ), array( true, true, true, false, true ) );
 $form = as_drawn( strstr( $one, '<form ' ) );

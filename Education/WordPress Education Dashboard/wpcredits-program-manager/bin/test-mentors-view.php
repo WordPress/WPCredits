@@ -961,7 +961,7 @@ $country_id = 'recCTY00000000001';
 $GLOBALS['user_logins'] = array( 21 => 'padure_login', 22 => 'lonely-login' );
 $GLOBALS['users']       = array( 21, 22 );
 
-mentor( 'private', 21, mentor_fields( $m1, 'Pădure Înaltă', 'active', 'padure@example.org', array( 'profile' => 'https://profiles.wordpress.org/padure-example/', 'country' => 'Romania', 'since' => 1798423200, 'languages' => array( 'Romanian', 'English' ) ) ) );
+mentor( 'private', 21, mentor_fields( $m1, 'Pădure Înaltă', 'active', 'padure@example.org', array( 'profile' => 'https://profiles.wordpress.org/padure-example/', 'country' => 'Romania', 'since' => 1798423200, 'hours' => '4', 'languages' => array( 'Romanian', 'English' ) ) ) );
 mentor( 'private', 22, mentor_fields( $m2, 'Źdźbło Łąkowe', 'active', 'zdzblo@example.org', array( 'country' => $country_id, 'languages' => array( 'Polish' ) ) ) );
 mentor( 'private', 0, mentor_fields( $m3, 'الواحة الخضراء', 'inactive', 'alwaha@example.org', array( 'country' => 'Poland', 'languages' => 'Arabic, English' ) ) );
 mentor( $removed, 0, mentor_fields( $m4, '架空 花子', 'active', 'hanako@example.org', array( 'country' => 'Japan', 'languages' => array( 'Japanese' ) ) ) );
@@ -1010,6 +1010,11 @@ if ( isset( $argv[1] ) && 'csv-child' === $argv[1] ) {
 		many_mentors( (int) $spec['many'] );
 	} else {
 		five_mentors();
+
+		// The hours a week the first mentors gave, as their records keep them.
+		foreach ( $spec['hours'] ?? array() as $n => $hours ) {
+			$GLOBALS['pmeta'][ $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ]['mentors'][ $n ]['post_id'] ][ WPCPM_Mentor_Records::META_HOURS ] = array( $hours );
+		}
 	}
 
 	$GLOBALS['opt_reads']     = array();
@@ -1188,8 +1193,9 @@ function table_rows( $html ) {
 		return $rows;
 	}
 
-	// A box's label names its row for a screen reader: it is no part of the cell's words.
-	preg_match_all( '#<tr role="row">(.*?)</tr>#s', (string) preg_replace( '#<label class="wpcpm-ui-pick">.*?</label>#s', '', $body[1] ), $trs );
+	// A box's label names its row for a screen reader: it is no part of the cell's words. The languages under a name are
+	// `spoken_of()`'s.
+	preg_match_all( '#<tr role="row">(.*?)</tr>#s', (string) preg_replace( '#<label class="wpcpm-ui-pick">.*?</label>|<span class="wpcpm-ui-cell__sub">.*?</span>#s', '', $body[1] ), $trs );
 
 	foreach ( $trs[1] as $tr ) {
 		preg_match_all( '#<t[dh] [^>]*>(.*?)</t[dh]>#s', $tr, $tds );
@@ -1202,6 +1208,18 @@ function table_rows( $html ) {
 	}
 
 	return $rows;
+}
+
+/** The line under each name, in the list's order; '' for a mentor with none. */
+function spoken_of( $html ) {
+	preg_match_all( '#<th scope="row"[^>]*>(.*?)</th>#s', $html, $ths );
+
+	return array_map(
+		static function ( $cell ) {
+			return preg_match( '#<span class="wpcpm-ui-cell__sub">(.*?)</span>#s', $cell, $m ) ? html_entity_decode( $m[1] ) : '';
+		},
+		$ths[1]
+	);
 }
 
 function names_of( $html ) {
@@ -1226,7 +1244,7 @@ function filter_counts( $html ) {
 }
 
 $line  = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
-$none  = '<p class="wpcpm-ui-list__empty">No mentor matches.</p>';
+$none  = '<p class="wpcpm-ui-list__empty">No mentor matches.';
 $hint  = 'A name, an email address or a WordPress.org username.';
 $lede  = '<p class="wpcpm-head__lede">2 active mentors; 1 with no current student.</p>';
 
@@ -1241,7 +1259,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are render, rows, counts and forget, the file\'s two, and what the bar, the invitations, the cards and the mentor\'s own page ask', $methods, array( 'address_from', 'counts', 'current', 'forget', 'handle_csv', 'init', 'invited_last', 'keys', 'list_url', 'render', 'rows', 'state_tag' ) );
+	ck( 'the public methods are render, rows, counts and forget, the file\'s two, and what the bar, the invitations, the cards and the mentor\'s own page ask', $methods, array( 'address_from', 'counts', 'current', 'forget', 'handle_csv', 'hours_cell', 'hours_column', 'init', 'invited_last', 'keys', 'list_url', 'render', 'rows', 'spoken', 'state_tag' ) );
 	$signature = array();
 	foreach ( array( 'render', 'rows', 'counts' ) as $name ) {
 		$params = array();
@@ -1260,7 +1278,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 		)
 	);
 	$constants = $class->getConstants();
-	ck( 'the constants are all private', array_map( 'strval', array_map( static function ( $c ) { return $c->isPrivate() ? 'private' : 'public'; }, $class->getReflectionConstants() ) ), array_fill( 0, 16, 'private' ) );
+	ck( 'the constants are all private', array_map( 'strval', array_map( static function ( $c ) { return $c->isPrivate() ? 'private' : 'public'; }, $class->getReflectionConstants() ) ), array_fill( 0, 17, 'private' ) );
 	ck(
 		'the constants are the dashboard\'s strings and the three states',
 		$constants,
@@ -1279,6 +1297,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 			'INVITED'      => 'invited',
 			'ACTION_CSV'   => 'wpcpm_mentors_csv',
 			'LOT'          => 500,
+			'SPOKEN'       => 44,
 			'NONE'         => 'none',
 			'SHOW'         => array( 'active', 'inactive', 'all' ),
 		)
@@ -1341,12 +1360,13 @@ ck( 'the lede counts the active mentors and those with no current student, each 
 ck( 'the head: the frame\'s page name in the head row, the title Mentors, the lede, in that order', 1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard</div><p class="wpcpm-head__title">Mentors</p>' . preg_quote( $lede, '#' ) . '</div></header>#', $site ), true );
 ck( 'the frame\'s messages come right after the head, once', array( substr_count( $site, 'MESSAGES' ), 1 === preg_match( '#</header><div class="frame-messages">MESSAGES</div><form #', $site ) ), array( 1, true ) );
 ck( 'the filter: Active 2 (current), Inactive 1, All 3', filter_counts( $site ), array( 'active' => array( 'Active', '2' ), 'inactive' => array( 'Inactive', '1' ), 'all' => array( 'All', '3' ) ) );
+ck( 'the languages stand under each name, and a mentor with none has no line', array( spoken_of( $site ), spoken_of( draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'Mentor nobody' ) ) ) ), array( array( 'Romanian, English', 'Polish' ), array() ) );
 ck( 'the filter\'s current choice is Active, and only it', array( substr_count( $site, 'aria-current="page"' ), 1 === preg_match( '#aria-current="page" data-wpcpm-filter="active"#', $site ) ), array( 1, true ) );
-ck( 'the table: Mentor, Country, Current students, Since, Last seen, State, captioned Mentors, six columns', array( preg_match_all( '#<th scope="col"#', $site ), heading_names( $site ), 1 === preg_match( '#<caption class="screen-reader-text">Mentors</caption>#', $site ), false === strpos( $site, 'wpcpm-ui-table--wide' ) ), array( 6, array( 'Mentor', 'Country', 'Current students', 'Since', 'Last seen', 'State' ), true, true ) );
-ck( 'the rows: Pădure Înaltă (2 students), then Źdźbło Łąkowe (0), by name without regard to accents', table_rows( $site ), array( array( 'Pădure Înaltă', 'Romania', '2', 'December 28, 2026', 'Not on record', 'Active' ), array( 'Źdźbło Łąkowe', 'Not recorded', '0', 'Not recorded', 'Not on record', 'Active' ) ) );
+ck( 'the table: Mentor, Country, Hours a week, Current students, Last seen, State, captioned Mentors, six columns', array( preg_match_all( '#<th scope="col"#', $site ), heading_names( $site ), 1 === preg_match( '#<caption class="screen-reader-text">Mentors</caption>#', $site ), false === strpos( $site, 'wpcpm-ui-table--wide' ) ), array( 6, array( 'Mentor', 'Country', 'Hours a week', 'Current students', 'Last seen', 'State' ), true, true ) );
+ck( 'the rows: Pădure Înaltă (2 students), then Źdźbło Łąkowe (0), by name without regard to accents', table_rows( $site ), array( array( 'Pădure Înaltă', 'Romania', '4', '2', 'Not on record', 'Active' ), array( 'Źdźbło Łąkowe', 'Not recorded', 'Not recorded', '0', 'Not on record', 'Active' ) ) );
 ck( 'the first column is the row header, drawn as a body cell', 2, substr_count( $site, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">' ) );
-ck( 'the state column joins the header line when stacked, and the students are a number column, the start and Last seen date columns', array( 2, 2, 4 ), array( substr_count( $site, 'wpcpm-ui-cell--joins' ), substr_count( $site, '<td class="wpcpm-ui-cell--num' ), substr_count( $site, '<td class="wpcpm-ui-cell--date' ) ) );
-ck( 'a country kept as a Countries record ID is "Not recorded", muted, and the ID is nowhere in the drawing', array( false === strpos( $site, $country_id ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty"[^>]*>Not recorded</td>#', $site ), 1 === preg_match( '#<td class="wpcpm-ui-cell--date wpcpm-ui-cell--empty"[^>]*>Not recorded</td>#', $site ) ), array( true, true, true ) );
+ck( 'the state column joins the header line when stacked, the hours and the students are number columns, and Last seen a date column', array( 2, 4, 2 ), array( substr_count( $site, 'wpcpm-ui-cell--joins' ), substr_count( $site, '<td class="wpcpm-ui-cell--num' ), substr_count( $site, '<td class="wpcpm-ui-cell--date' ) ) );
+ck( 'a country kept as a Countries record ID is "Not recorded", muted, and the ID is nowhere in the drawing', array( false === strpos( $site, $country_id ), 1 === preg_match( '#<td class="wpcpm-ui-cell--text wpcpm-ui-cell--empty"[^>]*>Not recorded</td>#', $site ), 1 === preg_match( '#<td class="wpcpm-ui-cell--num wpcpm-ui-cell--empty" role="cell" data-label="Hours a week">Not recorded</td>#', $site ) ), array( true, true, true ) );
 $links = array();
 if ( preg_match_all( '#<a href="([^"]*)">([^<]*)</a>#', $site, $lm, PREG_SET_ORDER ) ) {
 	foreach ( $lm as $one ) {
@@ -1360,7 +1380,7 @@ ck( 'the state is a green "Active" tag', 2, substr_count( $site, '<span class="w
 ck( 'no address, no profile and no account login in a drawing that holds the rows', array( true, false, false, false, false ), array( false !== strpos( $site, 'Pădure Înaltă' ), false !== strpos( $site, '@example.org' ), false !== strpos( $site, 'padure-example' ), false !== strpos( $site, 'padure_login' ), false !== strpos( $site, 'profiles.wordpress.org' ) ) );
 
 $inactive = draw( array( 'wpcpm_mentors_show' => 'inactive' ) );
-ck( 'Inactive: the one inactive mentor, with 1 current student, "Poland", since "Not recorded" and a neutral tag', array( table_rows( $inactive ), substr_count( $inactive, '<span class="wpcpm-status">Inactive</span>' ), 1 === preg_match( '#aria-current="page" data-wpcpm-filter="inactive"#', $inactive ), false !== strpos( $inactive, $lede ) ), array( array( array( 'الواحة الخضراء', 'Poland', '1', 'Not recorded', 'No account', 'Inactive' ) ), 1, true, true ) );
+ck( 'Inactive: the one inactive mentor, with 1 current student, "Poland", since "Not recorded" and a neutral tag', array( table_rows( $inactive ), substr_count( $inactive, '<span class="wpcpm-status">Inactive</span>' ), 1 === preg_match( '#aria-current="page" data-wpcpm-filter="inactive"#', $inactive ), false !== strpos( $inactive, $lede ) ), array( array( array( 'الواحة الخضراء', 'Poland', 'Not recorded', '1', 'No account', 'Inactive' ) ), 1, true, true ) );
 $all = draw( array( 'wpcpm_mentors_show' => 'all' ) );
 ck( 'All: three rows, the Arabic name after the Latin ones; the removed mentor in none of the three', array( names_of( $all ), false === strpos( $site . $inactive . $all, '架空' ) ), array( array( 'Pădure Înaltă', 'Źdźbło Łąkowe', 'الواحة الخضراء' ), true ) );
 $unknown = draw( array( 'wpcpm_mentors_show' => 'everyone' ) );
@@ -1398,6 +1418,7 @@ ck( 'find by an address finds the mentor in the state shown only: an inactive me
 $nobody = draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'nobody' ) );
 ck( 'find "nobody" draws "No mentor matches." and no table', array( false !== strpos( $nobody, $none ), false === strpos( $nobody, '<table' ) ), array( true, true ) );
 $arabic = draw( array( 'wpcpm_mentors_show' => 'active', 'wpcpm_mentors_find' => 'الواحة' ) );
+ck( 'it says where it looked, and the same search in All is a link', array( 1 === preg_match( '#No mentor matches\. Searched for &quot;[^&]+&quot; under Active\. <a href="[^"]*wpcpm_mentors_show=all[^"]*wpcpm_mentors_find=[^"]*">Show 1 under All</a>#', $arabic ), false !== strpos( $nobody, 'Searched for &quot;nobody&quot; under ' ) ), array( true, true ) );
 ck( 'with Active shown, a find that only an inactive mentor holds draws "No mentor matches."', array( false !== strpos( $arabic, $none ), false === strpos( $arabic, '<table' ) ), array( true, true ) );
 ck( 'an account\'s login finds nothing: it is no profile\'s username', array( names_of( draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'padure_login' ) ) ), names_of( draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'lonely-login' ) ) ), '' !== $site ), array( array(), array(), true ) );
 ck( 'a part of a username is not the username', array( names_of( draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'padure-exam' ) ) ), '' !== $site ), array( array(), true ) );
@@ -1481,7 +1502,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 	WPCPM_Mentors_View::forget();
 	WPCPM_Mentors_View::counts();
 }
-ck( 'a drawing reads the languages of the list\'s three mentors in one query of that meta key alone, and the row reads and the counts add none', array( count( $drawn_queries ), 1 === preg_match( "/^SELECT post_id, meta_value FROM wp_postmeta WHERE meta_key = '" . WPCPM_Mentor_Records::META_LANGUAGES . "' AND post_id IN \( \d+, \d+, \d+ \)$/", (string) ( $drawn_queries[0] ?? '' ) ), count( $GLOBALS['wpdb']->queries ) ), array( 1, true, 1 ) );
+ck( 'a drawing reads the languages of the list\'s three mentors in one query of that meta key alone and the hours in another, and the row reads and the counts add none', array( count( $drawn_queries ), preg_replace( "/^SELECT post_id, meta_value FROM wp_postmeta WHERE meta_key = '([^']*)' AND post_id IN \( \d+, \d+, \d+ \)$/", '$1', $drawn_queries ), count( $GLOBALS['wpdb']->queries ) ), array( 2, array( WPCPM_Mentor_Records::META_LANGUAGES, WPCPM_Mentor_Records::META_HOURS ), 2 ) );
 ck( 'forget() makes the next read go to the list view again', $GLOBALS['opt_reads'][ WPCPM_People_Views::OPT_LIST ] ?? 0, 2 );
 $GLOBALS['meta_reads']  = array();
 $GLOBALS['meta_primed'] = array();
@@ -1586,10 +1607,10 @@ foreach ( table_rows( $odd_all ) as $cells ) {
 }
 
 ck( 'a stored row with only its key raises no warning in a drawing, a find, a username find or the counts', array( '' !== $odd_all, $warned ), array( true, array() ) );
-ck( 'a stored row with only its key is drawn under All by its key, "Not recorded" for country and start, neutral tag, 0 students', $odd_rows[ $sk3 ] ?? null, array( $sk3, 'Not recorded', '0', 'Not recorded', 'No account', 'Inactive' ) );
+ck( 'a stored row with only its key is drawn under All by its key, "Not recorded" for country and start, neutral tag, 0 students', $odd_rows[ $sk3 ] ?? null, array( $sk3, 'Not recorded', 'Not recorded', '0', 'No account', 'Inactive' ) );
 ck( 'a stored row with only its key counts in All only', array( $odd_counts['all'] ?? null, $odd_counts['active'] ?? null, $odd_counts['inactive'] ?? null, in_array( $sk3, names_of( $odd_active ), true ) ), array( 8, 6, 1, false ) );
 ck( 'the idle count: a mentor with exactly one current student (its enrollment\'s mentor padded) is not idle', array( $odd_counts['idle'] ?? null, false !== strpos( $odd_active, '<p class="wpcpm-head__lede">6 active mentors; 4 with no current student.</p>' ) ), array( 4, true ) );
-ck( 'exactly one current student is drawn "1", the padded country ID is drawn "Not recorded" and never as the ID, the padded name is trimmed', array( $odd_rows['Padded Person'] ?? null, false === strpos( $odd_all, $country_id ) ), array( array( 'Padded Person', 'Not recorded', '1', 'Not recorded', 'No account', 'Active' ), true ) );
+ck( 'exactly one current student is drawn "1", the padded country ID is drawn "Not recorded" and never as the ID, the padded name is trimmed', array( $odd_rows['Padded Person'] ?? null, false === strpos( $odd_all, $country_id ) ), array( array( 'Padded Person', 'Not recorded', 'Not recorded', '1', 'No account', 'Active' ), true ) );
 ck( 'rows() keeps the padded country as stored and counts the padded enrollment', array_values( array_filter( view_rows( 'all' ), static function ( $row ) use ( $sk2 ) { return $sk2 === $row['key']; } ) ), array( array( 'key' => $sk2, 'name' => '  Padded Person  ', 'state' => 'active', 'country' => ' ' . $country_id . ' ', 'since' => 0, 'current' => 1 ) ) );
 ck( 'a padded name is found by its words', array_column( view_rows( 'all', 'padded person' ), 'key' ), array( $sk2 ) );
 ck( 'a stored address with capitals is found by its lower-case form, and by its upper-case form', array( array_column( view_rows( 'all', 'mixed.case@example' ), 'key' ), array_column( view_rows( 'all', 'MIXED.CASE@EXAMPLE.ORG' ), 'key' ) ), array( array( $sk1 ), array( $sk1 ) ) );
@@ -1599,15 +1620,15 @@ ck( 'a name and a country that hold markup print escaped, never as markup', arra
 	false !== strpos( $odd_all, '&lt;i&gt;Land&lt;/i&gt;' ),
 	false === strpos( $odd_all, '<i>Land' ),
 ), array( true, true, true, true ) );
-ck( 'the row link prints through esc_url(): its ampersand is &amp;', array(
-	false !== strpos( $odd_all, '<a href="https://example.org/administrator-dashboard/?wpcpm_view=mentors&amp;wpcpm_mentor=' . $sk1 . '">' ),
-	false === strpos( $odd_all, 'wpcpm_view=mentors&wpcpm_mentor=' ),
+ck( 'a name opens the mentor\'s page with what is chosen in the list beside the key, for the way back; the link prints through esc_url(): its ampersand is &amp;', array(
+	false !== strpos( $odd_all, '<a href="https://example.org/administrator-dashboard/?wpcpm_view=mentors&amp;wpcpm_mentors_show=all&amp;wpcpm_mentor=' . $sk1 . '">' ),
+	false === strpos( $odd_all, '&wpcpm_mentor=' ),
 ), array( true, true ) );
 $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = $stored_base;
 WPCPM_Mentors_View::forget();
 
 // A date text must not become a small Unix time, while numeric text keeps its day.
-foreach ( array( '2026-10-01' => array( 0, 'Not recorded' ), '1798423200' => array( 1798423200, 'December 28, 2026' ) ) as $since => $expected ) {
+foreach ( array( '2026-10-01' => array( 0, false ), '1798423200' => array( 1798423200, false ) ) as $since => $expected ) {
 	$since_list = $stored_base;
 	foreach ( $since_list['mentors'] as &$row ) {
 		if ( $m1 === $row['key'] ) {
@@ -1618,7 +1639,7 @@ foreach ( array( '2026-10-01' => array( 0, 'Not recorded' ), '1798423200' => arr
 	$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = $since_list;
 	$since_rows = view_rows( 'all', 'padure@example.org' );
 	$since_html = draw( array( 'wpcpm_mentors_find' => 'padure@example.org' ) );
-	ck( 'the stored start ' . $since . ' has the expected numeric value and date cell', array( $since_rows[0]['since'] ?? null, table_rows( $since_html )[0][3] ?? null ), $expected );
+	ck( 'the stored start ' . $since . ' has the expected numeric value, for the file, and is no part of the row', array( $since_rows[0]['since'] ?? null, false !== strpos( $since_html, 'December 28, 2026' ) ), $expected );
 }
 $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = $stored_base;
 WPCPM_Mentors_View::forget();
@@ -1771,7 +1792,7 @@ function headings_of( $html ) {
 }
 
 $heads = headings_of( draw() );
-ck( 'four headings sort: Mentor, Country, Current students, Last seen; Since and State are plain words', array( array_keys( $heads ), heading_names( draw() ) ), array( array( 'Mentor', 'Country', 'Current students', 'Last seen' ), array( 'Mentor', 'Country', 'Current students', 'Since', 'Last seen', 'State' ) ) );
+ck( 'five headings sort: Mentor, Country, Hours a week, Current students, Last seen; State is a plain word', array( array_keys( $heads ), heading_names( draw() ) ), array( array( 'Mentor', 'Country', 'Hours a week', 'Current students', 'Last seen' ), array( 'Mentor', 'Country', 'Hours a week', 'Current students', 'Last seen', 'State' ) ) );
 ck( 'as the list opens, Mentor is the sorted column, ascending, and a press reverses it', $heads['Mentor'] ?? null, array( $base . '&amp;wpcpm_mentors_dir=desc', 'wpcpm-ui-sort wpcpm-ui-sort--asc', 'ascending', 'Mentor, sort descending' ) );
 ck( 'another column\'s press sorts by it, ascending; its address leaves the direction out', $heads['Country'] ?? null, array( $base . '&amp;wpcpm_mentors_sort=country', 'wpcpm-ui-sort', '', 'Country, sort ascending' ) );
 $by_current = headings_of( draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'mentor', 'wpcpm_mentors_language' => 'English', 'wpcpm_mentors_sort' => 'current', 'wpcpm_mentors_dir' => 'desc', 'wpcpm_mentors_page' => '1' ) ) );
@@ -1779,7 +1800,7 @@ ck( 'sorted by Current students, most first: its heading says so, and a press so
 ck( 'the other headings keep the state shown, the search and the narrowing, and Mentor\'s goes back to the list\'s own order', array( $by_current['Mentor'] ?? null, $by_current['Country'][0] ?? null ), array( array( $base . '&amp;wpcpm_mentors_show=all&amp;wpcpm_mentors_find=mentor&amp;wpcpm_mentors_language=English', 'wpcpm-ui-sort', '', 'Mentor, sort ascending' ), $base . '&amp;wpcpm_mentors_show=all&amp;wpcpm_mentors_find=mentor&amp;wpcpm_mentors_language=English&amp;wpcpm_mentors_sort=country' ) );
 $sort_fields = draw( array( 'wpcpm_mentors_sort' => 'current', 'wpcpm_mentors_dir' => 'desc' ) );
 ck( 'the fields hold Sort by, with what the list is sorted by, each column both ways', array(
-	1 === preg_match( '#<div class="wpcpm-ui-sort-by"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-mentors-sort">Sort by</label><select class="[^"]*" id="wpcpm-mentors-sort" name="wpcpm_mentors_sort"><option value="mentor-asc">Mentor, A to Z</option><option value="mentor-desc">Mentor, Z to A</option><option value="country-asc">Country, A to Z</option><option value="country-desc">Country, Z to A</option><option value="current-asc">Current students, fewest first</option><option value="current-desc" selected>Current students, most first</option><option value="seen-asc">Last seen, oldest first</option><option value="seen-desc">Last seen, newest first</option></select></div></div>#', $sort_fields ),
+	1 === preg_match( '#<div class="wpcpm-ui-sort-by"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-mentors-sort">Sort by</label><select class="[^"]*" id="wpcpm-mentors-sort" name="wpcpm_mentors_sort"><option value="mentor-asc">Mentor, A to Z</option><option value="mentor-desc">Mentor, Z to A</option><option value="country-asc">Country, A to Z</option><option value="country-desc">Country, Z to A</option><option value="hours-asc">Hours a week, fewest first</option><option value="hours-desc">Hours a week, most first</option><option value="current-asc">Current students, fewest first</option><option value="current-desc" selected>Current students, most first</option><option value="seen-asc">Last seen, oldest first</option><option value="seen-desc">Last seen, newest first</option></select></div></div>#', $sort_fields ),
 	draw( array( 'wpcpm_mentors_sort' => 'current-desc' ) ) === $sort_fields,
 	$in_view( $sort_fields ),
 ), array( true, true, true ) );
@@ -1939,7 +1960,7 @@ function csv_cells( $body ) {
 	);
 }
 
-$csv_heads = array( 'Mentor', 'State', 'Country', 'Languages', 'Mentor since', 'Current students' );
+$csv_heads = array( 'Mentor', 'State', 'Country', 'Languages', 'Mentor since', 'Current students', 'Hours a week' );
 
 ck(
 	'init() hooks admin_post_wpcpm_mentors_csv to handle_csv() and nothing else',
@@ -1985,19 +2006,19 @@ ck(
 );
 
 // The file.
-$csv_all = csv_run( array( 'get' => array( 'wpcpm_mentors_show' => 'all' ) ) );
-ck( 'the file: the headings, then every mentor of the state shown, in name order; a country not recorded and a day not recorded are empty cells', csv_cells( $csv_all['body'] ), array(
+$csv_all = csv_run( array( 'get' => array( 'wpcpm_mentors_show' => 'all' ), 'hours' => array( '5', '0', '2.5' ) ) );
+ck( 'the file: the headings, then every mentor of the state shown, in name order; a country, a day and the hours a week not recorded are empty cells, a 0 too, and the hours come last, so the other columns keep their places', csv_cells( $csv_all['body'] ), array(
 	$csv_heads,
-	array( 'Mentor A', 'Active', 'Poland', 'Polish, English', '2026-12-28', '3' ),
-	array( 'Mentor B', 'Active', 'Romania', 'Romanian', '', '0' ),
-	array( 'Mentor C', 'Active', '', '', '', '1' ),
-	array( 'Mentor D', 'Active', '', 'English, Hindi', '', '0' ),
-	array( 'Mentor E', 'Inactive', 'Poland', 'English, Polish', '2026-12-28', '2' ),
+	array( 'Mentor A', 'Active', 'Poland', 'Polish, English', '2026-12-28', '3', '5' ),
+	array( 'Mentor B', 'Active', 'Romania', 'Romanian', '', '0', '' ),
+	array( 'Mentor C', 'Active', '', '', '', '1', '2.5' ),
+	array( 'Mentor D', 'Active', '', 'English, Hindi', '', '0', '' ),
+	array( 'Mentor E', 'Inactive', 'Poland', 'English, Polish', '2026-12-28', '2', '' ),
 ) );
 ck( 'it starts with the BOM, is never cached, and nothing stops it', array( 0 === strpos( $csv_all['body'], "\xEF\xBB\xBF" ), $csv_all['sent'], $csv_all['died'] ), array( true, array( 'nocache_headers' ), '' ) );
 ck( 'no address, no key and no record ID in the file', array( false === strpos( $csv_all['body'], '@' ), false === strpos( $csv_all['body'], 'mntLIST' ), false === strpos( $csv_all['body'], 'rec' ) ), array( true, true, true ) );
 ck( 'the nonce is checked first, for the file\'s own action', $csv_all['referer'], array( array( 'wpcpm_mentors_csv', '_wpnonce' ) ) );
-ck( 'the file reads the list once and the languages in one query of that key; no record at a time, nothing written', array( $csv_all['list_reads'], count( $csv_all['queries'] ), $csv_all['meta_reads'], $csv_all['meta_primed'], $csv_all['posts_read'], $csv_all['writes'], $csv_all['umeta_writes'] ), array( 1, 1, array(), array(), array(), array(), array() ) );
+ck( 'the file reads the list once, and the languages and the hours in one query of each key; no record at a time, nothing written', array( $csv_all['list_reads'], count( $csv_all['queries'] ), $csv_all['meta_reads'], $csv_all['meta_primed'], $csv_all['posts_read'], $csv_all['writes'], $csv_all['umeta_writes'] ), array( 1, 2, array(), array(), array(), array(), array() ) );
 $csv_active = csv_run();
 ck( 'with no state asked, the active mentors', array_column( csv_cells( $csv_active['body'] ), 0 ), array( 'Mentor', 'Mentor A', 'Mentor B', 'Mentor C', 'Mentor D' ) );
 $csv_narrow = csv_run( array( 'get' => array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_language' => 'English', 'wpcpm_mentors_sort' => 'current', 'wpcpm_mentors_dir' => 'desc' ) ) );

@@ -1919,9 +1919,10 @@ function run_handler_with( $action, array $post ) {
  * @param string $record Institutions record ID.
  * @param string $cohort Cohort key for the `?wpcpm_report=` argument.
  * @param string $page   The page of a draft being written (1.123.145), or ''.
+ * @param bool   $titled Whether the page's own head says which report is open, as the dashboard tells the card.
  * @return string
  */
-function page_html( $record, $cohort, $page = '' ) {
+function page_html( $record, $cohort, $page = '', $titled = false ) {
 	$_GET  = array( WPCPM_Semester_Report_Screen::ARG => $cohort ) + ( '' !== $page ? array( 'wpcpm_page' => $page ) : array() );
 	$_POST = array();
 
@@ -1934,7 +1935,7 @@ function page_html( $record, $cohort, $page = '' ) {
 			'cohort'     => '',
 			'filters'    => array(),
 			'read'       => (int) WPCPM_Roster_Index::read( $record )['read'],
-		)
+		) + ( $titled ? array( 'module_titled' => true ) : array() )
 	);
 
 	return (string) ob_get_clean();
@@ -4575,10 +4576,11 @@ function t18_one_page( $write, $prints ) {
  *                            fail.
  * @param string|null $surface The surface drawing it, null for none.
  * @param array|null  $live    The surfaces on, null for the constant.
- * @return array{html: string, decisions: array, pages: string[]} `html` a draft's two pages put back on one
- *                (`t18_one_page()`), `pages` each as it is drawn.
+ * @param bool        $titled  Whether the page's own head says which report is open.
+ * @return array{html: string, decisions: array, pages: string[], head: array} `html` a draft's two pages put back on one
+ *                (`t18_one_page()`), `pages` each as it is drawn, `head` what the card gives that head.
  */
-function t18_draw( array $state, $surface, $live ) {
+function t18_draw( array $state, $surface, $live, $titled = false ) {
 	$GLOBALS['manage']        = $state['manage'];
 	$GLOBALS['acting']        = $state['acting'];
 	$GLOBALS['uid']           = $state['uid'];
@@ -4597,12 +4599,13 @@ function t18_draw( array $state, $surface, $live ) {
 	if ( null !== $surface ) {
 		WPCPM_UI::enter( $surface );
 	}
-	$html      = page_html( $state['record'], $state['cohort'] );
+	$html      = page_html( $state['record'], $state['cohort'], '', $titled );
 	$decisions = $GLOBALS['decisions'];
 	$prints    = '';
+	$head      = $titled ? WPCPM_Semester_Report_Screen::head( $state['record'] ) : array();
 	if ( has( $html, '<nav class="wpcpm-ui-pages"' ) ) {
 		$GLOBALS['decisions'] = array();
-		$prints               = page_html( $state['record'], $state['cohort'], 'prints' );
+		$prints               = page_html( $state['record'], $state['cohort'], 'prints', $titled );
 		// The one page asked last, for its row of buttons, whether the reader may change the report: As it prints does.
 		$decisions[] = end( $GLOBALS['decisions'] );
 	}
@@ -4611,7 +4614,7 @@ function t18_draw( array $state, $surface, $live ) {
 	}
 	WPCPM_UI::set_live( null );
 
-	$out = array( 'html' => t18_one_page( $html, $prints ), 'decisions' => $decisions, 'pages' => array_filter( array( 'write' => $html, 'prints' => $prints ) ) );
+	$out = array( 'html' => t18_one_page( $html, $prints ), 'decisions' => $decisions, 'pages' => array_filter( array( 'write' => $html, 'prints' => $prints ) ), 'head' => $head );
 
 	$GLOBALS['flash']         = array();
 	$GLOBALS['policy_locked'] = false;
@@ -4684,6 +4687,36 @@ foreach ( $t18_new as $t18_name => $t18_drawn ) {
 	}
 }
 ck( 'the whole Semester reports view on the real card, every state: one H1, the headings in order, no id twice, the lede once, no title again', array( wpcpm_view_faults_of( 'Semester reports', $t18_views ), count( array_filter( array_map( 'trim', $t18_views ) ) ) >= 5 ), array( array(), true ) );
+
+// As the dashboard draws it (1 January 2027): the view's head says which report is open, with what `head()` gives it, and
+// the card, told so, prints no name of its own and is the same otherwise. A list, a draft asked for by a school and a
+// locked school name no report.
+$t18_heads = array();
+$t18_named = array();
+foreach ( $t18_states as $t18_name => $t18_state ) {
+	$t18_titled = t18_draw( $t18_state, 'institution', $t18_on, true );
+	$t18_own    = $t18_titled['head'] ? WPCPM_UI::item_header( array( 'name_html' => WPCPM_UI::whole( $t18_titled['head']['name'] ), 'level' => 'h2', 'tag' => $t18_titled['head']['tag'], 'facts' => $t18_titled['head']['facts'] ) ) : '';
+	$t18_same   = array();
+	foreach ( $t18_new[ $t18_name ]['pages'] as $t18_page => $t18_html ) {
+		$t18_same[] = t18_mask( '' !== $t18_own ? str_replace( $t18_own, '', $t18_html, $t18_found ) : $t18_html ) === t18_mask( (string) ( $t18_titled['pages'][ $t18_page ] ?? '' ) ) && ( '' === $t18_own || 1 === $t18_found );
+	}
+	if ( in_array( false, $t18_same, true ) || array_keys( $t18_new[ $t18_name ]['pages'] ) !== array_keys( $t18_titled['pages'] ) ) {
+		$t18_heads[] = $t18_name;
+	}
+	if ( $t18_titled['head'] ) {
+		$t18_named[ $t18_name ] = array( $t18_titled['head']['name'], $t18_titled['head']['tag']['words'] );
+	}
+}
+ck( 'under a head that names the report the card names it nowhere and is the same otherwise, and the head says what the card\'s own header says, in every state', $t18_heads, array() );
+ck( 'the head names a report where one is open to this reader, and only there', $t18_named, array(
+	'Administrator, a draft in the editor, every fold' => array( WPCPM_Cohort::label( $COHORT ), 'Draft' ),
+	'Administrator, a refused save kept'               => array( WPCPM_Cohort::label( $COHORT ), 'Draft' ),
+	'Administrator, the answers could not be read'     => array( WPCPM_Cohort::label( $COHORT ), 'Draft' ),
+	'Administrator, an approved report'                => array( 'January to June 2026', 'Approved' ),
+	'Representative, reading an approved report'       => array( 'January to June 2026', 'Approved' ),
+	'Tutor, reading an approved report'                => array( 'January to June 2025', 'Approved' ),
+) );
+ck( 'an address that goes to the card, as the mails\' links do, leaves the head over it in view', 1 === preg_match( '#\.wpcpm-head:has\( \.wpcpm-ui-back \) ~ \#wpcpm-report \{\s*scroll-margin-top: 360px;#', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/institution.css' ) ), true );
 
 /* ---- the old branch's other callers, and the print document ---- */
 
@@ -5671,6 +5704,15 @@ $GLOBALS['transients'] = array();
 /* ---- the layout harness ---- */
 
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	// Under the head that names the report, as the Institution Dashboard draws it.
+	foreach ( array( 'Representative, reading an approved report', 'Administrator, a draft in the editor, every fold' ) as $t18_name ) {
+		$t18_titled = t18_draw( $t18_states[ $t18_name ], 'institution', $t18_on, true );
+		wpcpm_layout_keep(
+			'Semester reports, under the head that names the report: ' . $t18_name,
+			'<header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Institution Dashboard</h1>' . WPCPM_UI::way_back( 'Semester reports', 'https://example.test/institution-dashboard/?wpcpm_view=reports' )
+				. '<h2 class="wpcpm-head__title">' . WPCPM_UI::breakable( $t18_titled['head']['name'] ) . '</h2>' . WPCPM_UI::facts_line( $t18_titled['head']['facts'], 'wpcpm-head__facts', $t18_titled['head']['tag'] ) . '</div></header>' . $t18_titled['pages']['write']
+		);
+	}
 	foreach ( array(
 		'Administrator, the index, eight semesters',
 		'Administrator, a semester with no report asked for',

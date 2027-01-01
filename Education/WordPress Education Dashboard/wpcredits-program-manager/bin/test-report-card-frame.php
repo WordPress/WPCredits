@@ -80,6 +80,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 
+/** The sentence's stand-in: whose clock it was asked for. The sentence itself is checked in test-calendar-pieces.php. */
+class WPCPM_Mentor_Availability {
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
+}
+
 $checks = 0;
 $fail   = 0;
 function ck( $label, $actual, $expected = true ) {
@@ -171,6 +176,16 @@ ck( 'a lead stands in for the quiet line and opens Good to know', has( $led, '<p
 ck( 'a lead with no row prints no list', has( $led, 'wpcpm-ui-list' ), false );
 ck( 'an item that is not a list is skipped', $F::groups( 'mentor', array( 'x', 7, $item( 'w', $F::KIND_WAITS, 'Waits' ) ) ), $F::groups( 'mentor', array( $item( 'w', $F::KIND_WAITS, 'Waits' ) ) ) );
 ck( 'the lead comes before the rows', strpos( $F::groups( 'mentor', array( $item( 'w', $F::KIND_WAITS, 'Waits' ) ), array( 'waiting' => '<p class="lead-w">Said</p>' ) ), 'lead-w' ) < strpos( $F::groups( 'mentor', array( $item( 'w', $F::KIND_WAITS, 'Waits' ) ), array( 'waiting' => '<p class="lead-w">Said</p>' ) ), '<ul' ), true );
+
+echo "--- a call names its month and its clock (Find it faster, 1 January 2027)\n";
+$utc = new DateTimeZone( 'UTC' );
+ck( 'the tile names the month under the day when it is asked to, and not before', array( $F::date_tile( 1801040400, $utc, true ), $F::date_tile( 1801040400, $utc ) ), array(
+	'<time class="wpcpm-date-tile" datetime="2027-01-27"><span class="wpcpm-date-tile__day">Wed</span><span class="wpcpm-date-tile__num">27</span><span class="wpcpm-date-tile__day">Jan</span></time>',
+	'<time class="wpcpm-date-tile" datetime="2027-01-27"><span class="wpcpm-date-tile__day">Wed</span><span class="wpcpm-date-tile__num">27</span></time>',
+) );
+$clock = static function ( $key ) use ( $F, $item ) { return $F::times_line( array( $item( 'hours', $F::KIND_NEUTRAL, '' ), $item( $key, $F::KIND_NEUTRAL, '' ) ), 7, 'own' ); };
+ck( 'a row for a call, a session, a session to join or an event brings the line that names the clock', array( $clock( 'next-call' ), $clock( 'call-12' ), $clock( 'session-3' ), $clock( 'join-4' ), $clock( 'event-5' ) ), array_fill( 0, 5, '<p class="wpcpm-ui-intro">Times of 7, for own.</p>' ) );
+ck( 'a row that gives no time brings none, whatever its key starts with', array( $clock( 'calls' ), $clock( 'call-recEXAMPLE00000001' ), $clock( 'events' ), $F::times_line( array(), 7, 'own' ) ), array( '', '', '', '' ) );
 
 echo "--- the head\n";
 $head = $F::head(
@@ -509,6 +524,9 @@ ck( 'a target is printed small after the value', has( $band, '<p class="wpcpm-fi
 ck( 'the bar under the label is filled to the share, and hidden from a screen reader (the value says it)', has( $band, '<p class="wpcpm-figure__label">hours contributed</p><p class="wpcpm-figure__bar" aria-hidden="true"><span style="width: 64%"></span></p>' ), true );
 ck( 'the sub line follows the bar', has( $band, '<span style="width: 64%"></span></p><p class="wpcpm-figure__base">54 to go on this 150-hour track</p>' ), true );
 ck( 'a figure with no target has no bar and no small part, and a zero shows', has( $band, '<div class="wpcpm-figure"><p class="wpcpm-figure__value">0</p><p class="wpcpm-figure__label">calls this month</p></div>' ), true );
+$led = $F::figures( array( array( 'value' => 2, 'of' => 5, 'label' => 'rows & more', 'sub' => 'Next: Example <b>row</b>', 'sub_href' => 'https://example.test/?a=1#row' ), array( 'value' => 4, 'label' => 'in the program', 'href' => 'https://example.test/students/' ) ), 'Example figures' );
+ck( 'a figure\'s words lead to the list it counts, and the line under it where it says, each only with an address',
+	array( has( $led, '<p class="wpcpm-figure__label">rows &amp; more</p>' ), has( $led, '<p class="wpcpm-figure__base"><a href="https://example.test/?a=1#row">Next: Example &lt;b&gt;row&lt;/b&gt;</a></p>' ), has( $led, '<p class="wpcpm-figure__label"><a href="https://example.test/students/">in the program</a></p>' ), has( $band, '<a ' ) ), array( true, true, true, false ) );
 ck( 'a bar never runs past its track', has( $band, '<span style="width: 100%"></span>' ), true );
 ck( 'the source line closes the band, on a line of its own', has( $band, '<p class="wpcpm-figures__source">As of 13 December 2026.</p></section>' ), true );
 ck( 'the band counts its figures, not its source line', has( $band, '<section class="wpcpm-figures wpcpm-figures--3" aria-label="At a glance">' ), true );
@@ -538,6 +556,8 @@ ck( 'the four faces: 28, 40, 56 and 96px', array( has( rc_rule( $css, '.wpcpm-fa
 // from the report form's groups; the frame draws what it is given and escapes it.
 $names = array( 'Onboarding', 'Project', 'Wrap-up', 'Graduate' );
 $climb = $F::climb( $names, 1, 'Next: Example <b>contribution</b>' );
+ck( 'the climb\'s line leads where it says when it has an address', has( $F::climb( $names, 1, 'Next: <b>', 'https://example.test/#row' ), '<span class="wpcpm-climb__line"><a href="https://example.test/#row">Next: &lt;b&gt;</a></span>' ), true );
+ck( 'on a phone such words are 44px high to press', 1 === preg_match( '/@container wpcpm-main \( max-width: 760px \) \{(?:(?!@container).)*\.wpcpm-figure__label > a,\s*\.wpcpm-figure__base > a,\s*\.wpcpm-climb__line > a \{[^}]*min-height: 44px;/s', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ), true );
 ck( 'the climb is the path for the eye and the step card for everyone, the card after the path',
 	array( has( $climb, '<div class="wpcpm-climb" data-wp-interactive="wpcpm/cheer" data-wp-on--click="actions.tap"><svg class="wpcpm-climb__path" viewBox="0 0 380 240" aria-hidden="true" focusable="false">' ), has( $climb, 'decoding="async"></span><p class="wpcpm-climb__card"><span class="wpcpm-climb__small">Step 2 of 4</span><span class="wpcpm-climb__name">Project</span><span class="wpcpm-climb__line">Next: Example &lt;b&gt;contribution&lt;/b&gt;</span></p></div>' ) ),
 	array( true, true ) );

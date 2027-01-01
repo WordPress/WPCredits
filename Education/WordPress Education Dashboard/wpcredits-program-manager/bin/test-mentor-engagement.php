@@ -357,7 +357,7 @@ echo "\n=== Words ===\n";
 $tiles = WPCPM_Mentor_Engagement::tiles( $s );
 ck( 'six tiles in the card\'s order', array_map( function ( $t ) { return $t['name']; }, $tiles ), array( 'Active mentors', 'Seen in the last 30 days', 'Took a program action', 'No sign-in on record', 'With students now', 'Calls held' ) );
 ck( 'each with its number', array_map( function ( $t ) { return $t['n']; }, $tiles ), array( 4, 2, 2, 1, 2, 5 ) );
-ck( 'and its line', array_map( function ( $t ) { return $t['line']; }, $tiles ), array( 'not counting Administrators', '1 in the last 7 days', '1 signed in without one', 'none recorded since October 15, 2026', '1 with weekly hours, 2 wrote notes', '1 with a note, 1 upcoming; 2 group sessions held' ) );
+ck( 'and its line', array_map( function ( $t ) { return $t['line']; }, $tiles ), array( 'not counting Administrators', '1 in the last 7 days', '1 signed in without one', 'none recorded since October 15, 2026', '1 with hours open for calls, 2 wrote notes', '1 with a note, 1 upcoming; 2 group sessions held' ) );
 // The sign-in record begins on the day the seed ran, and the tile says so rather than
 // claiming a mentor never signed in; before the seed has run there is no such day, and the
 // tile says nothing instead of naming 1 January 1970.

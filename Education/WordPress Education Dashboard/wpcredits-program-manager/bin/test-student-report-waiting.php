@@ -214,7 +214,7 @@ ck( 'the waiting counts', array_column( $own, 'count' ), array( 4, 1, 1, 1 ) );
 ck( 'the waiting kinds and tags', array( array_column( $own, 'kind' ), array_column( $own, 'tag' ) ), array( array_fill( 0, 4, 'waits' ), array_fill( 0, 4, 'Pending' ) ) );
 ck( 'the reasons reuse the checklist summary', array_column( $own, 'why' ), array( '2 of 8 done. The site ticks what it can see; you tick the rest.', 'Unlocked and not sent yet.', 'Nothing is saved in it yet.', 'Your mentor has open times on the calendar.' ) );
 ck( 'the actions', array_column( $own, 'action' ), array( 'See the list', 'Open the form', 'Open the report form', 'Book a call' ) );
-ck( 'each action opens its view and anchor', array_column( $own, 'href' ), array( 'https://example.test/student/#wpcpm-checklist', 'https://example.test/student/?wpcpm_view=report#wpcpm-feedback-f2', 'https://example.test/student/?wpcpm_view=report#wpcpm-report-form', 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls' ) );
+ck( 'each action opens its view and anchor', array_column( $own, 'href' ), array( 'https://example.test/student/#wpcpm-checklist', 'https://example.test/student/?wpcpm_view=report&wpcpm_page=feedback#wpcpm-feedback-f2', 'https://example.test/student/?wpcpm_view=report#wpcpm-report-form', 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls' ) );
 ck( 'slots are read for the mentor ID', $GLOBALS['slots_id'] ?? null, 30 );
 $counts = answer( 'WPCPM_Students_Dashboard', 'waiting_by_view', $student, $student, false ) ?? array();
 ck( 'badges count the rows by their destination', array( $counts['overview'] ?? 0, $counts['report'] ?? 0, $counts['mentor'] ?? 0 ), array( 4, 2, 1 ) );

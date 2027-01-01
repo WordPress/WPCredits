@@ -987,7 +987,7 @@ function filter_counts( $html ) {
 }
 
 $line  = 'Read only: the site does not keep the record now. Change students and mentors in Airtable.';
-$none  = '<p class="wpcpm-ui-list__empty">No student matches.</p>';
+$none  = '<p class="wpcpm-ui-list__empty">No student matches.';
 $hint  = 'A name, an email address or a WordPress.org username.';
 $lede  = '<p class="wpcpm-head__lede">3 current enrollments; 2 waiting for a decision.</p>';
 $base  = 'https://example.org/administrator-dashboard/?wpcpm_view=students';
@@ -1221,6 +1221,18 @@ ck( 'no post meta is read for a list, a find or a count: no answer is loaded', a
 $nobody = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => 'nobody' ) );
 ck( 'find "nobody" draws "No student matches." and no table', array( false !== strpos( $nobody, $none ), false === strpos( $nobody, '<table' ) ), array( true, true ) );
 $ended = draw( array( 'wpcpm_students_show' => 'current', 'wpcpm_students_find' => 'Student F' ) );
+$empty = static function ( array $asked ) { return preg_match( '#<p class="wpcpm-ui-list__empty">(.*?)</p>#s', draw( $asked ), $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; };
+ck( 'a search with no result says where it looked, and links the same search in All; in All there is nothing wider', array(
+	preg_replace( '#href="[^"]*#', 'href="', $empty( array( 'wpcpm_students_show' => 'current', 'wpcpm_students_find' => 'Student F' ) ) ),
+	false !== strpos( $empty( array( 'wpcpm_students_show' => 'current', 'wpcpm_students_find' => 'Student F' ) ), 'wpcpm_students_show=all&wpcpm_students_find=Student' ),
+	$empty( array( 'wpcpm_students_show' => 'current', 'wpcpm_students_find' => 'nobody' ) ),
+	$empty( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => 'nobody' ) ),
+), array(
+	'No student matches. Searched for "Student F" under Current. <a href="">Show 1 under All</a>',
+	true,
+	'No student matches. Searched for "nobody" under Current. None under All either.',
+	'No student matches. Searched for "nobody" under All.',
+) );
 ck( 'a find only narrows the filter shown: Student F is graduated, so Current says no student matches', array( false !== strpos( $ended, $none ), first_words( draw( array( 'wpcpm_students_show' => 'graduated', 'wpcpm_students_find' => 'Student F' ) ) ) ), array( true, array( 'Student F' ) ) );
 ck( 'a part of a username is not the username, and an account\'s login is nothing', array( first_words( draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => 'padure-exam' ) ) ), '' !== $site ), array( array(), true ) );
 // A record's ID, as an answer to an Administrator's question names a student by, is a find too (1.123.140): the wp-admin
@@ -1364,8 +1376,15 @@ echo "--- the search\n";
 ck( 'on a site with plain addresses the search brings the dashboard\'s page, or it would open the site\'s home page', wpcpm_test_search_fields( wpcpm_test_on_plain_addresses( static function () { return draw( array( 'wpcpm_students_show' => 'all' ) ); } ) ), array( 'page_id' => '42', 'wpcpm_view' => 'students', 'wpcpm_students_show' => 'all' ) );
 ck( 'one form: a GET form, the search landmark, holding the hidden view and show, the bar with the filter, then the fields that narrow', 1 === preg_match( '#<form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" /><input type="hidden" name="wpcpm_students_show" value="current" /><div class="wpcpm-ui-bar"><div class="wpcpm-ui-filter" role="group" aria-label="Show">(?:(?!wpcpm-ui-narrow).)*</div></div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*</button></div></div></form>#s', $site ), true );
 // What can be done with a student, while the site keeps the record.
-$can = '<p class="wpcpm-ui-list-head__note">Press a name to open one student and change their track, mentor or dates.</p>';
+$can = '<p class="wpcpm-ui-list-head__note">Current includes Paused and Pending graduation. Press a name to open one student and change their track, mentor or dates.</p>';
 ck( 'it is the only form but the file\'s and the bar for several; under it the count and what can be done, then the table', array( substr_count( without_several( without_foot( $site ) ), '<form' ), 1 === preg_match( '#</form><div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">3 enrollments</p>' . $can . '</div><table class="wpcpm-ui-table#', without_several( without_foot( $site ) ) ) ), array( 1, true ) );
+// The tabs add up to more than All, since Current holds two of the others: the two lists the sum is read from say so.
+$note = static function ( $html ) { return 1 === preg_match( '#<p class="wpcpm-ui-list-head__note">(.*?)</p>#s', $html, $m ) ? html_entity_decode( $m[1], ENT_QUOTES ) : ''; };
+$sum  = 'Current includes Paused and Pending graduation.';
+ck( 'why the tabs add up to more than All: said under Current and under All, and under no other', array_map( static function ( $show ) use ( $note, $sum ) { return 0 === strpos( $note( draw( array( 'wpcpm_students_show' => $show ) ) ), $sum ); }, array( 'current', 'all', 'paused', 'pending', 'graduated' ) ), array( true, true, false, false, false ) );
+keep_list( array_values( array_filter( $base_students, static function ( $row ) { return ! in_array( $row['state'] ?? '', array( 'paused', 'pending' ), true ); } ) ), $base_mentors );
+ck( 'with nobody paused and nobody pending the tabs add up, and nothing is said', array( $note( draw( array( 'wpcpm_students_show' => 'all' ) ) ), array_intersect_key( WPCPM_Students_View::counts(), array( 'paused' => 1, 'pending' => 1 ) ) ), array( 'Press a name to open one student and change their track, mentor or dates.', array( 'paused' => 0, 'pending' => 0 ) ) );
+keep_list( $base_students, $base_mentors );
 ck( 'the box is labelled "Find a student" and is a search box named wpcpm_students_find', array(
 	1 === preg_match( '#<label class="wpcpm-ui-field__label" for="wpcpm-students-find">Find a student</label>#', $site ),
 	1 === preg_match( '#<input type="search" class="wpcpm-ui-field__control" id="wpcpm-students-find" name="wpcpm_students_find"#', $site ),
@@ -1414,7 +1433,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 			1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard<div class="wpcpm-ui-viewing">(?:(?!</div>).)*</div></div><p class="wpcpm-head__title">Students</p><p class="wpcpm-head__lede">[^<]*</p></div></header><div class="frame-messages">MESSAGES</div><form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" />#', $site ),
 			1 === preg_match( '#</div></div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">#', $site ),
 			1 === preg_match( '#<table class="wpcpm-ui-table wpcpm-ui-table--pairs-4 wpcpm-ui-table--joins" role="table"><caption class="screen-reader-text">Students</caption><thead role="rowgroup"><tr role="row">#', $site ),
-			1 === preg_match( '#<p class="wpcpm-ui-list__empty">No student matches\.</p>$#', without_foot( $nobody ) ),
+			1 === preg_match( '#<p class="wpcpm-ui-list__empty">No student matches\. Searched for &quot;nobody&quot; under All\.</p>$#', without_foot( $nobody ) ),
 		),
 		array( true, true, true, true )
 	);
@@ -1428,8 +1447,8 @@ ck( 'the muted line is drawn once, right after the head and the messages, before
 ck( 'with the setting on, no such line and no word of Airtable', array( '' !== $site, false === strpos( $site, 'Read only until' ), false === strpos( $site, 'Airtable' ) ), array( true, true, true ) );
 // The field Invitation is there only while the site keeps the record, since what it narrows for is a press.
 $invite_field = 1 === preg_match( '#<div class="wpcpm-ui-field[^>]*>(?:(?!<div class="wpcpm-ui-field).)*name="wpcpm_students_invite".*?</select></div>#s', $site, $m ) ? $m[0] : '';
-ck( 'with the setting off, the same drawing otherwise, but for the field Invitation and what can be done with a student', array( '' !== $off, '' !== $invite_field, str_replace( $line_p, '', $off ) ), array( true, true, str_replace( array( $invite_field, $can ), '', without_several( without_foot( $site ) ) ) ) );
-ck( 'off, the order is the head, the messages, the line, the form with its bar and its fields, the count, the table', 1 === preg_match( '#^<header.*</header><div class="frame-messages">MESSAGES</div><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">.*</p><form method="get" role="search">.*<div class="wpcpm-ui-bar">.*</div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*</div></form><div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">3 enrollments</p></div><table #s', $off ), true );
+ck( 'with the setting off, the same drawing otherwise, but for the field Invitation and what can be done with a student', array( '' !== $off, '' !== $invite_field, str_replace( $line_p, '', $off ) ), array( true, true, str_replace( array( $invite_field, ' Press a name to open one student and change their track, mentor or dates.' ), '', without_several( without_foot( $site ) ) ) ) );
+ck( 'off, the order is the head, the messages, the line, the form with its bar and its fields, the count, the table', 1 === preg_match( '#^<header.*</header><div class="frame-messages">MESSAGES</div><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">.*</p><form method="get" role="search">.*<div class="wpcpm-ui-bar">.*</div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">.*</div></form><div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">3 enrollments</p><p class="wpcpm-ui-list-head__note">Current includes Paused and Pending graduation\.</p></div><table #s', $off ), true );
 ck( 'off, no form but the one that gets, no export, no button but Show', array( false === strpos( $off, 'method="post"' ), substr_count( $off, '<form' ), substr_count( $off, '<button' ), false === strpos( $off, 'admin-post' ), false === stripos( $off, 'export' ), false === stripos( $off, 'csv' ) ), array( true, 1, 1, true, true, true ) );
 ck( 'on, the bar for several is the one post form; beside its buttons no button but Show, and the file\'s form holds the download', array( substr_count( $site, 'method="post"' ), substr_count( without_several( without_foot( $site ) ), '<button' ), substr_count( without_several( $site ), '<button' ) ), array( 1, 1, 2 ) );
 $off_find = draw( array( 'wpcpm_students_show' => 'all', 'wpcpm_students_find' => 'nobody' ), 7, false );
@@ -1517,7 +1536,7 @@ ck( 'a stored row with only its key and a state raises no warning in a drawing, 
 ck( 'such a row is drawn by its key, with "Not recorded" and "No mentor", and a state no filter knows is in All alone', array( $odd_rows['enrODD000000002'] ?? null, $odd_counts['all'] ?? null, $odd_counts['current'] ?? null, isset( $odd_rows['enrODD000000003'] ) ), array( array( 'enrODD000000002', 'Not recorded', 'Enrolled', 'No mentor', 'Not recorded', 'Not recorded' ), 13, 5, true ) );
 ck( 'markup in a name prints escaped, never as markup', array( false !== strpos( $odd_all, '&lt;b&gt;Bold&lt;/b&gt; Name' ), false === strpos( $odd_all, '<b>Bold' ) ), array( true, true ) );
 ck( 'padded values are read trimmed: the track, the institution, the mentor, the start, the hours and the username', array( $odd_rows['<b>Bold</b> Name School A'] ?? null, first_words( $odd_find ) ), array( array( '<b>Bold</b> Name School A', 'Track A', 'Enrolled', 'Źdźbło Łąkowe', 'October 2, 2026', '3 of 150' ), array( '<b>Bold</b> Name' ) ) );
-ck( 'the row link prints through esc_url(): its ampersand is &amp;', array( false !== strpos( $odd_all, '<a href="' . $base . '&amp;wpcpm_enrollment=enrODD000000002">' ), false === strpos( $odd_all, 'students&wpcpm_enrollment=' ) ), array( true, true ) );
+ck( 'a name opens the student\'s page with what is chosen in the list beside the key, for the way back; the link prints through esc_url(): its ampersand is &amp;', array( false !== strpos( $odd_all, '<a href="' . $base . '&amp;wpcpm_students_show=all&amp;wpcpm_enrollment=enrODD000000002">' ), false === strpos( $odd_all, '&wpcpm_enrollment=' ) ), array( true, true ) );
 keep_list( $base_students, $base_mentors );
 
 // ------------------------------------------------------------------ the CSV

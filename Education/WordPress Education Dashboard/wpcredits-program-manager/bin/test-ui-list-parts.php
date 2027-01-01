@@ -18,6 +18,8 @@
  * - **What is chosen** (`WPCPM_UI::chosen()`): each choice in words, a link that takes that one off, then Clear all.
  * - **The line over the list** (`WPCPM_UI::list_head()`): how many rows, and at its end the file.
  * - **Whose rows** (`WPCPM_UI::viewing_switch()`): the words and one link that shows the others.
+ * - **The head of one record's page** (`WPCPM_UI::record_head()`): whose page it is, as the page's heading, and over it
+ *   the way back to the list (`WPCPM_UI::way_back()`), named as the list is named.
  * - **The paging line** (`WPCPM_UI::paging()`): a named navigation with the rows shown and the total, as the site's
  *   language writes numbers; First, Previous, Next and Last, each a link where there is a page to go to and a
  *   disabled word where there is none; the page among the pages; and the rows per page as links, the current one
@@ -300,10 +302,45 @@ ck( 'what is chosen: each field with a value, in the fields\' order, its name an
 	array( 'https://example.org/list/?without=school&#038;x=1', 'Remove School: gone', 'School: gone' ),
 ) );
 ck( 'the line is a list named What is chosen, and Clear all ends it', 1 === preg_match( '~^<div class="wpcpm-ui-chosen"><ul class="wpcpm-ui-chosen__items" aria-label="What is chosen">.*</ul>' . preg_quote( part( 'clear_link', 'https://example.org/list/' ), '~' ) . '</div>$~s', $chosen ), true );
+$looked = static function ( array $fields, $tab = '', array $where = array() ) { return preg_replace( '~^<p class="wpcpm-ui-list__empty">(.*)</p>$~s', '$1', part( 'none_found', 'No student matches.', $fields, $tab, $where ) ); };
+ck( 'a search with no result says where it looked: the words, the tab and each filter as the chips have it', array(
+	$looked( $list_fields, 'Left' ),
+	$looked( array( $find_field, $all_field ), 'Left' ),
+	$looked( array( $find_field, $track_field ) ),
+	$looked( array( $find_field ) ),
+), array(
+	'No student matches. Searched for &quot;a &amp; b&quot; under Left, with Track: Track &lt;1&gt;, Started on or after: January 5, 2026, School: gone.',
+	'No student matches. Searched for &quot;a &amp; b&quot; under Left.',
+	'No student matches. Searched for &quot;a &amp; b&quot; with Track: Track &lt;1&gt;.',
+	'No student matches. Searched for &quot;a &amp; b&quot; in the whole list.',
+) );
+ck( 'with filters and no search it says under which tab it looked; with neither, or with no tab to name, the one sentence is enough', array( $looked( array( $all_field, $track_field ), 'Left' ), $looked( array( $track_field ) ), $looked( array( $all_field ), 'Left' ) ), array( 'No student matches. Looked under Left, with Track: Track &lt;1&gt;.', 'No student matches.', 'No student matches.' ) );
+ck( 'with nothing chosen an empty tab is no search: no way to a wider one', $looked( array( $all_field ), 'Left', part( 'wider', 1200, 'All', 'https://example.org/?all=1' ) ), 'No student matches.' );
+ck( 'what a wider tab finds: how many, as a link there; none is said, and is no link', array( $looked( array( $find_field ), 'Left', part( 'wider', 1200, 'All', 'https://example.org/?all=1&b=2' ) ), $looked( array( $find_field ), 'Left', part( 'wider', 0, 'All', 'https://example.org/?all=1' ) ) ), array(
+	'No student matches. Searched for &quot;a &amp; b&quot; under Left. <a href="https://example.org/?all=1&#038;b=2">Show 1,200 under All</a>',
+	'No student matches. Searched for &quot;a &amp; b&quot; under Left. None under All either.',
+) );
 ck( 'nothing chosen prints nothing', part( 'chosen', array( $all_field ), $without, 'https://example.org/list/' ), '' );
 ck( 'the list\'s head: how many rows, and at its end what the caller gives', array( part( 'list_head', '34 <enrollments>', '<form>file</form>' ), part( 'list_head', '1 mentor', '' ) ), array( '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">34 &lt;enrollments&gt;</p><form>file</form></div>', '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">1 mentor</p></div>' ) );
 ck( 'a link before the file keeps to it, so the two take a new line together', part( 'list_head', '1 school', '<form>file</form>', '', '<a>older</a>' ), '<div class="wpcpm-ui-list-head"><p class="wpcpm-ui-list-head__count">1 school</p><div class="wpcpm-ui-list-head__end"><a>older</a><form>file</form></div></div>' );
 ck( 'whose rows are shown: the label, and one quiet link that shows the others', part( 'viewing_switch', 'Showing <all>', 'Show yours', 'https://example.org/list/?a=1&b=2' ), '<div class="wpcpm-ui-viewing"><span class="wpcpm-ui-viewing__label">Showing &lt;all&gt;</span>' . WPCPM_UI::button( array( 'label' => 'Show yours', 'kind' => 'quiet', 'href' => 'https://example.org/list/?a=1&b=2', 'side' => 'front' ) ) . '</div>' );
+
+// ------------------------------------------------------------------ the head of one record's page
+echo "--- the head of one record's page\n";
+$back = part( 'way_back', 'All <people>', 'https://example.org/admin/?wpcpm_view=students&find=a%26b' );
+ck( 'the way back: the list\'s own name as a link, its drawing for the eye only, and "Back to" before the name for a screen reader', $back, '<p class="wpcpm-ui-back"><a href="https://example.org/admin/?wpcpm_view=students&#038;find=a%26b" aria-label="Back to All &lt;people&gt;">' . WPCPM_Icons::svg( 'chevron-down', 16 ) . 'All &lt;people&gt;</a></p>' );
+ck( 'with no address there is no way back', part( 'way_back', 'All people', '' ), '' );
+$head = part( 'record_head', array(
+	'page_name' => '<h1>Example page</h1>',
+	'back'      => array( 'label' => 'All <people>', 'href' => 'https://example.org/admin/?wpcpm_view=students&find=a%26b' ),
+	'name'      => 'Ada <Example>',
+	'id'        => 'x-title',
+	'tag'       => array( 'words' => 'On the program', 'tone' => 'green' ),
+	'facts'     => array( 'A & B', array( 'html' => '<a href="#x">C</a>' ) ),
+) );
+ck( 'the head: the page\'s name, the way back, the name as the heading, then the tag and the facts', $head, '<header class="wpcpm-head"><div class="wpcpm-head__copy">' . WPCPM_UI::head_row( '<h1>Example page</h1>' ) . $back . '<h2 class="wpcpm-head__title" id="x-title">Ada &lt;Example&gt;</h2><p class="wpcpm-ui-item__facts">' . WPCPM_UI::tag( 'On the program', 'green' ) . '<span class="wpcpm-ui-item__run">' . one_of( '~<span class="wpcpm-ui-item__run">(.*)</span></p>~s', WPCPM_UI::facts_line( array( 'A & B', array( 'html' => '<a href="#x">C</a>' ) ) ) ) . '</span></p></div></header>' );
+ck( 'with a sentence and nothing else: no id, no line of facts', part( 'record_head', array( 'page_name' => '', 'name' => 'Students', 'lede' => 'Not <here>.' ) ), '<header class="wpcpm-head"><div class="wpcpm-head__copy">' . WPCPM_UI::head_row( '' ) . '<h2 class="wpcpm-head__title">Students</h2><p class="wpcpm-head__lede">Not &lt;here&gt;.</p></div></header>' );
+ck( 'a name of one long run may break', false !== strpos( part( 'record_head', array( 'name' => str_repeat( 'x', 40 ) ) ), '<wbr>' ), true );
 
 // ------------------------------------------------------------------ the sheet
 echo "--- the sheet\n";
@@ -335,6 +372,13 @@ ck( 'stacked, at each of the three widths: no link, the plain words, the Sort by
 $wide = (string) preg_replace( '~\s+~', ' ', (string) preg_replace( '~@(media|container)[^{]*\{.*?\n\}\n~s', '', $block ) );
 ck( 'at every other width: the link, no plain words, no Sort by fields', array( false !== strpos( $wide, '.wpcpm-ui-sort__plain { display: none; }' ), false !== strpos( $wide, '.wpcpm-ui-sort-by { display: none; }' ) ), array( true, true ) );
 ck( 'and sets no !important', substr_count( $block, '!important' ), 0 );
+$flat = (string) preg_replace( '~\s+~', ' ', $sheet );
+ck( 'the way back: high enough for a finger on a phone and in a narrow main area, a ring around it for the keyboard, and its arrow turned by the way the language is read', array(
+	1 === preg_match( '~@media \(max-width: 600px\) \{ \.wpcpm-ui-back a \{[^}]*min-height: 44px;~', $flat ),
+	1 === preg_match( '~@container wpcpm-main \( max-width: 799\.98px \) \{ \.wpcpm-ui-back a \{[^}]*min-height: 44px;~', $flat ),
+	1 === preg_match( '~\.wpcpm-ui-back a:focus-visible \{ outline: 2px solid~', $flat ),
+	false !== strpos( $flat, '.wpcpm-ui-back svg { ' ) && false !== strpos( $flat, '[dir="rtl"] .wpcpm-ui-back svg { ' ),
+), array( true, true, true, true ) );
 // The fields that narrow: a grid across the page's width, so they stand side by side, two to a line at the least. The two
 // Sort by fields are drawn as the grid's own (display: contents), so they stand as far from the field before them as any.
 ck( 'the fields that narrow: side by side over the whole width, as many to a line as fit from 150px and never fewer than two, the search as wide as two, Show level with the boxes', array( false !== strpos( $wide, '.wpcpm-ui-narrow { align-items: end; display: grid; gap: var( --wpcpm-f-field ) var( --wpcpm-f-gap ); grid-template-columns: repeat( auto-fit, minmax( min( 150px, calc( 50% - 6px ) ), 1fr ) );' ), 1 === preg_match( '~\.wpcpm-ui-narrow > \.wpcpm-ui-field:first-child \{[^}]*grid-column: span 2;~', $wide ), 1 === preg_match( '~\.wpcpm-ui-narrow \.wpcpm-ui-field \{[^}]*margin-top: 0;~', $wide ), 1 === preg_match( '~\.wpcpm-ui-narrow \.wpcpm-ui-field__control[^{]*\{[^}]*max-width: none; min-width: 0; width: 100%;~', $wide ) ), array( true, true, true, true ) );

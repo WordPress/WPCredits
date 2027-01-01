@@ -12,7 +12,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Students** | **All students** | Find a student, enroll, change, graduate, invite. |
 | **Students** | **Registrations** | Look up who registered through the form, and what happened to each registration. |
 | **Students** | **Students gone quiet** | Follow up students nobody has heard from. |
-| **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
+| **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have and how many hours a week they give. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
 | **Mentors** | **Mentor Status Checker** | See who completed the mentors' course, and make them mentors. |
 | **Mentors** | **Mentor activity** | See each mentor's students, last visit, calls, notes and hours, and the hours by contribution area. |
@@ -50,7 +50,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
-3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
+3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them. If nothing matches, the page says where it looked, and links to another tab that has a match.
 4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage, **Students gone quiet** by days of quiet, and the **Email log** shows the newest first, so they have no column headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors**, **Offers and codes** and the **Email log** have no file.
@@ -58,7 +58,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | List | You can narrow it by |
 | --- | --- |
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
-| **Registrations** | Name or email address |
+| **Registrations** | Name or email address, sent on or after a day |
 | **Students gone quiet** | Administrator, country |
 | **Partnerships** | Administrator, country, stage, tracks offered |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
@@ -70,6 +70,8 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **All sponsors** | Company, person, status, account, agreement, Administrator |
 | **Offers and codes** | Company, offer, person, state |
 | **Email log**, under **Emails** | Person or subject, email, status, area, recipient type, dates |
+
+A person's page starts with their name. The link over it leads back to the list as you left it.
 
 To find students of no school, open **All students** and choose **No institution** under **Institution**.
 

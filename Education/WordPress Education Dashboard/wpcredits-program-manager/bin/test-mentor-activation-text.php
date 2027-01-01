@@ -928,6 +928,21 @@ if ( is_array( $recorded ) && isset( $recorded['cases'] ) ) {
 ck( 'and 1.123.26\'s sentence saying the link is needed is put into each of the four recorded acknowledgements, and into nothing else', $GLOBALS['wpcpm_since_1_123_26'], array( 'confirm_link' => 4 ) );
 ck( 'and 1.123.141\'s way to the application is put into each of the six recorded notices, and into nothing else', $GLOBALS['wpcpm_since_1_123_141'], array( 'application_link' => 6 ) );
 
+// And the welcome's words for the list of students, in step with the Mentor Report Card's (1 January 2027): the card says
+// who has no recent note, and a note is no call.
+$note_words = 0;
+
+foreach ( is_array( $recorded ) && isset( $recorded['cases'] ) ? $recorded['cases'] : array() as $name => $mails ) {
+	foreach ( $mails as $n => $mail ) {
+		$count = 0;
+
+		$recorded['cases'][ $name ][ $n ]['body'] = str_replace( 'a triage of who needs a call,', 'a list that shows who has no recent note,', $mail['body'], $count );
+		$note_words                              += $count;
+	}
+}
+
+ck( 'and the words for who has no recent note are put into the welcome of each of the three mentor invitations, and into nothing else', $note_words, 3 );
+
 echo "\n=== Every email of every case, as recorded ===\n";
 
 $as_sent = array();

@@ -6177,14 +6177,14 @@ final class WPCPM_People_Privacy {
 	}
 
 	/**
-	 * The sentence of a row about a mentor record, never empty: its stored words, which name nobody, or, for a row
+	 * The sentence of a row about a mentor record, never empty: its own words, which name nobody, or, for a row
 	 * with none, that the record was changed.
 	 *
 	 * @param array $row A row, as `WPCPM_Institution_Audit::entries_for_mentor_rec()` answers it.
 	 * @return string
 	 */
 	private static function mentor_sentence( array $row ): string {
-		$sentence = isset( $row['message'] ) && is_scalar( $row['message'] ) ? trim( WPCPM_Enrollments::old_records_words( (string) $row['message'] ) ) : '';
+		$sentence = WPCPM_Mentor_Records::history_sentence( $row );
 
 		return '' !== $sentence ? $sentence : __( 'The mentor record was changed.', 'wpcredits-program-manager' );
 	}

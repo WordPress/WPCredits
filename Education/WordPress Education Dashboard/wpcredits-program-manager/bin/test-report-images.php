@@ -210,6 +210,7 @@ class WPCPM_Students_Sync {
 	public static function user_for_record( $r ) { return new WP_User( 7 ); }
 }
 class WPCPM_Students_Dashboard {
+	public static function over( array $program ): bool { return false; }
 	public static function page_url() { return 'https://example.test/student-dashboard/'; }
 	// The real rule (1.123.99): an Administrator on somebody else's card keeps that student.
 	public static function card_url( $student_id ) {
@@ -2010,8 +2011,8 @@ ck( 'with no day recorded, the student\'s card draws the row as an unanswered qu
 	array( 1, false ) );
 WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '2026-12-30', 'track' => '150h' ) ), 0, 'system' );
 
-// The row of the code follows what it draws: done for the reader who sees the code there, to do while it is empty. Its own
-// row only: the code is in no answer, so a state read from the answers left it to do for good, and the count one short.
+// The row of the code follows what it draws: done for the reader who sees the code there, not done while it is empty. Its
+// own row only, and never the count: the student cannot fill it in (1 January 2027).
 $img_state = static function () use ( $CODE_KEY, $PC ) {
 	img_new_request();
 	$GLOBALS['uid'] = $PC;
@@ -2031,9 +2032,9 @@ $img_none = $img_state();
 WPCPM_Enrollments::patch( $PC_POST, array( 'answers' => array( 'Slack Name' => 'zdzblo', $CODE => 'TYPED-1234' ) ), 0, 'system' );
 $img_old = $img_state();
 WPCPM_Enrollments::patch( $PC_POST, array( 'graduation' => array( 'code_date' => '2026-12-30', 'track' => '150h' ) ), 0, 'system' );
-ck( 'the row of the code reads done once the student sees the code, to do before, and to do over an old answer nobody sees; the count follows',
+ck( 'the row of the code reads done once the student sees the code, not done before, and not over an old answer nobody sees; the count is the student\'s rows alone',
 	array( $img_with[0], $img_none[0], $img_old[0], $img_with[1] - $img_none[1] ),
-	array( 'wpcpm-proof--done', 'wpcpm-proof--todo', 'wpcpm-proof--todo', 1 ) );
+	array( 'wpcpm-proof--done', 'wpcpm-proof--todo', 'wpcpm-proof--todo', 0 ) );
 
 // The help a track made here gives the question says why the row is empty. Once the code stands there that sentence is no
 // longer true, so it is left out, and what is left of the help stays (1.123.160).

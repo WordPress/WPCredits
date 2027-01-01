@@ -18,7 +18,7 @@ The side menu has sections. Press **Students**, **Mentors**, **Institutions** or
 | **Students** | **All students** | Find a student, enroll, change, graduate, invite. |
 | **Students** | **Registrations** | Look up who registered through the form, and what happened to each registration. |
 | **Students** | **Students gone quiet** | Follow up students nobody has heard from. |
-| **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have. |
+| **Mentors** | **All mentors** | Find a mentor, change their details, invite them, and see how many students they have and how many hours a week they give. |
 | **Mentors** | **Mentor applications** | Review who wants to mentor, and make them mentors after the course. |
 | **Mentors** | **Mentor Status Checker** | See who completed the mentors' course, and make them mentors. |
 | **Mentors** | **Mentor activity** | See each mentor's students, last visit, calls, notes and hours, and the hours by contribution area. |
@@ -56,7 +56,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 
 1. On the Administrator Dashboard, choose the list.
 2. Type a name, or make your choices in the fields over the list, and press **Show**.
-3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them.
+3. What you chose stands over the list. Press one choice to take it off, or **Clear all** to take off all of them. If nothing matches, the page says where it looked, and links to another tab that has a match.
 4. To sort a list, press a column's heading. Press it again to reverse the order. On a phone, choose the order under **Sort by**. **Partnerships** goes by stage, **Students gone quiet** by days of quiet, and the **Email log** shows the newest first, so they have no column headings to press.
 5. To see more or fewer rows on a page, choose 20, 50 or 100 under the list. The site remembers your choice.
 6. To save the list as a spreadsheet file, press **Download as CSV**. The file holds every page, and with more than one page the button says how many rows that is. **Registrations**, **Mentor applications**, **All sponsors**, **Offers and codes** and the **Email log** have no file.
@@ -64,7 +64,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | List | You can narrow it by |
 | --- | --- |
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
-| **Registrations** | Name or email address |
+| **Registrations** | Name or email address, sent on or after a day |
 | **Students gone quiet** | Administrator, country |
 | **Partnerships** | Administrator, country, stage, tracks offered |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
@@ -76,6 +76,8 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | **All sponsors** | Company, person, status, account, agreement, Administrator |
 | **Offers and codes** | Company, offer, person, state |
 | **Email log**, under **Emails** | Person or subject, email, status, area, recipient type, dates |
+
+A person's page starts with their name. The link over it leads back to the list as you left it.
 
 To find students of no school, open **All students** and choose **No institution** under **Institution**.
 
@@ -185,7 +187,7 @@ The school is emailed either way. After a revoke, representatives see only the *
 
 You get an email on Mondays when you have follow-ups due.
 
-1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**.
+1. On the Administrator Dashboard, choose **Partnerships** and read **Follow-ups due**. **Administrator** says whose each one is.
 2. Open a school, read **Next step**, then open **Notes**, and get in touch.
 3. On **Partnership**, set a later date in **Follow up on** and press **Save**.
 
@@ -614,7 +616,7 @@ For several mentors, select them in the list and press **Make inactive**. The ne
 ### Find mentors students cannot book
 
 1. Choose **All mentors** on the Administrator Dashboard.
-2. Under **Follow up**, choose **Students, no weekly hours** and press **Show**. Do the same with **Not seen in 30 days**.
+2. Under **Follow up**, choose **Students, no hours open for calls** and press **Show**. Do the same with **Not seen in 30 days**.
 3. Write to those mentors. The site does not remind them.
 
 If a mentor does not answer, give their students another mentor.
@@ -649,7 +651,7 @@ The public Mentor impact page shows totals only. Nobody is named there.
 3. Open **Month by month** and read **Outlook**. **Short** means too few places for confirmed students. **Tight** means places for them, but not for everybody in review.
 4. To see which institutions and tracks the new students come from, open **Intakes**.
 
-The number of places counts every active mentor, so make mentors who have stopped inactive.
+The number of places counts the active mentors with an account, not Administrators who also mentor. Make mentors who have stopped inactive.
 
 ## Sponsors
 
@@ -1116,7 +1118,7 @@ On the Administrator Dashboard, **Registrations** says what happened to each reg
 | If you see | It means |
 | --- | --- |
 | **Added** | The student is on the site's record. The line under it says their state now |
-| **Registered already** | The address has a current enrollment. A paused one counts |
+| **Registered already** | The address has a current enrollment. A paused one counts. **Earlier registration** opens the first one |
 | **Has an account already** | The address belongs to an account on the site |
 | **Not confirmed** | The student has not opened the link. The site deletes the registration 7 days after the link ends |
 | **Email not sent yet** | The email with that link is still to go out. The site tries again every hour |
@@ -1136,7 +1138,7 @@ On the Administrator Dashboard, **All mentors** finds who to write to, under **F
 | **No program action** | No note, no saved hours, no group session and no canceled call |
 | **Not seen in 30 days** | Visited the site before, but not in the last 30 days |
 | **No sign-in on record** | The site has never recorded a sign-in |
-| **Students, no weekly hours** | Has students, who cannot book a call |
+| **Students, no hours open for calls** | Has students, who cannot book a call |
 
 The public forms have limits, to stop spam:
 
@@ -1545,7 +1547,7 @@ The list has every track. Press a track's name to open it. A track has five page
 | **Key** | 2 to 20 small letters, digits and hyphens |
 | **Its place in the form** | The group, and the question it comes after. The arrows in the list move a question one step |
 | **Heading above it** | Starts a new row of the student's form. The questions under it are in that row |
-| **Does the student have to answer it?** | A student can always save without an answer. The row stays *To do* until the question is answered, unless you choose **No, it may stay empty** |
+| **Does the student have to answer it?** | A student can always save without an answer. The row stays *To do* until the question is answered, unless you choose **No, it may stay empty**, or for a tick box **No, it may stay unticked** |
 | **One answer is enough for the questions under this heading** | For a heading such as *Complete one of the following courses*. Tick it on the first question under the heading |
 | **Hidden from institutions** | A new question needs it under a name whose earlier answers were kept from institutions |
 | **Answers are kept under** | The name of the question on students' records. If it is empty, the site makes it from the question's words. It is fixed once the question is published |
@@ -1938,12 +1940,14 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 ### The cohort timeline's figures
 
-- **Mentor places** is the number of active mentors times **Students per mentor** in Settings, which is 3 at first.
+- **Mentor places** is the number of active mentors times **Students per mentor** in Settings, which is 3 at first. Administrators who also mentor, and mentors with no account yet, are not counted.
 - A student with no end date counts for four months. A student with no start date does not count.
 
 See [Read the cohort timeline: do we need more mentors?](#read-the-cohort-timeline-do-we-need-more-mentors).
 
 ### AI Mentor transcripts
+
+Find a student by name or email address. The conversation comes first, and what the AI Mentor remembers about the student is under it.
 
 The site records each time you open a transcript. **Read by** shows the last five readers.
 
@@ -1953,9 +1957,10 @@ The site makes the list every day at 06:00 UTC. It leaves out students with a ca
 
 | Reminder | What it means |
 |---|---|
-| **Would remind** | **Daily list** is on **Preview**, so nothing was sent |
 | **Not mailed: test institution** | The site never reminds these students |
-| **Not mailed: quiet before the switch went On** | The site reminds them the next time they go quiet |
+| **Not mailed: already quiet** | The site reminds them the next time they go quiet |
+
+While **Daily list** is on **Preview**, nobody is reminded, and the line over the list says so.
 
 See [Follow up students who have gone quiet](#follow-up-students-who-have-gone-quiet).
 

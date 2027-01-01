@@ -38,6 +38,9 @@ final class WPCPM_Institution_Import_Form {
 	/** The batch the preview is showing, in the address. */
 	const ARG_BATCH = 'wpcpm_batch';
 
+	/** The checked list being corrected: in the address, and in the form that checks it again. */
+	const ARG_CORRECT = 'wpcpm_correct';
+
 	/** Where a message about an import is left for the reader. */
 	const FLASH = 'institution_import';
 
@@ -147,15 +150,18 @@ final class WPCPM_Institution_Import_Form {
 		// the head's edge, with the anchor every link and way back lands on.
 		echo '<section class="wpcpm-ui-block" id="wpcpm-import">';
 
+		// A checked list its reader asked to correct: the form again, holding what was typed for it, in the list's place.
+		$typed = $staged > 0 && absint( WPCPM_Request::text( self::ARG_CORRECT ) ) === $staged ? self::typed_for( $staged, $record ) : array();
+
 		// The form's two pages, one student and a list; a list in hand and an outcome take the place of both.
 		$pages = 0 === $staged && 0 === $finished ? self::pages() : array();
-		$page  = WPCPM_Institutions_Dashboard::page_shown( WPCPM_Institutions_Dashboard::VIEW_ENROLL, $pages );
+		$page  = array() !== $typed ? $typed['page'] : WPCPM_Institutions_Dashboard::page_shown( WPCPM_Institutions_Dashboard::VIEW_ENROLL, $pages );
 
 		echo WPCPM_Institutions_Dashboard::pages_row( WPCPM_Institutions_Dashboard::VIEW_ENROLL, __( 'Enroll students', 'wpcredits-program-manager' ), $pages, $page, current_user_can( WPCPM_Roles::CAP_MANAGE ) ? (string) $record : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
 
 		// A refusal of the form is said at the form, after its intro and directly over it (Gate B round 2, F2); every
 		// other outcome, and a refusal while a list is in hand, at the block's top.
-		$at_form = 0 === $staged && 0 === $finished && '' !== $said && 'error' === self::tone( $said );
+		$at_form = ( 0 === $staged || array() !== $typed ) && 0 === $finished && '' !== $said && 'error' === self::tone( $said );
 
 		// A check that came to nobody has no next step to promise: its message is the sentence over the list, said once.
 		$list   = 'checked' === $said && $staged > 0 ? WPCPM_Institution_Import::batch( $staged ) : null;
@@ -167,7 +173,12 @@ final class WPCPM_Institution_Import_Form {
 			self::render_message( $flash );
 		}
 
-		self::render_state( $staged, $finished, $record, $page, $kept, $at_form ? $flash : array(), '' !== $nobody );
+		if ( array() !== $typed ) {
+			// A refused check of the corrected list keeps its own answers; the list's come back where there are none.
+			self::render_form( $record, $page, empty( $kept['values'] ) ? array( 'values' => $typed['values'] ) : $kept, $at_form ? $flash : array(), $staged );
+		} else {
+			self::render_state( $staged, $finished, $record, $page, $kept, $at_form ? $flash : array(), '' !== $nobody );
+		}
 
 		echo '</section>';
 	}
@@ -187,6 +198,43 @@ final class WPCPM_Institution_Import_Form {
 			WPCPM_Institutions_Dashboard::PAGE_ONE  => array( 'label' => __( 'One student', 'wpcredits-program-manager' ) ),
 			WPCPM_Institutions_Dashboard::PAGE_LIST => array( 'label' => __( 'A list', 'wpcredits-program-manager' ) ),
 		);
+	}
+
+	/**
+	 * What was typed for a checked list of a school, as the form's answers by field: the program, the dates and the tick
+	 * with it. Asked behind the card's own question, whether the reader may add students here, as the list itself is.
+	 *
+	 * @param int    $batch_id The checked list.
+	 * @param string $record   Institutions record ID the page is showing.
+	 * @return array{page:string,values:array<string,string>}|array{} Empty when there is nothing to correct.
+	 */
+	private static function typed_for( $batch_id, $record ): array {
+		$batch = WPCPM_Institution_Import::batch( $batch_id );
+		$typed = is_array( $batch ) && $batch['institution'] === $record ? WPCPM_Institution_Import::typed( $batch_id ) : array();
+
+		if ( array() === $typed || ! array_key_exists( $typed['page'], self::pages() ) ) {
+			return array();
+		}
+
+		$typed['values'] += array(
+			'program'  => (string) ( $batch['values']['status'] ?? '' ),
+			'start'    => (string) ( $batch['values']['start'] ?? '' ),
+			'end'      => (string) ( $batch['values']['end'] ?? '' ),
+			'notified' => empty( $batch['values']['notified'] ) ? '' : '1',
+		);
+
+		return $typed;
+	}
+
+	/**
+	 * The address of this card, for the school the page is showing.
+	 *
+	 * @param string $record Institutions record ID.
+	 * @param array  $args   More of the address.
+	 * @return string
+	 */
+	private static function here_url( $record, array $args = array() ): string {
+		return WPCPM_Institutions_Dashboard::card_url( 'import', current_user_can( WPCPM_Roles::CAP_MANAGE ) ? (string) $record : '', '', $args );
 	}
 
 	/**
@@ -290,8 +338,9 @@ final class WPCPM_Institution_Import_Form {
 	 * @param string $page    The form's page shown, a key of `pages()`.
 	 * @param array  $kept    What `WPCPM_Flash::kept()` handed back for this form.
 	 * @param array  $refusal The flash of a refusal to say over the form, or none.
+	 * @param int    $correct The checked list this form corrects, or 0.
 	 */
-	private static function render_form( $record, $page, array $kept = array(), array $refusal = array() ) {
+	private static function render_form( $record, $page, array $kept = array(), array $refusal = array(), $correct = 0 ) {
 		$typed    = isset( $kept['values'] ) && is_array( $kept['values'] ) ? $kept['values'] : array();
 		$problems = isset( $kept['problems'] ) && is_array( $kept['problems'] ) ? $kept['problems'] : array();
 		$value    = static function ( $field ) use ( $typed ) {
@@ -303,14 +352,15 @@ final class WPCPM_Institution_Import_Form {
 		// The programs a school may choose, asked once for either branch: the server's gated map (decision 10).
 		$programs = WPCPM_Institutions::offered_programs();
 
-		self::render_form_parts( $record, $page, $problems, $programs, $value, $said, $refusal );
+		self::render_form_parts( $record, $page, $problems, $programs, $value, $said, $refusal, $correct );
 	}
 
 	/**
 	 * One page's form on the shared parts (design 6.2; two pages since 1.123.145): what happens to what is sent, then the
 	 * answers that hold for everybody in it, Program, Start date and End date side by side (`WPCPM_UI::columns()`), then
 	 * the notified tick, a question of its own, then the page's own fields and its own button. The form posts its page, so
-	 * a refusal comes back to it. A refused answer keeps its typing and its sentence under its box.
+	 * a refusal comes back to it. A refused answer keeps its typing and its sentence under its box. A form that corrects
+	 * a checked list says that the list stays until it is checked again, and has the way back to it beside its button.
 	 *
 	 * @param string   $record   Institutions record ID.
 	 * @param string   $page     The page, a key of `pages()`.
@@ -319,12 +369,19 @@ final class WPCPM_Institution_Import_Form {
 	 * @param callable $value    A kept answer by field name.
 	 * @param callable $said     A refusal by control id.
 	 * @param array    $refusal  The flash of a refusal to say over the form, after its intro, or none.
+	 * @param int      $correct  The checked list this form corrects, or 0.
 	 */
-	private static function render_form_parts( $record, $page, array $problems, array $programs, callable $value, callable $said, array $refusal = array() ) {
+	private static function render_form_parts( $record, $page, array $problems, array $programs, callable $value, callable $said, array $refusal = array(), $correct = 0 ) {
 		$list = WPCPM_Institutions_Dashboard::PAGE_LIST === $page;
 
 		// That nothing is created before the reader has seen it checked is said nowhere else (the controller's ruling).
-		echo WPCPM_UI::intro( $list ? __( 'The list is checked first. Nothing is created until you confirm on the next page.', 'wpcredits-program-manager' ) : __( 'The details are checked first. Nothing is created until you confirm on the next page.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		$intro = $list ? __( 'The list is checked first. Nothing is created until you confirm on the next page.', 'wpcredits-program-manager' ) : __( 'The details are checked first. Nothing is created until you confirm on the next page.', 'wpcredits-program-manager' );
+
+		if ( $correct > 0 ) {
+			$intro = $list ? __( 'Correct the list and check it again. Until then the checked list stays as it is.', 'wpcredits-program-manager' ) : __( 'Correct the details and check them again. Until then the checked details stay as they are.', 'wpcredits-program-manager' );
+		}
+
+		echo WPCPM_UI::intro( $intro ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
 		self::render_message( $refusal );
 
@@ -337,6 +394,10 @@ final class WPCPM_Institution_Import_Form {
 		self::render_hidden( self::ACTION_CHECK . '_' . $record, self::ACTION_CHECK );
 
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( WPCPM_Institutions_Dashboard::PAGE_ARG ), esc_attr( $page ) );
+
+		if ( $correct > 0 ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::ARG_CORRECT ), (int) $correct );
+		}
 
 		echo WPCPM_Form_Errors::summary( $problems, self::field_map( $page ), array( 'level' => 3 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
 
@@ -392,18 +453,29 @@ final class WPCPM_Institution_Import_Form {
 			)
 		);
 
-		$out .= WPCPM_UI::columns( $list ? self::list_fields( $record, $value, $said ) : self::student_fields( $record, $value, $said ) )
-			. ( $list ? self::studies_fold() : '' )
-			. WPCPM_UI::actions(
+		$buttons = array(
+			WPCPM_UI::button(
 				array(
-					WPCPM_UI::button(
-						array(
-							'label' => $list ? __( 'Check the list', 'wpcredits-program-manager' ) : __( 'Check the details', 'wpcredits-program-manager' ),
-							'side'  => 'front',
-						)
-					),
+					'label' => $list ? __( 'Check the list', 'wpcredits-program-manager' ) : __( 'Check the details', 'wpcredits-program-manager' ),
+					'side'  => 'front',
+				)
+			),
+		);
+
+		if ( $correct > 0 ) {
+			$buttons[] = WPCPM_UI::button(
+				array(
+					'label' => $list ? __( 'Back to the checked list', 'wpcredits-program-manager' ) : __( 'Back to the checked details', 'wpcredits-program-manager' ),
+					'kind'  => 'quiet',
+					'href'  => self::here_url( $record ),
+					'side'  => 'front',
 				)
 			);
+		}
+
+		$out .= WPCPM_UI::columns( $list ? self::list_fields( $record, $value, $said ) : self::student_fields( $record, $value, $said ) )
+			. ( $list ? self::studies_fold() : '' )
+			. WPCPM_UI::actions( $buttons );
 
 		echo $out . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts, each value through esc_html() or esc_attr() there.
 	}
@@ -521,7 +593,7 @@ final class WPCPM_Institution_Import_Form {
 		. ' '
 		. sprintf(
 			/* translators: %s: the largest number of students one import may carry. */
-			__( 'A header row, then one student per line. Name and email are needed; field of study and tutor are read when they are there. Up to %s students. The file is read and never stored.', 'wpcredits-program-manager' ),
+			__( 'A header row, then one student per line. Name and email are needed; field of study and tutor are read when they are there. Up to %s students. The file itself is not kept, only the list in it.', 'wpcredits-program-manager' ),
 			number_format_i18n( WPCPM_Institution_Import::MAX_ROWS )
 		);
 	}
@@ -860,8 +932,9 @@ final class WPCPM_Institution_Import_Form {
 
 	/**
 	 * The check on the shared parts (design 6.2): today's count sentence, the ignored columns line, the check table, then
-	 * today's question and one row holding Create these student records (primary, asking it first) and Throw this list
-	 * away (danger), each the form it is today.
+	 * today's question and one row holding Create these student records (primary, asking it first), Correct the list, which
+	 * opens the form with what was typed, and Discard and start again, which opens it empty. No student is on record yet, so
+	 * neither is drawn as a danger. With nobody to create, correcting is what there is to do, and the primary button.
 	 *
 	 * @param int    $batch_id The staged batch.
 	 * @param array  $batch    The batch.
@@ -899,18 +972,31 @@ final class WPCPM_Institution_Import_Form {
 			) . '</form>';
 		}
 
+		$typed = WPCPM_Institution_Import::typed( $batch_id );
+
+		if ( array() !== $typed ) {
+			$forms[] = WPCPM_UI::button(
+				array(
+					'label' => WPCPM_Institutions_Dashboard::PAGE_ONE === $typed['page'] ? __( 'Correct the details', 'wpcredits-program-manager' ) : __( 'Correct the list', 'wpcredits-program-manager' ),
+					'kind'  => '' !== $question ? 'secondary' : 'primary',
+					'href'  => self::here_url( $record, array( self::ARG_CORRECT => (string) $batch_id ) ),
+					'side'  => 'front',
+				)
+			);
+		}
+
 		$forms[] = sprintf(
 			'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
 			esc_url( self::post_url( $record ) ),
-			esc_attr__( 'Canceling', 'wpcredits-program-manager' )
+			esc_attr__( 'Discarding', 'wpcredits-program-manager' )
 		) . self::captured(
 			static function () use ( $batch_id ) {
 				self::render_hidden( self::ACTION_CANCEL . '_' . $batch_id, self::ACTION_CANCEL, $batch_id );
 			}
 		) . WPCPM_UI::button(
 			array(
-				'label' => __( 'Throw this list away', 'wpcredits-program-manager' ),
-				'kind'  => 'danger',
+				'label' => __( 'Discard and start again', 'wpcredits-program-manager' ),
+				'kind'  => 'secondary',
 				'side'  => 'front',
 			)
 		) . '</form>';
@@ -1054,7 +1140,7 @@ final class WPCPM_Institution_Import_Form {
 	 * @return string
 	 */
 	private static function progress_note() {
-		return __( 'This import has already created records, so it cannot be thrown away. It carries on by itself, and Continue picks it up now.', 'wpcredits-program-manager' );
+		return __( 'This import has already created records, so it cannot be discarded. It carries on by itself, and Continue picks it up now.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1398,8 +1484,11 @@ final class WPCPM_Institution_Import_Form {
 		// Every refusal from here keeps what was posted (`refuse()`), so the form comes back as it
 		// was sent, the refused answer marked at its control.
 		// Staged or being created: either is a list this school already has in hand, and a
-		// second one would put two imports on one roster behind one lock.
-		if ( WPCPM_Institution_Import::active_for( $institution ) > 0 ) {
+		// second one would put two imports on one roster behind one lock. The one list let through is the checked
+		// list this press corrects, which the corrected one replaces.
+		$correct = self::correcting( $institution );
+
+		if ( 0 === $correct && WPCPM_Institution_Import::active_for( $institution ) > 0 ) {
 			self::refuse( 'already-staged', array(), $institution );
 		}
 
@@ -1479,7 +1568,13 @@ final class WPCPM_Institution_Import_Form {
 			current_user_can( WPCPM_Roles::CAP_MANAGE ) ? WPCPM_Institution_Audit::GROUND_MANAGER : WPCPM_Institution_Audit::GROUND_MEMBER
 		);
 
-		$staged = WPCPM_Institution_Import::stage( $institution, get_current_user_id(), $batch['values'], $checked, $parsed['unknown'] );
+		// The corrected list takes the place of the one it corrects, and only now that it was checked: every refusal
+		// above left that one as it was. One that has started being created meanwhile keeps its place.
+		if ( $correct > 0 && ! WPCPM_Institution_Import::cancel( $correct ) && WPCPM_Institution_Import::active_for( $institution ) > 0 ) {
+			self::refuse( 'already-staged', array(), $institution );
+		}
+
+		$staged = WPCPM_Institution_Import::stage( $institution, get_current_user_id(), $batch['values'], $checked, $parsed['unknown'], self::typed_now( $page, $sent['text'], $parsed ) );
 
 		if ( ! $staged ) {
 			self::refuse( 'not-staged', array(), $institution );
@@ -1489,7 +1584,62 @@ final class WPCPM_Institution_Import_Form {
 	}
 
 	/**
-	 * Throw a staged batch away.
+	 * The checked list a posted form corrects, or 0: the one the form names, while it is the school's own, still checked
+	 * and waiting.
+	 *
+	 * @param string $institution Institutions record ID the press acts for.
+	 * @return int
+	 */
+	private static function correcting( $institution ): int {
+		$asked = absint( WPCPM_Request::posted_text( self::ARG_CORRECT ) );
+
+		return $asked > 0 && WPCPM_Institution_Import::active_for( $institution ) === $asked && array() !== WPCPM_Institution_Import::typed( $asked ) ? $asked : 0;
+	}
+
+	/**
+	 * What was typed, as the checked list keeps it for a correction: the page's own boxes alone, since the program, the
+	 * dates and the tick are the list's own values. A list with a column this import does not read is kept without it, so
+	 * the site holds no more about a student than it reads; a file's list is kept as the paste box would hold it.
+	 *
+	 * @param string $page   The page of the form, a key of `pages()`.
+	 * @param string $text   The list as it was sent.
+	 * @param array  $parsed What `WPCPM_Institution_Import::parse()` read in it.
+	 * @return array{page:string,values:array<string,string>}
+	 */
+	private static function typed_now( $page, $text, array $parsed ): array {
+		$values = array();
+
+		if ( WPCPM_Institutions_Dashboard::PAGE_ONE === $page ) {
+			foreach ( array_keys( self::single_fields() ) as $field ) {
+				$values[ $field ] = WPCPM_Request::posted_text( $field );
+			}
+		} elseif ( $parsed['whole'] ) {
+			$values['paste'] = trim( (string) preg_replace( '/^\xEF\xBB\xBF/', '', $text ) );
+		} else {
+			$rows    = $parsed['rows'];
+			$columns = array_values( array_intersect( WPCPM_Institution_Import::columns(), array_keys( $rows[0] ) ) );
+			$lines   = array( $columns );
+
+			foreach ( $rows as $row ) {
+				$lines[] = array_map(
+					static function ( $column ) use ( $row ) {
+						return (string) ( $row[ $column ] ?? '' );
+					},
+					$columns
+				);
+			}
+
+			$values['paste'] = trim( self::csv( $lines ) );
+		}
+
+		return array(
+			'page'   => (string) $page,
+			'values' => $values,
+		);
+	}
+
+	/**
+	 * Discard a staged batch.
 	 */
 	public static function handle_cancel() {
 		$batch_id = (int) WPCPM_Request::posted_text( 'batch' );
@@ -1849,7 +1999,8 @@ final class WPCPM_Institution_Import_Form {
 	 *
 	 * **The file is read and never stored.** `wp_handle_upload()` would move a list of names and
 	 * addresses into the uploads directory, which this site serves over the web; this reads the
-	 * temporary file and lets PHP discard it. The size is checked before the read, so a large file
+	 * temporary file and lets PHP discard it; the list in it is kept with the checked list alone
+	 * (`typed_now()`), where its students are. The size is checked before the read, so a large file
 	 * costs the memory of nothing, and a file PHP itself refused for its size (`UPLOAD_ERR_INI_SIZE`,
 	 * `UPLOAD_ERR_FORM_SIZE`), which arrives with no temporary file at all, is too large as well.
 	 *
@@ -1928,14 +2079,24 @@ final class WPCPM_Institution_Import_Form {
 			return '';
 		}
 
-		$rows = array( array_keys( $values ), array_values( $values ) );
-		$out  = '';
+		return self::csv( array( array_keys( $values ), array_values( $values ) ) );
+	}
 
-		foreach ( $rows as $row ) {
+	/**
+	 * Lines of cells as CSV text, a cell in quotes only where it needs them, since a person may read and correct it.
+	 *
+	 * @param array[] $lines The lines, the headings first.
+	 * @return string
+	 */
+	private static function csv( array $lines ) {
+		$out = '';
+
+		foreach ( $lines as $line ) {
 			$cells = array();
 
-			foreach ( $row as $cell ) {
-				$cells[] = '"' . str_replace( '"', '""', (string) $cell ) . '"';
+			foreach ( $line as $cell ) {
+				$cell    = (string) $cell;
+				$cells[] = 1 === preg_match( '/[",;|\t\r\n]/', $cell ) ? '"' . str_replace( '"', '""', $cell ) . '"' : $cell;
 			}
 
 			$out .= implode( ',', $cells ) . "\n";
@@ -1971,7 +2132,10 @@ final class WPCPM_Institution_Import_Form {
 		$view = current_user_can( WPCPM_Roles::CAP_MANAGE ) ? self::return_record( $record ) : '';
 		$args = ! empty( $extra['batch'] ) ? array( self::ARG_BATCH => (string) (int) $extra['batch'] ) : array();
 		$args = '' !== $page ? array( WPCPM_Institutions_Dashboard::PAGE_ARG => $page ) + $args : $args;
-		$url  = WPCPM_Institutions_Dashboard::card_url( 'import', $view, '', $args );
+		// A refused check of a corrected list comes back to its form, for as long as there is the list to correct.
+		$correct = '' !== $page ? self::correcting( $record ) : 0;
+		$args    = $correct > 0 ? $args + array( self::ARG_CORRECT => (string) $correct ) : $args;
+		$url     = WPCPM_Institutions_Dashboard::card_url( 'import', $view, '', $args );
 
 		wp_safe_redirect( '' !== $url ? $url : '#wpcpm-import' );
 		exit;
@@ -2276,12 +2440,12 @@ final class WPCPM_Institution_Import_Form {
 			'not-allowed'          => __( 'The import stopped: the account that started it can no longer add students here. Ask an Administrator.', 'wpcredits-program-manager' ),
 			'no-actor'             => __( 'The import stopped: it has no record of who started it. Ask an Administrator.', 'wpcredits-program-manager' ),
 			'no-institution'       => __( 'That list is not attached to an institution, so nothing was created.', 'wpcredits-program-manager' ),
-			'cancelled'            => __( 'That list was thrown away.', 'wpcredits-program-manager' ),
-			'not-cancelled'        => __( 'That list could not be thrown away. It may already have been.', 'wpcredits-program-manager' ),
+			'cancelled'            => __( 'The checked list was discarded. No student record was created or deleted.', 'wpcredits-program-manager' ),
+			'not-cancelled'        => __( 'That list could not be discarded. It may have been created already.', 'wpcredits-program-manager' ),
 			'off'                  => __( 'This site is not taking imports right now.', 'wpcredits-program-manager' ),
 			'refused'              => __( 'That is not something you can do here.', 'wpcredits-program-manager' ),
 			'no-batch'             => __( 'That list is no longer here.', 'wpcredits-program-manager' ),
-			'already-staged'       => __( 'There is already a list waiting. Look at it or throw it away before sending another.', 'wpcredits-program-manager' ),
+			'already-staged'       => __( 'There is already a list here. Finish with it before you send another.', 'wpcredits-program-manager' ),
 			'too_often'            => __( 'That is several checks in a short time. Try again in an hour.', 'wpcredits-program-manager' ),
 			'rows_today'           => __( 'That is more students than this site checks for one institution in a day. Try again tomorrow, or send fewer.', 'wpcredits-program-manager' ),
 			// A member's own two limits, beside the school's: the hour's sentence is the school's,

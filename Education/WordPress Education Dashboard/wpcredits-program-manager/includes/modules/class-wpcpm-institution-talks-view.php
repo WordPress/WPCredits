@@ -41,6 +41,9 @@ final class WPCPM_Institution_Talks_View {
 	/** Whose schools the view shows: `mine` or `all`. */
 	const ARG_WHO = 'wpcpm_talks_who';
 
+	/** The start of every argument of the list, by which its choices are carried along. */
+	private const PREFIX = 'wpcpm_talks';
+
 	/** Find: words a school's name holds. */
 	const ARG_FIND = 'wpcpm_talks_find';
 
@@ -457,9 +460,9 @@ final class WPCPM_Institution_Talks_View {
 		WPCPM_Institution_Talks_Bulk_View::render_bar( $rows, self::$ticked, $list, $viewer_id );
 
 		if ( $words ) {
-			self::render_found( $shown, $narrow );
+			self::render_found( $shown, $narrow, self::fields( $who, $find, $narrow, $viewer_id ) );
 		} else {
-			self::render_stages( $shown, $who, $narrow, $due );
+			self::render_stages( $shown, $who, $narrow, $due, $viewer_id );
 		}
 
 		WPCPM_Institution_Talks_Bulk_View::render_jump( $rows );
@@ -840,6 +843,37 @@ final class WPCPM_Institution_Talks_View {
 				self::ARG_TRACKS  => $narrow['tracks'],
 			) + $more
 		);
+	}
+
+	/**
+	 * The address of a school's or a lead's page with what the reader had chosen in the list, which its way back
+	 * (`way_back()`) brings again.
+	 *
+	 * @param string     $url  `WPCPM_Institution_Talks::url()`, or another address of that page; '' stays ''.
+	 * @param array|null $from The arguments of the page it is opened from; null reads this page's own.
+	 * @return string Not escaped.
+	 */
+	public static function with_choices( string $url, ?array $from = null ): string {
+		return '' !== $url ? WPCPM_List_State::address( $url, self::carried( $from ) ) : '';
+	}
+
+	/**
+	 * What the reader had chosen in the list, as the address of a page opened from it holds it.
+	 *
+	 * @param array|null $from The page's arguments; null reads this page's own.
+	 * @return array<string, string> Argument => value.
+	 */
+	public static function carried( ?array $from = null ): array {
+		return WPCPM_List_State::carried( self::PREFIX, $from );
+	}
+
+	/**
+	 * The way back to Partnerships, over the name of a school or a lead whose page is open.
+	 *
+	 * @return string Escaped markup, or '' while the Administrator Dashboard has no address.
+	 */
+	public static function way_back(): string {
+		return WPCPM_UI::way_back( __( 'Partnerships', 'wpcredits-program-manager' ), self::with_choices( (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Institution_Talks::VIEW_TALKS ) ) );
 	}
 
 	/**
@@ -1352,7 +1386,8 @@ final class WPCPM_Institution_Talks_View {
 	 */
 
 	/**
-	 * The follow-ups due: a table, oldest first, never cut: the school (its talks' page), the next step and the day.
+	 * The follow-ups due: a table, oldest first, never cut: the school (its talks' page), the next step, whose it is and the
+	 * day. Whose it is, is who the school is assigned to, as its row in the lists says it.
 	 *
 	 * @param array[] $due `WPCPM_Institution_Talks::due()`.
 	 */
@@ -1372,6 +1407,11 @@ final class WPCPM_Institution_Talks_View {
 			'label' => __( 'Next step', 'wpcredits-program-manager' ),
 			'kind'  => 'text',
 		);
+		$admin   = array(
+			'key'   => 'administrator',
+			'label' => __( 'Administrator', 'wpcredits-program-manager' ),
+			'kind'  => 'text',
+		);
 		$day     = array(
 			'key'   => 'day',
 			'label' => __( 'Follow up on', 'wpcredits-program-manager' ),
@@ -1380,13 +1420,15 @@ final class WPCPM_Institution_Talks_View {
 		$heading = 'wpcpm-talks-due-heading';
 		$out     = '<section class="wpcpm-talks-view__due">'
 			. WPCPM_UI::heading( __( 'Follow-ups due', 'wpcredits-program-manager' ), 'h2', $heading )
-			. WPCPM_UI::table_open( array( $school, $next, $day ), array( 'labelledby' => $heading ) );
+			. WPCPM_UI::table_open( array( $school, $next, $admin, $day ), array( 'labelledby' => $heading ) );
 
 		foreach ( $due as $one ) {
-			$step = trim( (string) $one['next_step'] );
-			$out .= WPCPM_UI::row_open()
+			$step  = trim( (string) $one['next_step'] );
+			$whose = WPCPM_Institution_Assignment::label( self::assignee( $one ) );
+			$out  .= WPCPM_UI::row_open()
 				. WPCPM_UI::cell( $school, self::name_link( $one ) . WPCPM_Institution_Groups::part_line( (string) $one['key'], self::part_of( $one ) ) )
 				. ( '' !== $step ? WPCPM_UI::cell( $next, WPCPM_UI::breakable( $step ) ) : WPCPM_UI::cell( $next, esc_html__( 'Not recorded', 'wpcredits-program-manager' ), 'empty' ) )
+				. ( '' !== $whose ? WPCPM_UI::cell( $admin, WPCPM_UI::breakable( $whose ) ) : WPCPM_UI::cell( $admin, esc_html__( 'Not assigned', 'wpcredits-program-manager' ), 'empty' ) )
 				. WPCPM_UI::cell( $day, WPCPM_UI::whole( WPCPM_Dates::day( (string) $one['follow_up'] ) ) )
 				. WPCPM_UI::row_close();
 		}
@@ -1401,18 +1443,28 @@ final class WPCPM_Institution_Talks_View {
 	 * @param string   $who    `mine` or `all`.
 	 * @param string[] $narrow `narrowed()`.
 	 * @param array[]  $due    The follow-ups due of the schools shown (`WPCPM_Institution_Talks::due()`).
+	 * @param int      $viewer_id The viewer.
 	 */
-	private static function render_stages( array $shown, $who, array $narrow, array $due ) {
+	private static function render_stages( array $shown, $who, array $narrow, array $due, $viewer_id ) {
 		$groups = self::by_stage( $shown );
 
 		if ( array() === $groups ) {
-			if ( '' !== implode( '', $narrow ) ) {
-				$none = __( 'No school matches.', 'wpcredits-program-manager' );
-			} else {
+			$tab  = '';
+			$more = array();
+
+			if ( '' === implode( '', $narrow ) ) {
 				$none = self::MINE === $who ? __( 'You have no school in Partnerships yet.', 'wpcredits-program-manager' ) : __( 'No school is in Partnerships yet.', 'wpcredits-program-manager' );
+			} else {
+				$none = __( 'No school matches.', 'wpcredits-program-manager' );
 			}
 
-			echo WPCPM_UI::list_empty( $none ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			// Another Administrator's schools are looked for among all of them, whoever reads.
+			if ( self::MINE === $who && '' === $narrow['admin'] ) {
+				$tab  = __( 'Your schools', 'wpcredits-program-manager' );
+				$more = WPCPM_UI::wider( count( self::rows( self::facts(), self::ALL, $viewer_id, '', $narrow ) ), __( 'All schools', 'wpcredits-program-manager' ), self::address( self::ALL, '', $narrow ) );
+			}
+
+			echo WPCPM_UI::none_found( $none, self::fields( $who, '', $narrow, $viewer_id ), $tab, $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
@@ -1533,14 +1585,15 @@ final class WPCPM_Institution_Talks_View {
 	 *
 	 * @param array[]  $found  The schools found.
 	 * @param string[] $narrow `narrowed()`.
+	 * @param array[]  $fields `fields()`.
 	 */
-	private static function render_found( array $found, array $narrow ) {
+	private static function render_found( array $found, array $narrow, array $fields ) {
 		$within = '' !== implode( '', $narrow );
 
 		echo '<section class="wpcpm-talks-view__found">';
 
 		if ( array() === $found ) {
-			echo WPCPM_UI::list_empty( $within ? __( 'No school matches.', 'wpcredits-program-manager' ) : __( 'No school matches that name.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( $within ? __( 'No school matches.', 'wpcredits-program-manager' ) : __( 'No school matches that name.', 'wpcredits-program-manager' ), $fields ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 			echo '</section>';
 
 			return;
@@ -1639,7 +1692,7 @@ final class WPCPM_Institution_Talks_View {
 			array(
 				'pick'      => WPCPM_Institution_Talks_Bulk_View::box( $one, self::name_of( $one ), in_array( (string) $one['key'], self::$ticked, true ) ),
 				'name_html' => WPCPM_UI::breakable( self::name_of( $one ) ),
-				'href'      => WPCPM_Institution_Talks::url( (string) $one['key'] ),
+				'href'      => self::with_choices( (string) WPCPM_Institution_Talks::url( (string) $one['key'] ) ),
 				'tag'       => $tag,
 				'facts'     => $facts,
 			)
@@ -1663,7 +1716,7 @@ final class WPCPM_Institution_Talks_View {
 	 * @return string Escaped markup.
 	 */
 	private static function name_link( array $one ) {
-		$url  = WPCPM_Institution_Talks::url( (string) $one['key'] );
+		$url  = self::with_choices( (string) WPCPM_Institution_Talks::url( (string) $one['key'] ) );
 		$name = WPCPM_UI::breakable( self::name_of( $one ) );
 
 		return '' !== $url ? '<a href="' . esc_url( $url ) . '">' . $name . '</a>' : $name;
@@ -1685,10 +1738,10 @@ final class WPCPM_Institution_Talks_View {
 	 */
 
 	/**
-	 * A lead's page: the head, the lead's name the view's title, then its Partnership card, which does not say the name again.
+	 * A lead's page: the head, the way back to the list and the lead's name, then its Partnership card, which does not say
+	 * the name again.
 	 * A lead that became an institution says so, its name a link to the school's Partnership card (Task 16 fix round 1, G1: the
-	 * assignee's email still points here); any other key says it is no lead in the talks. No way back of its own: the menu
-	 * is the way back.
+	 * assignee's email still points here); any other key says it is no lead in the talks.
 	 *
 	 * @param string $key   The lead key asked for.
 	 * @param array  $frame What `render()` was given.
@@ -1718,8 +1771,8 @@ final class WPCPM_Institution_Talks_View {
 		$refused = null === $facts && WPCPM_Institution_Talks::take_refused_note( $key );
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo (string) $frame['page_name']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
-		printf( '<p class="wpcpm-head__title">%s</p>', null !== $facts ? WPCPM_UI::breakable( self::name_of( $facts ) ) : esc_html__( 'Partnerships', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::breakable().
+		echo (string) $frame['page_name'] . self::way_back(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name() and WPCPM_UI::way_back().
+		printf( '<h2 class="wpcpm-head__title">%s</h2>', null !== $facts ? WPCPM_UI::breakable( self::name_of( $facts ) ) : esc_html__( 'Partnerships', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::breakable().
 
 		if ( ! $refused ) {
 			echo $line; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and in name_link().

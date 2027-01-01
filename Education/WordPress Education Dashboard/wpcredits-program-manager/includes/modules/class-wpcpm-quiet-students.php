@@ -72,6 +72,19 @@ final class WPCPM_Quiet_Students {
 	}
 
 	/**
+	 * The name of a student's school, for the page and for the file.
+	 *
+	 * @param int $student The student's account.
+	 * @return string '' while none is recorded.
+	 */
+	public static function school( int $student ): string {
+		$key = trim( (string) get_user_meta( $student, WPCPM_Students_Sync::META_INSTITUTION, true ) );
+		$row = '' !== $key ? WPCPM_Institutions_Index::row( $key ) : null;
+
+		return is_array( $row ) ? trim( (string) ( $row['name'] ?? '' ) ) : '';
+	}
+
+	/**
 	 * The file's cells: the headings, then a row a student, in the list's order, a test school's marked as the page marks it. Days are numbers and dates are days, so
 	 * a spreadsheet sorts them.
 	 *
@@ -101,12 +114,9 @@ final class WPCPM_Quiet_Students {
 		};
 
 		foreach ( $rows as $row ) {
-			$school = trim( (string) get_user_meta( (int) $row['user_id'], WPCPM_Students_Sync::META_INSTITUTION, true ) );
-			$index  = '' !== $school ? WPCPM_Institutions_Index::row( $school ) : null;
-
 			$out[] = array(
 				empty( $row['test'] ) ? (string) $row['name'] : WPCPM_Test_Institutions::labeled( (string) $row['name'] ),
-				is_array( $index ) ? trim( (string) ( $index['name'] ?? '' ) ) : '',
+				self::school( (int) $row['user_id'] ),
 				$name( $row['manager_id'] ?? 0 ),
 				$name( $row['mentor_id'] ?? 0 ),
 				(string) (int) $row['days'],

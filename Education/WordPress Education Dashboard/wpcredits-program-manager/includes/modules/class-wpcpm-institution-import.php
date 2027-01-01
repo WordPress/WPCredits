@@ -145,7 +145,7 @@ final class WPCPM_Institution_Import {
 	/** The next slice of a batch already being created. */
 	const ACTION_CONTINUE = 'wpcpm_import_continue';
 
-	/** Throw a staged batch away. */
+	/** Discard a staged batch. */
 	const ACTION_CANCEL = 'wpcpm_import_cancel';
 
 	/** Carries on creating when nobody is watching the page. */
@@ -177,6 +177,12 @@ final class WPCPM_Institution_Import {
 
 	/** Columns the file carried that this import does not read, listed back to the school. */
 	const META_UNKNOWN = '_wpcpm_batch_unknown';
+
+	/**
+	 * What the school typed or sent, for as long as the list is checked and waiting, so that one mistake can be corrected
+	 * without typing the rest again. It goes with the list, and the moment the list starts being created.
+	 */
+	const META_TYPED = '_wpcpm_batch_typed';
 
 	/** When a batch stopped moving, so the purge knows what to count from. */
 	const META_SETTLED_AT = '_wpcpm_batch_settled_at';
@@ -411,9 +417,12 @@ final class WPCPM_Institution_Import {
 	 * purge would have to guess from the post's dates, and a post's modified time is not
 	 * touched by `update_post_meta()`, so every batch would look as old as its creation.
 	 *
+	 * What was typed goes too: a list that stopped is corrected by nobody.
+	 *
 	 * @param int $post_id Batch post ID.
 	 */
 	public static function settle( $post_id ) {
+		self::forget_typed( $post_id );
 		update_post_meta( (int) $post_id, self::META_SETTLED_AT, time() );
 	}
 
@@ -934,9 +943,10 @@ final class WPCPM_Institution_Import {
 	 * @param array  $values      Batch-wide answers: `status`, `start`, `end`, `confirmed`.
 	 * @param array  $rows        Checked rows.
 	 * @param array  $unknown     Columns the file carried that this import does not read.
+	 * @param array  $typed       What was typed: the form's `page`, and its `values` by field.
 	 * @return int Post ID, or 0 when the post could not be created.
 	 */
-	public static function stage( $institution, $author, array $values, array $rows, array $unknown = array() ) {
+	public static function stage( $institution, $author, array $values, array $rows, array $unknown = array(), array $typed = array() ) {
 		$institution = trim( (string) $institution );
 
 		if ( '' === $institution ) {
@@ -968,7 +978,41 @@ final class WPCPM_Institution_Import {
 		update_post_meta( $post_id, self::META_ROWS, wp_slash( $rows ) );
 		update_post_meta( $post_id, self::META_UNKNOWN, wp_slash( array_values( $unknown ) ) );
 
+		if ( array() !== $typed ) {
+			update_post_meta( $post_id, self::META_TYPED, wp_slash( $typed ) );
+		}
+
 		return (int) $post_id;
+	}
+
+	/**
+	 * What was typed for a list that is checked and waits for its reader.
+	 *
+	 * @param int $post_id Batch post ID.
+	 * @return array{page:string,values:array<string,string>}|array{} Empty for a list in any other state, for one checked
+	 *                                                                before what was typed was kept, and for none.
+	 */
+	public static function typed( $post_id ): array {
+		$batch = self::batch( $post_id );
+		$typed = is_array( $batch ) && self::STATE_STAGED === $batch['state'] ? get_post_meta( (int) $post_id, self::META_TYPED, true ) : array();
+
+		if ( ! is_array( $typed ) || ! isset( $typed['page'], $typed['values'] ) || ! is_string( $typed['page'] ) || ! is_array( $typed['values'] ) ) {
+			return array();
+		}
+
+		return array(
+			'page'   => $typed['page'],
+			'values' => array_map( 'strval', array_filter( $typed['values'], 'is_scalar' ) ),
+		);
+	}
+
+	/**
+	 * Drop what was typed for a list, which is personal data nobody can correct any more once the list is being created.
+	 *
+	 * @param int $post_id Batch post ID.
+	 */
+	public static function forget_typed( $post_id ): void {
+		delete_post_meta( (int) $post_id, self::META_TYPED );
 	}
 
 	/**
@@ -1001,7 +1045,7 @@ final class WPCPM_Institution_Import {
 	}
 
 	/**
-	 * Throw a staged batch away.
+	 * Discard a staged batch.
 	 *
 	 * **Only a staged one.** A batch being created, or one that has finished, has records in
 	 * Airtable behind it: deleting the post would leave those rows with nothing on this site
@@ -1012,6 +1056,12 @@ final class WPCPM_Institution_Import {
 	 * @return bool Whether it was deleted.
 	 */
 	public static function cancel( $post_id ) {
+		// Read past this request's copy: a check of a corrected list takes its time, and the list may have started being
+		// created since.
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( (int) $post_id, 'post_meta' );
+		}
+
 		$batch = self::batch( $post_id );
 
 		if ( ! is_array( $batch ) || self::STATE_STAGED !== $batch['state'] ) {
@@ -1042,8 +1092,8 @@ final class WPCPM_Institution_Import {
 	 * @param string $text  The file's bytes, or the contents of the paste box.
 	 * @param array  $batch Batch values to check a `start_date` or `program` column against:
 	 *                      `status` and `start`. An empty array skips that check.
-	 * @return array{ok:bool,problem:string,detail:array,rows:array,unknown:array,delimiter:string}
-	 *         `problem` is one of `empty`, `too_large`, `not_utf8`, `no_header`, `no_columns`,
+	 * @return array{ok:bool,problem:string,detail:array,rows:array,unknown:array,whole:bool,delimiter:string}
+	 *         `whole` says whether every column of the header was read; `problem` is one of `empty`, `too_large`, `not_utf8`, `no_header`, `no_columns`,
 	 *         `no_rows`, `too_many_rows`, `batch_mismatch`, and `detail` carries whatever the
 	 *         caller needs to say it: a count, a list of missing columns, a list of line numbers.
 	 */
@@ -1155,6 +1205,7 @@ final class WPCPM_Institution_Import {
 			'detail'    => array(),
 			'rows'      => $rows,
 			'unknown'   => $map['unknown'],
+			'whole'     => count( $map['columns'] ) === count( $header ),
 			'delimiter' => $delimiter,
 		);
 	}

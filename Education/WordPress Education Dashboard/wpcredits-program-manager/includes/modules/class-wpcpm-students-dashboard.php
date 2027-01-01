@@ -74,6 +74,13 @@ class WPCPM_Students_Dashboard {
 	const FRAME_PAGE     = 'student';
 	const STUDENT_ARG    = 'wpcpm_student_view';
 
+	/** The page of the Report form view that holds the feedback forms, and the argument that names it; the report is the view's own address. */
+	const PAGE_ARG      = 'wpcpm_page';
+	const PAGE_FEEDBACK = 'feedback';
+
+	/** The script that asks before typing that is not saved is left behind. */
+	const SCRIPT_UNSAVED = 'wpcpm-unsaved';
+
 	/** Card anchors, without `wpcpm-`, grouped by the view that draws them. */
 	const VIEW_CARDS = array(
 		'program'   => array( 'module-course' ),
@@ -177,6 +184,11 @@ class WPCPM_Students_Dashboard {
 				WPCPM_VERSION,
 				true
 			);
+		}
+
+		// Beside the report and the feedback forms: a tab is a page of its own, so changing it would drop what was typed.
+		if ( ! wp_script_is( self::SCRIPT_UNSAVED, 'registered' ) ) {
+			wp_register_script( self::SCRIPT_UNSAVED, WPCPM_PLUGIN_URL . 'assets/js/unsaved.js', array(), WPCPM_VERSION, true );
 		}
 
 		// A script module on the Interactivity API, as the site's new front-end interactivity is built (owner, 6 Dec 2026).
@@ -317,7 +329,7 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * A link to the view and anchor that hold a card, or an item inside it.
+	 * A link to the view and anchor that hold a card, or an item inside it, on the page of the view it stands on.
 	 *
 	 * @param string $card       Card anchor without `wpcpm-`.
 	 * @param int    $student_id Student an Administrator is viewing, or 0.
@@ -326,13 +338,13 @@ class WPCPM_Students_Dashboard {
 	 * @return string Unescaped address, or '' when the page is not published.
 	 */
 	public static function view_card_url( string $card, int $student_id = 0, string $item = '', array $args = array() ): string {
-		$url = self::view_url( self::view_of( $card ), $student_id, $args );
+		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', $item );
+		$page = 'feedback' === $card || 0 === strpos( $item, 'wpcpm-feedback' ) ? array( self::PAGE_ARG => self::PAGE_FEEDBACK ) : array();
+		$url  = self::view_url( self::view_of( $card ), $student_id, $page + $args );
 
 		if ( '' === $url ) {
 			return '';
 		}
-
-		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', $item );
 
 		return $url . '#' . ( '' !== $item ? $item : 'wpcpm-' . sanitize_key( $card ) );
 	}
@@ -1114,8 +1126,8 @@ class WPCPM_Students_Dashboard {
 	/**
 	 * Where an old anchor-only link goes on the Student Report Card: every card of `VIEW_CARDS` whose view the
 	 * reader may open (including `wpcpm-module-calls`, sent by earlier reminders, to My mentor), plus each feedback
-	 * form (`wpcpm-feedback-<key>`) of the student's forms to Report form, keeping the student an Administrator is
-	 * looking at.
+	 * form (`wpcpm-feedback-<key>`) of the student's forms to the Feedback page of Report form, keeping the student an
+	 * Administrator is looking at.
 	 *
 	 * @param string[] $views   The reader's views, `views_for()`.
 	 * @param int      $managed The student an Administrator is looking at, or 0 for the reader's own card.
@@ -1141,8 +1153,12 @@ class WPCPM_Students_Dashboard {
 			}
 
 			if ( self::VIEW_REPORT === $view ) {
+				$feedback = self::view_url( $view, $managed, array( self::PAGE_ARG => self::PAGE_FEEDBACK ) );
+
+				$map['wpcpm-feedback'] = $feedback;
+
 				foreach ( WPCPM_Student_Feedback::forms_for( $program ) as $key ) {
-					$map[ 'wpcpm-feedback-' . sanitize_key( (string) $key ) ] = $url;
+					$map[ 'wpcpm-feedback-' . sanitize_key( (string) $key ) ] = $feedback;
 				}
 			}
 		}
@@ -1222,7 +1238,8 @@ class WPCPM_Students_Dashboard {
 				);
 			}
 
-			$climb  = self::overview_climb( $report, ! empty( $program['status'] ) ? (string) $program['status'] : (string) ( $program['program'] ?? '' ) );
+			$next   = self::overview_next( $report, $program, $student );
+			$climb  = self::overview_climb( $report, $program, $next );
 			$markup = WPCPM_Report_Card_Frame::head(
 				array(
 					'frame_page' => self::FRAME_PAGE,
@@ -1246,14 +1263,13 @@ class WPCPM_Students_Dashboard {
 				echo self::graduation_cheer( $student, $program ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 			}
 
-			$markup = self::overview_figures( $data, $report, $student );
+			$markup = self::overview_figures( $data, $report, $next, $student );
 			echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared figures escape their words.
 
-			$markup = WPCPM_Report_Card_Frame::groups(
-				self::FRAME_PAGE,
-				self::waiting_items( $student, $viewer, $can_manage ),
-				self::notice_leads( $student, $viewer )
-			);
+			$items          = self::waiting_items( $student, $viewer, $can_manage );
+			$leads          = self::notice_leads( $student, $viewer );
+			$leads['known'] = ( $leads['known'] ?? '' ) . WPCPM_Report_Card_Frame::times_line( $items, (int) $student->ID, $own ? 'own' : 'student' );
+			$markup         = WPCPM_Report_Card_Frame::groups( self::FRAME_PAGE, $items, $leads );
 			echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the frame's own drawing.
 
 			// The first weeks' checklist, while it applies: the "See the list" row points at it on this page.
@@ -1308,6 +1324,8 @@ class WPCPM_Students_Dashboard {
 				break;
 
 			case self::VIEW_REPORT:
+				wp_enqueue_script( self::SCRIPT_UNSAVED );
+				echo self::report_pages( $student ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::pages().
 				self::render_modules( array( self::MODULE_FORMS ), $program, $student, $viewer, $can_manage );
 				break;
 
@@ -1514,11 +1532,12 @@ class WPCPM_Students_Dashboard {
 	 * The figures whose data is on record, in the concepts' order.
 	 *
 	 * @param array   $data    The head's facts.
-	 * @param array   $report  The report's fields and saved values.
+	 * @param array   $report  The report, as overview_report() reads it.
+	 * @param array   $next    The row that comes next, as overview_next() names it.
 	 * @param WP_User $student The student whose record is read.
 	 * @return string Escaped markup.
 	 */
-	private static function overview_figures( array $data, array $report, WP_User $student ): string {
+	private static function overview_figures( array $data, array $report, array $next, WP_User $student ): string {
 		$figures = array();
 
 		if ( null !== $data['hours'] ) {
@@ -1556,10 +1575,10 @@ class WPCPM_Students_Dashboard {
 			$figures[] = $figure;
 		}
 
-		$questions = self::overview_questions( $report );
+		$rows = self::overview_rows( $report, $next );
 
-		if ( array() !== $questions ) {
-			$figures[] = $questions;
+		if ( array() !== $rows ) {
+			$figures[] = $rows;
 		}
 
 		if ( WPCPM_Mentor_Calls::mentor_for_student( $student->ID ) ) {
@@ -1607,7 +1626,8 @@ class WPCPM_Students_Dashboard {
 	 *
 	 * @param array   $program The student's program row.
 	 * @param WP_User $student The student whose answers are read.
-	 * @return array Readable report fields and values, and whether the hours box is drawn.
+	 * @return array The form's rows (`rows`, WPCPM_Student_Report_Form::rows()), none while the answers cannot be read;
+	 *               whether the hours box is drawn (`hours`); and whether the report is an earlier enrollment's (`earlier`).
 	 */
 	private static function overview_report( array $program, WP_User $student ): array {
 		$record       = WPCPM_Mentor_Calls::student_record( $student->ID );
@@ -1641,207 +1661,103 @@ class WPCPM_Students_Dashboard {
 			$hours_values = $hours_record === $record ? $values : WPCPM_Student_Report_Form::values( $hours_record );
 		}
 
-		return array(
-			'fields' => is_array( $values ) ? $fields : array(),
-			'values' => is_array( $values ) ? $values : array(),
-			'hours'  => is_array( $hours_values ),
-		);
-	}
+		$rows = array();
 
-	/**
-	 * Questions the student answers, counted from the form's fields and saved values.
-	 *
-	 * @param array $report The report's fields and saved values.
-	 * @return array One figure, or none when there are no questions or the record cannot be read.
-	 */
-	private static function overview_questions( array $report ): array {
-		if ( array() === $report ) {
-			return array();
-		}
-
-		// The questions the student answers in the form: not the fields the program fills in, not the hours, which have
-		// their own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a
-		// picture question, whose screenshots are kept apart from the saved answers and would never count as given. Nor one
-		// the student may leave empty, unless the form marks it required. A row one answer is enough for counts once.
-		$owed = self::owed( $report['fields'], $report['values'] );
-
-		if ( array() === $owed ) {
-			return array();
-		}
-
-		$left = array_filter(
-			$owed,
-			static function ( $question ) {
-				return ! $question['answered'];
-			}
-		);
-		$next = array() !== $left ? reset( $left )['label'] : '';
-
-		return array(
-			'value' => count( $owed ) - count( $left ),
-			'of'    => count( $owed ),
-			'label' => __( 'questions answered in the report form', 'wpcredits-program-manager' ),
-			/* translators: %s: the label of the next question the student has not answered in the report form. */
-			'sub'   => '' !== $next ? sprintf( __( 'Next: %s', 'wpcredits-program-manager' ), $next ) : '',
-		);
-	}
-
-	/**
-	 * What the form asks of the student (`asks_student()`), in its order, and whether each has its answer: the one
-	 * reading behind the Overview's figure, the climb and the mentor's table. A row one answer is enough for
-	 * (`WPCPM_Student_Report_Form::one_answer_rows()`) is one question, named by its heading, and has its answer when the
-	 * row reads done. A picture question is not read here, so a row that holds one counts by its other questions, and is
-	 * left out while nothing but the picture could be its answer.
-	 *
-	 * @param array $fields The report's fields, name => spec.
-	 * @param array $values The saved values, name => value.
-	 * @return array<int, array{group: string, label: string, answered: bool}>
-	 */
-	private static function owed( array $fields, array $values ): array {
-		$fields = array_filter( $fields, 'is_array' );
-		$owed   = array();
-		$row_of = array();
-		$given  = static function ( $name ) use ( $fields, $values ) {
-			return self::answered_as( $fields[ $name ], $values[ $name ] ?? '' );
-		};
-
-		foreach ( WPCPM_Student_Report_Form::one_answer_rows( $fields ) as $row ) {
-			$row_of += array_fill_keys( $row['names'], $row );
-		}
-
-		$counted = array();
-
-		foreach ( $fields as $name => $spec ) {
-			if ( isset( $counted[ $name ] ) || ! self::asks_student( $spec, $name ) ) {
-				continue;
-			}
-
-			$label    = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
-			$answered = $given( $name );
-
-			if ( isset( $row_of[ $name ] ) ) {
-				$names    = $row_of[ $name ]['names'];
-				$counted += array_fill_keys( $names, true );
-				$read     = array_filter(
-					$names,
-					static function ( $one ) use ( $fields ) {
-						return 'image' !== ( $fields[ $one ]['type'] ?? '' );
-					}
-				);
-				$label    = $row_of[ $name ]['title'];
-				$answered = WPCPM_Student_Report_Form::one_answer_given( $read, $fields, $given );
-
-				if ( ! $answered && count( $read ) < count( $names ) && array() === array_filter( array_column( array_intersect_key( $fields, array_flip( $read ) ), 'required' ) ) ) {
-					continue;
-				}
-			}
-
-			$owed[] = array(
-				'group'    => isset( $spec['group'] ) ? (string) $spec['group'] : '',
-				'label'    => $label,
-				'answered' => $answered,
+		if ( is_array( $values ) ) {
+			// As the form reads them: the files are the program row's count for the enrollment the card has chosen, and an
+			// earlier one's own, whose hours stand in the form. Only while the site keeps no record are the pictures the
+			// account's own map.
+			$on_site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+			$files   = isset( $program['report_files'] ) && is_array( $program['report_files'] ) ? $program['report_files'] : array();
+			$rows    = WPCPM_Student_Report_Form::rows(
+				array_filter( $fields, 'is_array' ),
+				$values,
+				$on_site ? array() : WPCPM_Student_Report_Form::images( $student->ID ),
+				$earlier ? WPCPM_Student_Report_Form::file_counts( $student->ID, $record ) : $files,
+				$earlier
 			);
 		}
 
-		return $owed;
+		return array(
+			'rows'    => $rows,
+			'hours'   => is_array( $hours_values ),
+			'earlier' => $earlier,
+		);
 	}
 
 	/**
-	 * Whether the student answers a report question: not a field the program fills in, not the hours, which have their
-	 * own figure and are logged in My programs (so saved hours alone never read as an answered form), not a picture
-	 * question, whose screenshots are kept apart from the saved answers and would never count as given, and not one
-	 * they may leave empty (WPCPM_Student_Report_Form::is_optional()).
+	 * How many rows of the report form are done, counted as the form counts them over its rows.
 	 *
-	 * @param array      $spec The question's field.
-	 * @param string|int $name The question's name.
-	 * @return bool
+	 * @param array $report The report, as overview_report() reads it.
+	 * @param array $next   The row that comes next, as overview_next() names it.
+	 * @return array One figure, or none when the form asks the student nothing or the answers cannot be read.
 	 */
-	public static function asks_student( array $spec, $name ): bool {
-		$type = $spec['type'] ?? '';
+	private static function overview_rows( array $report, array $next ): array {
+		$counted = array_filter(
+			$report['rows'] ?? array(),
+			static function ( $row ) {
+				return $row['counted'];
+			}
+		);
 
-		return empty( $spec['read_only'] ) && 'Hours' !== $name && 'image' !== $type && ! WPCPM_Student_Report_Form::is_optional( $spec, $name );
+		if ( array() === $counted ) {
+			return array();
+		}
+
+		$done = count( array_keys( array_column( $counted, 'state' ), 'done', true ) );
+
+		return array(
+			'value'    => $done,
+			'of'       => count( $counted ),
+			'label'    => _n( 'row done in the report form', 'rows done in the report form', $done, 'wpcredits-program-manager' ),
+			'sub'      => $next['words'],
+			'sub_href' => $next['href'],
+		);
 	}
 
 	/**
-	 * Whether a question's saved answer says something: a tick box only when the form would draw it ticked (a stored
-	 * "0" is an empty box), every other question as `answered()` reads it.
+	 * The row of the report form that comes next, named as the form names it, and where it opens. None once the program is
+	 * over for the student (over()), and none for an earlier enrollment opened on the card, which is there to read.
 	 *
-	 * @param array $spec  The question's field.
-	 * @param mixed $value The saved value.
-	 * @return bool
+	 * @param array   $report  The report, as overview_report() reads it.
+	 * @param array   $program The student's program row.
+	 * @param WP_User $student The student.
+	 * @return array `words` and `href`, both '' for none; `href` '' while the card's page is not published.
 	 */
-	private static function answered_as( array $spec, $value ): bool {
-		return 'checkbox' === ( $spec['type'] ?? '' ) ? WPCPM_Student_Report_Form::is_ticked( $value ) : self::answered( $value );
+	private static function overview_next( array $report, array $program, WP_User $student ): array {
+		$rows = $report['rows'] ?? array();
+		$row  = array() === $rows || ! empty( $report['earlier'] ) || self::over( $program ) ? null : WPCPM_Student_Report_Form::next_row( $rows );
+
+		return array(
+			/* translators: %s: the heading of the next row the student has to do in the report form. */
+			'words' => null !== $row ? sprintf( __( 'Next: %s', 'wpcredits-program-manager' ), $row['title'] ) : '',
+			'href'  => null !== $row ? self::view_card_url( 'report-form', self::managed_student( $student->ID ), $row['id'] ) : '',
+		);
 	}
 
 	/**
-	 * Whether a saved answer says something: a zero does, spaces alone and an empty list do not.
+	 * Where the student stands in the program's steps, read from the rows of their report form.
 	 *
-	 * @param mixed $value The saved value.
-	 * @return bool
-	 */
-	private static function answered( $value ): bool {
-		return is_array( $value ) ? array() !== $value : ( is_scalar( $value ) && '' !== trim( (string) $value ) );
-	}
-
-	/**
-	 * Where the student stands in the program's steps, read from their report form.
+	 * Each group with a row the student has to do is a step, in the form's order, and Graduate comes last. The current
+	 * step is the one of the row that comes next (WPCPM_Student_Report_Form::next_row()); with none left, or once the
+	 * student is Pending graduation or Graduated, it is Graduate. The rows are the ones both counts read, so they agree.
 	 *
-	 * Each group of questions the student answers is a step, in the form's order, and Graduate comes last. The current
-	 * step is the first with a question left unanswered; with none left, or once the student is Pending graduation or
-	 * Graduated, it is Graduate. The questions are the ones the Overview's questions figure counts (`owed()`), so the
-	 * two agree.
-	 *
-	 * @param array $report   The report's fields and saved values, as overview_report() reads them.
-	 * @param bool  $finished Whether the student's status says the work is finished.
+	 * @param array[] $rows     The form's rows, as WPCPM_Student_Report_Form::rows() answers them.
+	 * @param bool    $finished Whether the student's status says the work is finished.
 	 * @return array {
 	 *     The steps, or an empty array when the form asks the student nothing in any group.
 	 *
 	 *     @type string[] $names   The steps' names, in order.
 	 *     @type int      $current The current step, counted from 0.
-	 *     @type string   $next    The label of the next question left, or ''.
+	 *     @type string   $next    The heading of the next row to do, or ''.
 	 * }
 	 */
-	public static function steps( array $report, bool $finished = false ): array {
-		$fields = isset( $report['fields'] ) && is_array( $report['fields'] ) ? $report['fields'] : array();
-		$values = isset( $report['values'] ) && is_array( $report['values'] ) ? $report['values'] : array();
+	public static function steps( array $rows, bool $finished = false ): array {
+		$names = array();
 
-		if ( array() === $fields ) {
-			return array();
-		}
-
-		$groups = WPCPM_Student_Report_Form::groups();
-		$owed   = self::owed( $fields, $values );
-		$names  = array();
-		$at     = null;
-		$next   = '';
-
-		unset( $groups['hours'] );
-
-		foreach ( $groups as $group => $legend ) {
-			$asked = array_filter(
-				$owed,
-				static function ( $question ) use ( $group ): bool {
-					return $group === $question['group'];
-				}
-			);
-
-			if ( array() === $asked ) {
-				continue;
-			}
-
-			$names[] = (string) $legend;
-
-			if ( null !== $at ) {
-				continue;
-			}
-
-			foreach ( $asked as $question ) {
-				if ( ! $question['answered'] ) {
-					$at   = count( $names ) - 1;
-					$next = $question['label'];
-					break;
-				}
+		foreach ( $rows as $row ) {
+			if ( $row['theirs'] && ! $row['optional'] && 'hours' !== $row['group'] ) {
+				$names[ $row['group'] ] = (string) $row['section'];
 			}
 		}
 
@@ -1849,18 +1765,37 @@ class WPCPM_Students_Dashboard {
 			return array();
 		}
 
-		$names[] = __( 'Graduate', 'wpcredits-program-manager' );
-
-		if ( $finished || null === $at ) {
-			$at   = count( $names ) - 1;
-			$next = '';
-		}
+		$next = $finished ? null : WPCPM_Student_Report_Form::next_row( $rows );
+		$at   = null !== $next ? array_search( $next['group'], array_keys( $names ), true ) : false;
 
 		return array(
-			'names'   => $names,
-			'current' => $at,
-			'next'    => $next,
+			'names'   => array_merge( array_values( $names ), array( __( 'Graduate', 'wpcredits-program-manager' ) ) ),
+			'current' => false !== $at ? (int) $at : count( $names ),
+			'next'    => false !== $at ? $next['title'] : '',
 		);
+	}
+
+	/**
+	 * Whether nothing comes next for a student, whatever their report form still holds: the work is finished, or the
+	 * enrollment ended.
+	 *
+	 * @param array $program The student's program row.
+	 * @return bool
+	 */
+	public static function over( array $program ): bool {
+		$status = self::status_in( $program );
+
+		return self::finished( $status ) || self::ended( $status );
+	}
+
+	/**
+	 * The status a program row holds.
+	 *
+	 * @param array $program The student's program row.
+	 * @return string
+	 */
+	private static function status_in( array $program ): string {
+		return ! empty( $program['status'] ) ? (string) $program['status'] : (string) ( $program['program'] ?? '' );
 	}
 
 	/**
@@ -1897,7 +1832,9 @@ class WPCPM_Students_Dashboard {
 			return array();
 		}
 
-		return self::steps( self::overview_report( WPCPM_Students_Sync::get_program( $student->ID ), $student ), self::finished( $status ) );
+		$report = self::overview_report( WPCPM_Students_Sync::get_program( $student->ID ), $student );
+
+		return self::steps( $report['rows'] ?? array(), self::finished( $status ) );
 	}
 
 	/**
@@ -1941,27 +1878,30 @@ class WPCPM_Students_Dashboard {
 	/**
 	 * The climb beside the Overview's head: the steps, with the card's line saying what comes next.
 	 *
-	 * @param array  $report The report's fields and saved values.
-	 * @param string $status The student's status.
+	 * An earlier enrollment opened on the card has none: it is a record, and the steps are the current one's.
+	 *
+	 * @param array $report  The report, as overview_report() reads it.
+	 * @param array $program The student's program row.
+	 * @param array $next    The row that comes next, as overview_next() names it.
 	 * @return string Markup, or ''.
 	 */
-	private static function overview_climb( array $report, string $status ): string {
-		$steps = self::ended( $status ) ? array() : self::steps( $report, self::finished( $status ) );
+	private static function overview_climb( array $report, array $program, array $next ): string {
+		$status = self::status_in( $program );
+		$steps  = self::ended( $status ) || ! empty( $report['earlier'] ) ? array() : self::steps( $report['rows'] ?? array(), self::finished( $status ) );
 
 		if ( array() === $steps ) {
 			return '';
 		}
 
-		if ( '' !== $steps['next'] ) {
-			/* translators: %s: the label of the next question the student has not answered in the report form. */
-			$line = sprintf( __( 'Next: %s', 'wpcredits-program-manager' ), $steps['next'] );
+		if ( '' !== $next['words'] ) {
+			$line = $next['words'];
 		} elseif ( self::finished( $status ) ) {
 			$line = WPCPM_Program::label( $status );
 		} else {
-			$line = __( 'Every question in the report form is answered.', 'wpcredits-program-manager' );
+			$line = __( 'Nothing is left to do in the report form.', 'wpcredits-program-manager' );
 		}
 
-		return WPCPM_Report_Card_Frame::climb( $steps['names'], $steps['current'], $line );
+		return WPCPM_Report_Card_Frame::climb( $steps['names'], $steps['current'], $line, $next['href'] );
 	}
 
 	/**
@@ -2164,7 +2104,7 @@ class WPCPM_Students_Dashboard {
 				break;
 
 			case self::MODULE_FORMS:
-				// The report form, with the feedback forms under it in the same section.
+				// The report form or the feedback forms, each on its page of the view.
 				if ( ! empty( $program ) ) {
 					self::render_report_form( $program, $student );
 				}
@@ -2763,29 +2703,92 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * The Report form section: the fields, and the prefilled form as a second route.
+	 * The page of the Report form view the address asks for.
 	 *
-	 * @param array   $program The student's cached program row.
+	 * @return string `PAGE_FEEDBACK`, or '' for the report, the view's own address.
+	 */
+	private static function report_page(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A page to read, which changes nothing.
+		$asked = isset( $_GET[ self::PAGE_ARG ] ) && is_scalar( $_GET[ self::PAGE_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::PAGE_ARG ] ) ) : '';
+
+		return self::PAGE_FEEDBACK === $asked ? self::PAGE_FEEDBACK : '';
+	}
+
+	/**
+	 * The row of the Report form view's two pages, the report and the feedback, as the other dashboards draw theirs. Each
+	 * link keeps the student an Administrator is looking at and an earlier track opened on the card, and names the parts its
+	 * page holds, so an address from before the two were apart is moved to the page its part is on (dashboard-open.js).
+	 *
+	 * @param WP_User $student The student whose card it is.
+	 * @return string Escaped markup; '' while the card is drawn without the shared parts, which keeps the two together.
+	 */
+	private static function report_pages( WP_User $student ): string {
+		if ( ! self::program_parts() ) {
+			return '';
+		}
+
+		$managed  = self::managed_student( (int) $student->ID );
+		$shown    = (string) WPCPM_Student_Report_Form::shown_key( $student->ID );
+		$earlier  = WPCPM_Student_Report_Form::enrollment_key( $student->ID ) === $shown ? array() : array( 'wpcpm_enrollment' => $shown );
+		$feedback = self::PAGE_FEEDBACK === self::report_page();
+		$anchors  = array( 'wpcpm-feedback' );
+
+		foreach ( array_keys( WPCPM_Student_Feedback::forms() ) as $key ) {
+			$anchors[] = 'wpcpm-feedback-' . $key;
+		}
+
+		return WPCPM_UI::pages(
+			array(
+				'label' => __( 'Report form', 'wpcredits-program-manager' ),
+				'items' => array(
+					array(
+						'label'   => __( 'Report', 'wpcredits-program-manager' ),
+						'href'    => self::view_url( self::VIEW_REPORT, $managed, $earlier ),
+						'current' => ! $feedback,
+						'anchors' => array( 'wpcpm-report-form' ),
+					),
+					array(
+						'label'   => __( 'Feedback', 'wpcredits-program-manager' ),
+						'href'    => self::view_url( self::VIEW_REPORT, $managed, array( self::PAGE_ARG => self::PAGE_FEEDBACK ) + $earlier ),
+						'current' => $feedback,
+						'anchors' => $anchors,
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * The things a student is asked to fill in: the report, and on a page of its own the feedback. They are not the same
+	 * record, and the note over the feedback forms says so: the report is what counts towards their credits, and the
+	 * surveys are not marked, not seen by their institution, and can be left alone without consequence.
+	 *
+	 * The prefilled Airtable form is deliberately not linked from here: the fields below are the report, and a second
+	 * route to the same record invited people to fill the same thing in twice.
+	 *
+	 * @param array   $program Program row.
 	 * @param WP_User $student The student.
 	 */
 	private static function render_report_form( array $program, WP_User $student ) {
-		// The prefilled Airtable form is deliberately *not* linked from here any more. The fields
-		// below are the report now, and offering a second route to the same record invited two
-		// people - or one person twice - to fill the same thing in two ways.
 		if ( self::program_parts() ) {
-			echo '<section class="wpcpm-ui-block" id="wpcpm-report-form">' . WPCPM_UI::heading( __( 'Report form', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes the title.
-		} else {
-			echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form">';
-			echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'Report form', 'wpcredits-program-manager' ) . '</h3>';
+			if ( self::PAGE_FEEDBACK === self::report_page() ) {
+				echo '<section class="wpcpm-ui-block" id="wpcpm-feedback">';
+				WPCPM_Student_Feedback::render( $student, $program );
+			} else {
+				echo '<section class="wpcpm-ui-block" id="wpcpm-report-form">' . WPCPM_UI::heading( __( 'Report form', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes the title.
+				WPCPM_Student_Report_Form::render( $student, $program, '', true );
+			}
+
+			echo '</section>';
+
+			return;
 		}
 
-		WPCPM_Student_Report_Form::render( $student, $program, '', true );
+		// The card without the shared parts keeps the two in one section, one under the other.
+		echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form">';
+		echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'Report form', 'wpcredits-program-manager' ) . '</h3>';
 
-		// Under the report, in the same section and in disclosures of the same kind - because to a
-		// student they are the same errand: the things this page asks them to fill in. They are not
-		// the same record, though, and the note below the first one says so: the report is what
-		// counts towards their credits, and the surveys are not marked, not seen by their
-		// institution, and can be left alone without consequence.
+		WPCPM_Student_Report_Form::render( $student, $program, '', true );
 		WPCPM_Student_Feedback::render( $student, $program );
 
 		echo '</section>';
@@ -2917,7 +2920,8 @@ class WPCPM_Students_Dashboard {
 				. WPCPM_UI::whole( (string) wp_date( $date_format, $next_start, $zone ) )
 				. ' '
 				. WPCPM_UI::whole( (string) wp_date( $time_format, $next_start, $zone ) )
-				. '</strong>';
+				. '</strong>'
+				. esc_html( WPCPM_Mentor_Availability::with_zone( '', $zone ) );
 			$minutes     = $next_end > $next_start
 				? max( 1, (int) round( ( $next_end - $next_start ) / 60 ) )
 				: (int) WPCPM_Mentor_Availability::get( (int) $mentor_user->ID )['duration'];

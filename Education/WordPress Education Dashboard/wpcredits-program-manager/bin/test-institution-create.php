@@ -131,6 +131,7 @@ function wp_delete_post( $id, $f = false ) { $g = isset( $GLOBALS['posts'][ (int
 function get_post( $id ) { return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null; }
 // As core's: what is written is unslashed first, at any depth, so words reach it as slashed copies.
 function update_post_meta( $id, $k, $v ) { unset( $GLOBALS['meta_copy'][ (int) $id ] ); $GLOBALS['pmeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
+function delete_post_meta( $id, $k ) { unset( $GLOBALS['meta_copy'][ (int) $id ] ); unset( $GLOBALS['pmeta'][ (int) $id ][ $k ] ); return true; }
 // A request's own copy of a post's meta, when a scenario plants one, answers before the table, until the request drops it.
 function get_post_meta( $id, $k, $s = false ) {
 	if ( isset( $GLOBALS['meta_copy'][ (int) $id ] ) && array_key_exists( $k, $GLOBALS['meta_copy'][ (int) $id ] ) ) {

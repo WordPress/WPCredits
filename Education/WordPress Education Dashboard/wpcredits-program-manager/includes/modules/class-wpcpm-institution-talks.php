@@ -1919,13 +1919,14 @@ class WPCPM_Institution_Talks {
 			);
 		}
 
+		$view = (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW_TALKS );
+
 		if ( class_exists( 'WPCPM_Institution_Talks_View' ) ) {
 			WPCPM_Institution_Talks_View::forget();
+			$view = WPCPM_Institution_Talks_View::with_choices( $view, WPCPM_List_State::pressed_on() );
 		}
 
 		WPCPM_Flash::set( self::DELETED_FLASH, array( 'name' => (string) $done['name'] ) );
-
-		$view = (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW_TALKS );
 
 		wp_safe_redirect( '' !== $view ? $view : home_url( '/' ) );
 		exit;
@@ -2161,6 +2162,11 @@ class WPCPM_Institution_Talks {
 			$url = '' !== $url ? $url . '#' . $anchor : '';
 		} else {
 			$url = WPCPM_Institutions_Dashboard::card_url( 'talks', WPCPM_Airtable::is_record_id( $key ) ? $key : '', $anchor );
+		}
+
+		// What the reader had chosen in Partnerships stays in the address, for the page's way back.
+		if ( class_exists( 'WPCPM_Institution_Talks_View' ) ) {
+			$url = WPCPM_Institution_Talks_View::with_choices( $url, WPCPM_List_State::pressed_on() );
 		}
 
 		wp_safe_redirect( '' !== $url ? $url : home_url( '/' ) );

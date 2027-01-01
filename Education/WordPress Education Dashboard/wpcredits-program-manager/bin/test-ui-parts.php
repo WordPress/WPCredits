@@ -1131,6 +1131,7 @@ ck( 'breakable: markup in a long run is still escaped, an entity counted as one 
 	esc_html( str_repeat( '&amp;', 10 ) ) . '<wbr>' . esc_html( str_repeat( '&amp;', 10 ) ) . '<wbr>' . esc_html( '&amp;' ),
 	'<a href="https://example.test/">abcdefghij<wbr>abcdefghij<wbr>k</a>',
 ) );
+ck( 'cell_sub: one that stays on one line has the whole text as its title', WPCPM_UI::cell_sub( 'a"b@example.test', '<a href="x">a</a>', true ), ' <span class="wpcpm-ui-cell__sub wpcpm-ui-cell__sub--one" title="a&quot;b@example.test"><a href="x">a</a></span>' );
 ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, today\'s line', array(
 	WPCPM_UI::cell_sub( 'ignored', '<a href="x">School</a> <span class="wpcpm-badge wpcpm-badge--test">Test</span>' ),
 	WPCPM_UI::cell_sub( 'A <b>' ) === WPCPM_UI::cell_sub( 'A <b>', '' ),

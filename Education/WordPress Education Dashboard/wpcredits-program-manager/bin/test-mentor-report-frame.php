@@ -219,6 +219,8 @@ class WPCPM_Group_Sessions {
 	public static function for_mentor( $id ) { return isset( $GLOBALS['sessions'][ $id ] ) ? $GLOBALS['sessions'][ $id ] : array(); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function is_published( $id ) { return ! empty( $GLOBALS['published'][ $id ] ); }
 	public static function summary( $id ) { return 'No availability set.'; }
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'Europe/Warsaw' ); }
@@ -379,7 +381,7 @@ function student( $id, $quiet, $record ) {
 }
 
 /**
- * The world the page is drawn in: mentor 100 with a student who needs a call and one who is quiet, a second mentor
+ * The world the page is drawn in: mentor 100 with a student with no recent note and one who is quiet, a second mentor
  * 101, an Administrator 60 who mentors nobody, and a publication of availability that is not there.
  */
 function world( $events = false, $offers = false ) {
@@ -848,7 +850,8 @@ wpcpm_check_report_card_viewing(
 			$overview = without_resources( without_join_slack( page( 60, array( 'wpcpm_mentor' => '100' ) ) ) );
 			$students = without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'students', 'wpcpm_mentor' => '100' ) ) ) );
 			return array(
-				'overview_head' => md5( substr( $overview, 0, (int) strpos( $overview, '</header>' ) + 9 ) ),
+				// The head's sentence names the rule since 1 January 2027; the rest is pinned as it was.
+				'overview_head' => md5( str_replace( 'has no note in the last 30 days.', 'needs a call.', substr( $overview, 0, (int) strpos( $overview, '</header>' ) + 9 ) ) ),
 				'students_head' => md5( substr( $students, 0, (int) strpos( $students, '</header>' ) + 9 ) ),
 				'calls'         => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ) ) ) ) ),
 				'availability'  => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ) ) ),

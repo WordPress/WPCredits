@@ -10,15 +10,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * An enrollment's card, opened from the Students view (`?wpcpm_view=students&wpcpm_enrollment=<key>`): the item header,
+ * An enrollment's card, opened from the Students view (`?wpcpm_view=students&wpcpm_enrollment=<key>`): whose page it is,
  * the record's details in a key and value table and, once the site keeps the record, the fold "Change the details". It
- * is the mentor card's twin: one container for both, the item article, drawn from the shared parts with no sheet of its
- * own.
+ * is the mentor card's twin: one head and one container for both, drawn from the shared parts with no sheet of its own.
  *
- * **What it draws, in order:** the head (the Students view's, titled "Students", with the one line that says the
- * enrollment is not on the record when none is found); the frame's messages; the card's own outcome; with the setting
- * off, the muted line that says the record is read only; then the item: its header (the name linked to the Student
- * Report Card, the key, the state's tag, then the track, the school, the start and the mentor), the table, in site mode the
+ * **What it draws, in order:** the head (`WPCPM_UI::record_head()`: the way back to All students with what the reader had
+ * chosen there, the student's name as the page's heading, the state's tag, then the track, the school, the start and the
+ * mentor; titled "Students", with the one line that says the enrollment is not on the record, when none is found); who
+ * else has the page open; the frame's messages; the card's own outcome; with the setting off, the muted line that says
+ * the record is read only; then the item: the table, which ends with the key, in site mode the
  * folds "Registration answers" (open while a decision waits) and "Change the details", and what the cards of the Decide area and the folds add (`parts()`).
  *
  * **The Decide area** (site mode only) offers, in one row, exactly the decisions the enrollment's state allows and the
@@ -67,6 +67,9 @@ final class WPCPM_Enrollment_Card {
 
 	/** The query argument that names the enrollment. */
 	private const ARG_ENROLLMENT = 'wpcpm_enrollment';
+
+	/** The start of every argument of the list All students, by which its choices are carried along. */
+	private const LIST_PREFIX = 'wpcpm_students';
 
 	/** The flash channel every handler of the card lands its outcome on. */
 	private const FLASH = 'enrollment-card';
@@ -179,7 +182,16 @@ final class WPCPM_Enrollment_Card {
 		$key    = is_scalar( $key ) ? trim( (string) $key ) : '';
 		$record = WPCPM_People::enrollment( $key, WPCPM_People::SOURCE_RECORD );
 
-		self::render_head( (string) $frame['page_name'], null === $record );
+		// The head, the details and the box of Enroll each say whose choice a waiting student's track is, from one read.
+		if ( null !== $record && WPCPM_People::on_site() ) {
+			$record = WPCPM_Institution_Student_Track::with_history( array( $record ) )[0];
+		}
+
+		echo self::head( (string) $frame['page_name'], $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::record_head().
+
+		if ( null !== $record ) {
+			echo WPCPM_Presence::line( 'student', (string) $record['key'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
+		}
 
 		if ( is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
@@ -199,14 +211,7 @@ final class WPCPM_Enrollment_Card {
 			return;
 		}
 
-		// The head, the details and the box of Enroll each say whose choice a waiting student's track is, from one read.
-		if ( WPCPM_People::on_site() ) {
-			$record = WPCPM_Institution_Student_Track::with_history( array( $record ) )[0];
-		}
-
 		echo WPCPM_UI::item_open( 'wpcpm-enrollment-record', 'wpcpm-enrollment-record' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		echo self::header( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-		echo WPCPM_Presence::line( 'student', (string) $record['key'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
 		echo self::details( $record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		if ( WPCPM_People::on_site() ) {
@@ -433,24 +438,6 @@ final class WPCPM_Enrollment_Card {
 	 */
 
 	/**
-	 * The head: the page's name, the view's title and, when no enrollment was found, the line that says so.
-	 *
-	 * @param string $page_name The page's H1, escaped, or ''.
-	 * @param bool   $missing   Whether no enrollment was found.
-	 */
-	private static function render_head( string $page_name, bool $missing ): void {
-		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
-		printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Students', 'wpcredits-program-manager' ) );
-
-		if ( $missing ) {
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'This enrollment is not on the site\'s record.', 'wpcredits-program-manager' ) );
-		}
-
-		echo '</div></header>';
-	}
-
-	/**
 	 * The card's own outcome, the one place every handler of the card lands.
 	 *
 	 * @return string Escaped markup, '' for none.
@@ -471,13 +458,42 @@ final class WPCPM_Enrollment_Card {
 	}
 
 	/**
-	 * The item's header: the name, linked to the Student Report Card when an account holds the enrollment, the key, the
-	 * state's tag and the facts.
+	 * The address of a student's page with what the reader had chosen in the list, which its way back brings again.
 	 *
-	 * @param array $record The enrollment.
+	 * @param string     $key  The enrollment's key.
+	 * @param array|null $from The arguments of the page it is opened from; null reads this page's own.
+	 * @return string Not escaped.
+	 */
+	private static function url( string $key, ?array $from = null ): string {
+		return WPCPM_List_State::address( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW_STUDENTS ), array( self::ARG_ENROLLMENT => $key ) + WPCPM_List_State::carried( self::LIST_PREFIX, $from ) );
+	}
+
+	/**
+	 * The page's head: the way back to the list, the student's name, the state's tag and the facts; or, when no enrollment
+	 * was found, the line that says so.
+	 *
+	 * @param string     $page_name The page's H1, escaped, or ''.
+	 * @param array|null $record    The enrollment; null when none was found.
 	 * @return string Escaped markup.
 	 */
-	private static function header( array $record ): string {
+	private static function head( string $page_name, ?array $record ): string {
+		$head = array(
+			'page_name' => $page_name,
+			'back'      => array(
+				'label' => __( 'All students', 'wpcredits-program-manager' ),
+				'href'  => WPCPM_List_State::address( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW_STUDENTS ), WPCPM_List_State::carried( self::LIST_PREFIX ) ),
+			),
+		);
+
+		if ( null === $record ) {
+			return WPCPM_UI::record_head(
+				$head + array(
+					'name' => __( 'Students', 'wpcredits-program-manager' ),
+					'lede' => __( 'This enrollment is not on the site\'s record.', 'wpcredits-program-manager' ),
+				)
+			);
+		}
+
 		$key     = (string) $record['key'];
 		$name    = self::text( $record['name'] );
 		$user_id = (int) $record['user_id'];
@@ -519,13 +535,10 @@ final class WPCPM_Enrollment_Card {
 			)
 			: __( 'No mentor', 'wpcredits-program-manager' );
 
-		return WPCPM_UI::item_header(
-			array(
-				'level' => 'h2',
+		return WPCPM_UI::record_head(
+			$head + array(
 				'id'    => 'wpcpm-enrollment-record-title',
 				'name'  => '' !== $name ? $name : $key,
-				'href'  => $held ? (string) WPCPM_Students_Dashboard::card_url( $user_id ) : '',
-				'ref'   => $key,
 				'tag'   => array(
 					'words' => WPCPM_Enrollment_States::words( $state ),
 					'tone'  => WPCPM_Enrollment_States::tone( $state ),
@@ -609,6 +622,10 @@ final class WPCPM_Enrollment_Card {
 			$rows[] = array( __( 'Reason', 'wpcredits-program-manager' ), self::text( $record['reason'] ), $none );
 		}
 
+		$rows[] = self::report_card( (int) $record['user_id'] );
+		// Last, for whoever needs it: an export, a command or a message that names the record by it.
+		$rows[] = array( __( 'Enrollment key', 'wpcredits-program-manager' ), WPCPM_UI::reference( (string) $record['key'] ), $none, true );
+
 		$out = WPCPM_UI::table_open(
 			array( $label, $text ),
 			array(
@@ -626,6 +643,24 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		return $out . WPCPM_UI::table_close();
+	}
+
+	/**
+	 * The row that leads to the student's Student Report Card, or says why there is none.
+	 *
+	 * @param int $user_id The account that holds the enrollment; 0 for none.
+	 * @return array A row of `details()`: its label, its value, what it says with none, and that the value is markup.
+	 */
+	private static function report_card( int $user_id ): array {
+		$held = $user_id > 0 && (bool) get_userdata( $user_id );
+		$href = $held ? (string) WPCPM_Students_Dashboard::card_url( $user_id ) : '';
+
+		return array(
+			__( 'Student Report Card', 'wpcredits-program-manager' ),
+			'' !== $href ? '<a href="' . esc_url( $href ) . '">' . esc_html__( 'Open the Student Report Card', 'wpcredits-program-manager' ) . '</a>' : '',
+			$held ? __( 'The page is not published', 'wpcredits-program-manager' ) : __( 'No account', 'wpcredits-program-manager' ),
+			true,
+		);
 	}
 
 	/**
@@ -655,19 +690,19 @@ final class WPCPM_Enrollment_Card {
 		);
 		$missing = __( 'Not recorded', 'wpcredits-program-manager' );
 		// An Administrator who is also a school's member is shown no needs, and is told so: "Not recorded" would say none.
-		$fenced  = class_exists( 'WPCPM_Institution_Members' ) && '' !== trim( (string) get_user_meta( get_current_user_id(), WPCPM_Institution_Members::META_RECORD_ID, true ) );
-		$label   = array(
+		$fenced = class_exists( 'WPCPM_Institution_Members' ) && '' !== trim( (string) get_user_meta( get_current_user_id(), WPCPM_Institution_Members::META_RECORD_ID, true ) );
+		$label  = array(
 			'key'    => 'label',
 			'label'  => '',
 			'kind'   => 'text',
 			'header' => true,
 		);
-		$value   = array(
+		$value  = array(
 			'key'   => 'value',
 			'label' => '',
 			'kind'  => 'text',
 		);
-		$table   = WPCPM_UI::table_open(
+		$table  = WPCPM_UI::table_open(
 			array( $label, $value ),
 			array(
 				'keyvalue' => true,
@@ -971,7 +1006,7 @@ final class WPCPM_Enrollment_Card {
 	private static function decide_area( array $record ): string {
 		$decisions = self::decisions( $record );
 		$invite    = class_exists( 'WPCPM_Student_Invites' )
-			? WPCPM_Student_Invites::decision( (int) $record['user_id'], add_query_arg( self::ARG_ENROLLMENT, (string) $record['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW_STUDENTS ) ) )
+			? WPCPM_Student_Invites::decision( (int) $record['user_id'], self::url( (string) $record['key'] ) )
 			: array();
 
 		// The invitation to the student's account stands beside the others, though it changes nothing of the enrollment.
@@ -1940,7 +1975,7 @@ final class WPCPM_Enrollment_Card {
 			$out .= WPCPM_UI::row(
 				array(
 					'name'  => '' !== $name ? $name : __( 'Not recorded', 'wpcredits-program-manager' ),
-					'href'  => add_query_arg( self::ARG_ENROLLMENT, (string) $other['key'], WPCPM_Administrators_Dashboard::view_url( self::VIEW_STUDENTS ) ),
+					'href'  => self::url( (string) $other['key'] ),
 					'tag'   => array(
 						'words' => WPCPM_Enrollment_States::words( (string) $other['state'] ),
 						'tone'  => WPCPM_Enrollment_States::tone( (string) $other['state'] ),
@@ -3705,7 +3740,7 @@ final class WPCPM_Enrollment_Card {
 
 		WPCPM_Flash::set( self::FLASH, $flash );
 
-		wp_safe_redirect( add_query_arg( self::ARG_ENROLLMENT, $key, WPCPM_Administrators_Dashboard::view_url( self::VIEW_STUDENTS ) ) );
+		wp_safe_redirect( self::url( $key, WPCPM_List_State::pressed_on() ) );
 		exit;
 	}
 }

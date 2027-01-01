@@ -347,7 +347,7 @@ function welcome_lines() {
 		'',
 		'Here are a few details you will need for now.',
 		'',
-		'Your Mentor Report Card on this site has your students on it, a triage of who needs a call, your call notes, and a calendar students book directly from. Once you have set your password, check that your account details look right and set your availability: students cannot book a call with you until you have.',
+		'Your Mentor Report Card on this site has your students on it, a list that shows who has no recent note, your call notes, and a calendar students book directly from. Once you have set your password, check that your account details look right and set your availability: students cannot book a call with you until you have.',
 		'',
 		'Start here:',
 		'- Mentors: Welcome to your Mentor Report Card, https://wordpresseducation.org/2026/08/03/welcome-to-your-mentor-report-card/',

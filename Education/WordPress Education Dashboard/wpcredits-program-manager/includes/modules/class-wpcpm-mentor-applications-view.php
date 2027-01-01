@@ -194,13 +194,16 @@ final class WPCPM_Mentor_Applications_View {
 		};
 
 		echo WPCPM_UI::chosen( array( $field ), $without, $first ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
-		self::render_elsewhere( $show, $find );
 
 		if ( array() === $rows ) {
-			echo WPCPM_UI::list_empty( '' === $find ? self::nothing( $show ) : __( 'No application matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			$more = self::ALL === $show ? array() : WPCPM_UI::wider( count( self::picked( self::ALL, $find ) ), self::tabs()[ self::ALL ], self::address( self::ALL, $find ) );
+
+			echo WPCPM_UI::none_found( '' === $find ? self::nothing( $show ) : __( 'No application matches.', 'wpcredits-program-manager' ), array( $field ), self::tabs()[ $show ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
+
+		self::render_elsewhere( $show, $find );
 
 		$count = count( $rows );
 		/* translators: %s: how many mentor applications a list holds. */
@@ -565,7 +568,8 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
-	 * What to do with a set, in one line beside its count, or what happens with no press.
+	 * What to do with a set, in one line beside its count, or what happens with no press. Before it, where a set's number is
+	 * counted twice or is left out of All, that it is: the sets do not add up to All without it.
 	 *
 	 * @param string $show The set.
 	 * @return string
@@ -573,9 +577,10 @@ final class WPCPM_Mentor_Applications_View {
 	private static function purpose( string $show ): string {
 		switch ( $show ) {
 			case self::NEEDS:
+				return __( 'Press Review to read the answers and decide.', 'wpcredits-program-manager' );
 			case self::INFO:
 			case self::SECOND:
-				return __( 'Press Review to read the answers and decide.', 'wpcredits-program-manager' );
+				return __( 'These are counted under Needs you too. Press Review to read the answers and decide.', 'wpcredits-program-manager' );
 			case self::COURSE:
 				return self::course_purpose();
 			case self::MADE:
@@ -585,7 +590,7 @@ final class WPCPM_Mentor_Applications_View {
 			case self::DECLINED:
 				return __( 'Press a name to read the application, or to select it after all.', 'wpcredits-program-manager' );
 			case self::SPAM:
-				return __( 'Press a name to read the application, or to put it back in the queue.', 'wpcredits-program-manager' );
+				return __( 'These are not counted under All. Press a name to read the application, or to put it back in the queue.', 'wpcredits-program-manager' );
 		}
 
 		return __( 'Applications taken for spam are only under Spam.', 'wpcredits-program-manager' );
@@ -772,6 +777,25 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array(
+			self::NEEDS    => __( 'Needs you', 'wpcredits-program-manager' ),
+			self::INFO     => __( 'Asked for more information', 'wpcredits-program-manager' ),
+			self::SECOND   => __( 'Second opinion', 'wpcredits-program-manager' ),
+			self::COURSE   => __( 'Course pending', 'wpcredits-program-manager' ),
+			self::ALL      => __( 'All', 'wpcredits-program-manager' ),
+			self::MADE     => __( 'Made a mentor', 'wpcredits-program-manager' ),
+			self::LAPSED   => __( 'Lapsed', 'wpcredits-program-manager' ),
+			self::DECLINED => __( 'Declined', 'wpcredits-program-manager' ),
+			self::SPAM     => __( 'Spam', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The filter and, under it, the search, in one GET form with one button.
 	 *
 	 * @param string $show  The set shown.
@@ -783,17 +807,7 @@ final class WPCPM_Mentor_Applications_View {
 		$items = array();
 		$size  = array_intersect_key( WPCPM_List_State::args( $state, array( 'page' => 1 ) ), array( self::PREFIX . '_rows' => 1 ) );
 
-		foreach ( array(
-			self::NEEDS    => __( 'Needs you', 'wpcredits-program-manager' ),
-			self::INFO     => __( 'Asked for more information', 'wpcredits-program-manager' ),
-			self::SECOND   => __( 'Second opinion', 'wpcredits-program-manager' ),
-			self::COURSE   => __( 'Course pending', 'wpcredits-program-manager' ),
-			self::ALL      => __( 'All', 'wpcredits-program-manager' ),
-			self::MADE     => __( 'Made a mentor', 'wpcredits-program-manager' ),
-			self::LAPSED   => __( 'Lapsed', 'wpcredits-program-manager' ),
-			self::DECLINED => __( 'Declined', 'wpcredits-program-manager' ),
-			self::SPAM     => __( 'Spam', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			if ( isset( self::PARTS[ $key ] ) && $show !== $key ) {
 				continue;
 			}

@@ -1178,6 +1178,20 @@ KEY record_kind (student_record,kind)
 	}
 
 	/**
+	 * The same four lists' headings for an Administrator, who reads about the student.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function headings_about(): array {
+		return array(
+			'mastered'    => __( 'Topics the student knows well', 'wpcredits-program-manager' ),
+			'shaky'       => __( 'Topics to practice', 'wpcredits-program-manager' ),
+			'preferences' => __( 'How the student likes to learn', 'wpcredits-program-manager' ),
+			'blockers'    => __( 'What the student is stuck on', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * Fold diacritics and remove soft hyphens and zero-width characters from one string for
 	 * case-insensitive whole-word comparison.
 	 *

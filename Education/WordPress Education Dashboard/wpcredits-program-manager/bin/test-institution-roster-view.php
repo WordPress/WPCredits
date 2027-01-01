@@ -621,7 +621,7 @@ ck( 'and no mentor name the row does not carry', has( card_summary( $html, 'curr
 // The two notes state the rule the groups are built on, both signals named: a report record
 // with no mentor link left on the Students row is still Current, so "with a mentor assigned"
 // alone would promise a name the mentor cell then denies.
-ck( 'the Current note names both signals, and says students waiting to graduate are in the group (1.123.98: the Overview\'s "on the program now" no longer counts them, so the note does not use those words)', has( $html, 'With a mentor assigned or a progress record already started, students waiting to graduate included.' ), true );
+ck( 'the Current note names both signals, in other words than the Overview\'s "on the program now"', has( $html, 'With a mentor assigned or a progress record already started.' ), true );
 ck( 'and the Waiting note says neither is there', has( $html, 'Signed up, with no mentor assigned and no progress record yet.' ), true );
 ck( 'neither note names a report record', has( $html, 'report record' ), false );
 // The last group holds whoever is not on the program now: students who have not started yet,
@@ -1561,6 +1561,17 @@ ck( 'this semester while it has students', $opening( $A ), '2025-H2' );
 ck( 'and a school whose only cohort is a later one opens on that one', $opening( $B ), '2026-H1' );
 ck( 'with no rows at all, this semester', $opening( 'recINSTZZZ0000001' ), '2025-H2' );
 $GLOBALS['today'] = '2026-09-02';
+// Where a tutor's own students are ("Find it faster", 1 January 2027), for the Overview's link to them.
+$own_cohort = static function ( $name, array $tutors = array() ) use ( $A ) {
+	$kept = $GLOBALS['index'];
+	foreach ( $tutors as $id => $tutor ) { $GLOBALS['index'][ $A ]['rows'][ $id ]['tutor'] = $tutor; }
+	$found = WPCPM_Institution_Roster_View::tutor_cohort( $A, $name );
+	$GLOBALS['index'] = $kept;
+	return $found;
+};
+ck( 'a tutor\'s students are in the cohort the view opens on, as the search finds them: in any case, with a title before the name', array( $own_cohort( 'tutor example' ), $own_cohort( 'Tutor Example', array( 'recSTU00000000001' => 'Dr Tutor Example' ) ) ), array( '2026-H1', '2026-H1' ) );
+ck( 'with nobody in it, in the newest that has one, a cohort before the students with no start day', $own_cohort( 'Tia Example', array( 'recSTU00000000012' => 'Tia Example', 'recSTU00000000011' => 'Tia Example', 'recSTU00000000009' => 'Tia Example' ) ), '2025-H2' );
+ck( 'nowhere: no student has that name as their tutor, one the page never shows has, the name is a student\'s, or there is none', array( $own_cohort( 'Tia Example' ), $own_cohort( 'Tia Example', array( 'recSTU00000000006' => 'Tia Example' ) ), $own_cohort( 'Ada Example' ), $own_cohort( '' ) ), array( '', '', '', '' ) );
 // The roster opens on the cohort `opening_cohort()` names: with no cohort asked for, what it draws is that cohort's page.
 $asked_h2 = render( array( 'wpcpm_cohort' => '2025-H2' ) );
 $GLOBALS['today'] = '2025-10-01';
@@ -1773,10 +1784,50 @@ ck( 'each group\'s count is a phrase in words, never a bare number in a badge', 
 ), array( '3 students', '2 students', '1 student', '0 students', false, false ) );
 ck( 'a group\'s head is the card fold\'s, its title the group\'s name', has( parts_group( $ruling, 'current' ), '<summary class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title">Current</h3><span class="wpcpm-ui-fold__phrase">3 students</span>' ), true );
 ck( 'its body opens with the group\'s sentence; an empty group says so in today\'s words', array(
-	has( parts_group( $ruling, 'current' ), '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">With a mentor assigned or a progress record already started, students waiting to graduate included.</p>' ),
+	has( parts_group( $ruling, 'current' ), '<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">With a mentor assigned or a progress record already started.</p>' ),
 	has( parts_group( $ruling, 'not_started' ), '<p class="wpcpm-ui-list__empty">No students in this group.</p>' ),
 	has( parts_group( parts( array( 'wpcpm_roster_search' => 'nobody at all' ), $C ), 'current' ), '<p class="wpcpm-ui-list__empty">No students in this group match the filters.</p>' ),
 ), array( true, true, true ) );
+
+// The Overview's figures open these groups and count fewer people than some of them hold (review of 1 January 2027): "1
+// graduated" opened three students of whom two dropped out, and no word said so. A group's sentence says who else is in it,
+// and only while somebody is.
+$mixed = 'recINSTMIX0000001';
+$GLOBALS['index'][ $mixed ] = array( 'read' => 1788336000, 'rows' => array(
+	'recMIX00000000001' => row( 'recMIX00000000001', 'Ama Example', 'In Sensei', '2026-02-16', array( 'has_mentor' => true ) ),
+	'recMIX00000000002' => row( 'recMIX00000000002', 'Ann Example', 'Pending graduation', '2026-02-16', array( 'has_mentor' => true ) ),
+	'recMIX00000000003' => row( 'recMIX00000000003', 'Wim Example', 'In Sensei', '2026-02-16' ),
+	'recMIX00000000004' => row( 'recMIX00000000004', 'Wes Example', 'Pending graduation', '2026-02-16' ),
+	'recMIX00000000005' => row( 'recMIX00000000005', 'Gia Example', 'Graduate', '2026-02-16' ),
+	'recMIX00000000006' => row( 'recMIX00000000006', 'Dov Example', 'Dropped out', '2026-02-16' ),
+	'recMIX00000000007' => row( 'recMIX00000000007', 'Old Example', 'Graduate', '2025-09-01' ),
+	'recMIX00000000008' => row( 'recMIX00000000008', 'Odd Example', 'Pending graduation', '2025-09-01', array( 'has_mentor' => true ) ),
+) );
+$notes_of = static function ( array $get ) use ( $mixed ) {
+	$page = parts( $get, $mixed );
+	$said = array();
+	foreach ( array( 'current', 'waiting', 'finished', 'not_started' ) as $key ) {
+		$said[ $key ] = preg_match( '/<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">([^<]*)<\/p>/', parts_group( $page, $key ), $m ) ? $m[1] : null;
+	}
+	return $said;
+};
+$bare_notes = array(
+	'current'     => 'With a mentor assigned or a progress record already started.',
+	'waiting'     => 'Signed up, with no mentor assigned and no progress record yet.',
+	'finished'    => 'Mentoring has finished. Their details are kept for reference.',
+	'not_started' => 'Students who have not started yet, never began the program, or stopped before finishing it.',
+);
+$and_pending = ' Students waiting to graduate are included.';
+$and_others  = ' Students who did not graduate are included.';
+ck( 'the sentence of a group says who else is in it: those waiting to graduate, and those who finished without graduating', $notes_of( array( 'wpcpm_cohort' => '2026-H1' ) ), array(
+	'current'     => $bare_notes['current'] . $and_pending,
+	'waiting'     => $bare_notes['waiting'] . $and_pending,
+	'finished'    => $bare_notes['finished'] . $and_others,
+	'not_started' => $bare_notes['not_started'],
+) );
+ck( 'and says it only of the group that holds them, in the cohort shown', $notes_of( array( 'wpcpm_cohort' => '2025-H2' ) ), array( 'current' => $bare_notes['current'] . $and_pending ) + $bare_notes );
+ck( 'nor for somebody a search left out: what it says is true of the students listed under it', array( $notes_of( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => 'Gia' ) ), $notes_of( array( 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_search' => 'Dov' ) )['finished'] ), array( $bare_notes, $bare_notes['finished'] . $and_others ) );
+ck( 'a school with none of them reads the bare sentences', array( has( parts_group( $ruling, 'finished' ), $and_others ), has( parts_group( $ruling, 'waiting' ), $and_pending ) ), array( false, false ) );
 
 // The long fixture: thirteen current students, a 40-character word in a name, a mentor's name, a username, a tutor
 // and a website; and an enrollment not recorded yet with a long name and a long address.
@@ -1826,8 +1877,8 @@ ck( 'every student is an inner fold with the photo or the initials as its media,
 	1 === preg_match( '#<span class="wpcpm-ui-fold__portrait"><img class="wpcpm-avatar" src="[^"]*student3[^"]*" srcset="[^"]*" width="44" height="44" alt="[^"]*" title="[^"]*" loading="lazy" decoding="async" /></span>#', parts_student( $long_on, 'Student3 Example' ) ),
 ), array( 13, true, true ) );
 $ama = parts_student( $long_on, 'Ama ' . $long_stu );
-ck( 'the name links to the student\'s card as plain words (the sheet breaks them, no `<wbr>`, Task 22b), the dates whole and the mentor its second piece, the program a green tag', array(
-	has( $ama, '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a href="/institution-dashboard/?wpcpm_institution_student=701">Ama ' . $long_stu . '</a></span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026-02-16</span> to <span class="wpcpm-ui-whole">2026-09-30</span> · Mia ' . $long_men . ' · Documentation Team · Hours: 12 of 150</span></span>' ),
+ck( 'the name links to the student\'s card as plain words (the sheet breaks them, no `<wbr>`, Task 22b), the dates whole and the mentor, said to be the mentor, its second piece, the program a green tag', array(
+	has( $ama, '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a href="/institution-dashboard/?wpcpm_institution_student=701">Ama ' . $long_stu . '</a></span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026-02-16</span> to <span class="wpcpm-ui-whole">2026-09-30</span> · Mentor: Mia ' . $long_men . ' · Documentation Team · Hours: 12 of 150</span></span>' ),
 	has( $ama, '<span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--green">WordPress Credits Program 150h</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' ),
 	substr_count( $ama, '<wbr>' ),
 ), array( true, true, 0 ) );
@@ -1932,10 +1983,10 @@ foreach ( explode( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner', $t23_vi
 	}
 }
 ck( 'each student reads their own program, dates, mentor and facts on their own line', $t23_students, array(
-	'Ada Example 2026-02-16 to 2026-09-30 · Mo Mentor · Documentation Team · No hours logged yet WordPress Credits Program 150h Program details for Ada Example Program WordPress Credits Program 150h Dates 2026-02-16 to 2026-09-30 Days left {n} days left Mentor Mo Mentor WordPress.org adaexample Team Documentation Team Website ada.example.com Field of study Technology & Engineering Tutor Tutor Example Hours No hours logged yet',
+	'Ada Example 2026-02-16 to 2026-09-30 · Mentor: Mo Mentor · Documentation Team · No hours logged yet WordPress Credits Program 150h Program details for Ada Example Program WordPress Credits Program 150h Dates 2026-02-16 to 2026-09-30 Days left {n} days left Mentor Mo Mentor WordPress.org adaexample Team Documentation Team Website ada.example.com Field of study Technology & Engineering Tutor Tutor Example Hours No hours logged yet',
 	'B Bo Example From 2026-02-16 · No hours logged yet Program details for Bo Example Program WordPress Credits Program 150h Dates From 2026-02-16 Days left Not recorded Mentor A mentor is assigned. Their name shows here once the student\'s progress record reaches this page. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours No hours logged yet',
 	'C Cy Example From 2026-03-01 · No hours logged yet Program details for Cy Example Program WordPress Credits Program 50h Dates From 2026-03-01 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours No hours logged yet',
-	'D Dee Example From 2026-01-20 · Mo Mentor Graduated Program details for Dee Example Program Graduated Dates From 2026-01-20 Days left Not recorded Mentor Mo Mentor WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
+	'D Dee Example From 2026-01-20 · Mentor: Mo Mentor Graduated Program details for Dee Example Program Graduated Dates From 2026-01-20 Days left Not recorded Mentor Mo Mentor WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
 	'E Eve Example From 2026-02-16 Program details for Eve Example Program Not continuing Dates From 2026-02-16 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
 	'F Fi Example From 2026-02-16 Program details for Fi Example Program Interested Dates From 2026-02-16 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
 	'L Lu Example From 2026-02-16 Program details for Lu Example Program Interested Dates From 2026-02-16 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
@@ -2121,6 +2172,14 @@ ck( 'one list on the parts\' rows, a student per row, and no filter bar, no grou
 	substr_count( $only, '<li class="wpcpm-ui-list__row">' ),
 	has( $only, 'wpcpm-roster__group' ) || has( $only, '<form' ) || has( $only, 'wpcpm_cohort' ),
 ), array( 1, 3, false ) );
+// "Find it faster", 1 January 2027: a figure of the Overview counts one cohort, so the list it leads to holds that cohort.
+$only_cohort = parts( array( 'wpcpm_only' => 'no-sign-in', 'wpcpm_cohort' => '2026-H1' ), $A, array( 'module_titled' => true ) );
+ck( 'with a cohort in the address the list holds that cohort\'s students alone and says so; with one that has none, the ordinary roster is drawn', array(
+	has( $only_cohort, '<p class="wpcpm-ui-intro">1 student has not signed in yet. Cohort: January to June 2026.</p>' ),
+	substr_count( $only_cohort, '<li class="wpcpm-ui-list__row">' ),
+	has( $only_cohort, 'Ada Example' ) && ! has( $only_cohort, 'Bo Example' ) && ! has( $only_cohort, 'Cy Example' ),
+	has( parts( array( 'wpcpm_only' => 'no-sign-in', 'wpcpm_cohort' => '2025-H2' ), $A, array( 'module_titled' => true ) ), 'wpcpm-roster__group' ),
+), array( true, 1, true, true ) );
 preg_match_all( '#<li class="wpcpm-ui-list__row">.*?</li>#s', $only, $only_rows );
 ck( 'a row: the name to the student\'s card where there is an account, the program as the roster\'s tag, the cohort and the dates', array(
 	has( $only_rows[0][0], '<span class="wpcpm-ui-list__name"><a href="/institution-dashboard/?wpcpm_view=students&#038;wpcpm_only=no-sign-in&#038;wpcpm_institution_student=701">Ada Example</a></span>' ) || has( $only_rows[0][0], 'wpcpm_institution_student=701">Ada Example</a></span>' ),
@@ -2312,9 +2371,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.
 $GLOBALS['on_site'] = false;
 $off                = site_cases( $school_a, $school_b );
 
-// Sort by, and how many a search found, are what 1.123.137 adds to them: without the two each drawing is the one it was.
-$before_sorts = static function ( $html ) { return preg_replace( array( '~ wpcpm-ui-table--two~', '~<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">.*?</select></div>~s', '~(?<=</form>)<p[^>]*>\d+ students? found for [^<]*</p>~' ), '', $html ); };
-ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', array_map( $before_sorts, $off ) ), array(
+// The sentence of Current said that it holds students waiting to graduate whoever was in it, until 1 January 2027: the old
+// words are put back before a drawing is compared with the one taken then.
+$old_note = static function ( $html ) { return str_replace( '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">With a mentor assigned or a progress record already started.</p>', '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">With a mentor assigned or a progress record already started, students waiting to graduate included.</p>', $html ); };
+
+// Sort by, and how many a search found, are what 1.123.137 adds to them: without the two, and without "Mentor:" before the mentor's name (1 January 2027), each drawing is the one it was.
+$before_sorts = static function ( $html ) { return str_replace( ' · Mentor: ', ' · ', (string) preg_replace( array( '~ wpcpm-ui-table--two~', '~<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-roster-sort">.*?</select></div>~s', '~(?<=</form>)<p[^>]*>\d+ students? found for [^<]*</p>~' ), '', $html ) ); };
+ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', array_map( $before_sorts, array_map( $old_note, $off ) ) ), array(
 	'member'  => '15075690b099964a3f21128c4b4417af328325d2',
 	'manager' => '6c4762810961a0d6850d48d81d86037f4ba1732e',
 	'search'  => 'a4685cb7880bc89b171e7c05b66c2cc1870c9160',
@@ -2452,7 +2515,7 @@ $none_waits = array(
 	'school B' => parts( array(), $school_b ),
 );
 $GLOBALS['index'][ $school_a ]['rows'] = $waits_rows;
-ck( 'once the site keeps the record, a school in which nobody waits for a decision sees the bytes it saw before', array_map( 'sha1', $none_waits ), array(
+ck( 'once the site keeps the record, a school in which nobody waits for a decision sees the bytes it saw before', array_map( 'sha1', str_replace( ' · Mentor: ', ' · ', array_map( $old_note, $none_waits ) ) ), array(
 	'member'   => 'f8f112234dbb053118bf4a0851869f3fd316f58a',
 	'manager'  => 'cdb54dac40f257ad29b3bebfd6b5c1863a2396b4',
 	'search'   => '5a60537f4a7be017ac2c928c86655e70af62c93f',

@@ -1414,7 +1414,7 @@ final class WPCPM_UI {
 		$id    = (string) ( $args['id'] ?? '' );
 		$out   = '<' . $level . ' class="wpcpm-ui-item__title"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>'
 			. ( '' !== $built ? $built : ( '' !== $href ? '<a href="' . esc_url( $href ) . '">' . $name . '</a>' : $name ) . (string) ( $args['mark'] ?? '' ) )
-			. ( '' !== $ref ? '<code class="wpcpm-ui-item__ref">' . esc_html( $ref ) . '</code>' : '' )
+			. self::reference( $ref )
 			. '</' . $level . '>';
 		// The facts sit in one run that the sheet shifts and clips, so no middot starts a line (design 2.10).
 		$facts = self::facts_html( $args['facts'] ?? array() );
@@ -1423,30 +1423,53 @@ final class WPCPM_UI {
 
 		// A person's photo, or the first letter of their name when there is none, in a box before the name and its facts
 		// (Institution Dashboard, Task 16: a student's card); with neither, the header is what it was.
-		$media    = (string) ( $args['media'] ?? '' );
-		$initials = (string) ( $args['initials'] ?? '' );
+		$media = self::media_box( (string) ( $args['media'] ?? '' ), (string) ( $args['initials'] ?? '' ) );
+
+		return '' !== $media ? '<div class="wpcpm-ui-item__head">' . $media . '<div class="wpcpm-ui-item__lead">' . $out . '</div></div>' : $out;
+	}
+
+	/**
+	 * The box a person's photo stands in, beside their name: in an item's header, and in the head of a page that is theirs.
+	 *
+	 * @param string $media    The photo's markup, escaped by the caller, or ''.
+	 * @param string $initials Plain text drawn where there is no photo (`initials()`), or ''.
+	 * @return string Escaped markup, or '' for neither.
+	 */
+	public static function media_box( string $media, string $initials = '' ): string {
 		if ( '' === $media && '' !== $initials ) {
 			$media = '<span class="wpcpm-ui-item__initials" aria-hidden="true">' . esc_html( $initials ) . '</span>';
 		}
-		if ( '' === $media ) {
-			return $out;
-		}
-		return '<div class="wpcpm-ui-item__head"><span class="wpcpm-ui-item__media">' . $media . '</span><div class="wpcpm-ui-item__lead">' . $out . '</div></div>';
+
+		return '' !== $media ? '<span class="wpcpm-ui-item__media">' . $media . '</span>' : '';
+	}
+
+	/**
+	 * A record's reference or key, as an item header prints it beside a name and a table of details in a row of its own.
+	 *
+	 * @param string $ref The reference; '' prints nothing.
+	 * @return string Escaped markup, or ''.
+	 */
+	public static function reference( string $ref ): string {
+		return '' !== $ref ? '<code class="wpcpm-ui-item__ref">' . esc_html( $ref ) . '</code>' : '';
 	}
 
 	/**
 	 * An item's line of facts on its own, for a block that is no item (the Institution Dashboard's head, its release's
-	 * Task 6): the line item_header() prints under a title, with no tag, and a class of the caller's beside the part's.
+	 * Task 6): the line item_header() prints under a title, the state's tag first where there is one, and a class of the
+	 * caller's beside the part's.
 	 * Each fact draws its own dot, so a missing one leaves no separator and no dot starts a line (design 2.10), at
 	 * every width.
 	 *
-	 * @param array  $facts As item_header()'s: plain strings (escaped) or `array( 'html' => ... )` (printed as given).
-	 * @param string $names The caller's own class for the line, or ''.
-	 * @return string Escaped markup, or '' for no fact.
+	 * @param array      $facts As item_header()'s: plain strings (escaped) or `array( 'html' => ... )` (printed as given).
+	 * @param string     $names The caller's own class for the line, or ''.
+	 * @param array|null $tag   As item_header()'s (words, tone), or null for none.
+	 * @return string Escaped markup, or '' for no fact and no tag.
 	 */
-	public static function facts_line( array $facts, string $names = '' ): string {
+	public static function facts_line( array $facts, string $names = '', ?array $tag = null ): string {
 		$html = self::facts_html( $facts );
-		return '' !== $html ? '<p class="' . esc_attr( trim( 'wpcpm-ui-item__facts ' . $names ) ) . '"><span class="wpcpm-ui-item__run">' . $html . '</span></p>' : '';
+		$line = self::tag_from( $tag ) . ( '' !== $html ? '<span class="wpcpm-ui-item__run">' . $html . '</span>' : '' );
+
+		return '' !== $line ? '<p class="' . esc_attr( trim( 'wpcpm-ui-item__facts ' . $names ) ) . '">' . $line . '</p>' : '';
 	}
 
 	/**
@@ -1632,16 +1655,10 @@ final class WPCPM_UI {
 	public static function chosen( array $fields, callable $without, string $clear ): string {
 		$items = '';
 		foreach ( $fields as $field ) {
-			$value = (string) ( $field['value'] ?? '' );
-			if ( '' === $value ) {
+			$said = self::choice_words( $field );
+			if ( '' === $said ) {
 				continue;
 			}
-			$said = sprintf(
-				/* translators: 1: a field's name, as "Country", 2: what is chosen in it, as "Poland". */
-				__( '%1$s: %2$s', 'wpcredits-program-manager' ),
-				(string) ( $field['label'] ?? '' ),
-				(string) ( $field['words'] ?? $field['options'][ $value ] ?? $value )
-			);
 			/* translators: %s: a choice that narrows a list, as "Country: Poland". The name a screen reader says for the link that takes it off. */
 			$name   = sprintf( __( 'Remove %s', 'wpcredits-program-manager' ), $said );
 			$items .= '<li><a class="wpcpm-ui-chosen__item" href="' . esc_url( (string) $without( (string) ( $field['key'] ?? '' ) ) ) . '" aria-label="' . esc_attr( $name ) . '">'
@@ -1650,6 +1667,105 @@ final class WPCPM_UI {
 
 		return '' === $items ? '' : '<div class="wpcpm-ui-chosen"><ul class="wpcpm-ui-chosen__items" aria-label="' . esc_attr( __( 'What is chosen', 'wpcredits-program-manager' ) ) . '">' . $items . '</ul>'
 			. self::clear_link( $clear ) . '</div>';
+	}
+
+	/**
+	 * What is chosen in one field of a list, in words, as "Country: Poland".
+	 *
+	 * @param array $field A field, as `narrow()` takes it.
+	 * @return string Not escaped; '' for a field that holds no choice.
+	 */
+	private static function choice_words( array $field ): string {
+		$value = (string) ( $field['value'] ?? '' );
+
+		return '' === $value ? '' : sprintf(
+			/* translators: 1: a field's name, as "Country", 2: what is chosen in it, as "Poland". */
+			__( '%1$s: %2$s', 'wpcredits-program-manager' ),
+			(string) ( $field['label'] ?? '' ),
+			(string) ( $field['words'] ?? $field['options'][ $value ] ?? $value )
+		);
+	}
+
+	/**
+	 * The line in the place of a list whose search or filters leave no row: that none matches, where it looked, and the
+	 * way to a tab that looks wider. With nothing searched for and nothing chosen it is the one sentence alone.
+	 *
+	 * @param string  $none   The sentence that says that nothing matches, such as "No student matches.".
+	 * @param array[] $fields The fields `narrow()` prints, the search among them.
+	 * @param string  $tab    The name of the tab the list shows, as "Current"; '' for a list with no tabs.
+	 * @param array   $where  `wider()`, or `label` and `href` as `list_empty()` takes them; empty for none.
+	 * @return string Escaped markup.
+	 */
+	public static function none_found( string $none, array $fields, string $tab = '', array $where = array() ): string {
+		$find = '';
+		$with = array();
+
+		foreach ( $fields as $field ) {
+			if ( 'search' === ( $field['type'] ?? '' ) ) {
+				$find = trim( (string) ( $field['value'] ?? '' ) );
+			} else {
+				$with[] = self::choice_words( $field );
+			}
+		}
+
+		$with = self::joined( $with, ', ' );
+		$said = '';
+
+		if ( '' === $find . $with ) {
+			return self::list_empty( $none );
+		}
+
+		if ( '' !== $find && '' !== $tab && '' !== $with ) {
+			/* translators: 1: the words searched for, 2: a tab of the list, as "Current", 3: what else is chosen, as "Country: Poland, Track: Design". */
+			$said = sprintf( __( 'Searched for "%1$s" under %2$s, with %3$s.', 'wpcredits-program-manager' ), $find, $tab, $with );
+		} elseif ( '' !== $find && '' !== $tab ) {
+			/* translators: 1: the words searched for, 2: a tab of the list, as "Current". */
+			$said = sprintf( __( 'Searched for "%1$s" under %2$s.', 'wpcredits-program-manager' ), $find, $tab );
+		} elseif ( '' !== $find && '' !== $with ) {
+			/* translators: 1: the words searched for, 2: what else is chosen, as "Country: Poland, Track: Design". */
+			$said = sprintf( __( 'Searched for "%1$s" with %2$s.', 'wpcredits-program-manager' ), $find, $with );
+		} elseif ( '' !== $find ) {
+			/* translators: %s: the words searched for. */
+			$said = sprintf( __( 'Searched for "%s" in the whole list.', 'wpcredits-program-manager' ), $find );
+		} elseif ( '' !== $tab && '' !== $with ) {
+			/* translators: 1: a tab of the list, as "Current", 2: what else is chosen, as "Country: Poland, Track: Design". */
+			$said = sprintf( __( 'Looked under %1$s, with %2$s.', 'wpcredits-program-manager' ), $tab, $with );
+		}
+
+		return self::list_empty( self::joined( array( $none, $said, (string) ( $where['words'] ?? '' ) ), ' ' ), $where );
+	}
+
+	/**
+	 * Words one after another, the empty ones left out.
+	 *
+	 * @param string[] $words   The words.
+	 * @param string   $between What stands between two of them.
+	 * @return string Not escaped.
+	 */
+	private static function joined( array $words, string $between ): string {
+		return implode( $between, array_diff( $words, array( '' ) ) );
+	}
+
+	/**
+	 * What the same search finds under a tab that looks wider, for `none_found()`: a link there that says how many, or
+	 * that there is none there either.
+	 *
+	 * @param int    $count How many rows the same words and filters leave there.
+	 * @param string $tab   The tab's name, as "All".
+	 * @param string $href  Its address with the same words and filters, not escaped.
+	 * @return array `label` and `href`; `words` for none.
+	 */
+	public static function wider( int $count, string $tab, string $href ): array {
+		if ( $count < 1 ) {
+			/* translators: %s: a tab of the list, as "All". Said after "Searched for ... under Current." */
+			return array( 'words' => sprintf( __( 'None under %s either.', 'wpcredits-program-manager' ), $tab ) );
+		}
+
+		return array(
+			/* translators: 1: how many rows, 2: the tab of the list they are under, as "All". A link. */
+			'label' => sprintf( __( 'Show %1$s under %2$s', 'wpcredits-program-manager' ), number_format_i18n( $count ), $tab ),
+			'href'  => $href,
+		);
 	}
 
 	/**
@@ -1958,10 +2074,13 @@ final class WPCPM_UI {
 	 * @param string $html The line as markup the caller already escaped (a name with its link and its mark), printed as
 	 *                     given in place of the text, as `intro()` takes one; '' for none, and the text is printed as
 	 *                     before (1.123.93).
+	 * @param bool   $one  Whether the line stays one line on a computer, however long: what does not fit ends in an
+	 *                     ellipsis, and the whole text is the line's title. For an address, which is also where the name
+	 *                     leads.
 	 * @return string Escaped markup.
 	 */
-	public static function cell_sub( string $text, string $html = '' ): string {
-		return ' <span class="wpcpm-ui-cell__sub">' . ( '' !== $html ? $html : esc_html( $text ) ) . '</span>';
+	public static function cell_sub( string $text, string $html = '', bool $one = false ): string {
+		return ' <span class="wpcpm-ui-cell__sub' . ( $one ? ' wpcpm-ui-cell__sub--one" title="' . esc_attr( $text ) : '' ) . '">' . ( '' !== $html ? $html : esc_html( $text ) ) . '</span>';
 	}
 
 	/**
@@ -2589,6 +2708,54 @@ final class WPCPM_UI {
 	 */
 	public static function head_row( string $html ): string {
 		return '<div class="wpcpm-ui-head-row">' . $html . '</div>';
+	}
+
+	/**
+	 * The way back to the list a page belongs to, over the page's heading. It is named as the list is named, and a screen
+	 * reader hears "Back to" before the name. The caller's address brings back what the reader had chosen in the list.
+	 *
+	 * @param string $label The list's own name, as the menu has it ("All students").
+	 * @param string $href  Its address, not escaped; '' draws nothing.
+	 * @return string Escaped markup, or ''.
+	 */
+	public static function way_back( string $label, string $href ): string {
+		if ( '' === $href ) {
+			return '';
+		}
+
+		return '<p class="wpcpm-ui-back"><a href="' . esc_url( $href ) . '" aria-label="' . esc_attr(
+			sprintf(
+				/* translators: %s: the name of the list the link goes back to, as the menu has it. */
+				__( 'Back to %s', 'wpcredits-program-manager' ),
+				$label
+			)
+		) . '">' . WPCPM_Icons::svg( 'chevron-down', 16 ) . esc_html( $label ) . '</a></p>';
+	}
+
+	/**
+	 * The head of one record's page (a student's, a mentor's, a school's, a report's): the page's name, the way back to the
+	 * list, then whose page it is, as the page's heading, with the state's tag and the facts under it. A dashboard that
+	 * draws its own head prints `way_back()` over the name there.
+	 *
+	 * @param array $args page_name (the dashboard's H1 and any control beside it, escaped markup), back (`label` and `href`,
+	 *                    as `way_back()` takes them), name (plain text), id (the heading's id, for a table it names), tag
+	 *                    (words, tone), facts (as item_header()'s), lede (a sentence, plain text). Each may be left out.
+	 * @return string Escaped markup.
+	 */
+	public static function record_head( array $args ): string {
+		$back  = isset( $args['back'] ) && is_array( $args['back'] ) ? $args['back'] : array();
+		$id    = (string) ( $args['id'] ?? '' );
+		$lede  = (string) ( $args['lede'] ?? '' );
+		$facts = self::facts_html( $args['facts'] ?? array() );
+		$line  = self::tag_from( $args['tag'] ?? null ) . ( '' !== $facts ? '<span class="wpcpm-ui-item__run">' . $facts . '</span>' : '' );
+
+		return '<header class="wpcpm-head"><div class="wpcpm-head__copy">'
+			. self::head_row( (string) ( $args['page_name'] ?? '' ) )
+			. self::way_back( (string) ( $back['label'] ?? '' ), (string) ( $back['href'] ?? '' ) )
+			. '<h2 class="wpcpm-head__title"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>' . self::breakable( (string) ( $args['name'] ?? '' ) ) . '</h2>'
+			. ( '' !== $line ? '<p class="wpcpm-ui-item__facts">' . $line . '</p>' : '' )
+			. ( '' !== $lede ? '<p class="wpcpm-head__lede">' . esc_html( $lede ) . '</p>' : '' )
+			. '</div></header>';
 	}
 
 	/**

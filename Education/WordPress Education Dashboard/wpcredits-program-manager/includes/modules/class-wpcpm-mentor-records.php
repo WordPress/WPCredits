@@ -735,10 +735,10 @@ final class WPCPM_Mentor_Records {
 	 * Checks the actor, the ground and the fields before the lock (a refusal then writes nothing and takes no lock);
 	 * under the mentor's lock refuses a key any record holds, a removed one included, or a post half written under it
 	 * (`wpcpm_mrec_exists`), and an account that holds a live record (`wpcpm_mrec_twice`). Writes the fields in the
-	 * order of `FIELDS`, the key last, so a post cut short is answered by no reader, then one history row, "Made on
-	 * the site.", its data `array( 'made' => $source )`. When a write or the row is refused, every meta row the post
-	 * holds is deleted, the key first: the post is left to be taken up by its title, as `fill()` leaves a half-written
-	 * one. Once the lock is let go, fires `wpcpm_mentor_rec_changed` with `made`.
+	 * order of `FIELDS`, the key last, so a post cut short is answered by no reader, then one history row, that the
+	 * record was made on the site, its data `array( 'made' => $source )`. When a write or the row is refused, every
+	 * meta row the post holds is deleted, the key first: the post is left to be taken up by its title, as `fill()`
+	 * leaves a half-written one. Once the lock is let go, fires `wpcpm_mentor_rec_changed` with `made`.
 	 *
 	 * @param array  $fields Field names of `FIELDS` with their values, plus `user_id` (the account, 0 for none). `key`
 	 *                       is required and must pass `WPCPM_People_Keys::is_mentor_key()` as given; `state` is
@@ -1538,7 +1538,7 @@ final class WPCPM_Mentor_Records {
 				'actor'      => $actor,
 				'ground'     => $ground,
 				'evidence'   => WPCPM_Institution_Audit::EVIDENCE_LIVE,
-				'message'    => __( 'Made on the site.', 'wpcredits-program-manager' ),
+				'message'    => self::made_message(),
 				'data'       => array( 'made' => $source ),
 			)
 		);
@@ -1550,6 +1550,30 @@ final class WPCPM_Mentor_Records {
 		}
 
 		return $post_id;
+	}
+
+	/**
+	 * What the history says of a record `insert()` made.
+	 *
+	 * @return string
+	 */
+	private static function made_message(): string {
+		return __( 'The mentor\'s record was made on the site.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * A history row's sentence as it is drawn: its stored message, but a row about the making of a record says what was
+	 * made, also when it was stored in the older, shorter words ("Made on the site."). Nothing stored is changed.
+	 *
+	 * @param array $entry A row as `WPCPM_Institution_Audit::entries_for_mentor_rec()` answers it.
+	 * @return string Plain text; '' for a row with no words.
+	 */
+	public static function history_sentence( array $entry ): string {
+		if ( isset( $entry['kind'], $entry['data']['made'] ) && WPCPM_Institution_Audit::KIND_MENTOR_REC_CHANGED === $entry['kind'] ) {
+			return self::made_message();
+		}
+
+		return isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? trim( WPCPM_Enrollments::old_records_words( (string) $entry['message'] ) ) : '';
 	}
 
 	/**

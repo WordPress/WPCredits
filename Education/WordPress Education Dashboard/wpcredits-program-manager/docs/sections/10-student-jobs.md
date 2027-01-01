@@ -27,7 +27,7 @@ The program makes your account and sends you an email, **Welcome to the WordPres
 
 Fill it in a little at a time, after each lesson or piece of work.
 
-1. Open **Report form** and press the row marked **next**.
+1. Open **Report form** and press the row marked **next**. **Next** on **Overview** opens the same row.
 2. Type your answers. For a post, paste its web address.
 3. Press **Save my report**.
 
@@ -111,7 +111,7 @@ Open **Overview** and press **Book a call**. If you and your mentor have already
 
 ### Send your feedback forms
 
-1. Open **Report form** and go down to **Feedback forms**.
+1. Open **Report form**, then **Feedback**.
 2. Open the form, answer the questions and press **Save my answers**.
 
 Your institution does not see your answers. Under **Permissions**, you choose if it may name you or quote you.
@@ -120,7 +120,7 @@ Complete **Finishing up** only when your work and your report are done. It tells
 
 ### Finish the program
 
-1. Check that every row in **Report form** is done.
+1. Check that every row in **Report form** is done. The program fills in the certificate's row.
 2. Complete the last feedback form, **Finishing up**.
 
 An Administrator then confirms that you graduated, and you get an email. While you wait, your status says **Pending graduation**, and you are still on the program. **Overview** says when your certificate code is ready. Press **See the code** there.

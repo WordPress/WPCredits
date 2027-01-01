@@ -209,7 +209,7 @@ foreach ( $cards as $view => $anchors ) {
 	ck( "view $view names itself", dashboard( 'view_url', $view ), $page . '?wpcpm_view=' . $view );
 	foreach ( $anchors as $anchor ) {
 		ck( "card $anchor belongs to $view", dashboard( 'view_of', $anchor ), $view );
-		ck( "card $anchor keeps its anchor", dashboard( 'view_card_url', $anchor ), $page . '?wpcpm_view=' . $view . '#wpcpm-' . $anchor );
+		ck( "card $anchor keeps its anchor, the feedback on its page", dashboard( 'view_card_url', $anchor ), $page . '?wpcpm_view=' . $view . ( 'feedback' === $anchor ? '&wpcpm_page=feedback' : '' ) . '#wpcpm-' . $anchor );
 	}
 }
 foreach ( array( 'checklist', 'module-start', 'unknown' ) as $anchor ) {
@@ -221,15 +221,15 @@ ck( 'a positive student is carried', dashboard( 'view_url', 'report', 12 ), $pag
 ck( 'a negative student is not carried', dashboard( 'view_url', 'mentor', -12 ), $page . '?wpcpm_view=mentor' );
 ck( 'an argument named like the view does not replace it', dashboard( 'view_url', 'mentor', 0, array( 'wpcpm_view' => 'tools', 'wpcpm_month' => '2026-12' ) ), $page . '?wpcpm_view=mentor&wpcpm_month=2026-12' );
 ck( 'nor on the Overview', dashboard( 'view_url', 'overview', 0, array( 'wpcpm_view' => 'tools' ) ), $page );
-ck( 'an item replaces the card anchor', dashboard( 'view_card_url', 'feedback', 12, 'wpcpm-feedback-midterm' ), $page . '?wpcpm_view=report&wpcpm_student_view=12#wpcpm-feedback-midterm' );
+ck( 'an item replaces the card anchor', dashboard( 'view_card_url', 'feedback', 12, 'wpcpm-feedback-midterm' ), $page . '?wpcpm_view=report&wpcpm_page=feedback&wpcpm_student_view=12#wpcpm-feedback-midterm' );
 ck( 'arguments precede the student and anchor', dashboard( 'view_card_url', 'calls', 12, '', array( 'wpcpm_month' => '2026-12' ) ), $page . '?wpcpm_view=mentor&wpcpm_month=2026-12&wpcpm_student_view=12#wpcpm-calls' );
 ck( 'empty and nonscalar arguments are left out', dashboard( 'view_url', 'mentor', 0, array( 'empty' => '', 'list' => array( 12 ), 'object' => new stdClass(), 'null' => null, 'zero' => 0 ) ), $page . '?wpcpm_view=mentor&zero=0' );
 foreach ( array( 'Example & Example', 'Example #2', 'Example C++', 'Żółć Example', 'Example&wpcpm_student_view=13' ) as $value ) {
-	ck( 'an argument comes back intact: ' . $value, parsed( dashboard( 'view_card_url', 'feedback', 12, '', array( 'example' => $value ) ) ), array( array( 'wpcpm_view' => 'report', 'example' => $value, 'wpcpm_student_view' => '12' ), 'wpcpm-feedback' ) );
+	ck( 'an argument comes back intact: ' . $value, parsed( dashboard( 'view_card_url', 'feedback', 12, '', array( 'example' => $value ) ) ), array( array( 'wpcpm_view' => 'report', 'wpcpm_page' => 'feedback', 'example' => $value, 'wpcpm_student_view' => '12' ), 'wpcpm-feedback' ) );
 }
 ck( 'an argument name is encoded', parsed( dashboard( 'view_url', 'mentor', 0, array( 'a&b=c#d' => 'Example' ) ) ), array( array( 'wpcpm_view' => 'mentor', 'a&b=c#d' => 'Example' ), '' ) );
-ck( 'an item keeps only anchor characters and case', dashboard( 'view_card_url', 'feedback', 0, 'wpcpm-feedback-Example?<>' ), $page . '?wpcpm_view=report#wpcpm-feedback-Example' );
-ck( 'an empty cleaned item uses the card anchor', dashboard( 'view_card_url', 'feedback', 0, '?<>' ), $page . '?wpcpm_view=report#wpcpm-feedback' );
+ck( 'an item keeps only anchor characters and case', dashboard( 'view_card_url', 'feedback', 0, 'wpcpm-feedback-Example?<>' ), $page . '?wpcpm_view=report&wpcpm_page=feedback#wpcpm-feedback-Example' );
+ck( 'an empty cleaned item uses the card anchor', dashboard( 'view_card_url', 'feedback', 0, '?<>' ), $page . '?wpcpm_view=report&wpcpm_page=feedback#wpcpm-feedback' );
 $GLOBALS['opts']['wpcpm_student_page_id'] = 0;
 ck( 'no page means no view address', dashboard( 'view_url', 'mentor', 12 ), '' );
 ck( 'no page means no card address', dashboard( 'view_card_url', 'feedback', 12 ), '' );

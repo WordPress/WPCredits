@@ -142,7 +142,8 @@ final class WPCPM_Report_Card_Frame {
 	 * The figures band, as the concepts of 10 November 2026 draw it.
 	 *
 	 * @param array[] $figures Each `value` (int) and `label` (words); optional `of` (int: a target, printed small after
-	 *                         the value with a bar under the label), `sub` (a muted line under the label), `title` (a
+	 *                         the value with a bar under the label), `sub` (a muted line under the label), `sub_href`
+	 *                         (where that line leads), `href` (the list the figure counts), `title` (a
 	 *                         heading over the value, 1.123.145) and `rows` (what else is counted of the same people, a
 	 *                         line each under the bar: `label`; `value`, a number, or words as they are; `href`, the
 	 *                         list the number is of).
@@ -172,7 +173,7 @@ final class WPCPM_Report_Card_Frame {
 				'<div class="wpcpm-figure">%4$s<p class="wpcpm-figure__value">%1$s%2$s</p><p class="wpcpm-figure__label">%3$s</p>',
 				esc_html( number_format_i18n( $value ) ),
 				$small,
-				esc_html( isset( $figure['label'] ) ? (string) $figure['label'] : '' ),
+				self::linked( isset( $figure['label'] ) ? (string) $figure['label'] : '', (string) ( $figure['href'] ?? '' ) ),
 				'' !== $title ? WPCPM_UI::heading( $title, 'h3' ) : ''
 			);
 
@@ -182,7 +183,7 @@ final class WPCPM_Report_Card_Frame {
 			}
 
 			if ( '' !== $sub ) {
-				$out .= sprintf( '<p class="wpcpm-figure__base">%s</p>', esc_html( $sub ) );
+				$out .= sprintf( '<p class="wpcpm-figure__base">%s</p>', self::linked( $sub, (string) ( $figure['sub_href'] ?? '' ) ) );
 			}
 
 			$out .= self::figure_rows( isset( $figure['rows'] ) && is_array( $figure['rows'] ) ? $figure['rows'] : array() ) . '</div>';
@@ -212,15 +213,25 @@ final class WPCPM_Report_Card_Frame {
 			}
 
 			$value = $row['value'] ?? 0;
-			$href  = (string) ( $row['href'] ?? '' );
 			$out  .= sprintf(
 				'<div><dt>%1$s</dt><dd>%2$s</dd></div>',
-				'' !== $href ? '<a href="' . esc_url( $href ) . '">' . esc_html( $words ) . '</a>' : esc_html( $words ),
+				self::linked( $words, (string) ( $row['href'] ?? '' ) ),
 				esc_html( is_int( $value ) ? number_format_i18n( $value ) : (string) $value )
 			);
 		}
 
 		return '' !== $out ? '<dl class="wpcpm-figure__rows">' . $out . '</dl>' : '';
+	}
+
+	/**
+	 * Words, and where they lead when an address is given.
+	 *
+	 * @param string $words Plain text.
+	 * @param string $href  The address, or ''.
+	 * @return string Escaped markup.
+	 */
+	private static function linked( string $words, string $href ): string {
+		return '' !== $href ? '<a href="' . esc_url( $href ) . '">' . esc_html( $words ) . '</a>' : esc_html( $words );
 	}
 
 	/**
@@ -290,19 +301,40 @@ final class WPCPM_Report_Card_Frame {
 	}
 
 	/**
-	 * A date as a tile: the weekday over the day of the month, in the reader's time zone.
+	 * A date as a tile: the weekday over the day of the month, in the reader's time zone, and the month under both.
 	 *
-	 * @param int          $time A Unix time.
-	 * @param DateTimeZone $zone The reader's time zone.
+	 * @param int          $time  A Unix time.
+	 * @param DateTimeZone $zone  The reader's time zone.
+	 * @param bool         $month Whether the tile names the month. False in the older drawing, which stays as it was.
 	 * @return string Markup.
 	 */
-	public static function date_tile( int $time, DateTimeZone $zone ): string {
+	public static function date_tile( int $time, DateTimeZone $zone, bool $month = false ): string {
 		return sprintf(
-			'<time class="wpcpm-date-tile" datetime="%1$s"><span class="wpcpm-date-tile__day">%2$s</span><span class="wpcpm-date-tile__num">%3$s</span></time>',
+			'<time class="wpcpm-date-tile" datetime="%1$s"><span class="wpcpm-date-tile__day">%2$s</span><span class="wpcpm-date-tile__num">%3$s</span>%4$s</time>',
 			esc_attr( (string) wp_date( 'Y-m-d', $time, $zone ) ),
 			esc_html( (string) wp_date( 'D', $time, $zone ) ),
-			esc_html( (string) wp_date( 'j', $time, $zone ) )
+			esc_html( (string) wp_date( 'j', $time, $zone ) ),
+			$month ? '<span class="wpcpm-date-tile__day">' . esc_html( (string) wp_date( 'M', $time, $zone ) ) . '</span>' : ''
 		);
+	}
+
+	/**
+	 * The line under **Good to know** that names the clock its times are on, when a row there gives one: a call, a
+	 * session, a session to join, or a new event.
+	 *
+	 * @param array[] $items   The Overview's rows, as `groups()` takes them.
+	 * @param int     $user_id Whose card it is: the rows' times are on their clock, whoever reads the card.
+	 * @param string  $whose   As `WPCPM_Mentor_Availability::zone_sentence()` takes it.
+	 * @return string Markup, or '' when no row gives a time.
+	 */
+	public static function times_line( array $items, int $user_id, string $whose ): string {
+		foreach ( $items as $item ) {
+			if ( 1 === preg_match( '/^(?:next-call$|(?:call|session|join|event)-\d)/', (string) ( $item['key'] ?? '' ) ) ) {
+				return WPCPM_UI::intro( WPCPM_Mentor_Availability::zone_sentence( $user_id, $whose ) );
+			}
+		}
+
+		return '';
 	}
 
 	/**
@@ -337,9 +369,10 @@ final class WPCPM_Report_Card_Frame {
 	 * @param string[] $names   The steps' names, plain text, in order; the last is the flag's.
 	 * @param int      $current The current step, counted from 0.
 	 * @param string   $line    The card's line under the name, plain text.
+	 * @param string   $href    Where the line leads, or ''.
 	 * @return string Markup, or '' for fewer than two steps, more than four, or a current step outside them.
 	 */
-	public static function climb( array $names, int $current, string $line ): string {
+	public static function climb( array $names, int $current, string $line, string $href = '' ): string {
 		$names = array_values( array_map( 'strval', $names ) );
 		$count = count( $names );
 
@@ -420,7 +453,7 @@ final class WPCPM_Report_Card_Frame {
 			/* translators: 1: the current step's number, 2: how many steps there are. */
 			. esc_html( sprintf( __( 'Step %1$d of %2$d', 'wpcredits-program-manager' ), $current + 1, $count ) )
 			. '</span><span class="wpcpm-climb__name">' . esc_html( $names[ $current ] ) . '</span>'
-			. '<span class="wpcpm-climb__line">' . esc_html( $line ) . '</span></p></div>';
+			. '<span class="wpcpm-climb__line">' . self::linked( $line, $href ) . '</span></p></div>';
 	}
 
 	/**

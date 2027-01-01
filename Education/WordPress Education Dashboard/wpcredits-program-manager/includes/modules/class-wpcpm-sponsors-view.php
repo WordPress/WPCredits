@@ -699,6 +699,18 @@ final class WPCPM_Sponsors_View {
 	}
 
 	/**
+	 * The filter's tabs, in their order, each with its name: the statuses, none, and All.
+	 *
+	 * @return string[]
+	 */
+	private static function tabs(): array {
+		return array_map( array( self::class, 'status_label' ), self::statuses() ) + array(
+			self::NONE  => self::status_label( '' ),
+			self::EVERY => __( 'All', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
 	 * The bar: each status with its count, and under it the fields, all in one form.
 	 *
 	 * @param array<string, string> $chosen `choices()`.
@@ -706,16 +718,12 @@ final class WPCPM_Sponsors_View {
 	 * @param array                 $state  `list_state()`.
 	 */
 	private static function render_bar( array $chosen, array $fields, array $state ): void {
-		$labels = array_map( array( self::class, 'status_label' ), self::statuses() ) + array(
-			self::NONE  => self::status_label( '' ),
-			self::EVERY => __( 'All', 'wpcredits-program-manager' ),
-		);
 		$counts = self::counts();
 		$items  = array();
 		// Another status keeps the search, the fields and the sort, and starts at its first page.
 		$kept = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
 
-		foreach ( $labels as $key => $label ) {
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,
@@ -893,22 +901,17 @@ final class WPCPM_Sponsors_View {
 		$list = self::read();
 
 		if ( array() === $picked ) {
-			// The status is a choice too, and the list opens with one: a search that finds nothing says who is left out by it.
-			$every = array( 'show' => self::EVERY ) + $chosen;
-			$else  = '' !== $chosen['find'] ? count( self::picked( $every ) ) : 0;
-			$words = $else > 0 ? __( 'No company matches here.', 'wpcredits-program-manager' ) : __( 'No company matches.', 'wpcredits-program-manager' );
-
 			if ( array() === $list['companies'] ) {
-				$words = __( 'No sponsors yet. Press Add a sponsor, or approve an application on Overview.', 'wpcredits-program-manager' );
+				echo WPCPM_UI::list_empty( __( 'No sponsors yet. Press Add a sponsor, or approve an application on Overview.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+
+				return;
 			}
 
-			$where = $else > 0 ? array(
-				/* translators: %s: how many companies. */
-				'label' => sprintf( _n( 'Show the %s company with another status', 'Show the %s companies with another status', $else, 'wpcredits-program-manager' ), number_format_i18n( $else ) ),
-				'href'  => self::address( $every ),
-			) : array();
+			// The status is a choice too, and the list opens with one: a search that finds nothing says who is left out by it.
+			$every = array( 'show' => self::EVERY ) + $chosen;
+			$more  = self::EVERY === $chosen['show'] ? array() : WPCPM_UI::wider( count( self::picked( $every ) ), self::tabs()[ self::EVERY ], self::address( $every ) );
 
-			echo WPCPM_UI::list_empty( $words, $where ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( __( 'No company matches.', 'wpcredits-program-manager' ), self::fields( $chosen ), self::tabs()[ $chosen['show'] ], $more ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}

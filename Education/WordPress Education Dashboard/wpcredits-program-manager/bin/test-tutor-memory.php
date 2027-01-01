@@ -465,6 +465,12 @@ class WPCPM_Administrators_Dashboard {
 }
 
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
+// The school under a student's name is the transcripts suite's to check.
+class WPCPM_Quiet_Students {
+	public static function school( int $student ): string { return ''; }
+}
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
@@ -1156,7 +1162,7 @@ ck( 'new turn after Forget everything is consolidated without earlier days turns
 	),
 	array( 1, true, false, array( 'Gutenberg blocks' ) ) );
 
-echo "\n=== Administrators transcript view shows profile and summaries above transcript, read-only ===\n";
+echo "\n=== Administrators transcript view shows the talk, then profile and summaries, read-only ===\n";
 
 $GLOBALS['current'] = 4;
 $_GET['wpcpm_tutor_record'] = 'recSTUDENT0000001';
@@ -1165,15 +1171,25 @@ WPCPM_Tutor_Transcripts_View::render_view( WPCPM_Administrators_Dashboard::page_
 $transcript_html = (string) ob_get_clean();
 unset( $_GET['wpcpm_tutor_record'] );
 
-ck( 'transcript view shows profile and summaries above the transcript table, read-only',
+ck( 'transcript view shows the conversation first, and profile and summaries after it, read-only',
 	array(
 		has( $transcript_html, 'Gutenberg blocks' ),
 		has( $transcript_html, 'Started Gutenberg blocks.' ),
-		strpos( $transcript_html, 'Gutenberg blocks' ) < strpos( $transcript_html, 'Today I am learning Gutenberg blocks.' ),
+		strpos( $transcript_html, 'Today I am learning Gutenberg blocks.' ) < strpos( $transcript_html, 'Started Gutenberg blocks.' ),
 		has( $transcript_html, '<form' ),
 		has( $transcript_html, 'Forget everything' ),
 	),
 	array( true, true, true, false, false ) );
+
+ck( 'the notes are headed for the Administrator, not for the student, and the head leads to them',
+	array(
+		has( $transcript_html, '>What the AI Mentor remembers about the student</h3>' ),
+		has( $transcript_html, 'Topics the student knows well' ),
+		has( $transcript_html, 'Topics you know well' ),
+		has( $transcript_html, '<a href="#wpcpm-tutor-memory">' ) && has( $transcript_html, 'id="wpcpm-tutor-memory"' ),
+	),
+	array( true, true, false, true ) );
+ck( 'and none of the four speaks to the student', preg_match( '/\byou(r)?\b/i', implode( ' ', WPCPM_Tutor_Memory::headings_about() ) ), 0 );
 
 ck( 'summary limits to three sentences and strips email, web address, and handle',
 	mem( 'clean_summary', 'First sentence about @mentor-one. Second about https://example.org/x here. Third with student@example.org done. Fourth sentence dropped.' ),
@@ -1488,7 +1504,7 @@ $view_off_html = (string) ob_get_clean();
 unset( $_GET['wpcpm_tutor_record'] );
 $q_mem_after = count( array_filter( $GLOBALS['wpdb']->queries, static function ( $sql ) { return has( $sql, 'wpcpm_tutor_memory' ); } ) );
 ck( 'setting off: Administrators transcript view draws no memory and runs no memory queries',
-	array( has( $view_off_html, 'Student 1 topic' ), has( $view_off_html, 'AI Mentor memory' ), $q_mem_after - $q_mem_before ),
+	array( has( $view_off_html, 'Student 1 topic' ), has( $view_off_html, 'What the AI Mentor remembers' ), $q_mem_after - $q_mem_before ),
 	array( false, false, 0 ) );
 $GLOBALS['opts']['settings']['tutor_memory']   = true;
 $GLOBALS['opts']['settings']['tutor_accounts'] = "student-one\nstudent-two";

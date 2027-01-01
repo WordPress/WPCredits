@@ -51,16 +51,13 @@ ck( 'each question shows the choice that is stored', array( choice( open( questi
 
 $page = open( question_of( $id, 'Tick' ) );
 ck( 'a tick box, which holds nothing back unless it is marked, has two', array( choice( $page ), choice( open( question_of( $id, 'Must' ) ) )[1], choice( open( question_of( $id, 'Loose' ) ) )[1] ), array( array( $two, array( 'optional' ) ), array( 'required' ), array( 'optional' ) ) );
-$says = array(
-	'Tick'  => 'Does the student have to tick it? Nobody is stopped from saving. With "Yes", the row stays To do until the box is ticked; with "No", only when the row holds nothing but tick boxes with "No".',
-	'Loose' => 'Does the student have to tick it? Nobody is stopped from saving. With "Yes", the row stays To do until the box is ticked; with "No", the row does not wait for it and may read Optional.',
-);
-ck( 'and one sentence for each that is true for it', array( has( plain( $page ), $says['Tick'] ), has( plain( open( question_of( $id, 'Must' ) ) ), $says['Tick'] ), has( plain( open( question_of( $id, 'Loose' ) ) ), $says['Loose'] ) ), array( true, true, true ) );
+$says = 'Does the student have to tick it? Nobody is stopped from saving. With "Yes", the row stays To do until the box is ticked; with "No", the row does not wait for it and may read Optional.';
+ck( 'and one sentence, the same for each and true for each', array( has( plain( $page ), $says ), has( plain( open( question_of( $id, 'Must' ) ) ), $says ), has( plain( open( question_of( $id, 'Loose' ) ) ), $says ) ), array( true, true, true ) );
 $fields = WPCPM_Track_Store::get( $id )['questions'];
 $state  = static function ( array $names, array $values, array $over = array() ) use ( $fields ) { return WPCPM_Student_Report_Form::proof_state( $names, array_replace_recursive( $fields, $over ), $values, array() ); };
 $plain  = array( 'Plain' => 'x' );
 ck( 'with "Yes" the student\'s form waits for it, whatever else is answered', array( $state( array( 'Plain', 'Must' ), $plain ), $state( array( 'Must' ), array() ), $state( array( 'Tick', 'Must' ), array( 'Tick' => true ) ), $state( array( 'Plain', 'Must' ), $plain + array( 'Must' => true ) ) ), array( 'todo', 'todo', 'todo', 'done' ) );
-ck( 'with "No" it waits only in a row of such boxes alone', array( $state( array( 'Plain', 'Tick' ), $plain ), $state( array( 'Free', 'Tick' ), array() ), $state( array( 'Tick' ), array() ), $state( array( 'Tick' ), array( 'Tick' => true ) ) ), array( 'done', 'optional', 'todo', 'done' ) );
+ck( 'with "No" it does not, and a row of nothing but such boxes is optional until one is ticked', array( $state( array( 'Plain', 'Tick' ), $plain ), $state( array( 'Free', 'Tick' ), array() ), $state( array( 'Tick' ), array() ), $state( array( 'Tick' ), array( 'Tick' => true ) ) ), array( 'done', 'optional', 'optional', 'done' ) );
 ck( 'and one that a track said may stay empty never holds a row back', array( $state( array( 'Plain', 'Loose' ), $plain ), $state( array( 'Loose' ), array() ), $state( array( 'Tick', 'Loose' ), array() ) ), array( 'done', 'optional', 'optional' ) );
 ck( 'any other question holds its row until it is answered', $state( array( 'Plain' ), array() ), 'todo' );
 ck( 'the alumni email, which holds nothing back either, has the same two answers', choice( open( question_of( $id, WPCPM_Student_Report_Form::ALUMNI_EMAIL ) ) ), array( array_diff_key( $three, array( 'yes' => 1 ) ), array( 'optional' ) ) );

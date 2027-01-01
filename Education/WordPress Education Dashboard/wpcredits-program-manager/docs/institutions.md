@@ -13,11 +13,11 @@ How you get in depends on who invited you:
 - The program: open the link in the email within a day and set your password. If the link has stopped working, press **Lost your password?** on the login page.
 - A colleague: open the link in the email within 14 days and press **Accept invitation**. If you are new to the site, a second email lets you set your password.
 
-A **Representative** can add and change things. A **Tutor** can only read.
+A **Representative** can add and change things. A **Tutor** can only read. The figures on **Overview** are for the whole institution: a tutor presses **See your own students** for theirs.
 
 | Menu | What you do there |
 |---|---|
-| **Overview** | Start here. It shows what waits, and your contact at the program |
+| **Overview** | Start here. It shows your figures, what waits, and your contact at the program. Press a figure to see its students |
 | **Students** | See your students and open a page for each one |
 | **Enroll students** | Add one student or a list |
 | **Semester reports** | Read the reports the program makes for you |
@@ -38,7 +38,7 @@ First tell the students that you share their names and email addresses with the 
 1. Open **Enroll students** and choose **One student** or **A list**.
 2. Choose the **Program** and the **Start date**, and tick the box that says the students know.
 3. Type the student's details and press **Check the details**. For a list, choose **A CSV file** or paste it, and press **Check the list**. **Download a sample list** shows the columns.
-4. If the rows are right, press **Create these student records**.
+4. If the rows are right, press **Create these student records**. For a mistake, press **Correct the list**, or **Correct the details** for one student, change it and check again.
 
 Each student gets an email when their place is ready. Do not send them to the registration form as well. That makes a second record.
 
@@ -56,7 +56,7 @@ The student is not emailed. The Administrator sees your choice, and you can chan
 ### See how a student is doing
 
 1. Open **Students**. Choose a **Cohort** or a **Group**, or type a name in **Find a student**. Choose the order under **Sort by** and press **Show**. Each row shows the student's team and hours.
-2. Press the student's name to see their dates, mentor and progress.
+2. Press the student's name to see their dates, mentor and progress. **Students** over the name leads back to your list.
 3. Open **Student Report Card** to read their report.
 
 Students who registered and wait for an Administrator come first, under **Waiting for a decision**. With nobody waiting, that group is not there.

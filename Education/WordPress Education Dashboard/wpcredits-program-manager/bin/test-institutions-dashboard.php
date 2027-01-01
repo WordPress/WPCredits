@@ -1119,6 +1119,8 @@ if ( ! class_exists( 'WPCPM_Institution_Roster_View' ) ) {
 		}
 		/** The cohort the Students view opens on (Task 6); the rule is the roster view suite's. */
 		public static function opening_cohort( string $record ): string { return (string) ( $GLOBALS['opening_cohort'] ?? '2026-H1' ); }
+		/** Where a tutor's own students are, by the name asked for; the rule is the roster view suite's. */
+		public static function tutor_cohort( string $record, string $name ): string { return (string) ( $GLOBALS['tutor_cohorts'][ $record . '|' . $name ] ?? '' ); }
 		/** How many wait for a decision by cohort, newest first (1.123.162); whom it counts is the roster view suite's. */
 		public static function waiting_cohorts( string $record ): array { return (array) ( $GLOBALS['waiting_cohorts'][ $record ] ?? array() ); }
 		public static function cohort_from_request() {
@@ -1200,9 +1202,19 @@ if ( ! class_exists( 'WPCPM_Semester_Report' ) ) {
 		public static function approved_at( $post ) { return array( 'at' => (int) ( $post['at'] ?? 0 ) ); }
 	}
 }
+if ( ! class_exists( 'WPCPM_Institution_Student_View' ) ) {
+	class WPCPM_Institution_Student_View {
+		/** As the real card: who it is about, or an empty array where it does not draw; that rule is its own suite's. */
+		public static function head( $record_id, $user_id ) { return (array) ( $GLOBALS['student_heads'][ $record_id . '|' . $user_id ] ?? array() ); }
+	}
+}
 if ( ! class_exists( 'WPCPM_Semester_Report_Screen' ) ) {
 	class WPCPM_Semester_Report_Screen {
 		const ARG = 'wpcpm_report';
+		/** As the real screen: the report open, for the view's head, or an empty array while the list is shown; whom it is shown to is its own suite's. */
+		public static function head( $record_id ) {
+			return isset( $_GET[ self::ARG ] ) ? (array) ( $GLOBALS['report_heads'][ $record_id . '|' . $_GET[ self::ARG ] ] ?? array() ) : array();
+		}
 		public static function render( $record_id, array $context = array() ) {
 			$GLOBALS['cards'][]      = array( 'report', $record_id, $context );
 			$GLOBALS['card_calls'][] = __CLASS__;
@@ -2229,7 +2241,7 @@ ck(
 $GLOBALS['history_reads'] = array();
 $out                      = render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'administrators' ) );
 $out_history              = render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'history' ) );
-ck( 'an Administrator viewing an institution through the switcher gets the section, once, named once, by the view\'s head', array( substr_count( $out, 'For Administrators</h' ), substr_count( $out, '<h2 class="wpcpm-head__title">For Administrators</h2>' ), substr_count( $out, 'id="wpcpm-for-administrators"' ) ), array( 1, 1, 1 ) );
+ck( 'an Administrator viewing an institution through the switcher gets the section, once, under the school\'s own name: the menu says which section it is', array( substr_count( $out, 'For Administrators</h' ), 1 === preg_match( '#<h2 class="wpcpm-head__title">([^\n]*?)</h2><p class="wpcpm-head__lede">Only Administrators#', $out, $head_m ) ? str_replace( '<wbr>', '', $head_m[1] ) : '', substr_count( $out, 'id="wpcpm-for-administrators"' ), current_item( $out ) ), array( 0, esc_html( trim( WPCPM_Institutions_Index::row( $krakow )['name'] ) ), 1, 'For Administrators' ) );
 ck( 'with the line that says who it is for, once, in the view\'s head', array( substr_count( $out, '<p class="wpcpm-head__lede">Only Administrators see this section.</p>' ), substr_count( $out, 'Only Administrators see this section.' ) ), array( 1, 1 ) );
 ck( 'the answers the application gave', array( false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Internship coordinator</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">English, Polish</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Example Signer</td>' ) ), array( true, true, true ) );
 ck( 'and the history, in plain sentences, newest first, the revoke row with its note', 1 === preg_match( '/invitee@example\.test was accepted\..*account closed\. Note: Ended with the partnership\..*A student was linked to this institution\./s', $out_history ), true );
@@ -2730,6 +2742,75 @@ ck( 'and a view whose cards print says nothing of the kind', strpos( page_as( $r
 ck( 'the Students item keeps the filters on a card', menu_url( page_as( $rep, array( 'wpcpm_view' => 'students', 'wpcpm_institution_student' => '12', 'wpcpm_roster_status' => 'waiting' ) ), 'Students' ), $page . '?wpcpm_view=students&wpcpm_roster_status=waiting' );
 ck( 'and an Administrator\'s keeps the school with them', menu_url( page_as( $admin, array( 'wpcpm_institution_view' => $rec, 'wpcpm_institution_student' => '12', 'wpcpm_cohort' => '2026-H1' ) ), 'Students' ), $page . '?wpcpm_view=students&wpcpm_cohort=2026-H1&wpcpm_institution_view=' . $rec );
 ck( 'with no student named, the Students item is the view\'s own address', menu_url( page_as( $rep, array( 'wpcpm_view' => 'students', 'wpcpm_roster_status' => 'waiting' ) ), 'Students' ), $page . '?wpcpm_view=students' );
+
+// A student's and a report's page (1 January 2027): the heading is the student's name or the report's, and over it
+// stands the way back to the list, as the reader left it.
+/** The view's head: whether the page's name comes first, the way back (its words, its address, its name), the title, the sentence, the line of facts, what stands in the photo's box. */
+function head_of( $html ) {
+	$head = preg_match( '#<header class="wpcpm-head.*?</header>#s', (string) $html, $m ) ? $m[0] : '';
+	$back = preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)" aria-label="([^"]*)">(.*?)</a></p><h2#s', $head, $b ) ? array( trim( strip_tags( $b[3] ) ), html_entity_decode( $b[1], ENT_QUOTES ), $b[2] ) : array();
+	$say  = static function ( $class ) use ( $head ) { return preg_match( '#<(h2|p) class="[^"]*' . $class . '">(.*?)</\\1>#s', $head, $f ) ? trim( html_entity_decode( strip_tags( str_replace( array( '</span><span', '<wbr>' ), array( '</span> <span', '' ), $f[2] ) ), ENT_QUOTES ) ) : ''; };
+	return array( $back, $say( 'wpcpm-head__title' ), $say( 'wpcpm-head__lede' ), $say( 'wpcpm-head__facts' ), preg_match( '#<header class="wpcpm-head wpcpm-head--logo"><span class="wpcpm-ui-item__media"><(img|span)[^>]*>(.*?)</span>#', $head, $p ) ? $p[1] . strip_tags( $p[2] ) : '' );
+}
+$GLOBALS['student_heads'] = array(
+	$rec . '|12' => array(
+		'name'  => 'Ama <Example>',
+		'tag'   => array( 'words' => 'WordPress Credits Program 150h', 'tone' => 'green' ),
+		'facts' => array( array( 'html' => '<span class="wpcpm-ui-whole">2026-02-16</span>' ), 'January to June 2026' ),
+		'media' => '<img class="wpcpm-avatar" src="https://wordpress.org/grav-redirect.php?user=amaexample" width="44" height="44" alt="" />',
+	),
+	$rec . '|13' => array( 'name' => 'Bo Example', 'tag' => null, 'facts' => array(), 'media' => '', 'initials' => 'B' ),
+);
+$GLOBALS['report_heads'] = array(
+	$rec . '|2026-H1' => array( 'name' => 'January to June 2026', 'tag' => array( 'words' => 'Approved', 'tone' => 'green' ), 'facts' => array( 'Approved on July 3, 2026.' ) ),
+);
+$left_list = array( 'wpcpm_view' => 'students', 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_search' => 'Example', 'wpcpm_roster_sort' => 'end', 'wpcpm_roster_dir' => 'desc', 'wpcpm_roster_page' => '2', 'wpcpm_roster_rows' => '50' );
+$one       = page_as( $rep, $left_list + array( 'wpcpm_institution_student' => '12' ) );
+ck( 'a student\'s page is headed by the student, with the way back to the list as it was left: its cohort, its group, its search, its order, its page and its rows', array( head_of( $one ), h2s( $one ) ), array(
+	array( array( 'Students', $page . '?' . http_build_query( array( 'wpcpm_view' => 'students', 'wpcpm_cohort' => '2026-H1', 'wpcpm_roster_status' => 'current', 'wpcpm_roster_search' => 'Example', 'wpcpm_roster_sort' => 'end', 'wpcpm_roster_dir' => 'desc', 'wpcpm_roster_page' => '2', 'wpcpm_roster_rows' => '50' ) ), 'Back to Students' ), 'Ama <Example>', '', 'WordPress Credits Program 150h 2026-02-16 January to June 2026', 'img' ),
+	array( 'Ama <Example>' ),
+) );
+ck( 'the menu\'s Students leads to the same list and is the item marked', array( menu_url( $one, 'Students' ), current_item( $one ) ), array( head_of( $one )[0][1], 'Students' ) );
+ck( 'a narrowed list of the Overview\'s is come back to too, and an Administrator\'s way back keeps the school', array(
+	head_of( page_as( $rep, array( 'wpcpm_view' => 'students', 'wpcpm_only' => 'pending-graduation', 'wpcpm_institution_student' => '12' ) ) )[0][1],
+	head_of( page_as( $admin, array( 'wpcpm_institution_view' => $rec, 'wpcpm_institution_student' => '12', 'wpcpm_roster_search' => 'Example' ) ) )[0][1],
+), array( $page . '?wpcpm_view=students&wpcpm_only=pending-graduation', $page . '?wpcpm_view=students&wpcpm_roster_search=Example&wpcpm_institution_view=' . $rec ) );
+ck( 'an old address of a student opens the same page, and a student with no photo, no program and no dates has the name and its first letter alone', array(
+	head_of( page_as( $rep, array( 'wpcpm_institution_student' => '12' ) ) )[1],
+	head_of( page_as( $rep, array( 'wpcpm_view' => 'students', 'wpcpm_institution_student' => '13' ) ) ),
+), array( 'Ama <Example>', array( array( 'Students', $page . '?wpcpm_view=students', 'Back to Students' ), 'Bo Example', '', '', 'spanB' ) ) );
+$report_page = page_as( $rep, array( 'wpcpm_view' => 'reports', 'wpcpm_report' => '2026-H1' ) );
+ck( 'a report\'s page is headed by its semester, with the way back to Semester reports; the card is told that the head has said it', array( head_of( $report_page ), h2s( $report_page ), ! empty( $GLOBALS['cards'][ count( $GLOBALS['cards'] ) - 1 ][2]['module_titled'] ) ), array(
+	array( array( 'Semester reports', $page . '?wpcpm_view=reports', 'Back to Semester reports' ), 'January to June 2026', '', 'Approved Approved on July 3, 2026.', '' ),
+	array( 'January to June 2026' ),
+	true,
+) );
+ck( 'an Administrator\'s way back from a report keeps the school, and an old address of a report opens the same page', array(
+	head_of( page_as( $admin, array( 'wpcpm_institution_view' => $rec, 'wpcpm_report' => '2026-H1' ) ) )[0][1],
+	head_of( page_as( $rep, array( 'wpcpm_report' => '2026-H1' ) ) )[1],
+), array( $page . '?wpcpm_view=reports&wpcpm_institution_view=' . $rec, 'January to June 2026' ) );
+ck( 'a list, a student whose card is refused and a report that is not shown keep the view\'s own head, with no way back', array(
+	array_slice( head_of( page_as( $rep, array( 'wpcpm_view' => 'students' ) ) ), 0, 2 ),
+	array_slice( head_of( page_as( $rep, array( 'wpcpm_view' => 'students', 'wpcpm_institution_student' => '99' ) ) ), 0, 2 ),
+	array_slice( head_of( page_as( $rep, array( 'wpcpm_view' => 'reports' ) ) ), 0, 2 ),
+	array_slice( head_of( page_as( $rep, array( 'wpcpm_view' => 'reports', 'wpcpm_report' => '2026-H2' ) ) ), 0, 2 ),
+), array( array( array(), 'Students' ), array( array(), 'Students' ), array( array(), 'Semester reports' ), array( array(), 'Semester reports' ) ) );
+$GLOBALS['theme_support']['wpcpm-dashboard-frame'] = array( array( 'institution' ) );
+$one_faults = array();
+foreach ( array( 'a student' => $left_list + array( 'wpcpm_institution_student' => '12' ), 'a report' => array( 'wpcpm_view' => 'reports', 'wpcpm_report' => '2026-H1' ) ) as $what => $get ) {
+	foreach ( array( $rep => array(), $admin => array( 'wpcpm_institution_view' => $rec ) ) as $who => $base ) {
+		$one_faults[ $what . ', ' . $who ] = wpcpm_view_faults( main_html( page_as( $who, $get + $base ) ) );
+	}
+}
+ck( 'either page whole, a representative\'s and an Administrator\'s: one H1, the headings in order, no id twice', array_filter( $one_faults ), array() );
+unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution Dashboard, a student\'s page: the head', main_html( $one ) );
+	wpcpm_layout_keep( 'Institution Dashboard, a report\'s page: the head', main_html( $report_page ) );
+}
+$GLOBALS['student_heads'] = array();
+$GLOBALS['report_heads']  = array();
+
 // An Administrator's switcher is one small control at the end of the head's first row, on every view (Task 14).
 $html = page_as( $admin, array( 'wpcpm_institution_view' => $rec, 'wpcpm_view' => 'students' ) );
 ck( 'an Administrator\'s switcher is drawn once, in the view\'s head, before its title', array( substr_count( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, '<header class="wpcpm-head' ) < strpos( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, 'id="wpcpm-institution-switcher"' ) < strpos( $html, 'class="wpcpm-head__title"' ) ), array( 1, true, true ) );
@@ -2983,7 +3064,17 @@ function head_actions_html( $html ) {
 }
 function figure_labels( $html ) {
 	preg_match_all( '#<p class="wpcpm-figure__label">(.*?)</p>#s', (string) $html, $m );
-	return $m[1];
+	return array_map( 'strip_tags', $m[1] );
+}
+/** Where each figure leads, by its label: the address without the page's own, decoded. */
+function figure_links( $html ) {
+	global $page;
+	preg_match_all( '#<p class="wpcpm-figure__label"><a href="([^"]*)">([^<]*)</a></p>#', (string) $html, $m );
+	return array_combine( $m[2], array_map( static function ( $href ) use ( $page ) { return str_replace( $page, '', html_entity_decode( $href, ENT_QUOTES ) ); }, $m[1] ) );
+}
+/** The line under the band, or ''. */
+function figures_source( $html ) {
+	return preg_match( '#<p class="wpcpm-figures__source">([^<]*)</p>#', (string) $html, $m ) ? $m[1] : '';
 }
 function figure_values( $html ) {
 	preg_match_all( '#<p class="wpcpm-figure__value">(.*?)</p>#s', (string) $html, $m );
@@ -2991,7 +3082,7 @@ function figure_values( $html ) {
 }
 /** The figures drawn with a bar, by label, each with its bar's width. */
 function figure_bars( $html ) {
-	preg_match_all( '#<p class="wpcpm-figure__label">([^<]*)</p><p class="wpcpm-figure__bar" aria-hidden="true"><span style="width: (\d+)%"></span></p>#', (string) $html, $m );
+	preg_match_all( '#<p class="wpcpm-figure__label"><a [^>]*>([^<]*)</a></p><p class="wpcpm-figure__bar" aria-hidden="true"><span style="width: (\d+)%"></span></p>#', (string) $html, $m );
 	return array_combine( $m[1], array_map( 'intval', $m[2] ) );
 }
 function figure_bases( $html ) {
@@ -3089,7 +3180,8 @@ function hold_counts( $signed, $graduated, $current, $waiting ) {
 		$rows[ 'recSTUDENT' . str_pad( (string) $i, 7, '0', STR_PAD_LEFT ) ] = array( 'status' => $i < $graduated ? 'Graduate' : 'In Sensei', 'start' => '2026-02-16' );
 	}
 	$GLOBALS['opts'][ 'wpcpm_roster_' . $rec ] = array( 'v' => 1, 'read' => 1792800000, 'rows' => $rows );
-	$GLOBALS['groups'][ $rec ]['2026-H1']      = array( 'current' => array_fill( 0, $current, array() ), 'waiting' => array_fill( 0, $waiting, array() ), 'finished' => array(), 'not_started' => array() );
+	// The groups hold the rows by their keys, as the real ones do: the graduates first, then who is on the program, then who waits.
+	$GLOBALS['groups'][ $rec ]['2026-H1']      = array( 'current' => array_slice( $rows, $graduated, $current ), 'waiting' => array_slice( $rows, $graduated + $current, $waiting ), 'finished' => array_slice( $rows, 0, $graduated ), 'not_started' => array() );
 }
 /**
  * The Overview as one reader, with the school's facts as given (an Administrator views the school).
@@ -3153,6 +3245,7 @@ ck( 'the H2 is the school, breakable', h2s_html( $html ), array( WPCPM_UI::break
 ck( 'the facts, each its own', facts( $html ), array( 'Exampleton, Exampleland', 'www.example.org', 'Contact: Robin Example' ) );
 ck( 'the facts are an item\'s facts line in the head, each its own span', 0 === strpos( facts_html( $html ), '<p class="wpcpm-ui-item__facts wpcpm-head__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Exampleton, Exampleland</span><span class="wpcpm-ui-item__fact"><a ' ), true );
 ck( 'the helper: the line item_header() prints, with the caller\'s class; nothing for no fact', array( WPCPM_UI::facts_line( array( 'A <b>', array( 'html' => '<a href="x">x</a>' ) ), 'my-line' ), WPCPM_UI::facts_line( array( 'A' ) ), WPCPM_UI::facts_line( array() ), WPCPM_UI::facts_line( array( '' ), 'my-line' ) ), array( '<p class="wpcpm-ui-item__facts my-line"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">A &lt;b&gt;</span><span class="wpcpm-ui-item__fact"><a href="x">x</a></span></span></p>', '<p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">A</span></span></p>', '', '' ) );
+ck( 'with a state\'s tag it is item_header()\'s line still, and the tag stands alone where there is no fact', array( '<h4 class="wpcpm-ui-item__title">N</h4>' . WPCPM_UI::facts_line( array( 'A' ), '', array( 'words' => 'Draft' ) ), WPCPM_UI::facts_line( array(), '', array( 'words' => 'Draft' ) ) ), array( WPCPM_UI::item_header( array( 'name' => 'N', 'tag' => array( 'words' => 'Draft' ), 'facts' => array( 'A' ) ) ), '<p class="wpcpm-ui-item__facts"><span class="wpcpm-status">Draft</span></p>' ) );
 ck( 'and it is the facts line item_header() prints under a title', WPCPM_UI::item_header( array( 'name' => 'N', 'facts' => array( 'A', 'B' ) ) ), '<h4 class="wpcpm-ui-item__title">N</h4>' . WPCPM_UI::facts_line( array( 'A', 'B' ) ) );
 ck( 'the website is a link to the address, printed without its scheme', false !== strpos( facts_html( $html ), '<a href="https://www.example.org/" rel="external noopener">www.example.org</a>' ), true );
 ck( 'a member never sees the stage', strpos( $html, 'Stage:' ), false );
@@ -3171,10 +3264,10 @@ ck( 'their values', array_map( 'strip_tags', figure_values( $html ) ), array( '5
 ck( 'on the program now and waiting for a mentor are shares of signed up, each with a bar; the rest are counts', figure_bars( $html ), array( 'on the program now' => 60, 'waiting for a mentor' => 20 ) );
 ck( 'the base names the cohort, and a share says of whom it is one', figure_bases( $html ), array( 'in January to June 2026', 'in January to June 2026', 'of those who signed up', 'of those who signed up' ) );
 ck( 'the band is the shared one, figure for figure', false !== strpos( $html, WPCPM_Report_Card_Frame::figures( array(
-	array( 'value' => 5, 'label' => 'signed up', 'sub' => 'in January to June 2026' ),
-	array( 'value' => 1, 'label' => 'graduated', 'sub' => 'in January to June 2026' ),
-	array( 'value' => 3, 'of' => 5, 'label' => 'on the program now', 'sub' => 'of those who signed up' ),
-	array( 'value' => 1, 'of' => 5, 'label' => 'waiting for a mentor', 'sub' => 'of those who signed up' ),
+	array( 'value' => 5, 'label' => 'signed up', 'sub' => 'in January to June 2026', 'href' => $page . '?wpcpm_view=students&wpcpm_cohort=2026-H1#wpcpm-roster' ),
+	array( 'value' => 1, 'label' => 'graduated', 'sub' => 'in January to June 2026', 'href' => $page . '?wpcpm_view=students&wpcpm_roster_status=finished&wpcpm_cohort=2026-H1#wpcpm-roster-finished' ),
+	array( 'value' => 3, 'of' => 5, 'label' => 'on the program now', 'sub' => 'of those who signed up', 'href' => $page . '?wpcpm_view=students&wpcpm_roster_status=current&wpcpm_cohort=2026-H1#wpcpm-roster-current' ),
+	array( 'value' => 1, 'of' => 5, 'label' => 'waiting for a mentor', 'sub' => 'of those who signed up', 'href' => $page . '?wpcpm_view=students&wpcpm_roster_status=waiting&wpcpm_cohort=2026-H1#wpcpm-roster-waiting' ),
 ), 'Your students at a glance' ) ), true );
 ck( 'the band is the Sponsor Dashboard\'s, with its own label', false !== strpos( $html, '<section class="wpcpm-figures wpcpm-figures--4" aria-label="Your students at a glance">' ), true );
 ck( 'a zero is left out', figure_labels( overview_with_counts( 3, 0, 2, 1 ) ), array( 'signed up', 'on the program now', 'waiting for a mentor' ) );
@@ -3182,7 +3275,7 @@ ck( 'and the band counts its cells', false !== strpos( overview_with_counts( 3, 
 ck( 'all zero: no band', strpos( overview_with_counts( 0, 0, 0, 0 ), 'wpcpm-figures' ), false );
 // A share counts the people it is a share of: a lead (Interested), which signing up does not count, is in neither number.
 hold_counts( 1, 0, 1, 0 );
-$GLOBALS['groups'][ $rec ]['2026-H1']['current'] = array( array( 'status' => 'In Sensei' ), array( 'status' => 'Interested' ) );
+$GLOBALS['groups'][ $rec ]['2026-H1']['current'] = array( 'recSTUDENT0000000' => array( 'status' => 'In Sensei' ), 'recSTUDENT0000001' => array( 'status' => 'Interested' ) );
 $GLOBALS['groups'][ $rec ]['2026-H1']['waiting'] = array( array( 'status' => 'Interested' ) );
 $lead_html = overview_as( $rep, $school );
 ck( 'a lead is no part of a share: one student signed up, one of one on the program, nobody waiting', array( figure_labels( $lead_html ), array_map( 'strip_tags', figure_values( $lead_html ) ) ), array( array( 'signed up', 'on the program now' ), array( '1', '1 / 1' ) ) );
@@ -3190,6 +3283,23 @@ hold_counts( 5, 1, 3, 1 );
 ck( 'and no read line without it', strpos( overview_with_counts( 0, 0, 0, 0 ), 'Read from the program records on' ), false );
 ck( 'no figures for a locked school', strpos( overview_as( $locked, $school ), 'wpcpm-figures' ), false );
 ck( 'a tutor reads them, as the Students view is theirs', figure_labels( overview_as( $tutor, $school ) ), array( 'signed up', 'graduated', 'on the program now', 'waiting for a mentor' ) );
+// "Find it faster", 1 January 2027: a tutor took the school's figures for those of their own students.
+$whole_line = static function ( $html ) { return preg_match( '#</header>(<p class="wpcpm-ui-intro">.*?</p>)<section class="wpcpm-figures#s', (string) $html, $m ) ? $m[1] : ''; };
+$whole_said = 'These figures are for your whole institution, not only for your students.';
+ck( 'a tutor reads over them whom they count; with no student under the tutor\'s name there is no list to lead to', $whole_line( overview_as( $tutor, $school ) ), '<p class="wpcpm-ui-intro">' . $whole_said . '</p>' );
+$GLOBALS['tutor_cohorts'] = array( $rec . '|Taylor Example' => '2025-H2' );
+$tutor_overview           = overview_as( $tutor, $school );
+ck( 'with one, the way to them: the search of Students for the tutor\'s name, in a cohort that holds one', $whole_line( $tutor_overview ), '<p class="wpcpm-ui-intro">' . $whole_said . ' <a href="' . $page . '?wpcpm_view=students&wpcpm_roster_search=Taylor%20Example&wpcpm_cohort=2025-H2#wpcpm-roster">See your own students</a></p>' );
+ck( 'and nothing waits for a tutor still', false !== strpos( $tutor_overview, 'Nothing waits for you.' ), true );
+ck( 'nobody else reads it: the figures are a representative\'s own school\'s, and an Administrator reads a school as one', array( $whole_line( overview_as( $rep, $school ) ), $whole_line( overview_as( $admin, $school ) ), strpos( overview_as( $admin, $school ), $whole_said ) ), array( '', '', false ) );
+hold_counts( 0, 0, 0, 0 );
+ck( 'nor a tutor of a school with no figures', strpos( overview_as( $tutor, $school ), $whole_said ), false );
+hold_counts( 5, 1, 3, 1 );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution Dashboard Overview, a tutor: whom the figures count', main_html( $tutor_overview ) );
+}
+ck( 'on a phone the way to them is high enough for a finger', 1 === preg_match( '/@container wpcpm-main \( max-width: 760px \) \{.*?\.wpcpm-institution > \.wpcpm-ui-intro > a \{ padding-block: 14px; \}/s', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard-frame.css' ) ), true );
+$GLOBALS['tutor_cohorts'] = array();
 ck( 'the read line once', substr_count( $html, 'Read from the program records on' ), 1 );
 ck( 'under the band, as the page\'s own line', array( strpos( $html, '<p class="wpcpm-dashboard__updated">Read from the program records on' ) > strpos( $html, '<section class="wpcpm-figures' ), strpos( $html, 'wpcpm-dashboard__updated' ) < strpos( $html, 'Nothing waits for you.' ) ), array( true, true ) );
 ck( 'the Overview still calls no card', $GLOBALS['card_calls'], array() );
@@ -3320,6 +3430,26 @@ function work_html( $html ) {
 hold_more();
 $more_rep = overview_as( $rep, $school );
 // Fix round 1, B3: the figures are disjoint: the student waiting to graduate is counted there alone, beside the graduates.
+// "Find it faster", 1 January 2027: the figures led nowhere, and who signed up and is in none of them was not said.
+ck( 'waiting to graduate leads to the list of exactly them, in the figure\'s cohort', figure_links( $more_rep )['waiting to graduate'] ?? '', '?wpcpm_view=students&wpcpm_only=pending-graduation&wpcpm_cohort=2026-H1#wpcpm-roster' );
+ck( 'an Administrator\'s links keep the school', array_unique( array_map( static function ( $href ) use ( $rec ) { return false !== strpos( $href, '&wpcpm_institution_view=' . $rec . '#' ); }, array_values( figure_links( overview_as( $admin, $school ) ) ) ) ), array( true ) );
+ck( 'where the figures add up to who signed up, nothing is said under them', figures_source( $more_rep ), '' );
+$add_rows = static function ( array $more, array $registered = array() ) use ( $rec ) {
+	foreach ( $more as $add_i => $add_status ) {
+		$add_key = 'recSTU0000000020' . $add_i;
+		$add_row = array( 'name' => 'Gil Example', 'status' => $add_status, 'start' => 'Graduate elsewhere' === $add_status ? '2025-09-01' : '2026-02-16' );
+		$GLOBALS['opts'][ 'wpcpm_roster_' . $rec ]['rows'][ $add_key ] = $add_row;
+		$GLOBALS['groups'][ $rec ]['2026-H1'][ in_array( $add_i, $registered, true ) ? 'registered' : 'not_started' ][ $add_key ] = $add_row;
+	}
+};
+$add_rows( array( '', '', 'Dropped out', 'Fail', 'Not moving forward', 'Interested', 'SPAM', 'Graduate elsewhere' ), array( 0, 1 ) );
+$left_rep = overview_as( $rep, $school );
+ck( 'who signed up and is in no other figure is said in one sentence, a lead and another cohort\'s students left out', figures_source( $left_rep ), 'Also signed up: 2 waiting for a decision, 2 who did not finish, 1 not on the program now.' );
+ck( 'and with it the numbers add up', array( (int) strip_tags( figure_values( $left_rep )[0] ), array_sum( array_map( static function ( $v ) { return (int) strip_tags( $v ); }, array_slice( figure_values( $left_rep ), 1 ) ) ) + 2 + 2 + 1 ), array( 11, 11 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution Dashboard Overview, representative: who signed up and is in no other figure', main_html( $left_rep ) );
+}
+hold_more();
 ck( 'A1: the figures gain waiting to graduate, beside graduated, and add up to no more than signed up', array( figure_labels( $more_rep ), figure_values( $more_rep ) ), array( array( 'signed up', 'graduated', 'waiting to graduate', 'on the program now', 'waiting for a mentor' ), array( '6', '1', '1', '3<small> / 6</small>', '1<small> / 6</small>' ) ) );
 // Fix round 1, B1: the four are facts of the school under Good to know, with no tag, counted nowhere.
 ck( 'A2 to A5: nothing waits; the four facts with no tag under Good to know, in the order a placement runs', groups_of( $more_rep ), array(
@@ -3629,6 +3759,10 @@ foreach ( array( array( $rep, array() ), array( $locked, array() ), array( $admi
 		$t23_real = preg_match( '#<header class="wpcpm-head">.*?</header>#s', $t23_main, $t23_m ) ? $t23_m[0] : '';
 		// An Administrator's head row holds the H1 and the Viewing as institution control; the rest is the same head.
 		$t23_real = (string) preg_replace( '#<div class="wpcpm-ui-head-row">(<h1 class="wpcpm-head__eyebrow">[^<]*</h1>)<form class="wpcpm-ui-viewing".*?</form></div>#s', '$1', $t23_real );
+		if ( 'For Administrators' === $t23_view ) {
+			// The heading there is the school's own name.
+			$t23_real = str_replace( '<h2 class="wpcpm-head__title">' . WPCPM_UI::breakable( trim( WPCPM_Institutions_Index::row( $rec )['name'] ) ) . '</h2>', '<h2 class="wpcpm-head__title">Example University</h2>', $t23_real );
+		}
 		$t23_heads[ $t23_view ] = $t23_real === wpcpm_view_head( $t23_view ) ? 'same' : $t23_real;
 	}
 }
@@ -3644,6 +3778,8 @@ echo "\n=== Short pages (1.123.145) ===\n";
 // and once the site keeps the record of institutions.
 if ( ! class_exists( 'WPCPM_Institution_Talks' ) ) {
 	class WPCPM_Institution_Talks {
+		const VIEW_TALKS = 'talks';
+		const ARG_LEAD   = 'wpcpm_lead';
 		public static function draws( $key ) { return ! empty( $GLOBALS['institutions_on_site'] ) && current_user_can( WPCPM_Roles::CAP_MANAGE ); }
 		public static function count_for( $key ) { return 3; }
 		public static function render( $key, array $context = array() ) {
@@ -4186,6 +4322,26 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 $tracks_kept( array( 'tracks_offered' => array( 'In Sensei' ), 'tracks_said' => array( 'by' => 'administrator', 'on' => '2026-12-31', 'answered' => true ) ) );
 ck( 'once the school has answered neither has the row, also after an Administrator changed the list', array( $tracks_row( $rep, 'Your institution' ), $tracks_row( $admin, 'Institution' ) ), array( array( null, '' ), array( null, '' ) ) );
 if ( null === $tracks_had ) { unset( $GLOBALS['kept'][ $rec ] ); } else { $GLOBALS['kept'][ $rec ] = $tracks_had; }
+
+echo "\n=== The way back to Partnerships, for an Administrator ===\n";
+
+if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+	class WPCPM_Administrators_Dashboard {
+		public static function view_url( $view = '' ) { return 'https://example.test/administrator-dashboard/?wpcpm_view=' . $view; }
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
+/** The words and the address of the way back a page prints over its heading, which must follow it at once. */
+$way_back = static function ( $html ) {
+	return 1 === preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)" aria-label="([^"]*)">.*?([^<>]*)</a></p><h2 class="wpcpm-head__title">#s', main_html( $html ), $m ) ? array( $m[3], $m[2], html_entity_decode( $m[1], ENT_QUOTES ) ) : array();
+};
+$list     = 'https://example.test/administrator-dashboard/?wpcpm_view=talks';
+$chosen   = array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_find' => 'a & b' );
+ck( 'the school\'s page and its Overview lead back to Partnerships, with no choices when the address holds none', array( $way_back( page_as( $admin, array( 'wpcpm_view' => 'administrators' ) + $sp_school ) ), $way_back( page_as( $admin, $sp_school ) ) ), array_fill( 0, 2, array( 'Partnerships', 'Back to Partnerships', $list ) ) );
+$from_list = page_as( $admin, array( 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'notes' ) + $sp_school + $chosen );
+ck( 'opened from the list, they come back to it as the reader left it', $way_back( $from_list )[2] ?? '', $list . '&wpcpm_talks_who=all&wpcpm_talks_find=a%20%26%20b' );
+ck( 'and the pages of the view keep them', array_filter( array_column( pages_row( $from_list )['links'] ?? array(), 'href' ), static function ( $href ) { return false === strpos( $href, '&wpcpm_talks_who=all&wpcpm_talks_find=a%20%26%20b' ); } ), array() );
+ck( 'a school\'s own people have no way back to a list they cannot open', array( $way_back( page_as( $rep, $chosen ) ), false !== strpos( page_as( $rep, $chosen ), 'wpcpm-ui-back' ) ), array( array(), false ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -2194,6 +2194,18 @@ blockquote.wpcpm-ui-note {
 	white-space: normal;
 }
 
+/* One that stays one line beside other columns: it asks for 200px, whatever it holds, and ends in an ellipsis where its
+   column has no more. Under 936px, where the widest tables stack, it wraps as any other. */
+@container wpcpm-main ( min-width: 936px ) {
+	.wpcpm-ui-cell__sub--one {
+		contain: inline-size;
+		contain-intrinsic-inline-size: 200px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
 /* A key and value table's value is its one flexible column beside the 320px label: it may break a word anywhere, so a
    long address, email or token shrinks the column's least width and the table stays in its card (Task 18f). Words that
    fit keep the line they had: the column's width is the table's less the label's either way. */
@@ -3018,6 +3030,18 @@ blockquote.wpcpm-ui-note {
 		margin-inline-end: 4px;
 	}
 
+	/* A link in the words after a state takes a finger as the row's press does: one line high, 44px in all. */
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-status + .wpcpm-ui-cell__sub > a {
+		display: inline-block;
+		position: relative;
+	}
+
+	.wpcpm-ui-on .wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td .wpcpm-status + .wpcpm-ui-cell__sub > a::after {
+		content: "";
+		inset: -13px 0;
+		position: absolute;
+	}
+
 	.wpcpm-ui-table:not( .wpcpm-ui-table--keyvalue ) td.wpcpm-ui-cell--action {
 		margin: 0;
 		margin-inline-start: auto;
@@ -3336,7 +3360,19 @@ blockquote.wpcpm-ui-note {
 	color: var( --wpcpm-f-muted );
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	margin: 0;
+	overflow-wrap: break-word;
 	padding: 12px 0;
+}
+
+/* On a phone the way to where the rows are is a line of its own, 44px high, which the line's own room under it gives back. */
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-ui-list__empty a {
+		align-items: center;
+		display: flex;
+		margin-bottom: -12px;
+		min-height: 44px;
+		width: fit-content;
+	}
 }
 
 /* A list with its facts under the name (list_open()'s facts 'under', design 2.8's people rows; Task 18c): line 1 the
@@ -5434,6 +5470,65 @@ blockquote.wpcpm-ui-note {
 	}
 }
 
+/* ---------- The way back to a list, over the heading of one record's page: from here ---------- */
+
+/* The arrow is the parts' chevron, turned; its drawing starts 6px inside its box, so it is set back to the heading's
+   edge. On a phone the link is 44px high and gives back what that adds, so the head keeps its rhythm. */
+
+.wpcpm-ui-back {
+	margin: 0;
+}
+
+.wpcpm-ui-back a {
+	align-items: center;
+	color: var( --wpcpm-f-brand );
+	display: inline-flex;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	gap: 4px;
+	margin-inline-start: -6px;
+	min-height: 24px;
+	text-decoration: none;
+}
+
+.wpcpm-ui-back a:hover {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration: underline;
+}
+
+.wpcpm-ui-back a:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-ui-back svg {
+	flex: none;
+	transform: rotate( 90deg );
+}
+
+[dir="rtl"] .wpcpm-ui-back svg {
+	transform: rotate( -90deg );
+}
+
+.wpcpm-wrap .wpcpm-ui-back a {
+	font-family: inherit;
+}
+
+@media (max-width: 600px) {
+	.wpcpm-ui-back a {
+		margin-block: -10px;
+		min-height: 44px;
+	}
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-ui-back a {
+		margin-block: -10px;
+		min-height: 44px;
+	}
+}
+
+/* ---------- The way back to a list, over the heading of one record's page: to here ---------- */
+
 /* ---------- The pages of one record (short pages): from here ---------- */
 
 /* A row of links under the record's name. It wraps, so on a phone no page is out of view. The page shown is told by its
@@ -5487,6 +5582,11 @@ blockquote.wpcpm-ui-note {
 
 .wpcpm-wrap .wpcpm-ui-pages a {
 	font-family: inherit;
+}
+
+/* The line that says what the numbers of a page count stands as near its table as the line over a list does. */
+.wpcpm-ui-pages + .wpcpm-ui-intro--muted + .wpcpm-ui-table {
+	margin-top: var( --wpcpm-f-gap );
 }
 
 /* ---------- The pages of one record (short pages): to here ---------- */

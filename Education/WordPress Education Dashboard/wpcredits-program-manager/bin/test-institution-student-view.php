@@ -1359,7 +1359,7 @@ ck( 'one name per page: no heading but the item header holds it, no first-level 
 	preg_match( '#class="[^"]*wpcpm-(?:institution|mentee|badge|student__|report__)#', $nc ),
 	has( $nc, 'wpcpm-button' ),
 ), array( 1, false, 0, false ) );
-ck( 'and no Back to the roster: the menu\'s Students item leads back', array( has( $nc, 'Back to the roster' ), has( $nc, 'wpcpm-institution__back' ) ), array( false, false ) );
+ck( 'and no Back to the roster on the card: the way back stands in the head of the view', array( has( $nc, 'Back to the roster' ), has( $nc, 'wpcpm-institution__back' ) ), array( false, false ) );
 ck( 'with no username, the name\'s first letter in the photo\'s box, as the roster draws it', has( $new_student['no mentor'], '<span class="wpcpm-ui-item__media"><span class="wpcpm-ui-item__initials" aria-hidden="true">B</span></span>' ), true );
 ck( 'the photo is the WordPress.org one, keyed on the username, never on the address, for exactly the readers and students it shows for today', array(
 	array_map( static function ( $html ) { return card_actions( $html )[3]; }, $new_student ),
@@ -1509,6 +1509,34 @@ ck( 'on the parts the card\'s outcomes are the shared message: the save and the 
 	1 === preg_match( '#<p class="wpcpm-institution__status-message wpcpm-institution__status-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>Nothing was changed\.#', $said_card ),
 	has( $said_card, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-student-form">' ),
 ), array( true, true, true, true ) );
+
+// The card under a page's head that names the student (1 January 2027): `head()` gives that head its name, tag, facts and
+// photo, the ones the card's own header shows, and a card told so (`module_titled`) draws no header, and is otherwise the same.
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'institution' );
+$headed = array();
+foreach ( array( 'a representative' => array( 20, $inst_a, 10 ), 'an Administrator' => array( 30, $inst_a, 10 ), 'a tutor' => array( 22, $inst_a, 10 ), 'the long student' => array( 20, $inst_a, $long ), 'no mentor' => array( 21, $inst_b, 11 ) ) as $who => $case ) {
+	$GLOBALS['levels'] = 'a tutor' === $who ? array( 22 => 'tutor' ) : array();
+	$whole             = card_as( ...$case );
+	$titled            = card_as( ...array_merge( $case, array( array( 'read' => 1756800000, 'module_titled' => true ) ) ) );
+	$head              = WPCPM_Institution_Student_View::head( $case[1], $case[2] );
+	$own               = WPCPM_UI::item_header( $head + array( 'level' => 'h2' ) );
+	$headed[ $who ]    = array( '' !== $own && str_replace( $own, '', $whole ) === $titled, strlen( $whole ) - strlen( $titled ) === strlen( $own ), has( $titled, 'wpcpm-ui-item__title' ) );
+	if ( 'the long student' === $who ) {
+		$titled_long = $titled;
+		$long_head   = $head;
+	}
+}
+forget_case();
+ck( 'under a head that names the student the card names nobody again and is the same otherwise, and the head says what the card\'s own header says, for every reader', $headed, array_fill_keys( array( 'a representative', 'an Administrator', 'a tutor', 'the long student', 'no mentor' ), array( true, true, false ) ) );
+ck( 'the name is plain words, for the head to escape', $long_head['name'], 'Ama ' . $sk );
+$refused_heads = array();
+foreach ( array( 'another school\'s representative' => array( 21, $inst_b, 10 ), 'a visitor' => array( 0, $inst_a, 10 ), 'an account that is no student' => array( 20, $inst_a, 20 ), 'no such account' => array( 20, $inst_a, 99999 ) ) as $who => $case ) {
+	$refused_heads[ $who ] = array( card_as( ...$case ), WPCPM_Institution_Student_View::head( $case[1], $case[2] ) );
+}
+ck( 'and where the card is refused the head names nobody', $refused_heads, array_fill_keys( array_keys( $refused_heads ), array( '', array() ) ) );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( null );
 
 // The whole view on the real card (Task 23, fix round 1): every reader's and state's card, and the card holding
 // three messages, under the Students view's own head (`bin/stubs/view-faults.php`).
@@ -1998,6 +2026,13 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 		return between( $html, '<section class="wpcpm-ui-fold-card" id="wpcpm-student-status">' );
 	};
 	wpcpm_layout_keep( 'Student card, parts: a representative, every fold, a 40-character name, a 48-character mentor email, a long website', $nc );
+	wpcpm_layout_keep(
+		'Student card, parts: under the head that names the student',
+		'<header class="wpcpm-head wpcpm-head--logo">' . WPCPM_UI::media_box( $long_head['media'], $long_head['initials'] ) . '<div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Institution Dashboard</h1>'
+			/* This suite's icons have no size, so the arrow is given the one it has on the page. */
+			. str_replace( '<svg ', '<svg width="16" height="16" ', WPCPM_UI::way_back( 'Students', 'https://example.test/institution-dashboard/?wpcpm_view=students' ) ) . '<h2 class="wpcpm-head__title">' . WPCPM_UI::breakable( $long_head['name'] ) . '</h2>'
+			. WPCPM_UI::facts_line( $long_head['facts'], 'wpcpm-head__facts', $long_head['tag'] ) . '</div></header>' . $titled_long
+	);
 	wpcpm_layout_keep( 'Student card, parts: the correction refused and its typing kept', $new_student['the correction refused'] );
 	wpcpm_layout_keep( 'Finishing this placement, parts: both buttons', $status_of( $new_student['graduating on'] ) );
 	wpcpm_layout_keep( 'Finishing this placement, parts: Mark as graduated switched off', $status_of( $nc ) );

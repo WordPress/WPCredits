@@ -210,6 +210,7 @@ class WPCPM_Student_Report_Form {
 	public static function tracks_of( $id ) { return $GLOBALS['enrollments'][ (int) $id ] ?? array(); }
 }
 class WPCPM_Student_Feedback {
+	public static function forms() { return array( 'f1' => array(), 'f2' => array(), 'f3' => array(), 'f4' => array() ); }
 	public static function render( $s, $p ) { echo '<!-- feedback -->'; }
 	public static function waiting_forms( $s, $p ) { return array(); }
 }
@@ -225,6 +226,8 @@ class WPCPM_Mentor_Calls {
 	public static function for_student( $id, $upcoming = true ) { return array(); }
 }
 class WPCPM_Mentor_Availability {
+	public static function with_zone( $when, $zone ) { return $when . ' (' . str_replace( '/', ' / ', $zone->getName() ) . ')'; }
+	public static function zone_sentence( $id, $whose = 'own' ) { return 'Times of ' . (int) $id . ', for ' . $whose . '.'; }
 	public static function has_timezone( $id ) { return false; }
 	public static function slots( $id, $days = 0 ) { return array(); }
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }

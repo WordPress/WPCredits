@@ -1984,10 +1984,12 @@ class WPCPM_Group_Sessions {
 	 * @param bool    $viewer_is_student Whether the person looking is the student themselves.
 	 * @param bool    $can_manage        Whether the person looking manages the program, and may take
 	 *                                   the student off a session on their behalf (HOTFIX-1).
+	 * @param string  $clock             The sentence that names the clock the times are on, said under the heading;
+	 *                                   '' when the card said it above. Not in the older drawing.
 	 */
-	public static function render_student_list( WP_User $student, $viewer_is_student, $can_manage = false ) {
+	public static function render_student_list( WP_User $student, $viewer_is_student, $can_manage = false, string $clock = '' ) {
 		if ( self::parts() ) {
-			self::render_student_list_parts( $student, $viewer_is_student, $can_manage );
+			self::render_student_list_parts( $student, $viewer_is_student, $can_manage, $clock );
 
 			return;
 		}
@@ -2040,8 +2042,9 @@ class WPCPM_Group_Sessions {
 	 * @param WP_User $student           Whose sessions to draw.
 	 * @param bool    $viewer_is_student Whether the reader is the student.
 	 * @param bool    $can_manage        Whether the reader manages the program.
+	 * @param string  $clock             The sentence that names the clock the times are on, or ''.
 	 */
-	private static function render_student_list_parts( WP_User $student, bool $viewer_is_student, bool $can_manage ): void {
+	private static function render_student_list_parts( WP_User $student, bool $viewer_is_student, bool $can_manage, string $clock = '' ): void {
 		$sessions = self::for_student( $student->ID );
 		if ( empty( $sessions ) ) {
 			return;
@@ -2064,6 +2067,9 @@ class WPCPM_Group_Sessions {
 		$told_by = count( $told ) > 1 && 1 === count( array_unique( $told ) ) ? self::LIST_ID . '-told' : '';
 		echo '<section class="wpcpm-ui-block wpcpm-sessions wpcpm-sessions--student wpcpm-sessions--parts" id="' . esc_attr( self::LIST_ID ) . '">';
 		echo WPCPM_UI::heading( $elsewhere ? __( 'Group sessions', 'wpcredits-program-manager' ) : __( 'Group sessions with your mentor', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+		if ( '' !== $clock ) {
+			echo WPCPM_UI::intro( $clock ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+		}
 		if ( '' !== $told_by ) {
 			echo WPCPM_UI::intro( $told[0], '', $told_by ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
 		}

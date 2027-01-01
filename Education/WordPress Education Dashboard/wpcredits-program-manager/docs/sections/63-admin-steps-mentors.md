@@ -102,7 +102,7 @@ For several mentors, select them in the list and press **Make inactive**. The ne
 ### Find mentors students cannot book
 
 1. Choose **All mentors** on the Administrator Dashboard.
-2. Under **Follow up**, choose **Students, no weekly hours** and press **Show**. Do the same with **Not seen in 30 days**.
+2. Under **Follow up**, choose **Students, no hours open for calls** and press **Show**. Do the same with **Not seen in 30 days**.
 3. Write to those mentors. The site does not remind them.
 
 If a mentor does not answer, give their students another mentor.
@@ -137,4 +137,4 @@ The public Mentor impact page shows totals only. Nobody is named there.
 3. Open **Month by month** and read **Outlook**. **Short** means too few places for confirmed students. **Tight** means places for them, but not for everybody in review.
 4. To see which institutions and tracks the new students come from, open **Intakes**.
 
-The number of places counts every active mentor, so make mentors who have stopped inactive.
+The number of places counts the active mentors with an account, not Administrators who also mentor. Make mentors who have stopped inactive.

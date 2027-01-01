@@ -400,7 +400,7 @@ final class WPCPM_Emails_View {
 		self::render_narrow( $narrowed, $all, $kept );
 
 		if ( array() === $kept ) {
-			echo WPCPM_UI::list_empty( __( 'No email matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( __( 'No email matches.', 'wpcredits-program-manager' ), self::fields( $narrowed ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
@@ -435,14 +435,13 @@ final class WPCPM_Emails_View {
 	}
 
 	/**
-	 * The fields that narrow the list, how many emails it holds, and what is chosen.
+	 * The fields that narrow the list: the search and a state.
 	 *
 	 * @param string[] $narrowed `narrowed()`.
-	 * @param array[]  $all      `emails()`.
-	 * @param array[]  $kept     Those the list keeps.
+	 * @return array[] As `WPCPM_UI::narrow()` takes them.
 	 */
-	private static function render_narrow( array $narrowed, array $all, array $kept ): void {
-		$fields = array(
+	private static function fields( array $narrowed ): array {
+		return array(
 			array(
 				'key'   => self::ARG_FIND,
 				'id'    => 'wpcpm-emails-find',
@@ -462,6 +461,17 @@ final class WPCPM_Emails_View {
 				'value'   => $narrowed[ self::ARG_STATE ],
 			),
 		);
+	}
+
+	/**
+	 * The fields that narrow the list, how many emails it holds, and what is chosen.
+	 *
+	 * @param string[] $narrowed `narrowed()`.
+	 * @param array[]  $all      `emails()`.
+	 * @param array[]  $kept     Those the list keeps.
+	 */
+	private static function render_narrow( array $narrowed, array $all, array $kept ): void {
+		$fields = self::fields( $narrowed );
 
 		if ( array() === array_diff( $narrowed, array( '' ) ) ) {
 			$edited = count(

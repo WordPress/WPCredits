@@ -69,10 +69,10 @@ $elsewhere = static function ( array $asked ) {
 	return array( trim( plain( $m[0] ?? '' ) ), preg_match( '#<a href="([^"]*)"#', $m[0] ?? '', $l ) ? html_entity_decode( $l[1] ) : '' );
 };
 ck( 'a company of another status is said, with the way to it: the same search over every status, the other choices kept', array( $elsewhere( array( 'wpcpm_sponsors_find' => 'juniper' ) ), $elsewhere( array( 'wpcpm_sponsors_find' => 'juniper', 'wpcpm_sponsors_account' => 'none' ) ) ), array(
-	array( 'No company matches here. Show the 1 company with another status', HERE . '&wpcpm_sponsors_show=all&wpcpm_sponsors_find=juniper' ),
-	array( 'No company matches here. Show the 1 company with another status', HERE . '&wpcpm_sponsors_show=all&wpcpm_sponsors_find=juniper&wpcpm_sponsors_account=none' ),
+	array( 'No company matches. Searched for "juniper" under Approved. Show 1 under All', HERE . '&wpcpm_sponsors_show=all&wpcpm_sponsors_find=juniper' ),
+	array( 'No company matches. Searched for "juniper" under Approved, with Account: No account. Show 1 under All', HERE . '&wpcpm_sponsors_show=all&wpcpm_sponsors_find=juniper&wpcpm_sponsors_account=none' ),
 ) );
-ck( 'nothing is offered when no status has it, and over every status', array( $elsewhere( array( 'wpcpm_sponsors_find' => 'zzz' ) ), $elsewhere( array( 'wpcpm_sponsors_find' => 'zzz', 'wpcpm_sponsors_show' => 'all' ) ) ), array( array( 'No company matches.', '' ), array( 'No company matches.', '' ) ) );
+ck( 'nothing is offered when no status has it, and over every status', array( $elsewhere( array( 'wpcpm_sponsors_find' => 'zzz' ) ), $elsewhere( array( 'wpcpm_sponsors_find' => 'zzz', 'wpcpm_sponsors_show' => 'all' ) ) ), array( array( 'No company matches. Searched for "zzz" under Approved. None under All either.', '' ), array( 'No company matches. Searched for "zzz" under All.', '' ) ) );
 
 echo "\n=== The status ===\n";
 

@@ -368,12 +368,36 @@ class WPCPM_Institution_Roster_View {
 			return '';
 		}
 
-		return array() === WPCPM_Institutions_Dashboard::only_rows( (string) $record_id, $key ) ? '' : $key;
+		return array() === self::only_rows( $record_id, $key ) ? '' : $key;
+	}
+
+	/**
+	 * The students of one narrowed list: of every cohort, as the Overview's row counts them, or of the one cohort the
+	 * address names, as the Overview's figure does.
+	 *
+	 * @param string $record_id Institutions record ID.
+	 * @param string $key       A key of `WPCPM_Institutions_Dashboard::ONLY_KEYS`.
+	 * @return array<string, array> Rows in the roster index's shape.
+	 */
+	private static function only_rows( $record_id, $key ): array {
+		$rows   = WPCPM_Institutions_Dashboard::only_rows( (string) $record_id, $key );
+		$cohort = self::cohort_from_request();
+
+		if ( '' === $cohort ) {
+			return $rows;
+		}
+
+		return array_filter(
+			$rows,
+			static function ( array $row ) use ( $cohort ): bool {
+				return WPCPM_Cohort::key( $row['start'] ?? '' ) === $cohort;
+			}
+		);
 	}
 
 	/**
 	 * One narrowed list on the parts (1.123.98), in the roster's place and under its anchor: one sentence that says what
-	 * the list is, in its Overview row's words with its count, then "Show all students", a quiet link to the Students
+	 * the list is, in its Overview row's words with its count, and its cohort when the address names one; then "Show all students", a quiet link to the Students
 	 * view; then one list, a student per row: the name (to the student's card when there is an account), the program as
 	 * the roster's tag (a row waiting for a decision as that state's tag, `decision_tag()`), and as facts the cohort and
 	 * the dates. No filter bar, no groups, no cohort picker.
@@ -383,7 +407,9 @@ class WPCPM_Institution_Roster_View {
 	 * @param array  $context   What the roster is handed.
 	 */
 	private static function render_only( $record_id, $key, array $context ) {
-		$rows    = WPCPM_Institutions_Dashboard::only_rows( (string) $record_id, $key );
+		$rows    = self::only_rows( $record_id, $key );
+		$cohort  = self::cohort_from_request();
+		$title   = WPCPM_Institutions_Dashboard::only_title( $key, count( $rows ) ) . '.';
 		$here    = remove_query_arg( self::ARG_STUDENT );
 		$managed = self::$manages ? (string) $record_id : '';
 
@@ -402,7 +428,12 @@ class WPCPM_Institution_Roster_View {
 			$record_line = WPCPM_UI::intro( '', 'muted', '', sprintf( esc_html__( 'Accounts made before %s are not counted: the site kept no sign-in record before then.', 'wpcredits-program-manager' ), WPCPM_UI::whole( (string) wp_date( (string) get_option( 'date_format' ), WPCPM_Sign_Ins::since() ) ) ) );
 		}
 
-		echo WPCPM_UI::intro( WPCPM_Institutions_Dashboard::only_title( $key, count( $rows ) ) . '.' ) . $record_line . $all; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		if ( '' !== $cohort ) {
+			/* translators: %s: a cohort's name, as "January to June 2026". */
+			$title .= ' ' . sprintf( __( 'Cohort: %s.', 'wpcredits-program-manager' ), WPCPM_Cohort::label( $cohort ) );
+		}
+
+		echo WPCPM_UI::intro( $title ) . $record_line . $all; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
@@ -610,6 +641,36 @@ class WPCPM_Institution_Roster_View {
 	 */
 	public static function opening_cohort( string $record ): string {
 		return (string) self::default_cohort( self::cohort_counts( WPCPM_Roster_Index::rows( $record ) ) );
+	}
+
+	/**
+	 * The cohort in which a search for a tutor's name finds a student of theirs: the one the Students view opens on when
+	 * it holds one, else the newest that does. The name is looked for as the search looks for it (`matches()`), in the
+	 * tutor's field alone.
+	 *
+	 * @param string $record Institutions record ID.
+	 * @param string $name   The tutor's name.
+	 * @return string A cohort key, or '' when no student here has that name as their tutor.
+	 */
+	public static function tutor_cohort( string $record, string $name ): string {
+		if ( '' === $name ) {
+			return '';
+		}
+
+		$found = array();
+
+		foreach ( WPCPM_Roster_Index::groups( $record ) as $rows ) {
+			foreach ( $rows as $row ) {
+				if ( false !== stripos( (string) ( $row['tutor'] ?? '' ), $name ) ) {
+					$key           = WPCPM_Cohort::key( $row['start'] ?? '' );
+					$found[ $key ] = 1 + ( $found[ $key ] ?? 0 );
+				}
+			}
+		}
+
+		$opens = self::opening_cohort( $record );
+
+		return isset( $found[ $opens ] ) ? $opens : (string) array_key_first( self::sort_cohorts( $found ) );
 	}
 
 	/**
@@ -842,7 +903,7 @@ class WPCPM_Institution_Roster_View {
 		self::fold_open( $key, $label, $count, $open || $alone );
 
 		if ( ! $alone ) {
-			echo WPCPM_UI::intro( self::group_note( $key ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			echo WPCPM_UI::intro( self::group_note( $key, $rows ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		}
 
 		if ( '' !== $elsewhere ) {
@@ -1098,7 +1159,8 @@ class WPCPM_Institution_Roster_View {
 			array(
 				self::dates_line( (string) $values['start'], (string) $values['end'] ),
 				esc_html( $track['line'] ),
-				'' !== self::mentor_name_of( $row ) ? esc_html( self::mentor_name_of( $row ) ) : '',
+				/* translators: %s: a mentor's name. */
+				'' !== self::mentor_name_of( $row ) ? sprintf( esc_html__( 'Mentor: %s', 'wpcredits-program-manager' ), esc_html( self::mentor_name_of( $row ) ) ) : '',
 				$team,
 				$hours[0],
 			),
@@ -1504,20 +1566,43 @@ class WPCPM_Institution_Roster_View {
 	 * still Current, and "with a mentor assigned" alone would promise a name the Mentor row then
 	 * denies.
 	 *
-	 * @param string $key Group key.
+	 * The Overview's figures open these groups and count fewer people than some of them hold: "on the program now" and
+	 * "waiting for a mentor" leave out the students waiting to graduate, and "graduated" those who finished without
+	 * graduating. So the sentence says who else is listed under it, while somebody is.
+	 *
+	 * @param string $key  Group key.
+	 * @param array  $rows The students listed under the sentence, every page of them.
 	 * @return string
 	 */
-	private static function group_note( $key ) {
+	private static function group_note( $key, array $rows ) {
 		$waits = __( 'They registered. An Administrator decides about them.', 'wpcredits-program-manager' );
 		$notes = array(
 			'registered'  => self::$chooses ? $waits . ' ' . __( 'Until then you can choose their track.', 'wpcredits-program-manager' ) : $waits,
-			'current'     => __( 'With a mentor assigned or a progress record already started, students waiting to graduate included.', 'wpcredits-program-manager' ),
+			'current'     => __( 'With a mentor assigned or a progress record already started.', 'wpcredits-program-manager' ),
 			'waiting'     => __( 'Signed up, with no mentor assigned and no progress record yet.', 'wpcredits-program-manager' ),
 			'finished'    => __( 'Mentoring has finished. Their details are kept for reference.', 'wpcredits-program-manager' ),
 			'not_started' => __( 'Students who have not started yet, never began the program, or stopped before finishing it.', 'wpcredits-program-manager' ),
 		);
 
-		return isset( $notes[ $key ] ) ? $notes[ $key ] : '';
+		if ( ! isset( $notes[ $key ] ) ) {
+			return '';
+		}
+
+		$said = array( $notes[ $key ] );
+
+		if ( in_array( $key, array( 'current', 'waiting', 'finished' ), true ) ) {
+			$others = array_diff( array_map( 'trim', array_map( 'strval', array_column( $rows, 'status' ) ) ), array( 'Graduate' ) );
+
+			if ( in_array( WPCPM_Program::STATUS_PENDING, $others, true ) ) {
+				$said[] = __( 'Students waiting to graduate are included.', 'wpcredits-program-manager' );
+			}
+
+			if ( 'finished' === $key && array() !== array_diff( $others, array( WPCPM_Program::STATUS_PENDING ) ) ) {
+				$said[] = __( 'Students who did not graduate are included.', 'wpcredits-program-manager' );
+			}
+		}
+
+		return implode( ' ', $said );
 	}
 
 	/**

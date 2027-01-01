@@ -331,6 +331,7 @@ function wp_insert_post( $args, $e = false ) {
 function wp_delete_post( $id, $f = false ) { $g = isset( $GLOBALS['posts'][ (int) $id ] ); unset( $GLOBALS['posts'][ (int) $id ] ); return $g; }
 function get_post( $id ) { return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] = $v; return true; }
+function delete_post_meta( $id, $k ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $k ] ); return true; }
 // Post meta here keeps what it is handed, so the slash is the identity (bin/test-institution-import.php
 // holds the batch's writes to core's, whose meta unslashes).
 function wp_slash( $v ) { return $v; }
@@ -892,6 +893,7 @@ $GLOBALS['created'] = array();
 post_check( batch_fields() );
 $batch_id = WPCPM_Institution_Import::active_for( $HERE );
 $staged   = draw_section( $HERE );
+function has_words( $html, $words ) { return false !== strpos( (string) $html, $words ); }
 
 // Everything that is about to happen, and everything that is not, read before the button:
 // the count, the program, the date, that no mail goes out now, and the one instruction that
@@ -903,7 +905,7 @@ ck( 'saying no email is sent now', false !== strpos( $staged, 'No email is sent 
 ck( 'and when the program emails each student: when their place is set up, and the login when their account is created', false !== strpos( $staged, 'The program emails each student when their place is set up, and they receive their login when their account is created.' ), true );
 ck( 'saying nothing of a mentor being assigned', array( false !== stripos( $staged, 'mentor' ), false !== strpos( $staged, 'once a mentor is assigned' ) ), array( false, false ) );
 ck( 'and warning against the registration form', false !== strpos( $staged, 'would create a second record' ), true );
-ck( 'and it can still be thrown away', false !== strpos( $staged, 'Throw this list away' ), true );
+ck( 'and it can still be discarded, by a name that is about the list and not its students', array( has_words( $staged, 'Discard and start again' ), has_words( $staged, 'Throw this list away' ) ), array( true, false ) );
 
 update_post_meta( $batch_id, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_CREATING );
 $running = draw_section( $HERE );
@@ -911,7 +913,7 @@ $running = draw_section( $HERE );
 // A batch with records behind it cannot be thrown away: deleting the post would leave those
 // students with a `Site import key` pointing at a batch that no longer exists.
 ck( 'a running import offers Continue instead', false !== strpos( $running, '>Continue<' ), true );
-ck( 'and no way to throw it away', false !== strpos( $running, 'Throw this list away' ), false );
+ck( 'and no way to discard or to correct it', array( has_words( $running, 'Discard' ), has_words( $running, 'Correct the list' ) ), array( false, false ) );
 ck( 'and does not offer to create it again', false !== strpos( $running, 'Create these student records' ), false );
 // Cron on a quiet site runs when somebody visits, which for a school's dashboard may be
 // tomorrow; the person watching should not have to wait for a visitor.
@@ -1084,7 +1086,7 @@ $sample_alone = html_entity_decode( draw_section( $HERE ), ENT_QUOTES );
 ck( 'the unchanged sample on its own is read, and none of its rows can be created', false !== strpos( $sample_alone, '0 of 1 rows can be created. Nobody was added.' ), true );
 ck( 'its row is the sample list\'s, with what to do', false !== strpos( $sample_alone, '<td class="wpcpm-ui-cell--text" role="cell" data-label="What happens">This is the sample list\'s example student. Replace it with one of your students, or delete the row.</td>' ), true );
 ck( 'and no create control is printed, so it creates nobody', array( false !== strpos( $sample_alone, 'Create these student records' ), false !== strpos( $sample_alone, 'wpcpm_import_confirm' ) ), array( false, false ) );
-ck( 'while the list can still be thrown away', false !== strpos( $sample_alone, 'Throw this list away' ), true );
+ck( 'while the list can still be discarded', has_words( $sample_alone, 'Discard and start again' ), true );
 
 echo "\n=== Required fields say so ===\n";
 
@@ -1104,7 +1106,7 @@ echo "\n=== A sample list is one link away ===\n";
 $sample_href = 'https://example.test/wp-admin/admin-post.php?action=wpcpm_import_sample&_wpnonce=nonce-wpcpm_import_sample_' . $HERE;
 
 ck( 'the file box\'s hint is followed by "Download a sample list", linking the nonced handler',
-	false !== strpos( $listed, 'The file is read and never stored.</p></div><p class="wpcpm-ui-intro"><a href="' . $sample_href . '">Download a sample list</a></p>' ), true );
+	false !== strpos( $listed, 'The file itself is not kept, only the list in it.</p></div><p class="wpcpm-ui-intro"><a href="' . $sample_href . '">Download a sample list</a></p>' ), true );
 ck( 'it is drawn once, on A list alone', array( substr_count( $listed, 'Download a sample list' ), substr_count( $closed, 'Download a sample list' ) ), array( 1, 0 ) );
 ck( 'and it is the file box\'s own: after the file input, before the paste box',
 	1 === preg_match( '#name="list" accept="\.csv,text/csv"[^>]*>.*Download a sample list.*<label class="wpcpm-ui-field__label" for="wpcpm-import-paste">#s', $listed ), true );
@@ -1766,7 +1768,118 @@ $busy = array();
 foreach ( $tags[0] as $tag ) {
 	$busy[] = array( false !== strpos( $tag, ' data-wpcpm-once' ), preg_match( '#data-wpcpm-busy="([^"]*)"#', $tag, $word ) ? $word[1] : '' );
 }
-ck( 'the four import forms are guarded with their busy words', $busy, array( array( true, 'Checking the list' ), array( true, 'Creating the records' ), array( true, 'Canceling' ), array( true, 'Creating the records' ) ) );
+ck( 'the four import forms are guarded with their busy words', $busy, array( array( true, 'Checking the list' ), array( true, 'Creating the records' ), array( true, 'Discarding' ), array( true, 'Creating the records' ) ) );
+
+echo "\n=== One mistake in a list is corrected, and the rest is not typed again (1 January 2027) ===\n";
+
+/** The card at an address's arguments, as the browser that opens it asks for it. */
+function card_at( array $args ) {
+	global $HERE;
+	$get  = $_GET;
+	$_GET = $args;
+	ob_start();
+	WPCPM_Institution_Import_Form::render( $HERE, array( 'can_manage' => false ) );
+	$html = (string) ob_get_clean();
+	$_GET = $get;
+	return $html;
+}
+/** The arguments of the card's link to correct its list, or none. */
+function correct_args( $html ) {
+	parse_str( preg_match( '#href="([^"]*wpcpm_correct=[^"]*)"#', (string) $html, $m ) ? (string) parse_url( html_entity_decode( $m[1], ENT_QUOTES ), PHP_URL_QUERY ) : '', $args );
+	return $args;
+}
+/** What the boxes of a drawn form hold: the program, the dates, the tick, and the page's own. */
+function boxes_of( $html ) {
+	$boxes = array();
+	foreach ( posted_forms( $html )[0]['fields'] ?? array() as $field ) {
+		list( $name, $value ) = explode( '=', $field, 2 );
+		if ( ! in_array( $name, array( '_wpnonce', '_wp_http_referer', 'action', 'list' ), true ) ) { $boxes[ $name ] = html_entity_decode( $value, ENT_QUOTES ); }
+	}
+	ksort( $boxes );
+	return $boxes;
+}
+$two_lines = "Name;Email;Tutor\nAna Example;ana@institution-3.example;Tia \"T\" Example\nBo Example;bo@institution-3\n";
+fresh_world();
+post_check( batch_fields( array( 'paste' => $two_lines, 'end' => gmdate( 'Y-m-d', time() + 90 * DAY_IN_SECONDS ) ) ) );
+$first_id = WPCPM_Institution_Import::active_for( $HERE );
+card_at( array() ); // The message after the check is said once.
+$checked  = card_at( array() );
+$to_form  = correct_args( $checked );
+ck( 'the checked list leads to its form, by its own number', array( $to_form['wpcpm_correct'] ?? '', has_words( $checked, 'Correct the list' ), has_words( $checked, 'Tia &quot;T&quot; Example' ) ), array( (string) $first_id, true, false ) );
+$form_again = card_at( $to_form );
+ck( 'the form holds everything that was typed, as it was typed', boxes_of( $form_again ), array(
+	'end'           => gmdate( 'Y-m-d', time() + 90 * DAY_IN_SECONDS ),
+	'notified'      => '1',
+	'paste'         => trim( $two_lines ),
+	'program'       => 'In Sensei',
+	'start'         => batch_fields()['start'],
+	'wpcpm_correct' => (string) $first_id,
+	'wpcpm_page'    => 'list',
+) );
+ck( 'it says that the checked list stays, has the way back to it, and no row of pages', array(
+	has_words( $form_again, '<p class="wpcpm-ui-intro">Correct the list and check it again. Until then the checked list stays as it is.</p>' ),
+	1 === preg_match( '#>Check the list</button><a class="wpcpm-btn wpcpm-btn--quiet" href="[^"]*[?&]wpcpm_view=enroll(?![^"]*wpcpm_correct)[^"]*">Back to the checked list</a>#', $form_again ),
+	pages_of( $form_again ),
+), array( true, true, array() ) );
+ck( 'reading it changes nothing: the list waits as it was', array( WPCPM_Institution_Import::active_for( $HERE ), card_at( array() ) === $checked ), array( $first_id, true ) );
+ck( 'another number, and a number with no list, draw what the card draws', array( card_at( array( 'wpcpm_correct' => (string) ( $first_id + 1 ) ) ) === $checked, has_words( card_at( array( 'wpcpm_correct' => '0' ) ), 'Create these student records' ) ), array( true, true ) );
+
+// A refused check of the corrected list comes back to the form, with the correction and not the first typing in it.
+$corrected = str_replace( 'bo@institution-3', 'bo@institution-3.example', trim( $two_lines ) );
+$refused   = press_to( 'handle_check', batch_fields( array( 'paste' => $corrected, 'start' => 'soon', 'wpcpm_correct' => (string) $first_id ) ) );
+parse_str( (string) parse_url( $refused, PHP_URL_QUERY ), $refused_at );
+ck( 'a refused check comes back to that form', array( said_now(), $refused_at['wpcpm_correct'] ?? '', WPCPM_Institution_Import::active_for( $HERE ) ), array( 'bad-start', (string) $first_id, $first_id ) );
+$refused_form = card_at( $refused_at );
+ck( 'with the correction in it, and the refusal over it', array( boxes_of( $refused_form )['paste'] ?? '', has_words( $refused_form, 'Give the start date, as a date.' ) ), array( $corrected, true ) );
+
+// Checked again, the corrected list is the one list there is.
+press_to( 'handle_check', batch_fields( array( 'paste' => $corrected, 'wpcpm_correct' => (string) $first_id ) ) );
+$second_id = WPCPM_Institution_Import::active_for( $HERE );
+ck( 'the corrected list takes the place of the first', array( said_now(), $second_id > $first_id, count( $GLOBALS['posts'] ), WPCPM_Institution_Import::batch( $second_id )['rows'][1]['email'] ), array( 'checked', true, 1, 'bo@institution-3.example' ) );
+ck( 'a page still holding the first one\'s form is told that there is a list', array( press_to( 'handle_check', batch_fields( array( 'wpcpm_correct' => (string) $first_id ) ) ) === '', said_now(), WPCPM_Institution_Import::active_for( $HERE ) ), array( false, 'already-staged', $second_id ) );
+
+// What was typed is personal data: it is kept as long as the checked list, and read where the list is read.
+ck( 'another school\'s page never draws it', ( static function () use ( $second_id, $THERE ) {
+	$get  = $_GET;
+	$_GET = array( 'wpcpm_correct' => (string) $second_id );
+	ob_start();
+	WPCPM_Institution_Import_Form::render( $THERE, array( 'can_manage' => false ) );
+	$_GET = $get;
+	return has_words( (string) ob_get_clean(), 'ana@institution-3.example' );
+} )(), false );
+$GLOBALS['allowed'] = false;
+ck( 'nor does this one to a reader who may not add students', card_at( array( 'wpcpm_correct' => (string) $second_id ) ), '' );
+$GLOBALS['allowed'] = true;
+ck( 'it is kept with the list', array_key_exists( '_wpcpm_batch_typed', $GLOBALS['pmeta'][ $second_id ] ), true );
+post_batch( 'handle_confirm', $second_id );
+ck( 'and gone once the list is being created, which offers no correcting', array( WPCPM_Institution_Import::batch( $second_id )['state'] === WPCPM_Institution_Import::STATE_STAGED, array_key_exists( '_wpcpm_batch_typed', $GLOBALS['pmeta'][ $second_id ] ), WPCPM_Institution_Import::typed( $second_id ) ), array( false, false, array() ) );
+
+// A column the import does not read is not kept for the correction either: the checked list names it and holds none of it.
+fresh_world();
+post_check( batch_fields( array( 'paste' => "Full name,Phone,Email,Tutor\n\"Example, Ana\",600 100 200,ana@institution-3.example,Tia Example\n" ) ) );
+ck( 'the list comes back without a column that is not read', array( boxes_of( card_at( correct_args( card_at( array() ) ) ) )['paste'] ?? '', strpos( serialize( $GLOBALS['pmeta'] ), '600 100 200' ) ), array( "name,email,tutor\n\"Example, Ana\",ana@institution-3.example,Tia Example", false ) );
+
+// A list checked before the typing was kept has none to come back to.
+delete_post_meta( WPCPM_Institution_Import::active_for( $HERE ), '_wpcpm_batch_typed' );
+$no_typing = card_at( array() );
+ck( 'a list with no typing kept offers to discard it alone, and its address opens the list', array( has_words( $no_typing, 'Correct the list' ), has_words( $no_typing, 'Discard and start again' ), card_at( array( 'wpcpm_correct' => (string) WPCPM_Institution_Import::active_for( $HERE ) ) ) === $no_typing ), array( false, true, true ) );
+
+// One student: its own words, its own boxes.
+fresh_world();
+post_check( array_diff_key( batch_fields( array( 'wpcpm_page' => 'one', 'name' => 'Ana Example', 'email' => 'ana@institution-3', 'field_of_study' => '', 'tutor' => '' ) ), array( 'paste' => 1 ) ) );
+$one_list = card_at( array() );
+$one_form = card_at( correct_args( $one_list ) );
+ck( 'one student\'s details are corrected in their own boxes', array( has_words( $one_list, '>Correct the details</a>' ), array_intersect_key( boxes_of( $one_form ), array( 'name' => 1, 'email' => 1, 'wpcpm_page' => 1, 'paste' => 1 ) ), has_words( $one_form, 'Correct the details and check them again. Until then the checked details stay as they are.' ), has_words( $one_form, 'Back to the checked details' ) ), array( true, array( 'email' => 'ana@institution-3', 'name' => 'Ana Example', 'wpcpm_page' => 'one' ), true, true ) );
+post_cancel( WPCPM_Institution_Import::active_for( $HERE ) );
+ck( 'discarding says that no student was created or deleted', has_words( card_at( array() ), 'The checked list was discarded. No student record was created or deleted.' ), true );
+ck( 'on a phone the buttons are high enough for a finger', 1 === preg_match( '/@container wpcpm-main \( max-width: 760px \) \{.*?\.wpcpm-institution \.wpcpm-ui-actions \.wpcpm-btn \{ min-height: 44px; \}/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/dashboard-frame.css' ) ), true );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Enroll students: a checked list with a mistake, to correct', $checked );
+	wpcpm_layout_keep( 'Enroll students: the form that corrects a checked list', $form_again );
+	wpcpm_layout_keep( 'Enroll students: the form that corrects one student', $one_form );
+	wpcpm_layout_keep( 'Enroll students: one student nobody can create, to correct', $one_list );
+}
+fresh_world();
 
 echo "\n=== The waiting list's sentence, one method for the card and the Overview ===\n";
 
@@ -2322,12 +2435,12 @@ $t23_old = array(
 		'not-allowed' => '7d5e996fab0143a8a451cde71fa44b55',
 		'no-actor' => '4bc81a3c9554b410912b21fcd021983c',
 		'no-institution' => 'f13ea3ed7d73831baaf2846c64856cfb',
-		'cancelled' => 'dc5a463056a51cf7583260f365bb34ad',
-		'not-cancelled' => '88001a9c74a0c899a425bd1b47263415',
+		'cancelled' => '0f047d7c7141fe83259a8e9030fb930e', // Worded for a list that is discarded, 1 January 2027.
+		'not-cancelled' => 'b501683234d1d96207efcbc3186a437f', // Worded for a list that is discarded, 1 January 2027.
 		'off' => '3a299004f741bcdb06dccd3c7b38a984',
 		'refused' => 'dd8a2b1e63fab23ff438cb4bb3d78172',
 		'no-batch' => '12d3182839f498e3784d5132c2df0bb1',
-		'already-staged' => '65118f7396c604ce2318e6ea4b9a9dfa',
+		'already-staged' => '9ce8b9be380cc6e1718e0c2bbbf19241', // Worded for a list that is discarded, 1 January 2027.
 		'too_often' => '894bfdea2b9a302e209211efb6e6f111',
 		'rows_today' => 'e51e6ddfe62418d6cde9b38154ef5723',
 		// The member's two limits (added with them): the hour's paragraph is the school's, word for word.
@@ -2411,7 +2524,7 @@ ck( 'One student\'s own fields side by side: Full name, Email address, Field of 
 ), array( true ) );
 ck( 'The two ways to send a list side by side: the file box with today\'s label, accept and hint, "Download a sample list" by it, then the paste box', array(
 	has( $nl, '<div class="wpcpm-ui-cols"><div class="wpcpm-ui-block"><div class="wpcpm-ui-field wpcpm-ui-file"><label class="wpcpm-ui-field__label" for="wpcpm-import-file">A CSV file</label><input class="wpcpm-ui-file__input" type="file" id="wpcpm-import-file" name="list" accept=".csv,text/csv" aria-describedby="wpcpm-import-file-hint">' ),
-	has( $nl, '<p class="wpcpm-ui-field__hint" id="wpcpm-import-file-hint">A CSV file of 256 KB at most. A header row, then one student per line. Name and email are needed; field of study and tutor are read when they are there. Up to 300 students. The file is read and never stored.</p></div><p class="wpcpm-ui-intro"><a href="https://example.test/wp-admin/admin-post.php?action=wpcpm_import_sample&_wpnonce=nonce-wpcpm_import_sample_' . $HERE . '">Download a sample list</a></p>' ),
+	has( $nl, '<p class="wpcpm-ui-field__hint" id="wpcpm-import-file-hint">A CSV file of 256 KB at most. A header row, then one student per line. Name and email are needed; field of study and tutor are read when they are there. Up to 300 students. The file itself is not kept, only the list in it.</p></div><p class="wpcpm-ui-intro"><a href="https://example.test/wp-admin/admin-post.php?action=wpcpm_import_sample&_wpnonce=nonce-wpcpm_import_sample_' . $HERE . '">Download a sample list</a></p>' ),
 	has( $nl, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-import-paste">Or paste the same thing here</label><textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-import-paste" name="paste" aria-describedby="wpcpm-import-paste-hint" rows="6">' . "\n" . '</textarea><p class="wpcpm-ui-field__hint" id="wpcpm-import-paste-hint">Useful when the list is in a spreadsheet you would rather not download. If you choose a file, this box is not read.</p></div></div>' ),
 	$new['calls']['form, a list'][1],
 	$new['calls']['form'][1],
@@ -2427,7 +2540,8 @@ ck( 'every id the old form carried is kept, on one page or on both', array_map(
 // Rule 2 of the dispatch: every form posts what it posted.
 $same_posts = array();
 foreach ( $nh as $name => $page ) {
-	$same_posts[ $name ] = t23_pin( posted_forms( $page ) );
+	// Discarding a list is said as that since 1 January 2027: the one word put back.
+	$same_posts[ $name ] = t23_pin( posted_forms( str_replace( 'data-wpcpm-busy="Discarding"', 'data-wpcpm-busy="Canceling"', $page ) ) );
 }
 ck( 'every state posts what the old card posted, form by form: method, address, encoding, every control\'s name and value, the nonce\'s action, the referer, the lock and its words, the question', $same_posts, $t23_old['posts'] );
 ck( 'and the forms are there to compare: the check, the confirmation and the throwing away, Continue', array(
@@ -2548,16 +2662,16 @@ ck( 'the 40-character word in a name breaks inside its cell, the 48-character ad
 ), array( true, true, 13 ) );
 $day  = gmdate( 'F j, Y', strtotime( batch_fields()['start'] . ' UTC' ) );
 $says = 'Create 8 student records on the ' . WPCPM_Program::label( 'In Sensei' ) . ' program, starting ' . $day . '. No email is sent now. The program emails each student when their place is set up, and they receive their login when their account is created. Do not send these students to the registration form; it would create a second record.';
-ck( 'then today\'s question as the intro, its date whole, and one row: Create these student records (primary, asking it first), Throw this list away (danger)', array(
+ck( 'then today\'s question as the intro, its date whole, and one row: Create these student records (primary, asking it first), Correct the list (secondary, a link), Discard and start again (secondary)', array(
 	has( $nc, '</table><p class="wpcpm-ui-intro">' . str_replace( $day, '<span class="wpcpm-ui-whole">' . $day . '</span>', esc_html( $says ) ) . '</p><div class="wpcpm-ui-actions"><form method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-confirm="' . esc_attr( $says ) . '" data-wpcpm-once data-wpcpm-busy="Creating the records">' ),
-	has( $nc, '<button type="submit" class="wpcpm-btn">Create these student records</button></form><form method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Canceling">' ),
-	has( $nc, '<button type="submit" class="wpcpm-btn wpcpm-btn--danger">Throw this list away</button></form></div></section>' ),
+	has( $nc, '<button type="submit" class="wpcpm-btn">Create these student records</button></form><a class="wpcpm-btn wpcpm-btn--secondary" href="' ) && 1 === preg_match( '#<a class="wpcpm-btn wpcpm-btn--secondary" href="[^"]*[?&]wpcpm_correct=\d+[^"]*">Correct the list</a><form method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Discarding">#', $nc ),
+	has( $nc, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Discard and start again</button></form></div></section>' ),
 	html_entity_decode( (string) $check_post[0]['confirm'], ENT_QUOTES ) === $says,
 ), array( true, true, true, true ) );
-ck( 'a check that can create nobody offers no Create, only the throwing away', array(
+ck( 'a check that can create nobody offers no Create: correcting the list is the primary button, then discarding it', array(
 	has( $nh['check, nothing to create'], 'Create these student records' ),
 	has( $nh['check, nothing to create'], ' data-wpcpm-card-message>0 of 1 rows can be created. Nobody was added.</p><table ' ),
-	has( $nh['check, nothing to create'], '</table><div class="wpcpm-ui-actions"><form ' ),
+	has( $nh['check, nothing to create'], '</table><div class="wpcpm-ui-actions"><a class="wpcpm-btn" href="' ),
 ), array( false, true, true ) );
 ck( 'the ignored columns are today\'s line, muted, under the count', has( $nh['check, ignored columns, an Administrator'], '<p class="wpcpm-ui-intro">2 of 2 rows can be created.</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Columns this import does not read, and ignored: Phone</p><table ' ), true );
 
@@ -2565,7 +2679,7 @@ ck( 'the ignored columns are today\'s line, muted, under the count', has( $nh['c
 $np = $nh['progress'];
 ck( 'the progress: the shared message, today\'s two sentences, the rows not created as the table, Continue (secondary)', array(
 	has( $np, '<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-import__message wpcpm-import__message--info is-info" role="status" tabindex="-1" data-wpcpm-card-message>' ),
-	has( $np, '<p class="wpcpm-ui-intro">0 created so far. 8 still to create.</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">This import has already created records, so it cannot be thrown away. It carries on by itself, and Continue picks it up now.</p><table ' ),
+	has( $np, '<p class="wpcpm-ui-intro">0 created so far. 8 still to create.</p><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">This import has already created records, so it cannot be discarded. It carries on by itself, and Continue picks it up now.</p><table ' ),
 	t23_pin( new_rows( $np ) ) === $t23_old['rows']['progress'],
 	count( new_rows( $np ) ),
 	has( $np, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Continue</button></div></form></section>' ),
@@ -2814,11 +2928,11 @@ function every_verdict_drawing() {
 }
 
 // Taken on the code before the check against the record was written, and before the count said who is on the roster
-// already (1 January 2027): that sentence alone is taken out.
+// already and the list is discarded by that name (1 January 2027): that sentence is taken out, and the old name put back.
 $every_verdict = every_verdict_drawing();
 $roster_words  = ' 1 student is already on your roster.</p>';
 ck( 'the count over them says that one is on the roster already', substr_count( $every_verdict, '2 of 7 rows can be created.' . $roster_words ), 1 );
-ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( days_as_numbers( str_replace( $roster_words, '</p>', $every_verdict ) ) ), 'a183d085ae36fd0e0e228686d83acb0d' );
+ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( days_as_numbers( str_replace( array( $roster_words, 'Discarding', 'wpcpm-btn--secondary">Discard and start again' ), array( '</p>', 'Canceling', 'wpcpm-btn--danger">Throw this list away' ), $every_verdict ) ) ), 'a183d085ae36fd0e0e228686d83acb0d' );
 
 // What the check asked with the setting off, as it asked before: one client, the two tables by address.
 case_world();
@@ -2923,7 +3037,7 @@ $message_of = static function ( $lines ) use ( $said_over ) {
 	$over  = $said_over( $lines );
 	$first = $GLOBALS['said_first'];
 	preg_match( '#<p class="wpcpm-import__message[^>]* is-([a-z]+)"[^>]*>(.*?)</p>#', $first, $m );
-	return array( $m[1] ?? '', $m[2] ?? '', substr_count( $first, $over ), has( $first, 'created yet' ), has( $first, 'Create these student records' ), has( $first, 'Throw this list away' ) );
+	return array( $m[1] ?? '', $m[2] ?? '', substr_count( $first, $over ), has( $first, 'created yet' ), has( $first, 'Create these student records' ), has( $first, 'Correct the list' ) && has( $first, 'Discard and start again' ) );
 };
 ck( 'the message after one student who is already enrolled: that, once, as news, with no promise and no Create', $message_of( "Invented One,one@example.edu\n" ), array( 'info', 'This student is already enrolled. Nobody was added.', 1, false, false, true ) );
 ck( 'after several, all enrolled', $message_of( "Invented One,one@example.edu\nInvented Two,two@example.edu\n" ), array( 'info', '2 students are already enrolled. Nobody was added.', 1, false, false, true ) );

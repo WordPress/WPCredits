@@ -22,7 +22,7 @@ On the Administrator Dashboard, **Registrations** says what happened to each reg
 | If you see | It means |
 | --- | --- |
 | **Added** | The student is on the site's record. The line under it says their state now |
-| **Registered already** | The address has a current enrollment. A paused one counts |
+| **Registered already** | The address has a current enrollment. A paused one counts. **Earlier registration** opens the first one |
 | **Has an account already** | The address belongs to an account on the site |
 | **Not confirmed** | The student has not opened the link. The site deletes the registration 7 days after the link ends |
 | **Email not sent yet** | The email with that link is still to go out. The site tries again every hour |
@@ -42,7 +42,7 @@ On the Administrator Dashboard, **All mentors** finds who to write to, under **F
 | **No program action** | No note, no saved hours, no group session and no canceled call |
 | **Not seen in 30 days** | Visited the site before, but not in the last 30 days |
 | **No sign-in on record** | The site has never recorded a sign-in |
-| **Students, no weekly hours** | Has students, who cannot book a call |
+| **Students, no hours open for calls** | Has students, who cannot book a call |
 
 The public forms have limits, to stop spam:
 

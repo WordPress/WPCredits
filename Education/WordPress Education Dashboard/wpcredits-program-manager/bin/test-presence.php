@@ -588,7 +588,6 @@ ck( 'with where to say goodbye, its nonce, 30 seconds between two check-ins, and
 
 /** Whether a stylesheet holds a rule, whatever its spaces and line breaks. */
 function has_rule( $sheet, $rule ) { return false !== strpos( (string) preg_replace( '/\s+/', '', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/' . $sheet ) ), (string) preg_replace( '/\s+/', '', $rule ) ); }
-ck( 'under a record\'s name and facts the line and the details keep a block between them, and the details keep theirs while the box is empty', array( has_rule( 'dashboard-frame.css', '.wpcpm-frame .wpcpm-ui-item__facts + .wpcpm-presence:not( :empty ), .wpcpm-frame .wpcpm-ui-item__facts + .wpcpm-presence + .wpcpm-ui-table { margin-top: var( --wpcpm-f-block ); }' ) ), array( true ) );
 ck( 'the empty box takes no room among a page\'s blocks, and is not hidden from a screen reader either', array( has_rule( 'dashboard-frame.css', '.wpcpm-frame .wpcpm-presence:empty { position: absolute; }' ), has_rule( 'dashboard-frame.css', '.wpcpm-presence:empty { display: none' ) ), array( true, false ) );
 ck( 'and what follows it on the Institution Dashboard keeps the head\'s distance, in both widths', array( has_rule( 'institution.css', '.wpcpm-frame .wpcpm-institution > .wpcpm-head + *, .wpcpm-frame .wpcpm-institution > .wpcpm-presence + *,' ), has_rule( 'institution.css', '@media ( max-width: 782px ) { .wpcpm-frame .wpcpm-institution > .wpcpm-head + *, .wpcpm-frame .wpcpm-institution > .wpcpm-presence + *,' ) ), array( true, true ) );
 

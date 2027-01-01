@@ -10,16 +10,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A mentor's card, opened from the Mentors view (`?wpcpm_view=mentors&wpcpm_mentor=<key>`): the item header, the record's
+ * A mentor's card, opened from the Mentors view (`?wpcpm_view=mentors&wpcpm_mentor=<key>`): whose page it is, the record's
  * details in a key and value table, and the folds Students and History, read from the site's record in both modes; in
  * site mode, also the fold "Change the details", where an Administrator changes the mentor's country, languages,
  * expertise, hours and sponsorship on the record.
  *
- * **What it draws, in order:** the head (the Mentors view's, with the title "Mentors" and the one line that says the mentor
- * is not on the record when none is found); the frame's messages; with the setting off, the muted line that says the record
- * is read only; then the item: the last save's outcome line, its header (the name linked to the WordPress.org profile, the
- * key, the state's tag, then "Held by no account" for a record no account holds, the country, the languages and the
- * start), the table, in site mode the fold "Change the details" (in its place, for a record erased at the mentor's request,
+ * **What it draws, in order:** the head (`WPCPM_UI::record_head()`: the way back to All mentors with what the reader had
+ * chosen there, the mentor's name as the page's heading, the state's tag, then "Held by no account" for a record no
+ * account holds, the country, the languages and the start; titled "Mentors", with the one line that says the mentor is not
+ * on the record, when none is found); who else has the page open; the frame's messages; the last save's outcome line; with
+ * the setting off, the muted line that says the record is read only; then the item: the table, which ends with the key, in
+ * site mode the fold "Change the details" (in its place, for a record erased at the mentor's request,
  * one muted line) and under it the Decide area (none for an erased record), then the folds Students, in site mode Notes,
  * and History, each closed.
  *
@@ -72,6 +73,9 @@ final class WPCPM_Mentor_Card {
 
 	/** The mentor's card, by the mentor's key. */
 	private const ARG_MENTOR = 'wpcpm_mentor';
+
+	/** The start of every argument of the list All mentors, by which its choices are carried along. */
+	private const LIST_PREFIX = 'wpcpm_mentors';
 
 	/** The item's id, which the address of the card ends with. */
 	private const ANCHOR = 'wpcpm-mentor-record';
@@ -554,13 +558,8 @@ final class WPCPM_Mentor_Card {
 			)
 		);
 
-		$url = WPCPM_Administrators_Dashboard::view_url( self::VIEW_MENTORS );
-
-		if ( WPCPM_People_Keys::is_mentor_key( $key ) ) {
-			$url = add_query_arg( self::ARG_MENTOR, $key, $url ) . '#' . self::ANCHOR;
-		}
-
-		wp_safe_redirect( $url );
+		// To the page's top, which says whose page it is, with the outcome right under the head.
+		wp_safe_redirect( self::url( WPCPM_People_Keys::is_mentor_key( $key ) ? $key : '', WPCPM_List_State::pressed_on() ) );
 		exit;
 	}
 
@@ -1042,10 +1041,21 @@ final class WPCPM_Mentor_Card {
 		$key   = is_scalar( $key ) ? trim( (string) $key ) : '';
 		$found = self::find( $key );
 
-		self::render_head( (string) $frame['page_name'], null === $found );
+		echo self::head( (string) $frame['page_name'], $key, $found ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::record_head().
+
+		if ( null !== $found ) {
+			echo WPCPM_Presence::line( 'mentor', $key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
+		}
 
 		if ( is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
+		}
+
+		// The last save's outcome, once, under the head that says whose page it is, as a student's page tells it.
+		$flash = null !== $found ? self::outcome( $key ) : null;
+
+		if ( null !== $flash ) {
+			echo WPCPM_Dashboard_Card::message( $flash['tone'], $flash['text'], 'wpcpm-mentor-record__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the card's message.
 		}
 
 		WPCPM_Mentor_Invites::messages( '' );
@@ -1061,17 +1071,7 @@ final class WPCPM_Mentor_Card {
 		$students = self::students( $key );
 
 		echo WPCPM_UI::item_open( 'wpcpm-mentor-record', self::ANCHOR ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-
-		// The last save's outcome, once, as the item's first child.
-		$flash = self::outcome( $key );
-
-		if ( null !== $flash ) {
-			echo WPCPM_Dashboard_Card::message( $flash['tone'], $flash['text'], 'wpcpm-mentor-record__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the card's message.
-		}
-
-		echo self::header( $key, $found ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
-		echo WPCPM_Presence::line( 'mentor', $key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Presence::line().
-		echo self::details( $found ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo self::details( $key, $found ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		if ( WPCPM_People::on_site() ) {
 			$taken  = self::taken( $found );
@@ -1272,39 +1272,49 @@ final class WPCPM_Mentor_Card {
 	 */
 
 	/**
-	 * The head: the page's name, the view's title and, when no mentor was found, the line that says so.
+	 * The address of a mentor's page with what the reader had chosen in the list, which its way back brings again.
 	 *
-	 * @param string $page_name The page's H1, escaped, or ''.
-	 * @param bool   $missing   Whether no mentor was found.
+	 * @param string     $key  The mentor's key; '' for the list itself.
+	 * @param array|null $from The arguments of the page it is opened from; null reads this page's own.
+	 * @return string Not escaped.
 	 */
-	private static function render_head( string $page_name, bool $missing ): void {
-		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
-		printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Mentors', 'wpcredits-program-manager' ) );
-
-		if ( $missing ) {
-			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html__( 'This mentor is not on the site\'s record.', 'wpcredits-program-manager' ) );
-		}
-
-		echo '</div></header>';
+	private static function url( string $key, ?array $from = null ): string {
+		return WPCPM_List_State::address( (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW_MENTORS ), array( self::ARG_MENTOR => $key ) + WPCPM_List_State::carried( self::LIST_PREFIX, $from ) );
 	}
 
 	/**
-	 * The item's header: the name, linked to the WordPress.org profile when the record names one, the key, the state's tag
-	 * and the facts.
+	 * The page's head: the way back to the list, the mentor's name, the state's tag and the facts; or, when no mentor was
+	 * found, the line that says so.
 	 *
-	 * @param string $key    The key.
-	 * @param array  $record The mentor record.
+	 * @param string     $page_name The page's H1, escaped, or ''.
+	 * @param string     $key       The key.
+	 * @param array|null $record    The mentor record; null when none was found.
 	 * @return string Escaped markup.
 	 */
-	private static function header( string $key, array $record ): string {
-		$name     = is_scalar( $record['name'] ) ? trim( (string) $record['name'] ) : '';
-		$username = WPCPM_Mentors_Sync::wporg_username( $record['profile'] );
-		$active   = WPCPM_Mentor_Records::ACTIVE === (string) $record['state'];
-		$place    = self::country( $record );
-		$spoken   = self::listed( $record['languages'] );
-		$since    = is_numeric( $record['since'] ) ? (int) $record['since'] : 0;
-		$facts    = array();
+	private static function head( string $page_name, string $key, ?array $record ): string {
+		$head = array(
+			'page_name' => $page_name,
+			'back'      => array(
+				'label' => __( 'All mentors', 'wpcredits-program-manager' ),
+				'href'  => self::url( '' ),
+			),
+		);
+
+		if ( null === $record ) {
+			return WPCPM_UI::record_head(
+				$head + array(
+					'name' => __( 'Mentors', 'wpcredits-program-manager' ),
+					'lede' => __( 'This mentor is not on the site\'s record.', 'wpcredits-program-manager' ),
+				)
+			);
+		}
+
+		$name   = is_scalar( $record['name'] ) ? trim( (string) $record['name'] ) : '';
+		$active = WPCPM_Mentor_Records::ACTIVE === (string) $record['state'];
+		$place  = self::country( $record );
+		$spoken = self::listed( $record['languages'] );
+		$since  = is_numeric( $record['since'] ) ? (int) $record['since'] : 0;
+		$facts  = array();
 
 		// A record no account holds is never hidden, and says so first.
 		if ( (int) $record['user_id'] <= 0 || ! get_userdata( (int) $record['user_id'] ) ) {
@@ -1327,13 +1337,10 @@ final class WPCPM_Mentor_Card {
 			);
 		}
 
-		return WPCPM_UI::item_header(
-			array(
-				'level' => 'h2',
+		return WPCPM_UI::record_head(
+			$head + array(
 				'id'    => 'wpcpm-mentor-record-title',
 				'name'  => '' !== $name ? $name : $key,
-				'href'  => '' !== $username ? 'https://profiles.wordpress.org/' . rawurlencode( $username ) . '/' : '',
-				'ref'   => $key,
 				'tag'   => $active
 					? array(
 						'words' => __( 'Active', 'wpcredits-program-manager' ),
@@ -1348,10 +1355,11 @@ final class WPCPM_Mentor_Card {
 	/**
 	 * The record's details as a key and value table: a label and a value a row, a value that is empty in words, muted.
 	 *
-	 * @param array $record The mentor record.
+	 * @param string $key    The key.
+	 * @param array  $record The mentor record.
 	 * @return string Escaped markup.
 	 */
-	private static function details( array $record ): string {
+	private static function details( string $key, array $record ): string {
 		$label = array(
 			'key'    => 'label',
 			'label'  => '',
@@ -1370,6 +1378,7 @@ final class WPCPM_Mentor_Card {
 		);
 		$rows  = array(
 			array_merge( array( __( 'Email address', 'wpcredits-program-manager' ), $token ), self::mail_line( $record ) ),
+			array_merge( array( __( 'WordPress.org profile', 'wpcredits-program-manager' ), $text ), self::profile( $record ) ),
 			array( __( 'Country', 'wpcredits-program-manager' ), $text, self::country( $record ) ),
 			array( __( 'Languages', 'wpcredits-program-manager' ), $text, self::listed( $record['languages'] ) ),
 			array( __( 'Expertise', 'wpcredits-program-manager' ), $text, self::listed( $record['expertise'] ) ),
@@ -1403,7 +1412,23 @@ final class WPCPM_Mentor_Card {
 			$out .= WPCPM_UI::row_close();
 		}
 
+		// Last, for whoever needs it: an export, a command or a message that names the record by it.
+		$out .= WPCPM_UI::row_open() . WPCPM_UI::cell( $label, esc_html__( 'Mentor key', 'wpcredits-program-manager' ) );
+		$out .= WPCPM_UI::cell( $text, WPCPM_UI::reference( $key ) ) . WPCPM_UI::row_close();
+
 		return $out . WPCPM_UI::table_close();
+	}
+
+	/**
+	 * The mentor's WordPress.org profile, when the record names one.
+	 *
+	 * @param array $record The mentor record.
+	 * @return array{0: string, 1: null, 2: string} The username, '' for none; nothing of its own for an empty row; the escaped link.
+	 */
+	private static function profile( array $record ): array {
+		$username = (string) WPCPM_Mentors_Sync::wporg_username( $record['profile'] );
+
+		return array( $username, null, '<a href="' . esc_url( 'https://profiles.wordpress.org/' . rawurlencode( $username ) . '/' ) . '">' . WPCPM_UI::breakable( $username ) . '</a>' );
 	}
 
 	/**
@@ -1536,7 +1561,7 @@ final class WPCPM_Mentor_Card {
 		);
 		$out .= self::tick( $id( 'sponsored' ), 'sponsored', __( 'Sponsored', 'wpcredits-program-manager' ), $tick( 'sponsored', 'Yes' === self::sponsorship( $record, 'sponsored' ) ) );
 		$out .= self::sponsor_field( $id( 'sponsor' ), $record, $text( 'sponsor', self::sponsor_value( $record ) ), $say( 'sponsor' ) );
-		$out .= self::tick( $id( 'sponsor-list' ), 'sponsor_list', __( 'List me as looking for a sponsor', 'wpcredits-program-manager' ), $tick( 'sponsor_list', 'Yes' === self::sponsorship( $record, 'sponsor_list' ) ) );
+		$out .= self::tick( $id( 'sponsor-list' ), 'sponsor_list', __( 'List this mentor as looking for a sponsor', 'wpcredits-program-manager' ), $tick( 'sponsor_list', 'Yes' === self::sponsorship( $record, 'sponsor_list' ) ) );
 		$out .= WPCPM_UI::actions(
 			array(
 				WPCPM_UI::button(
@@ -1833,7 +1858,7 @@ final class WPCPM_Mentor_Card {
 			);
 		}
 
-		$invite = WPCPM_Mentor_Invites::decision( (int) $record['user_id'], add_query_arg( self::ARG_MENTOR, $key, WPCPM_Administrators_Dashboard::view_url( self::VIEW_MENTORS ) ), (string) $record['state'] );
+		$invite = WPCPM_Mentor_Invites::decision( (int) $record['user_id'], self::url( $key ), (string) $record['state'] );
 
 		$says = 'inactive' === $decision['key']
 			? __( 'Make inactive asks you to confirm first. The mentor\'s current students keep them as their mentor until you change it on each enrollment.', 'wpcredits-program-manager' )
@@ -2141,13 +2166,13 @@ final class WPCPM_Mentor_Card {
 	}
 
 	/**
-	 * What one history row says: the sentence the writer stored, then the note an Administrator gave when the row holds one.
+	 * What one history row says: its sentence, then the note an Administrator gave when the row holds one.
 	 *
 	 * @param array $entry One row of `WPCPM_Institution_Audit::entries_for_mentor_rec()`.
 	 * @return string Plain text, never empty.
 	 */
 	private static function sentence( array $entry ): string {
-		$message = isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? trim( WPCPM_Enrollments::old_records_words( (string) $entry['message'] ) ) : '';
+		$message = WPCPM_Mentor_Records::history_sentence( $entry );
 		$data    = isset( $entry['data'] ) && is_array( $entry['data'] ) ? $entry['data'] : array();
 		$note    = isset( $data['note'] ) && is_scalar( $data['note'] ) ? trim( (string) $data['note'] ) : '';
 

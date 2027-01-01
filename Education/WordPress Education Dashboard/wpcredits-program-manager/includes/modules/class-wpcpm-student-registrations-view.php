@@ -37,6 +37,9 @@ final class WPCPM_Student_Registrations_View {
 	/** Words to find in the name or the address. */
 	const ARG_FIND = 'wpcpm_registrations_find';
 
+	/** The first day a form was sent on, as `Y-m-d`. */
+	const ARG_FROM = 'wpcpm_registrations_from';
+
 	/** The one registration shown, by its ID. */
 	const ARG_ONE = 'wpcpm_registrations_one';
 
@@ -137,39 +140,52 @@ final class WPCPM_Student_Registrations_View {
 	 * @param bool  $gone  Whether the address asks for a registration the site does not hold.
 	 */
 	private static function render_all( array $frame, bool $gone ): void {
-		$show  = self::show();
-		$find  = self::asked( self::ARG_FIND );
-		$state = self::list_state( get_current_user_id() );
-		$rows  = self::ordered( self::picked( $show, $find ), $state );
-		$page  = WPCPM_List_State::slice( $rows, $state );
-		$link  = static function ( array $list_args ) use ( $show, $find ): string {
-			return self::address( $show, $find, $list_args );
+		$show   = self::show();
+		$find   = self::asked( self::ARG_FIND );
+		$from   = self::from();
+		$state  = self::list_state( get_current_user_id() );
+		$rows   = self::ordered( self::picked( $show, $find, $from ), $state );
+		$page   = WPCPM_List_State::slice( $rows, $state );
+		$link   = static function ( array $list_args ) use ( $show, $find, $from ): string {
+			return self::address( $show, $find, $from, $list_args );
 		};
-		$first = self::address( $show, '', WPCPM_List_State::args( $state, array( 'page' => 1 ) ) );
-		$field = array(
-			'key'   => 'find',
-			'id'    => 'wpcpm-registrations-find',
-			'name'  => self::ARG_FIND,
-			'label' => __( 'Find by name or email address', 'wpcredits-program-manager' ),
-			'type'  => 'search',
-			'value' => $find,
+		$first  = WPCPM_List_State::args( $state, array( 'page' => 1 ) );
+		$fields = array(
+			array(
+				'key'   => 'find',
+				'id'    => 'wpcpm-registrations-find',
+				'name'  => self::ARG_FIND,
+				'label' => __( 'Find by name or email address', 'wpcredits-program-manager' ),
+				'type'  => 'search',
+				'value' => $find,
+			),
+			array(
+				'key'   => 'from',
+				'id'    => 'wpcpm-registrations-from',
+				'name'  => self::ARG_FROM,
+				'label' => __( 'Sent on or after', 'wpcredits-program-manager' ),
+				'type'  => 'date',
+				'value' => $from,
+				'words' => WPCPM_Dates::day( $from ),
+			),
 		);
 
 		self::render_head( (string) $frame['page_name'], esc_html__( 'Registrations', 'wpcredits-program-manager' ), esc_html( self::needs_words() ) . ' ' . WPCPM_Settings_View::link( 'public-forms', __( 'Open or close the registration form', 'wpcredits-program-manager' ) ) );
 		self::render_said( $frame, $gone );
-		self::render_bar( $show, $find, $field, $state );
-		$without = static function () use ( $first ): string {
-			return $first;
+		self::render_bar( $show, $find, $from, $fields, $state );
+		$without = static function ( string $key ) use ( $show, $find, $from, $first ): string {
+			return 'find' === $key ? self::address( $show, '', $from, $first ) : self::address( $show, $find, '', $first );
 		};
 
-		echo WPCPM_UI::chosen( array( $field ), $without, $first ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
-		self::render_elsewhere( $show, $find );
+		echo WPCPM_UI::chosen( $fields, $without, self::address( $show, '', '', $first ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::chosen().
 
 		if ( array() === $rows ) {
-			echo WPCPM_UI::list_empty( '' === $find ? self::nothing( $show ) : __( 'No registration matches.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( '' === $find . $from ? self::nothing( $show ) : __( 'No registration matches.', 'wpcredits-program-manager' ), $fields, self::tabs()[ $show ], self::wider( $show, $find, $from ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
+
+		self::render_elsewhere( $show, $find, $from );
 
 		echo WPCPM_UI::list_head( self::count_words( $rows ), '', self::purpose( $show ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_head().
 		self::render_list( $page['rows'], $state, $page, $link );
@@ -386,6 +402,17 @@ final class WPCPM_Student_Registrations_View {
 	}
 
 	/**
+	 * The first day asked for.
+	 *
+	 * @return string `Y-m-d`; '' for none, or for a value that is no day.
+	 */
+	private static function from(): string {
+		$asked = self::asked( self::ARG_FROM );
+
+		return 10 === strlen( $asked ) && '' !== WPCPM_Dates::day( $asked ) ? $asked : '';
+	}
+
+	/**
 	 * What the list sorts by, each with its heading and what it holds.
 	 *
 	 * @return array[] A sort's key => the column's name, then 'text' or 'date'.
@@ -409,39 +436,47 @@ final class WPCPM_Student_Registrations_View {
 	}
 
 	/**
-	 * The address of the list with a reader's choices: the set (left out when it is the first), the search, then the
-	 * sort, the page and the rows.
+	 * The address of the list with a reader's choices: the set (left out when it is the first), the search, the first
+	 * day, then the sort, the page and the rows.
 	 *
 	 * @param string $show      The set shown.
 	 * @param string $find      Words to find.
+	 * @param string $from      `from()`.
 	 * @param array  $list_args `WPCPM_List_State::args()`.
 	 * @return string Not escaped.
 	 */
-	private static function address( string $show, string $find, array $list_args = array() ): string {
+	private static function address( string $show, string $find, string $from, array $list_args = array() ): string {
 		return WPCPM_List_State::address(
 			(string) WPCPM_Administrators_Dashboard::view_url( self::VIEW ),
 			array(
 				self::ARG_SHOW => self::ALL === $show ? '' : $show,
 				self::ARG_FIND => $find,
+				self::ARG_FROM => $from,
 			) + $list_args
 		);
 	}
 
 	/**
-	 * A set's registrations that match the search.
+	 * A set's registrations that match the search and were sent on a day or after it, on the site's clock, as the list
+	 * shows the day.
 	 *
 	 * @param string $show The set.
 	 * @param string $find Words to find in the name or the address, '' for every one.
+	 * @param string $from `from()`, '' for any day.
 	 * @return array[] Rows of `read()`.
 	 */
-	private static function picked( string $show, string $find ): array {
+	private static function picked( string $show, string $find, string $from = '' ): array {
 		$words = self::fold( $find );
 
 		return array_values(
 			array_filter(
 				self::read(),
-				static function ( array $row ) use ( $show, $words ): bool {
+				static function ( array $row ) use ( $show, $words, $from ): bool {
 					$in = self::ALL === $show ? self::SPAM !== $row['set'] : $show === $row['set'];
+
+					if ( '' !== $from && ( $row['at'] < 1 || wp_date( 'Y-m-d', $row['at'] ) < $from ) ) {
+						return false;
+					}
 
 					return $in && ( '' === $words || false !== strpos( self::fold( $row['name'] . ' ' . $row['email'] ), $words ) );
 				}
@@ -684,28 +719,38 @@ final class WPCPM_Student_Registrations_View {
 	}
 
 	/**
-	 * The filter and, under it, the search, in one GET form with one button.
+	 * The filter's tabs, in their order, each with its name.
 	 *
-	 * @param string $show  The set shown.
-	 * @param string $find  Words to find.
-	 * @param array  $field The search.
-	 * @param array  $state `list_state()`.
+	 * @return string[]
 	 */
-	private static function render_bar( string $show, string $find, array $field, array $state ): void {
-		$items = array();
-
-		foreach ( array(
+	private static function tabs(): array {
+		return array(
 			self::ALL         => __( 'All', 'wpcredits-program-manager' ),
 			self::NEEDS       => __( 'Needs you', 'wpcredits-program-manager' ),
 			self::WAITING     => __( 'Waiting', 'wpcredits-program-manager' ),
 			self::UNCONFIRMED => __( 'Not confirmed', 'wpcredits-program-manager' ),
 			self::SPAM        => __( 'Spam', 'wpcredits-program-manager' ),
-		) as $key => $label ) {
+		);
+	}
+
+	/**
+	 * The filter and, under it, the search and the first day, in one GET form with one button.
+	 *
+	 * @param string  $show   The set shown.
+	 * @param string  $find   Words to find.
+	 * @param string  $from   `from()`.
+	 * @param array[] $fields The two fields, as `WPCPM_UI::narrow()` takes them.
+	 * @param array   $state  `list_state()`.
+	 */
+	private static function render_bar( string $show, string $find, string $from, array $fields, array $state ): void {
+		$items = array();
+
+		foreach ( self::tabs() as $key => $label ) {
 			$items[] = array(
 				'key'     => $key,
 				'label'   => $label,
 				'count'   => self::real( self::picked( $key, '' ) ),
-				'href'    => self::address( $key, $find, WPCPM_List_State::args( $state, array( 'page' => 1 ) ) ),
+				'href'    => self::address( $key, $find, $from, WPCPM_List_State::args( $state, array( 'page' => 1 ) ) ),
 				'current' => $show === $key,
 			);
 		}
@@ -727,7 +772,27 @@ final class WPCPM_Student_Registrations_View {
 			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SHOW ), esc_attr( $show ) );
 		}
 
-		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>' . WPCPM_UI::narrow( array( $field ), $sort_by ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo '<div class="wpcpm-ui-bar">' . WPCPM_UI::filter( array( 'items' => $items ) ) . '</div>' . WPCPM_UI::narrow( $fields, $sort_by ) . '</form>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+	}
+
+	/**
+	 * Where a search that finds nothing here finds something: under All, else under Spam, which All leaves out.
+	 *
+	 * @param string $show The set shown.
+	 * @param string $find Words to find.
+	 * @param string $from `from()`.
+	 * @return array `WPCPM_UI::wider()`; empty when there is nothing wider to name.
+	 */
+	private static function wider( string $show, string $find, string $from ): array {
+		foreach ( array_diff( array( self::ALL, self::SPAM ), array( $show ) ) as $set ) {
+			$count = count( self::picked( $set, $find, $from ) );
+
+			if ( $count > 0 ) {
+				return WPCPM_UI::wider( $count, self::tabs()[ $set ], self::address( $set, $find, $from ) );
+			}
+		}
+
+		return self::ALL === $show ? array() : WPCPM_UI::wider( 0, self::tabs()[ self::ALL ], '' );
 	}
 
 	/**
@@ -736,17 +801,18 @@ final class WPCPM_Student_Registrations_View {
 	 *
 	 * @param string $show The set shown.
 	 * @param string $find Words to find.
+	 * @param string $from `from()`, which the search keeps to.
 	 */
-	private static function render_elsewhere( string $show, string $find ): void {
+	private static function render_elsewhere( string $show, string $find, string $from ): void {
 		if ( '' === $find ) {
 			return;
 		}
 
-		$here = count( self::picked( $show, $find ) );
+		$here = count( self::picked( $show, $find, $from ) );
 		$more = array(
 			// All holds the set shown too, unless that is All itself or Spam.
-			self::ALL  => self::ALL === $show ? 0 : count( self::picked( self::ALL, $find ) ) - ( self::SPAM === $show ? 0 : $here ),
-			self::SPAM => self::SPAM === $show ? 0 : count( self::picked( self::SPAM, $find ) ),
+			self::ALL  => self::ALL === $show ? 0 : count( self::picked( self::ALL, $find, $from ) ) - ( self::SPAM === $show ? 0 : $here ),
+			self::SPAM => self::SPAM === $show ? 0 : count( self::picked( self::SPAM, $find, $from ) ),
 		);
 
 		foreach ( array_filter( $more ) as $set => $count ) {
@@ -756,7 +822,7 @@ final class WPCPM_Student_Registrations_View {
 				/* translators: %s: how many more registrations match a search. "Spam" is a set's name on the same page. */
 				: _n( '%s more matches under Spam', '%s more match under Spam', $count, 'wpcredits-program-manager' );
 
-			echo WPCPM_UI::intro( '', '', '', '<a href="' . esc_url( self::address( $set, $find ) ) . '">' . esc_html( sprintf( $words, number_format_i18n( $count ) ) ) . '</a>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
+			echo WPCPM_UI::intro( '', '', '', '<a href="' . esc_url( self::address( $set, $find, $from ) ) . '">' . esc_html( sprintf( $words, number_format_i18n( $count ) ) ) . '</a>' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here.
 		}
 	}
 
@@ -817,7 +883,7 @@ final class WPCPM_Student_Registrations_View {
 				'student'     => '<a href="' . esc_url( $own ) . '">' . WPCPM_UI::breakable( self::name( $row ) ) . '</a>' . ( '' !== $row['email'] ? WPCPM_UI::cell_sub( '', WPCPM_UI::breakable( $row['email'] ) ) : '' ),
 				'institution' => '' !== $row['school'] ? WPCPM_UI::breakable( $row['school'] ) . WPCPM_Test_Institutions::mark( $row['institution'], WPCPM_Test_Institutions::MARK_DASHBOARD ) : null,
 				'sent'        => '' !== $sent ? WPCPM_UI::whole( $sent ) : null,
-				'what'        => self::what( $row, $student ),
+				'what'        => self::what( $row, $student, $chosen ),
 				'action'      => self::action( $row, $student, $chosen ),
 			);
 
@@ -846,21 +912,36 @@ final class WPCPM_Student_Registrations_View {
 		return array(
 			self::ARG_SHOW => self::ALL === $show ? '' : $show,
 			self::ARG_FIND => self::asked( self::ARG_FIND ),
+			self::ARG_FROM => self::from(),
 		) + WPCPM_List_State::args( $state );
 	}
 
 	/**
-	 * What happened, as a cell: the tag, the sentence, and the email that did not go.
+	 * What happened, as a cell: the tag, the sentence, and the email that did not go. One filed under an earlier
+	 * registration leads to that one, while the site keeps it.
 	 *
 	 * @param array      $row     A row of `read()`.
 	 * @param array|null $student `student_of()`.
+	 * @param array      $chosen  `chosen()`, which the earlier registration's page leads back to.
 	 * @return string Escaped markup.
 	 */
-	public static function what( array $row, ?array $student = null ): string {
+	public static function what( array $row, ?array $student = null, array $chosen = array() ): string {
 		list( $words, $tone, $sentence ) = self::got_to( $row, $student );
 		$unsent                          = self::unsent_words( $row );
+		$first                           = WPCPM_Student_Registrations_Tab::first_of( $row['post'] );
+		$line                            = esc_html( $sentence );
 
-		return WPCPM_UI::tag( $words, $tone ) . ( '' !== $sentence ? WPCPM_UI::cell_sub( $sentence ) : '' ) . ( '' !== $unsent ? WPCPM_UI::cell_sub( $unsent ) : '' );
+		if ( null !== $first ) {
+			$link = '<a href="' . esc_url( WPCPM_List_State::address( self::one_url( (int) $first->ID ), $chosen ) ) . '">' . esc_html__( 'Earlier registration', 'wpcredits-program-manager' ) . '</a>';
+			$line = null === $student ? $link : sprintf(
+				/* translators: 1: where the student is in the program now, as "Now: Enrolled", 2: a link, "Earlier registration". */
+				esc_html__( '%1$s. %2$s', 'wpcredits-program-manager' ),
+				$line,
+				$link
+			);
+		}
+
+		return WPCPM_UI::tag( $words, $tone ) . ( '' !== $line ? WPCPM_UI::cell_sub( '', $line ) : '' ) . ( '' !== $unsent ? WPCPM_UI::cell_sub( $unsent ) : '' );
 	}
 
 	/**
@@ -1049,7 +1130,7 @@ final class WPCPM_Student_Registrations_View {
 
 		$screen = array(
 			'label'   => $label,
-			'href'    => self::address( self::NEEDS, '' ),
+			'href'    => self::address( self::NEEDS, '', '' ),
 			/* translators: %s: the card's title. */
 			'context' => sprintf( __( 'for the %s card', 'wpcredits-program-manager' ), $title ),
 		);
@@ -1183,7 +1264,7 @@ final class WPCPM_Student_Registrations_View {
 		self::render_said( $frame );
 
 		echo WPCPM_UI::item_open( 'wpcpm-registration' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::item_open().
-		self::render_facts( self::facts( $row, $student ), __( 'What happened', 'wpcredits-program-manager' ) );
+		self::render_facts( self::facts( $row, $student, $chosen ), __( 'What happened', 'wpcredits-program-manager' ) );
 
 		if ( null !== $student ) {
 			echo WPCPM_UI::actions( array( self::student_button( $row, $student, 'secondary' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
@@ -1218,12 +1299,13 @@ final class WPCPM_Student_Registrations_View {
 	 *
 	 * @param array      $row     A row of `read()`.
 	 * @param array|null $student `student_of()`.
+	 * @param array      $chosen  `chosen()`.
 	 * @return array[] Each a label, its value as escaped markup, and the words for none.
 	 */
-	private static function facts( array $row, ?array $student ): array {
+	private static function facts( array $row, ?array $student, array $chosen ): array {
 		$outcome = WPCPM_Student_Registration::outcome_of( $row['post'] );
 		$none    = __( 'Not recorded', 'wpcredits-program-manager' );
-		$facts   = array( array( __( 'What happened', 'wpcredits-program-manager' ), self::what( $row, $student ), $none ) );
+		$facts   = array( array( __( 'What happened', 'wpcredits-program-manager' ), self::what( $row, $student, $chosen ), $none ) );
 
 		if ( (int) $outcome['tries'] > 0 && in_array( $row['set'], array( self::WAITING, self::NEEDS ), true ) ) {
 			$tried = sprintf(

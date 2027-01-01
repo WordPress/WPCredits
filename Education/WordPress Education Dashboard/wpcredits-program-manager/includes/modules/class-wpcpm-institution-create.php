@@ -428,6 +428,8 @@ final class WPCPM_Institution_Create {
 			$rows = self::begin_rows( $rows );
 			self::save_rows( $batch_id, $rows );
 			update_post_meta( $batch_id, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_CREATING );
+			// From here the list cannot be corrected, so what was typed for it goes.
+			WPCPM_Institution_Import::forget_typed( $batch_id );
 			// The rows the preview's check held, counted once for the account that confirmed, under the lock and at the
 			// one moment a batch stops being staged, so a press refused or repeated counts nothing twice.
 			self::claim_held_rows( $batch_id, self::held_count( $rows ) );

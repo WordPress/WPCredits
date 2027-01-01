@@ -97,6 +97,20 @@
 	container-type: inline-size;
 }
 
+/* On a phone the way in the line under an offer's numbers or its claims takes a finger: one line high, 44px in all. */
+@container wpcpm-main ( max-width: 479.98px ) {
+	.wpcpm-sponsor-offer > .wpcpm-ui-intro > a {
+		display: inline-block;
+		position: relative;
+	}
+
+	.wpcpm-sponsor-offer > .wpcpm-ui-intro > a::after {
+		content: "";
+		inset: -12px 0;
+		position: absolute;
+	}
+}
+
 .wpcpm-programs__tiles {
 	display: grid;
 	gap: 12px;
@@ -641,4 +655,23 @@
 
 .wpcpm-frame .wpcpm-sponsor-part > .wpcpm-notices {
 	margin-top: 16px;
+}
+
+/* ==========================================================================
+   Students gone quiet, while its table stacks (under 936px).
+   ========================================================================== */
+
+/* What was last seen and when stays on one line in the table. Beside three other facts in a narrow row it has less room
+   than its words, so there it goes on to a second line. */
+@container wpcpm-main ( max-width: 935.98px ) {
+	.wpcpm-administrator--students-quiet .wpcpm-ui-table .wpcpm-ui-whole {
+		white-space: normal;
+	}
+}
+
+/* "Talked with the program" is the longest of them: beside long names it has no room in the narrowest table either. */
+@container wpcpm-main ( max-width: 959.98px ) {
+	.wpcpm-administrator--students-quiet .wpcpm-quiet-seen--long .wpcpm-ui-whole {
+		white-space: normal;
+	}
 }

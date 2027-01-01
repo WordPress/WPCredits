@@ -705,10 +705,15 @@ $t17_wide_t  = $t17_map( $t17_cq, true );
 // 25 Dec 2026: the one query from 480px with no upper bound is the table with a joining cell's, counted apart (its
 // rules are checked with the cascade's, further down). 30 Dec 2026: so is the one under 480px, a phone's row (at the end).
 ck( 'design 2.7: one container query, on the frame\'s main area by its name, below 880px (spelled as every other container query in the plugin), holding only rules of the wide table; and one below 936px for a wide table that needs that much (Task 18d)', array(
-	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 479.98px ) {' ),
+	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 936px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 479.98px ) {' ),
 	1 === preg_match( '/\.wpcpm-frame__main\s*\{[^}]*container:\s*wpcpm-main\s*\/\s*inline-size/', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $t17_cq ), static function ( $sel ) { return 0 !== strpos( $sel, '.wpcpm-ui-table--wide' ); } ) ),
 ), array( 1, true, array() ) );
+// 1 Jan 2027: the one from 936px is the line under a value that stays one line while the widest tables are tables.
+ck( 'a cell\'s second line that stays one line asks for 200px whatever it holds, ends in an ellipsis, and only from 936px, where the widest tables are tables; under it, it wraps as any other', array(
+	1 === preg_match( '/@container wpcpm-main \( min-width: 936px \) \{\s*\.wpcpm-ui-cell__sub--one \{\s*contain: inline-size;\s*contain-intrinsic-inline-size: 200px;\s*overflow: hidden;\s*text-overflow: ellipsis;\s*white-space: nowrap;\s*\}\s*\}/', $raw ),
+	substr_count( $raw, '.wpcpm-ui-cell__sub--one' ),
+), array( true, 1 ) );
 ck( 'design 2.7: the wide table\'s stacked rules are the phone\'s, selector for selector and declaration for declaration (thead hidden, a block per row, the row header first, each value under its label, numbers and the action from the left)', array(
 	array_keys( $t17_wide_t ),
 	$t17_wide_t === $t17_phone_t,
@@ -1387,6 +1392,14 @@ $t18f_bw = array();
 foreach ( array( '.wpcpm-ui-fold', '.wpcpm-ui-list', '.wpcpm-ui-table', '.wpcpm-ui-intro', '.wpcpm-ui-decide' ) as $t18f_sel ) {
 	$t18f_bw[ $t18f_sel ] = $has( $t18f_sel, 'overflow-wrap: break-word' );
 }
+ck( 'an empty list\'s line breaks a long word searched for, and on a phone its link is a line 44px high that gives back the room under it', array(
+	$has( '.wpcpm-ui-list__empty', 'overflow-wrap: break-word' ),
+	1 === preg_match( '/@container wpcpm-main \( max-width: 479\.98px \) \{\s*\.wpcpm-ui-list__empty a \{\s*align-items: center;\s*display: flex;\s*margin-bottom: -12px;\s*min-height: 44px;\s*width: fit-content;\s*\}\s*\}/', $raw ),
+), array( true, true ) );
+ck( 'a link in the words after a state is 44px high to a finger on a phone', array(
+	1 === preg_match( '/\.wpcpm-status \+ \.wpcpm-ui-cell__sub > a \{\s*display: inline-block;\s*position: relative;\s*\}/', $raw ),
+	1 === preg_match( '/\.wpcpm-status \+ \.wpcpm-ui-cell__sub > a::after \{\s*content: "";\s*inset: -13px 0;\s*position: absolute;\s*\}/', $raw ),
+), array( true, true ) );
 ck( 'Task 18f: every text part breaks a word only where it would overflow', $t18f_bw, array_fill_keys( array_keys( $t18f_bw ), true ) );
 ck( 'Task 18f: the flex and grid children that hold text may be narrower than a long word; the key and value value breaks anywhere; a phone row\'s tag sits on the name\'s first line', array(
 	$has( '.wpcpm-ui-list__name', 'min-width: 0' ),

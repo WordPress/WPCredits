@@ -849,12 +849,6 @@
 	margin: 0;
 }
 
-/* On a student's and a mentor's page it stands under the record's own name and facts, which say what is open. */
-.wpcpm-frame .wpcpm-ui-item__facts + .wpcpm-presence:not( :empty ),
-.wpcpm-frame .wpcpm-ui-item__facts + .wpcpm-presence + .wpcpm-ui-table {
-	margin-top: var( --wpcpm-f-block );
-}
-
 /* ---------- A card alone on its page (1.123.145, WPCPM_Dashboard_Card::view()) ---------- */
 
 /* No box, no row and no room of a box: the page is the card. What stands in its body keeps every rule of a card's body
@@ -1505,6 +1499,27 @@
 
 	.wpcpm-figure { padding: 16px 0; }
 
+	/* The words of a figure, or of the climb's line, that lead somewhere are pressed with a finger here. */
+	.wpcpm-figure__label > a,
+	.wpcpm-figure__base > a,
+	.wpcpm-climb__line > a {
+		align-items: center;
+		display: inline-flex;
+		min-height: 44px;
+	}
+
+	/* So is the way into a call, on the mentor's Calls and on the student's My mentor, and a tutor's way to their own
+	   students: each stands in a line of words, so its padding makes the 44px and the line keeps its height. */
+	.wpcpm-agenda__meeting,
+	.wpcpm-student-mentor__meeting-text,
+	.wpcpm-institution > .wpcpm-ui-intro > a { padding-block: 14px; }
+
+	/* So are the buttons that save a report or a feedback form, inside a row and under the last one. */
+	.wpcpm-student--report .wpcpm-ui-actions > .wpcpm-btn { min-height: 44px; }
+
+	/* And the rows of buttons of the Institution Dashboard: a checked list has three, each of another weight. */
+	.wpcpm-institution .wpcpm-ui-actions .wpcpm-btn { min-height: 44px; }
+
 	/* Two figures stand side by side here too (1.123.145), so what the page is for starts nearer the top; 16px each side
 	   of the line between them. Figures with a title and lines of their own need the whole line. */
 	.wpcpm-figures--2 { grid-template-columns: repeat( 2, minmax( 0, 1fr ) ); }
@@ -1567,6 +1582,13 @@
 		margin-top: 6px;
 		order: 2;
 	}
+}
+
+/* ---------- The head of one record's page (WPCPM_UI::record_head()) ---------- */
+
+/* A name somebody typed breaks inside a word only where the word would overflow its line. */
+.wpcpm-ui-back + .wpcpm-head__title {
+	overflow-wrap: break-word;
 }
 
 /* ---------- The two Report Cards' head ----------
@@ -2021,6 +2043,10 @@
 	padding: 0;
 }
 
+.wpcpm-frame .wpcpm-agenda .wpcpm-ui-intro + .wpcpm-agenda__list {
+	margin-top: 16px;
+}
+
 .wpcpm-frame .wpcpm-agenda__row {
 	border-top: 1px solid var( --wpcpm-f-line );
 	display: grid;
@@ -2054,6 +2080,17 @@
 	font-size: 15px;
 	font-weight: 600;
 	line-height: 1.5;
+}
+
+/* The way into a call looks as it does on the student's card: the link in the brand, "(opens in a new tab)" muted. */
+.wpcpm-frame .wpcpm-agenda__meeting {
+	color: var( --wpcpm-f-brand );
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.wpcpm-frame .wpcpm-agenda__meeting:hover {
+	color: var( --wpcpm-f-primary-hover );
 }
 
 .wpcpm-frame .wpcpm-agenda__when,

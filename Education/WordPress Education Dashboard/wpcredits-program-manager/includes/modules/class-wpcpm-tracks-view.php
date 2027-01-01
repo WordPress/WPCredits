@@ -481,14 +481,16 @@ final class WPCPM_Tracks_View {
 		);
 		$picked = self::narrowed( $rows, $chosen );
 
-		self::render_fields( $chosen );
+		$fields = self::fields( $chosen );
+
+		self::render_fields( $fields );
 
 		if ( array() === $picked ) {
 			$all = array(
 				'label' => __( 'Show all tracks', 'wpcredits-program-manager' ),
 				'href'  => self::url(),
 			);
-			echo WPCPM_UI::list_empty( __( 'No track matches.', 'wpcredits-program-manager' ), $all ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+			echo WPCPM_UI::none_found( __( 'No track matches.', 'wpcredits-program-manager' ), $fields, '', $all ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::none_found().
 
 			return;
 		}
@@ -543,18 +545,19 @@ final class WPCPM_Tracks_View {
 	}
 
 	/**
-	 * The two fields that narrow the list, side by side and always in view.
+	 * The two fields that narrow the list.
 	 *
 	 * @param array<string, string> $chosen The words and the state, by argument.
+	 * @return array[] As `WPCPM_UI::narrow()` takes them.
 	 */
-	private static function render_fields( array $chosen ): void {
+	private static function fields( array $chosen ): array {
 		$states = array( '' => __( 'All', 'wpcredits-program-manager' ) );
 
 		foreach ( self::STATES as $state ) {
 			$states[ $state ] = WPCPM_Track_Builder_Screen::state_label( $state );
 		}
 
-		$fields = array(
+		return array(
 			array(
 				'id'    => 'wpcpm-tracks-find',
 				'name'  => self::ARG_FIND,
@@ -572,7 +575,14 @@ final class WPCPM_Tracks_View {
 				'value'   => $chosen[ self::ARG_STATE ],
 			),
 		);
+	}
 
+	/**
+	 * The form of the two fields, side by side and always in view.
+	 *
+	 * @param array[] $fields `fields()`.
+	 */
+	private static function render_fields( array $fields ): void {
 		echo '<form method="get" role="search">';
 		echo WPCPM_UI::hidden_fields( self::url(), array( WPCPM_Administrators_Dashboard::VIEW_ARG => self::VIEW ) ) . WPCPM_UI::narrow( $fields ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 		echo '</form>';
