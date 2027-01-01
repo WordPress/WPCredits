@@ -669,10 +669,10 @@ foreach ( array_unique( $m[1] ) as $class ) {
 }
 ck( 'every class the sheet dresses is printed by the theme', $missing, array() );
 
-// The two faces it names are the ones the hub's sheet declares.
-$hub = (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/css/hub.css' );
+// The two faces it names are the ones the typefaces' sheet declares, which the hub's comes after.
+$faces = (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/css/faces.css' );
 foreach ( array( 'EB Garamond', 'Inter' ) as $face ) {
-	ck( $face . ' is declared by the hub\'s sheet', preg_match( '/@font-face\s*\{[^}]*font-family:\s*"?' . preg_quote( $face, '/' ) . '"?\s*;/', $hub ), 1 );
+	ck( $face . ' is declared by the typefaces\' sheet', preg_match( '/@font-face\s*\{[^}]*font-family:\s*"?' . preg_quote( $face, '/' ) . '"?\s*;/', $faces ), 1 );
 }
 
 wpcredits_stats_register_style();

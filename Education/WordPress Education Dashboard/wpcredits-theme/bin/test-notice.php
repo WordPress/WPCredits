@@ -33,6 +33,7 @@ if ( ! function_exists( 'is_404' ) ) {
 
 require_once WPCREDITS_THEME_DIR . 'inc/hub.php';
 require_once WPCREDITS_THEME_DIR . 'inc/hub-content.php';
+require_once WPCREDITS_THEME_DIR . 'inc/lost-owl.php';
 require_once WPCREDITS_THEME_DIR . 'inc/template-tags.php';
 
 $fail  = 0;
@@ -337,7 +338,7 @@ ck( 'the 404 template draws the same layout from its pattern: the two headers, a
 		array( 'Title' => 'Page not found', 'Slug' => 'wpcredits/hub-not-found', 'Categories' => 'wpcredits', 'Inserter' => 'no' ),
 	) );
 
-ck( 'its content: the pill "Page not found", the title "This path doesn\'t lead anywhere. Keep climbing." with "Keep climbing." in the brush, the lede, and two buttons, "Find where to start" (primary) to the homepage\'s programs and "Go to the homepage" (outlined); the mountain in the picture\'s column',
+ck( 'its content: the pill "Page not found", the title "This path doesn\'t lead anywhere. Keep climbing." with "Keep climbing." in the brush, the lede, and two buttons, "Find where to start" (primary) to the homepage\'s programs and "Go to the homepage" (outlined); the mountain, with the owl over it, in the picture\'s column (theme 1.32.53)',
 	array(
 		found( $nx, '//div[' . has( 'wpc-hub-hero' ) . ']', 'class' ),
 		found( $nx, '//p[' . has( 'wpc-pill' ) . ']' ),
@@ -348,7 +349,7 @@ ck( 'its content: the pill "Page not found", the title "This path doesn\'t lead 
 		found( $nx, '//div[' . has( 'wpc-hero__actions' ) . ']//a' ),
 		found( $nx, '//div[' . has( 'wpc-hero__actions' ) . ']//a', 'href' ),
 		found( $nx, '//div[' . has( 'wpc-hub-hero__art' ) . ']', 'class' ),
-		substr_count( $not_found, '<!-- wp:pattern {"slug":"wpcredits/hub-mountain"} /-->' ),
+		substr_count( $not_found, wpcredits_hub_mountain_svg( wpcredits_lost_owl_on_mountain(), WPCREDITS_LOST_TRAIL ) ),
 	),
 	array(
 		array( 'wp-block-group alignwide wpc-hub-hero wpc-hub-notice' ),
@@ -447,6 +448,112 @@ ck( 'the pages\' picture is a Custom HTML block hidden from screen readers, the 
 		count( $ax->query( '//a | //button | //*[@tabindex]' ) ),
 	),
 	array( 1, array( 'wpc-hub-art' ), array( 'true' ), array( 'wpc-hub-art__mountain' ), 0 ) );
+
+// The owl on the 404 page (theme 1.32.53, the product owner's ask of 1 January 2027).
+$owl_css  = (string) preg_replace( '#/\*.*?\*/#s', '', theme_file( 'assets/css/lost-owl.css' ) );
+$owl_mark = '@media ( prefers-reduced-motion: no-preference ) {';
+$whole    = 'M150 384 L330 316 L296 230 L60 186 L250 66 L330 12 L430 -14 L378 -44 L390 -70';
+
+/** The block that starts at a text: what stands between its braces. */
+function braces( $css, $start ) {
+	$from = strpos( $css, $start );
+	if ( false === $from ) {
+		return '';
+	}
+	$open = strpos( $css, '{', $from );
+	for ( $i = $open, $deep = 0, $len = strlen( $css ); $i < $len; $i++ ) {
+		$deep += '{' === $css[ $i ] ? 1 : ( '}' === $css[ $i ] ? -1 : 0 );
+		if ( 0 === $deep ) {
+			return substr( $css, $open + 1, $i - $open - 1 );
+		}
+	}
+	return '';
+}
+
+$moving = braces( $owl_css, $owl_mark );
+$still  = str_replace( $owl_mark . $moving . '}', '', $owl_css );
+$frames = array();
+preg_match_all( '/@keyframes ([a-z-]+) /', $still, $named );
+foreach ( $named[1] as $name ) {
+	$frames[ $name ] = braces( $still, '@keyframes ' . $name . ' ' );
+	$still           = str_replace( $frames[ $name ], '', $still );
+}
+
+// Every animation: its name, and how long it runs with its wait and its rounds.
+preg_match_all( '/animation: ([a-z-]+) ([\d.]+)s (?:cubic-bezier\([^)]*\)|[a-z-]+)(?: ([\d.]+)s)?(?: (\d+))?(?: (?:backwards|alternate))?;/', $moving, $runs, PREG_SET_ORDER );
+$longest = 0.0;
+foreach ( $runs as $run ) {
+	$longest = max( $longest, (float) $run[2] * (int) ( $run[4] ?? 1 ) + (float) ( $run[3] ?? 0 ) );
+}
+/** The last look of a keyframe: what stands in its last block. */
+$ends = static function ( $name ) use ( $frames ) {
+	return 1 === preg_match( '/(?:100%|to) \{\s*([^}]*?)\s*\}\s*$/', $frames[ $name ] ?? '', $m ) ? $m[1] : 'none';
+};
+
+ck( 'the 404 page\'s trail is the hero\'s without one stretch: it starts and ends where the hero\'s does, breaks off once, and the hero, the Notice page and the mentors\' mountain keep the whole one',
+	array(
+		substr_count( WPCREDITS_LOST_TRAIL, 'M' ),
+		str_starts_with( WPCREDITS_LOST_TRAIL, 'M150 384 L330 316 L296 230 L60 186 L' ),
+		str_ends_with( WPCREDITS_LOST_TRAIL, ' L250 66 L330 12 L430 -14 L378 -44 L390 -70' ),
+		substr_count( $mountain, $whole ) > 0,
+		substr_count( $not_found, $whole ),
+	),
+	array( 2, true, true, true, 0 ) );
+
+ck( 'the owl is a picture and says nothing: each of its two drawings, on the mountain and by itself for a phone, stands inside an element hidden from screen readers, with no words, title, link or script',
+	array(
+		count( $nx->query( '//*[' . has( 'wpc-lost-owl' ) . ']' ) ),
+		count( $nx->query( '//*[@aria-hidden="true"]//*[' . has( 'wpc-lost-owl' ) . ']' ) ),
+		trim( strip_tags( wpcredits_lost_owl_on_mountain() . wpcredits_lost_owl_alone() ) ),
+		preg_match_all( '/<(?:a|title|script|text|animate)\b/', wpcredits_lost_owl_on_mountain() . wpcredits_lost_owl_alone() ),
+	),
+	array( 2, 2, '', 0 ) );
+
+ck( 'a flight takes under five seconds (WCAG 2.2.2), its wait and its rounds counted, and none goes on for ever; every animation is written in one line, names a keyframe that is there, and stands where only a reader gets it who has not asked for less motion',
+	array(
+		count( $runs ) === substr_count( $owl_css, 'animation: wpc-lost-owl' ),
+		$longest > 4 && $longest < 5,
+		preg_match_all( '/infinite|animation-delay|animation-duration|animation-play-state/', $owl_css ),
+		preg_match_all( '/animation-iteration-count: (\d+);/', $owl_css, $rounds ) === 1 && $rounds[1] === array( '6' ),
+		array_diff( array_column( $runs, 1 ), array_keys( $frames ) ),
+		false === strpos( str_replace( 'animation: none !important', '', $still ), 'animation: ' ),
+	),
+	array( true, true, 0, true, array(), true ) );
+
+ck( 'each flight ends in the picture that stands without it: on the mountain beside the flag, upright, the wings folded, no question mark, the eyes ahead; by itself above the title',
+	array(
+		$ends( 'wpc-lost-owl-way' ),
+		1 === preg_match( '/^\.wpc-lost-owl \{\s*transform: translate\( 356px, -42px \);/m', $still ),
+		$ends( 'wpc-lost-owl-in' ),
+		1 === preg_match( '/^\.wpc-lost-owl--alone \{\s*transform: none;/m', $still ),
+		array( $ends( 'wpc-lost-owl-ask' ), $ends( 'wpc-lost-owl-spread' ), $ends( 'wpc-lost-owl-spread-alone' ) ),
+		1 === preg_match( '/\.wpc-lost-owl__ask,\s*\.wpc-lost-owl__spread \{\s*opacity: 0;/', $still ),
+		array( $ends( 'wpc-lost-owl-folded' ), $ends( 'wpc-lost-owl-folded-alone' ) ),
+		array_unique( array( $ends( 'wpc-lost-owl-lean' ), $ends( 'wpc-lost-owl-look' ), $ends( 'wpc-lost-owl-eyes' ) ) ),
+	),
+	array( 'opacity: 1; transform: translate( 356px, -42px );', true, 'opacity: 1; transform: none;', true, array( 'opacity: 0; transform: none;', 'opacity: 0;', 'opacity: 0;' ), true, array( 'opacity: 1;', 'opacity: 1;' ), array( 'transform: none;' ) ) );
+
+ck( 'on paper nothing moves, so the owl is there; the flight\'s first moment, below the mountain\'s foot, is not cut off',
+	array( 1 === preg_match( '/\.wpc-lost-owl,\s*\.wpc-lost-owl \* \{\s*animation: none !important;/', braces( $owl_css, '@media print {' ) ), 1 === preg_match( '/\.wpc-hub-art__mountain:has\( \.wpc-lost-owl \) \{\s*overflow: visible;/', $still ) ),
+	array( true, true ) );
+
+$owl_loads = static function ( array $request ) {
+	hub_styled( $request );
+	return in_array( 'wpcredits-lost-owl', (array) $GLOBALS['enqueued'], true );
+};
+
+ck( 'by itself it shows below 900px alone, where the mountain does not; its sheet loads on the 404 page and on no page of the hub, the Notice or the Landing template, and the editor has it',
+	array(
+		1 === preg_match( '/@media \( min-width: 900px \) \{\s*\.wpc-lost-owl-alone \{\s*display: none;/', $owl_css ),
+		$owl_loads( array( '404' => true ) ),
+		$owl_loads( array( 'singular' => 'page', 'id' => 5, 'templates' => array( 5 => 'page-education-hub' ) ) ),
+		$owl_loads( array( 'singular' => 'page', 'id' => 6, 'templates' => array( 6 => 'page-notice' ) ) ),
+		$owl_loads( array( 'singular' => 'page', 'id' => 7, 'templates' => array( 7 => 'page-landing' ) ) ),
+		1 === preg_match( "#add_editor_style\( array\([^)]*'assets/css/lost-owl\.css'#", theme_file( 'inc/hub.php' ) ),
+	),
+	array( true, true, false, false, false, true ) );
+
+ck( 'the rows of words run from the left in every language: on a right-to-left page they stood outside the picture', 1 === preg_match( '/^\.wpc-hub-art__mountain \{\s*direction: ltr;/m', (string) preg_replace( '#/\*.*?\*/#s', '', theme_file( 'assets/css/hub.css' ) ) ), true );
 
 // The product owner, after the Docker trial: no goat (theme 1.32.12, before release). Nothing of it is left:
 // no function, no markup on either page, no rule, no motion, no word in the theme's files or its template.

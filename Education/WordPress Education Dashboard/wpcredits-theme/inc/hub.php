@@ -40,12 +40,15 @@ const WPCREDITS_LANDING_TEMPLATE = 'page-landing';
  * own. After the theme's own stylesheet, whose tokens and components it builds on.
  */
 function wpcredits_hub_register_style() {
+	// The two typefaces, in a sheet of their own: the dashboards are set in them too (inc/dashboard.php).
+	wp_register_style( 'wpcredits-faces', get_theme_file_uri( 'assets/css/faces.css' ), array(), WPCREDITS_VERSION );
+
 	wp_register_style(
 		'wpcredits-hub',
 		get_theme_file_uri( 'assets/css/hub.css' ),
 		// The theme's own stylesheet is registered on the front end only (functions.php); in the editor,
 		// which has hub.css as an editor style, depending on it would drop this one with a notice.
-		is_admin() ? array() : array( 'wpcredits-style' ),
+		is_admin() ? array( 'wpcredits-faces' ) : array( 'wpcredits-style', 'wpcredits-faces' ),
 		WPCREDITS_VERSION
 	);
 }
@@ -76,6 +79,10 @@ function wpcredits_hub_assets() {
 	if ( wpcredits_is_hub_page() || wpcredits_is_hub_page( WPCREDITS_NOTICE_TEMPLATE ) || is_404() || wpcredits_is_hub_page( WPCREDITS_LANDING_TEMPLATE ) ) {
 		wp_enqueue_style( 'wpcredits-hub' );
 	}
+
+	if ( is_404() ) {
+		wp_enqueue_style( 'wpcredits-lost-owl', get_theme_file_uri( 'assets/css/lost-owl.css' ), array( 'wpcredits-hub' ), WPCREDITS_VERSION );
+	}
 }
 add_action( 'wp_enqueue_scripts', 'wpcredits_hub_assets', 20 );
 
@@ -84,7 +91,7 @@ add_action( 'wp_enqueue_scripts', 'wpcredits_hub_assets', 20 );
  * end does.
  */
 function wpcredits_hub_editor_style() {
-	add_editor_style( 'assets/css/hub.css' );
+	add_editor_style( array( 'assets/css/faces.css', 'assets/css/hub.css', 'assets/css/lost-owl.css' ) );
 }
 add_action( 'after_setup_theme', 'wpcredits_hub_editor_style', 11 );
 

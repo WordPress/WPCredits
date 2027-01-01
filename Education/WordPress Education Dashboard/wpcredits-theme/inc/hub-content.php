@@ -228,22 +228,24 @@ function wpcredits_hub_art_tag( $x, $y, $label, $modifier ) {
  * The hero's mountain of words, as an inline svg: rows of the pathway's step names, in the picture's own
  * 520 by 380px space, cut to two peaks by a mask, a switchback trail up to a flag on the higher one, and
  * its snow cap in the brand blue. The hero draws it behind its editor pieces (patterns/hub-hero.php), and
- * the Notice and 404 pages draw it alone (patterns/hub-mountain.php, theme 1.32.12), so it is written
- * once. Its IDs are fixed: a page draws it once.
+ * the Notice page draws it alone (patterns/hub-mountain.php, theme 1.32.12) and the 404 page with an owl
+ * (inc/lost-owl.php, theme 1.32.53), so it is written once. Its IDs are fixed: a page draws it once.
  *
  * @param string $extra Svg markup to draw over the mountain, in its space, already escaped (theme
  *                      1.32.14: the mentors' page puts a guide and students on the trail); '' for
  *                      the mountain alone.
+ * @param string $trail The trail's path, for a page that changes it (the 404 page's breaks off, theme
+ *                      1.32.53); '' for the whole trail.
  * @return string
  */
-function wpcredits_hub_mountain_svg( $extra = '' ) {
+function wpcredits_hub_mountain_svg( $extra = '', $trail = '' ) {
 	$rows = wpcredits_hub_word_rows();
 
 	// The mountain's shape in the same space: the higher peak above the hero's chart, the lower one above
 	// its toolbar, and the notch between them in the gap over the selected block; the trail from the foot
 	// to the flag, through the gaps between the pieces; the snow cap's jagged edge under the summit.
 	$mountain = 'M0 384 L0 58 L110 -30 L227 64 L390 -70 L520 45 L520 384 Z';
-	$trail    = 'M150 384 L330 316 L296 230 L60 186 L250 66 L330 12 L430 -14 L378 -44 L390 -70';
+	$trail    = '' !== $trail ? $trail : 'M150 384 L330 316 L296 230 L60 186 L250 66 L330 12 L430 -14 L378 -44 L390 -70';
 	$cap      = 'M330 -30 L390 -110 L450 -30 L432 -26 L418 -38 L404 -24 L390 -36 L376 -24 L362 -36 L348 -26 Z';
 	$area     = 'maskUnits="userSpaceOnUse" x="-10" y="-104" width="540" height="494"';
 	$gap      = '<path d="' . $trail . '" fill="none" stroke="#000" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>';

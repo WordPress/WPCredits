@@ -37,12 +37,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 
 /**
+ * The plugin's stylesheets this page has asked for, which the theme's own has to come after.
+ *
+ * A block theme draws the page's content before `wp_head`, so by now the plugin has drawn its dashboard and asked for the
+ * sheets that dashboard uses. Only those: named as dependencies while merely registered, as they were until theme
+ * 1.32.52, every dashboard loaded the sheets of all the others. Each is named so that the theme wins every tie by print
+ * order, whatever order the two were asked for in.
+ *
+ * @return string[] Handles.
+ */
+function wpcredits_dashboard_plugin_styles() {
+	$styles = array();
+
+	foreach ( array(
+		'WPCPM_Mentors_Dashboard::STYLE',
+		'WPCPM_Mentors_Dashboard::TRIAGE_STYLE',
+		'WPCPM_Students_Dashboard::STYLE',
+		'WPCPM_Institutions_Dashboard::STYLE',
+		'WPCPM_Administrators_Dashboard::STYLE',
+		'WPCPM_Sponsors_Dashboard::STYLE',
+		'WPCPM_Call_Calendar::STYLE',
+	) as $name ) {
+		if ( defined( $name ) && wp_style_is( constant( $name ), 'enqueued' ) ) {
+			$styles[] = constant( $name );
+		}
+	}
+
+	return $styles;
+}
+
+/**
  * Load the skin and the script on any dashboard page.
  *
- * Registered at priority 20 so the plugin's own stylesheet is already registered
- * and can be declared a dependency. Without that the plugin's CSS - enqueued from
- * inside its render callback, and therefore printed late - would land after this
- * one and win every tie.
+ * At priority 20, after the theme's own stylesheet.
  */
 function wpcredits_dashboard_assets() {
 	// Styles dress the shell both pages share; the script only has work to do on
@@ -52,47 +79,7 @@ function wpcredits_dashboard_assets() {
 		return;
 	}
 
-	$deps = array( 'wpcredits-style' );
-
-	if ( wp_style_is( WPCPM_Mentors_Dashboard::STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Mentors_Dashboard::STYLE;
-	}
-
-	if ( class_exists( 'WPCPM_Students_Dashboard' ) && wp_style_is( WPCPM_Students_Dashboard::STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Students_Dashboard::STYLE;
-	}
-
-	if ( class_exists( 'WPCPM_Institutions_Dashboard' ) && wp_style_is( WPCPM_Institutions_Dashboard::STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Institutions_Dashboard::STYLE;
-	}
-
-	if ( class_exists( 'WPCPM_Administrators_Dashboard' ) && wp_style_is( WPCPM_Administrators_Dashboard::STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Administrators_Dashboard::STYLE;
-	}
-
-	if ( class_exists( 'WPCPM_Sponsors_Dashboard' ) && wp_style_is( WPCPM_Sponsors_Dashboard::STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Sponsors_Dashboard::STYLE;
-	}
-
-	// The call calendar, for the same reason as the ones above - and it is the sharpest
-	// case of it. The plugin enqueues this one from inside a render callback that runs
-	// during `the_content`, long after this hook, so without the dependency it prints
-	// *after* the theme's sheet and wins every tie. Nothing looks wrong today only
-	// because every theme rule for the calendar is prefixed `.wpc-dashboard-page` and
-	// outweighs the plugin's single class; one unprefixed rule added later would lose
-	// silently, which is the worst way to find this out.
-	if ( class_exists( 'WPCPM_Call_Calendar' ) && wp_style_is( WPCPM_Call_Calendar::STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Call_Calendar::STYLE;
-	}
-
-	// The triage sheet, for the same reason as the ones above: declaring it as a dependency
-	// loads it before the theme's sheet on every dashboard page, as the calendar's already does,
-	// so any theme rule that matches a selector in triage.css wins by print order. Every
-	// selector in triage.css is scoped to `.wpcpm-frame--mentor`, so loading it costs nothing
-	// on a page without that frame.
-	if ( class_exists( 'WPCPM_Mentors_Dashboard' ) && wp_style_is( WPCPM_Mentors_Dashboard::TRIAGE_STYLE, 'registered' ) ) {
-		$deps[] = WPCPM_Mentors_Dashboard::TRIAGE_STYLE;
-	}
+	$deps = array_merge( array( 'wpcredits-style' ), wpcredits_dashboard_plugin_styles() );
 
 	wp_enqueue_style(
 		'wpcredits-dashboard',
@@ -102,10 +89,9 @@ function wpcredits_dashboard_assets() {
 	);
 
 	// A dashboard in the plugin's frame is set in the homepage's two typefaces, Inter and EB Garamond for
-	// its head and figures (the version 3 concepts of 10 November 2026). Their faces are declared in the
-	// hub's sheet, whose every other rule is scoped to the hub's own classes.
+	// its head and figures (the version 3 concepts of 10 November 2026), and takes nothing else from the homepage.
 	if ( wpcredits_is_frame_page() ) {
-		wp_enqueue_style( 'wpcredits-hub' );
+		wp_enqueue_style( 'wpcredits-faces' );
 	}
 
 	wp_enqueue_style(

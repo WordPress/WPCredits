@@ -634,9 +634,9 @@ foreach ( $GLOBALS['hooks']['init'] as $hooked ) {
 	call_user_func( $hooked[0] );
 }
 
-ck( 'wpcredits-hub is registered on init before the blocks are, from assets/css/hub.css, after the theme\'s own stylesheet, at the theme\'s version',
+ck( 'wpcredits-hub is registered on init before the blocks are, from assets/css/hub.css, after the theme\'s own stylesheet and the typefaces\', at the theme\'s version',
 	array( $GLOBALS['styles']['wpcredits-hub'] ?? null, $GLOBALS['hooks']['init'][0][1] ?? null ),
-	array( array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/css/hub.css', array( 'wpcredits-style' ), '9.9.9' ), 9 ) );
+	array( array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/css/hub.css', array( 'wpcredits-style', 'wpcredits-faces' ), '9.9.9' ), 9 ) );
 
 // The editor's request: the theme's own stylesheet is registered on the front end only (functions.php),
 // so a dependency on it there would have WordPress drop this stylesheet with a notice.
@@ -648,11 +648,11 @@ $editor_style = $GLOBALS['styles']['wpcredits-hub'] ?? null;
 $GLOBALS['is_admin'] = false;
 wpcredits_hub_register_style();
 
-ck( 'in the editor it registers the same address and version with no dependency, since the theme\'s own stylesheet is not registered there; the front end keeps its dependency',
+ck( 'in the editor it registers the same address and version after the typefaces\' sheet alone, since the theme\'s own stylesheet is not registered there; the front end keeps both',
 	array( $editor_style, $GLOBALS['styles']['wpcredits-hub'] ?? null ),
 	array(
-		array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/css/hub.css', array(), '9.9.9' ),
-		array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/css/hub.css', array( 'wpcredits-style' ), '9.9.9' ),
+		array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/css/hub.css', array( 'wpcredits-faces' ), '9.9.9' ),
+		array( 'https://site.example/wp-content/themes/wpcredits-theme/assets/css/hub.css', array( 'wpcredits-style', 'wpcredits-faces' ), '9.9.9' ),
 	) );
 
 /**
@@ -687,8 +687,8 @@ foreach ( $GLOBALS['hooks']['after_setup_theme'] as $hooked ) {
 	call_user_func( $hooked[0] );
 }
 
-ck( 'and the editor draws the hub with it too, and the Partners page\'s sheet after it (inc/partners.php, loaded here for the roles band\'s sponsor card)',
-	$GLOBALS['editor_styles'], array( 'assets/css/hub.css', 'assets/css/partners.css' ) );
+ck( 'and the editor draws the hub with it too, the owl of the 404 page after it, and the Partners page\'s sheet (inc/partners.php, loaded here for the roles band\'s sponsor card)',
+	$GLOBALS['editor_styles'], array( array( 'assets/css/faces.css', 'assets/css/hub.css', 'assets/css/lost-owl.css' ), 'assets/css/partners.css' ) );
 
 ck( 'functions.php loads inc/hub.php, then inc/hub-content.php, with the theme\'s other files',
 	false !== strpos( theme_file( 'functions.php' ), "require_once get_theme_file_path( 'inc/guide.php' );\nrequire_once get_theme_file_path( 'inc/hub.php' );\nrequire_once get_theme_file_path( 'inc/hub-content.php' );" ), true );
@@ -720,7 +720,7 @@ $font_faces = array_map(
 			preg_match( '/(?:^|; )font-display: ([a-z]+);/', $face, $display ) ? $display[1] : '',
 		);
 	},
-	rules_for( '@font-face' )
+	rules_for( '@font-face', 'assets/css/faces.css' )
 );
 $font_files = array_map( static function ( $face ) { return realpath( WPCREDITS_THEME_DIR . 'assets/css/' . $face[1] ); }, $font_faces );
 $font_named = array_filter( $font_files );
@@ -729,14 +729,14 @@ $bundled    = array_map( 'realpath', glob( WPCREDITS_THEME_DIR . 'assets/fonts/*
 sort( $font_named );
 sort( $bundled );
 
-ck( 'the two typefaces ship with the theme: four @font-face rules in hub.css, EB Garamond and Inter, each in Latin and Latin Extended, each a woff2 named by an address relative to the sheet, shown in the fallback while it loads; each file there, a woff2 by its first bytes, every bundled file named and nothing else, each family\'s folder holding its SIL Open Font License; and the hub\'s two type tokens name them first, each before a fallback of its kind',
+ck( 'the two typefaces ship with the theme: four @font-face rules in faces.css, EB Garamond and Inter, each in Latin and Latin Extended, each a woff2 named by an address relative to the sheet, shown in the fallback while it loads; each file there, a woff2 by its first bytes, every bundled file named and nothing else, each family\'s folder holding its SIL Open Font License; and the hub\'s two type tokens name them first, each before a fallback of its kind',
 	array(
 		$font_faces,
 		count( preg_grep( '#^(?:[a-z][a-z0-9+.-]*:|/)#i', array_column( $font_faces, 1 ) ) ),
 		array_map( static function ( $file ) { return false !== $file && 0 === strpos( $file, realpath( WPCREDITS_THEME_DIR ) . '/assets/fonts/' ) && 'wOF2' === (string) file_get_contents( $file, false, null, 0, 4 ); }, $font_files ),
 		array( count( $bundled ), $font_named === $bundled ),
 		array_map( static function ( $folder ) { $license = $folder . '/OFL.txt'; return is_file( $license ) && false !== strpos( (string) file_get_contents( $license ), 'SIL Open Font License, Version 1.1' ); }, array_values( array_unique( array_map( 'dirname', array_filter( $font_files ) ) ) ) ),
-		rules_for( ':root' ),
+		rules_for( ':root', 'assets/css/faces.css' ),
 	),
 	array(
 		array(
@@ -3617,7 +3617,7 @@ ck( 'behind the pieces, the picture\'s first element, a mountain drawn in words:
 		array( 'wpc-hub-mountain-words' => 1, 'wpc-hub-mountain-body' => 1, 'wpc-hub-mountain-cap' => 1 ),
 	) );
 
-ck( 'the sheet sets the mountain in the picture\'s own space, the box its view box names (10px left of the picture and 104px above it, 540 by 494px), so it zooms with the picture, takes no pointer, and writes its words in the monospace at 9px, the mountain in grey, the cap and the pennant in the brand blue, the route dashed in the blue and the pole in ink',
+ck( 'the sheet sets the mountain in the picture\'s own space, the box its view box names (10px left of the picture and 104px above it, 540 by 494px), so it zooms with the picture, takes no pointer, and writes its words in the monospace at 9px, from the left on every page, the mountain in grey, the cap and the pennant in the brand blue, the route dashed in the blue and the pole in ink',
 	array(
 		array( $view_box, rules_placed( '.wpc-hub-art__mountain' )[0][1] ?? '' ),
 		rules_for( '.wpc-hub-art__mountain-body' ),
@@ -3626,7 +3626,7 @@ ck( 'the sheet sets the mountain in the picture\'s own space, the box its view b
 		rules_for( '.wpc-hub-art__pole' ),
 	),
 	array(
-		array( array( '-10', '-104', '540', '494' ), 'font-family: var( --wp--preset--font-family--mono ); font-size: 9px; height: 494px; left: -10px; pointer-events: none; position: absolute; top: -104px; width: 540px;' ),
+		array( array( '-10', '-104', '540', '494' ), 'direction: ltr; font-family: var( --wp--preset--font-family--mono ); font-size: 9px; height: 494px; left: -10px; pointer-events: none; position: absolute; top: -104px; width: 540px;' ),
 		array( 'fill: var( --wpc-ink-60 );' ),
 		array( 'fill: var( --wpc-brand );' ),
 		array( 'fill: none; stroke: var( --wpc-brand ); stroke-dasharray: 4 5; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.5;' ),

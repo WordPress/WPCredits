@@ -1,0 +1,248 @@
+/* ==========================================================================
+   The owl on the page that is not there (inc/lost-owl.php)
+
+   On the mountain it follows the trail from its foot, stops where the trail breaks off, looks left and
+   right, flies to the flag and sits there. All of it takes 4.9 seconds and happens once: motion that
+   starts by itself and lasts longer needs a button to stop it (WCAG 2.2.2). What is set outside the
+   motion block is the end of the story, so it is also what a reader sees who asks for less motion.
+   ========================================================================== */
+
+.wpc-hub-art__mountain:has( .wpc-lost-owl ) {
+	overflow: visible;
+}
+
+.wpc-lost-owl {
+	transform: translate( 356px, -42px );
+}
+
+.wpc-lost-owl--alone {
+	transform: none;
+}
+
+.wpc-lost-owl__line {
+	stroke: #1e1e1e;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2.4;
+}
+
+.wpc-lost-owl__line--thin {
+	stroke-width: 1.6;
+}
+
+.wpc-lost-owl__left {
+	transform-origin: 17px 37px;
+}
+
+.wpc-lost-owl__right {
+	transform-origin: 47px 37px;
+}
+
+.wpc-lost-owl__head {
+	transform-origin: 32px 30px;
+}
+
+.wpc-lost-owl__eyes {
+	transform-origin: 32px 23.5px;
+}
+
+.wpc-lost-owl__ask {
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.wpc-lost-owl__ask,
+.wpc-lost-owl__spread {
+	opacity: 0;
+}
+
+/* The owl by itself stands over the copy on a phone, where the mountain is not shown. Its drawing has 20px of air for
+   the wing. Two classes deep: the flow layout's rule for a column's first child would take the margins. */
+.wpc-lost-owl-alone {
+	height: 80px;
+	width: 120px;
+}
+
+.wpc-hub-hero__copy > .wpc-lost-owl-alone {
+	margin: 0 0 14px;
+	margin-inline-start: -20px;
+}
+
+.wpc-lost-owl-alone svg {
+	display: block;
+	overflow: visible;
+}
+
+@media ( min-width: 900px ) {
+	.wpc-lost-owl-alone {
+		display: none;
+	}
+}
+
+@media ( prefers-reduced-motion: no-preference ) {
+	.wpc-lost-owl {
+		animation: wpc-lost-owl-way 4.9s linear 1 backwards;
+	}
+
+	.wpc-lost-owl__lean {
+		animation: wpc-lost-owl-lean 4.9s ease-in-out 1 backwards;
+	}
+
+	.wpc-lost-owl__ask {
+		animation: wpc-lost-owl-ask 4.9s ease-out 1 backwards;
+	}
+
+	.wpc-lost-owl__spread {
+		animation: wpc-lost-owl-spread 4.9s step-end 1 backwards;
+	}
+
+	.wpc-lost-owl__folded {
+		animation: wpc-lost-owl-folded 4.9s step-end 1 backwards;
+	}
+
+	.wpc-lost-owl__left {
+		animation: wpc-lost-owl-left .2s ease-in-out 23 alternate;
+	}
+
+	.wpc-lost-owl__right {
+		animation: wpc-lost-owl-right .2s ease-in-out 23 alternate;
+	}
+
+	.wpc-lost-owl__head {
+		animation: wpc-lost-owl-look 4.9s ease-in-out 1 backwards;
+	}
+
+	.wpc-lost-owl__eyes {
+		animation: wpc-lost-owl-eyes 4.9s ease-in-out 1 backwards;
+	}
+
+	/* By itself it comes in from the right and lands. */
+	.wpc-lost-owl--alone {
+		animation: wpc-lost-owl-in 1.4s cubic-bezier( .22, 1, .36, 1 ) 1 backwards;
+	}
+
+	.wpc-lost-owl--alone .wpc-lost-owl__spread {
+		animation: wpc-lost-owl-spread-alone 1.4s step-end 1 backwards;
+	}
+
+	.wpc-lost-owl--alone .wpc-lost-owl__folded {
+		animation: wpc-lost-owl-folded-alone 1.4s step-end 1 backwards;
+	}
+
+	.wpc-lost-owl--alone .wpc-lost-owl__left,
+	.wpc-lost-owl--alone .wpc-lost-owl__right {
+		animation-iteration-count: 6;
+	}
+
+	.wpc-lost-owl--alone .wpc-lost-owl__head {
+		animation: wpc-lost-owl-look-alone 2.6s ease-in-out 1.5s 1;
+	}
+
+	.wpc-lost-owl--alone .wpc-lost-owl__eyes {
+		animation: wpc-lost-owl-eyes-alone 2.6s ease-in-out 1.5s 1;
+	}
+}
+
+/* Paper is narrow: the owl by itself would start its flight as the page is printed, and not be there yet. */
+@media print {
+	.wpc-lost-owl,
+	.wpc-lost-owl * {
+		animation: none !important;
+	}
+}
+
+/* Along the trail's corners at one speed, a stop at the break, then up to the flag. The feet are 34 under the trail, so
+   the owl itself is on it. */
+@keyframes wpc-lost-owl-way {
+	0% { opacity: 0; transform: translate( 120px, 430px ); }
+	4% { opacity: 1; }
+	17% { transform: translate( 330px, 350px ); }
+	25% { transform: translate( 296px, 264px ); }
+	46% { transform: translate( 60px, 220px ); }
+	52% { animation-timing-function: ease-in-out; transform: translate( 128px, 178px ); }
+	58% { animation-timing-function: ease-in-out; transform: translate( 130px, 170px ); }
+	66% { animation-timing-function: ease-in-out; transform: translate( 128px, 178px ); }
+	74% { animation-timing-function: cubic-bezier( .3, .1, .2, 1 ); transform: translate( 130px, 172px ); }
+	93%, 100% { opacity: 1; transform: translate( 356px, -42px ); }
+}
+
+@keyframes wpc-lost-owl-lean {
+	0%, 14% { transform: rotate( 10deg ); }
+	20%, 44% { transform: rotate( -10deg ); }
+	50% { transform: rotate( 8deg ); }
+	54%, 73% { transform: none; }
+	80% { transform: rotate( 12deg ); }
+	92%, 100% { transform: none; }
+}
+
+@keyframes wpc-lost-owl-ask {
+	0%, 55% { opacity: 0; transform: translateY( 8px ); }
+	59%, 71% { opacity: 1; transform: none; }
+	75%, 100% { opacity: 0; transform: none; }
+}
+
+@keyframes wpc-lost-owl-spread {
+	0% { opacity: 1; }
+	93%, 100% { opacity: 0; }
+}
+
+@keyframes wpc-lost-owl-folded {
+	0% { opacity: 0; }
+	93%, 100% { opacity: 1; }
+}
+
+@keyframes wpc-lost-owl-left {
+	from { transform: rotate( 24deg ); }
+	to { transform: rotate( -26deg ); }
+}
+
+@keyframes wpc-lost-owl-right {
+	from { transform: rotate( -24deg ); }
+	to { transform: rotate( 26deg ); }
+}
+
+@keyframes wpc-lost-owl-look {
+	0%, 53% { transform: none; }
+	57%, 62% { transform: rotate( -14deg ); }
+	66%, 71% { transform: rotate( 14deg ); }
+	75%, 100% { transform: none; }
+}
+
+@keyframes wpc-lost-owl-eyes {
+	0%, 53% { transform: none; }
+	57%, 62% { transform: translateX( -2.6px ); }
+	66%, 71% { transform: translateX( 2.6px ); }
+	75%, 95% { transform: none; }
+	97.5% { transform: scaleY( .1 ); }
+	100% { transform: none; }
+}
+
+@keyframes wpc-lost-owl-in {
+	from { opacity: 0; transform: translate( 180px, -46px ); }
+	20% { opacity: 1; }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes wpc-lost-owl-spread-alone {
+	0% { opacity: 1; }
+	82%, 100% { opacity: 0; }
+}
+
+@keyframes wpc-lost-owl-folded-alone {
+	0% { opacity: 0; }
+	82%, 100% { opacity: 1; }
+}
+
+@keyframes wpc-lost-owl-look-alone {
+	0%, 100% { transform: none; }
+	14%, 36% { transform: rotate( -14deg ); }
+	52%, 74% { transform: rotate( 14deg ); }
+}
+
+@keyframes wpc-lost-owl-eyes-alone {
+	0%, 86%, 100% { transform: none; }
+	14%, 36% { transform: translateX( -2.6px ); }
+	52%, 74% { transform: translateX( 2.6px ); }
+	93% { transform: scaleY( .1 ); }
+}

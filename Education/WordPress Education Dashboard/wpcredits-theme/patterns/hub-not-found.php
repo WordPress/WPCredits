@@ -11,7 +11,8 @@
  * What the 404 template draws (templates/404.html, theme 1.32.12, the product owner's words of 5 November
  * 2026): the homepage hero's layout, its pill line, a title in its display serif with "Keep climbing." in
  * the hero's brush, a lede, the hero's two button shapes, and in the picture's column the hero's mountain of
- * role words (patterns/hub-mountain.php). Only the look: WordPress answers the request with the
+ * role words, whose trail breaks off here and whose owl flies on to the flag (inc/lost-owl.php, theme 1.32.53;
+ * on a phone the owl stands over the copy by itself). Only the look: WordPress answers the request with the
  * 404 status before it draws the template, and the theme leaves that as it is. No forward: that is the
  * Notice template's alone.
  *
@@ -22,7 +23,12 @@
 <!-- wp:group {"align":"wide","className":"wpc-hub-hero wpc-hub-notice","layout":{"type":"default"}} -->
 <div class="wp-block-group alignwide wpc-hub-hero wpc-hub-notice"><!-- wp:columns {"className":"wpc-hub-hero__cols wpc-hub-stack","style":{"spacing":{"padding":{"top":"0","bottom":"52px","left":"0","right":"0"}}}} -->
 <div class="wp-block-columns wpc-hub-hero__cols wpc-hub-stack" style="padding-top:0;padding-right:0;padding-bottom:52px;padding-left:0"><!-- wp:column {"width":"47%","className":"wpc-hub-hero__copy"} -->
-<div class="wp-block-column wpc-hub-hero__copy" style="flex-basis:47%"><!-- wp:paragraph {"className":"wpc-pill","style":{"spacing":{"margin":{"top":"0","bottom":"20px"}}}} -->
+<div class="wp-block-column wpc-hub-hero__copy" style="flex-basis:47%"><!-- wp:html -->
+<?php echo wpcredits_lost_owl_alone(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A drawing with no value in it (inc/lost-owl.php). ?>
+
+<!-- /wp:html -->
+
+<!-- wp:paragraph {"className":"wpc-pill","style":{"spacing":{"margin":{"top":"0","bottom":"20px"}}}} -->
 <p class="wpc-pill" style="margin-top:0;margin-bottom:20px"><?php esc_html_e( 'Page not found', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph -->
 
@@ -46,7 +52,9 @@
 <!-- /wp:column -->
 
 <!-- wp:column {"verticalAlignment":"bottom","width":"49%","className":"wpc-hub-hero__art"} -->
-<div class="wp-block-column is-vertically-aligned-bottom wpc-hub-hero__art" style="flex-basis:49%"><!-- wp:pattern {"slug":"wpcredits/hub-mountain"} /--></div>
+<div class="wp-block-column is-vertically-aligned-bottom wpc-hub-hero__art" style="flex-basis:49%"><!-- wp:html -->
+<div class="wpc-hub-art" aria-hidden="true"><?php echo wpcredits_hub_mountain_svg( wpcredits_lost_owl_on_mountain(), WPCREDITS_LOST_TRAIL ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it is built (inc/hub-content.php, inc/lost-owl.php). ?></div>
+<!-- /wp:html --></div>
 <!-- /wp:column --></div>
 <!-- /wp:columns --></div>
 <!-- /wp:group -->

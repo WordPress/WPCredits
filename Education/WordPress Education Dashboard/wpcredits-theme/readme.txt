@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.51
+Stable tag: 1.32.53
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -218,6 +218,17 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.53 =
+
+* The "Page not found" page has an owl. The trail up its mountain breaks off, and the owl follows it, looks around and flies on to the flag. On a phone, where the mountain is not shown, the owl lands above the title.
+* It moves once, for under five seconds. A visitor who asks for less motion sees it sitting by the flag.
+* On pages in a right-to-left language the mountain has its words again, there and on the homepage.
+
+= 1.32.52 =
+
+* Dashboards, Report Cards and guides load fewer stylesheets: the theme follows what the page asked for, where it used to add the styles of every dashboard. No page looks different.
+* The site's two typefaces have a small stylesheet of their own, so a dashboard no longer loads the homepage's styles to get them.
 
 = 1.32.51 =
 

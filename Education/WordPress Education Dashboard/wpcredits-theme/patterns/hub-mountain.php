@@ -8,8 +8,7 @@
  * Keywords: mountain, notice, not found
  * Viewport Width: 1400
  *
- * The Notice template (templates/page-notice.html) and the 404 page (patterns/hub-not-found.php) draw it in
- * the hero's picture column (theme 1.32.12). The mountain is the hero's own, `wpcredits_hub_mountain_svg()`,
+ * The Notice template (templates/page-notice.html) draws it in the hero's picture column (theme 1.32.12). The mountain is the hero's own, `wpcredits_hub_mountain_svg()`,
  * written once, in the hero's picture box, without the hero's editor pieces. Decoration only: hidden from
  * screen readers, with nothing in it to focus. Like the hero's, it is not shown below 900px (hub.css), where
  * the copy takes the whole width.
