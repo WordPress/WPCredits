@@ -71,7 +71,11 @@ class WPCPM_Administrator_Guide_View {
 	 */
 	public static function register_assets() {
 		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
-			wp_register_style( self::STYLE, WPCPM_PLUGIN_URL . 'assets/css/administrator-guide.css', array( WPCPM_Dashboard_Frame::STYLE ), WPCPM_VERSION );
+			// The icons of the menu and the buttons keep their own rules in the sheet every dashboard starts from, so a guide
+			// and an update start from it too.
+			$deps = class_exists( 'WPCPM_Mentors_Dashboard' ) ? array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Dashboard_Frame::STYLE ) : array( WPCPM_Dashboard_Frame::STYLE );
+
+			wp_register_style( self::STYLE, WPCPM_PLUGIN_URL . 'assets/css/administrator-guide.css', $deps, WPCPM_VERSION );
 		}
 
 		if ( ! wp_script_is( self::SCRIPT, 'registered' ) ) {

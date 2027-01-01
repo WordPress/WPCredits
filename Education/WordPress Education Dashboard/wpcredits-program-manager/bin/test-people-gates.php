@@ -338,6 +338,7 @@ class WPCPM_Sponsor_Tools {
 }
 
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ANCHOR = 'wpcpm-calls';
 }
 

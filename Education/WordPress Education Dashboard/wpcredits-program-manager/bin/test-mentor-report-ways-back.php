@@ -110,6 +110,7 @@ class WPCPM_Students_Sync {
 	const META_RECORD_ID = 'wpcpm_student_record_id';
 }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ANCHOR = 'wpcpm-calls';
 }
 class WPCPM_Mail {

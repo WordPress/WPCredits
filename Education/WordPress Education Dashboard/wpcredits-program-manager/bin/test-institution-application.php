@@ -1165,7 +1165,7 @@ ck( 'and a manager is told the list is empty', false !== strpos( WPCPM_Instituti
 
 // The sentence names the run to try, and where it is pressed.
 $empty = html_entity_decode( strip_tags( WPCPM_Institution_Application::render() ), ENT_QUOTES );
-ck( 'and where to add the first one', array( false !== strpos( $empty, 'every application has to name a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.' ), 1 === preg_match( '/sync/i', $empty ) ), array( true, false ) );
+ck( 'and where to add the first one', array( false !== strpos( $empty, 'every application has to name a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.' ), 1 === preg_match( '/sync/i', $empty ), 1 === preg_match( '/under Public forms\. Open Public forms\s*\z/', $empty ) ), array( true, false, true ) );
 
 reset_world();
 $form = WPCPM_Institution_Application::render();

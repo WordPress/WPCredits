@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.179
+Stable tag: 1.123.180
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.180 =
+
+Each dashboard, Report Card and guide page asks for the stylesheets it uses. Before, it also loaded those of the other dashboards. No page looks different.
+
+* Rules that more than one dashboard uses stand in the stylesheet they all load.
+* Cohort timeline and the AI Mentor's transcripts load their own stylesheet only when they are shown.
+* A new check holds a limit on how much style each dashboard may load.
+* A country typed by a short name, as "UK" or "UAE", goes on the forms by its full name.
+* A second name typed in brackets, as in "Turkey (Türkiye)", or the two names of a listed country the other way round, no longer adds a country twice. "Congo" and "Congo (DRC)" are two countries.
+* A public form that is closed because the list of countries is empty now links an Administrator to **Public forms**.
 
 = 1.123.179 =
 

@@ -427,6 +427,7 @@ class WPCPM_Mentor_Availability {
 }
 
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 	public static function render_mentor_calls( WP_User $mentor ): void { echo '<section id="wpcpm-calls"><!-- mentor-calls --></section>'; }

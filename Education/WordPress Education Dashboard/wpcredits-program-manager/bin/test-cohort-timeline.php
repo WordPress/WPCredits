@@ -240,6 +240,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-cohort-timeline-vi
 // The shared parts, which the view and the card are drawn on alone since their old branches left (Task 18b).
 function is_admin() { return false; }
 function wp_style_is( ...$a ) { return true; }
+function wp_enqueue_style( $handle ) { $GLOBALS['asked_styles'][] = $handle; }
 function wp_script_is( ...$a ) { return true; }
 function wp_enqueue_script( $handle ) { $GLOBALS['scripts_asked'][] = $handle; }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
@@ -303,7 +304,9 @@ ck( 'with no roster read yet the view draws no chart, no table and no outlook bu
 
 $report['read'] = strtotime( $today . ' 06:00:00 UTC' );
 
+$GLOBALS['asked_styles'] = array();
 $view = draw( static function () use ( $report ) { WPCPM_Cohort_Timeline_View::render_view( $report ); } );
+ck( 'the view asks for its own stylesheet, and for no other: no other page of the dashboard loads it (1.123.180)', $GLOBALS['asked_styles'], array( WPCPM_Cohort_Timeline_View::STYLE ) );
 
 // Three pages (1.123.145): Chart, Month by month and Intakes, each at an address of its own, under one head. The four
 // figures and how the numbers are made are on every one; the outlook is with the chart that shows it.

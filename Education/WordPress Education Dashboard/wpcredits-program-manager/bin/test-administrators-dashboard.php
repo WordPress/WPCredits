@@ -4149,6 +4149,23 @@ list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $tt_kept;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['tt_shown'] );
 WPCPM_Administrators_Dashboard::register_assets();
 ck( 'AI Mentor transcripts: the page registers the view\'s stylesheet', ( $GLOBALS['tt_registered'] ?? 0 ) > 0, true );
+// A view asks for its own sheet as it is drawn, so the page itself asks for none of them (1.123.180).
+$own_styles = $GLOBALS['styles'];
+$own_users  = array( $GLOBALS['uid'], $GLOBALS['manage'] );
+list( $GLOBALS['uid'], $GLOBALS['manage'] ) = array( 3, array( 3 ) );
+$own_asked = array();
+foreach ( array( '', 'students', 'ai-mentor' ) as $own_view ) {
+	$GLOBALS['styles'] = array();
+	wp_register_style( WPCPM_Administrators_Dashboard::STYLE, 'administrator.css' );
+	wp_register_style( WPCPM_Tutor_Transcripts_View::STYLE, 'tutor-transcripts.css' );
+	$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = $own_view;
+	WPCPM_Administrators_Dashboard::render( array() );
+	$own_asked[] = array( wp_style_is( WPCPM_Administrators_Dashboard::STYLE ), wp_style_is( WPCPM_Tutor_Transcripts_View::STYLE ) );
+}
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$GLOBALS['styles'] = $own_styles;
+list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $own_users;
+ck( 'the page asks for its own stylesheet on every view, and not itself for the transcripts\' (a stand-in draws that view here; the real one asks, bin/test-tutor-transcripts.php)', $own_asked, array( array( true, false ), array( true, false ), array( true, false ) ) );
 // The menu's sections (the owner, 30 December 2026: "The sidebar needs to be organized into collapsible sections related
 // to modules, because now mentors have multiple links").
 echo "\n=== The menu's sections ===\n";

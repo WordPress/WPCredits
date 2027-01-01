@@ -244,6 +244,7 @@ class WPCPM_Sponsor_Event_List {
 }
 // The calls section as the real one draws its head: the heading, then what it is handed to say first.
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 	public static function render_student( $s, $m, $lead = '', bool $events = true ) { echo '<section class="wpcpm-student__section wpcpm-calls"><h3 class="wpcpm-student__heading">My mentor call</h3>' . $lead . '<!-- calendar --></section>'; }

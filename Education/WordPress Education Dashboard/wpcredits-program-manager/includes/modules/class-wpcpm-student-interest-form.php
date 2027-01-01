@@ -928,7 +928,7 @@ final class WPCPM_Student_Interest_Form {
 			}
 
 			if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-				echo WPCPM_Form_Guard::closed_note( $closed, ! self::is_open() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in closed_note().
+				echo WPCPM_Form_Guard::closed_note( $closed, ! self::is_open() || empty( self::countries() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in closed_note().
 			}
 		} elseif ( $draws ) {
 			foreach ( self::introduction() as $paragraph ) {

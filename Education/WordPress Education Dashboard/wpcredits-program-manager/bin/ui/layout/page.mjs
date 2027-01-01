@@ -39,49 +39,46 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // a page of the copy, 16 Nov 2026): the styles of the core blocks the template renders (the main group, the post
 // content), enqueued as each block finishes, after the plugin's block inside them, then the block library's shared
 // sheet, then the global styles block. Then wp_head runs the theme's `wpcredits_assets()` (style.css, after the
-// global styles) and `wpcredits_dashboard_assets()` (at 20): the dashboard sheets the plugin registers on init and
-// the page has not printed yet, in the order the theme names them (student.css, institution.css, administrator.css,
-// sponsor.css), then the theme's assets/css/dashboard.css, which depends on them all, then hub.css, which a page in
-// the frame loads for its faces (Inter and EB Garamond) and whose other rules are scoped to the hub's classes. (The
-// call calendar's and the triage's sheets print there too; each is scoped to markup these cards do not print, and is
-// left out.)
+// global styles) and `wpcredits_dashboard_assets()` (at 20): the theme's assets/css/dashboard.css, which comes after the
+// dashboard sheets the page asked for and brings no other (theme 1.32.52; before it, every dashboard printed the sheets
+// of all the others here), then faces.css, the two typefaces (Inter and EB Garamond). A theme folder from before
+// 1.32.52 has the typefaces in hub.css, whose other rules are scoped to the hub's classes.
 //
 // - Institution Dashboard: render() enqueues institution.css, open() dashboard-frame.css, the Semester reports card
 //   report-print.css.
-// - Administrator Dashboard: render() enqueues administrator.css and the cohort timeline's cohort-timeline.css
-//   (which depends on it), then open() dashboard-frame.css; institution.css prints later, among the theme's.
-// - Sponsor Dashboard: render() enqueues sponsor.css, which depends on administrator.css, then open()
-//   dashboard-frame.css; institution.css prints among the theme's.
+// - Administrator Dashboard: render() enqueues administrator.css, then open() dashboard-frame.css. The cohort timeline's
+//   view adds cohort-timeline.css, which depends on administrator.css; it is listed here, and scoped to that view.
+// - Sponsor Dashboard: render() enqueues sponsor.css, which depends on administrator.css, then open() dashboard-frame.css.
 // - Mentor Report Card: render() enqueues dashboard.css, triage.css and calendar.css, then open() dashboard-frame.css.
 // - Student Report Card: render() enqueues student.css, which depends on dashboard.css (the Mentor Report Card's
 //   sheet, WPCPM_Students_Dashboard::register_assets()), so dashboard.css prints first; then calendar.css and the AI
 //   Mentor's tutor.css, then open() dashboard-frame.css. Both then list report-print.css as the Institution Dashboard
-//   does, in the same place, and the theme's then print the dashboard sheets each has not printed (Gate B, 18 Dec):
-//   the Mentor Report Card's student.css, institution.css, administrator.css and sponsor.css, the Student Report
-//   Card's same three but student.css (triage.css, scoped to the Mentor Report Card's frame, is left out there).
+//   does, in the same place.
 const WORDPRESS = [['fixture', 'block-library.css'], ['fixture', 'global-styles.css'], ['theme', 'style.css']];
-const THEME_TAIL = [['theme', 'assets/css/dashboard.css'], ['theme', 'assets/css/hub.css']];
+const THEME_TAIL = [['theme', 'assets/css/dashboard.css'], ['theme', 'assets/css/faces.css']];
+// The typefaces' sheet of a theme folder, or the one that held them before theme 1.32.52.
+const inTheme = (dir, f) => 'assets/css/faces.css' === f && !existsSync(join(dir, f)) ? join(dir, 'assets/css/hub.css') : join(dir, f);
 const plugin = (...f) => f.map(x => ['plugin', x + '.css']);
 export const SURFACES = {
 	institution: {
 		label: 'Institution Dashboard', page: 'institution', live: true, view: '',
-		sheets: [...plugin('parts', 'dashboard', 'institution', 'dashboard-frame', 'report-print'), ...WORDPRESS, ...plugin('student', 'administrator', 'sponsor'), ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'institution', 'dashboard-frame', 'report-print'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	administrator: {
 		label: 'Administrator Dashboard', page: 'administrator', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'administrator', 'cohort-timeline', 'dashboard-frame'), ...WORDPRESS, ...plugin('student', 'institution', 'sponsor'), ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'administrator', 'cohort-timeline', 'dashboard-frame'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	mentor: {
 		label: 'Mentor Report Card', page: 'mentor', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'triage', 'calendar', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...plugin('student', 'institution', 'administrator', 'sponsor'), ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'triage', 'calendar', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	student: {
 		label: 'Student Report Card', page: 'student', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'student', 'calendar', 'tutor', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...plugin('institution', 'administrator', 'sponsor'), ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'student', 'calendar', 'tutor', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	sponsor: {
 		label: 'Sponsor Dashboard', page: 'sponsor', live: false, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'administrator', 'sponsor', 'dashboard-frame'), ...WORDPRESS, ...plugin('student', 'institution'), ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'administrator', 'sponsor', 'dashboard-frame'), ...WORDPRESS, ...THEME_TAIL],
 	},
 };
 // What a case drawn without a surface is drawn on, when it is handed to page() directly. dump.php names a surface
@@ -143,14 +140,14 @@ export function sheetsFor({ pluginDir = REPO, themeDir = process.env.WPCPM_THEME
 	const plugin = PLUGIN_SHEETS.map(f => join(pluginDir, 'assets/css', f));
 	const missing = plugin.filter(f => !existsSync(f));
 	const haveTheme = existsSync(join(themeDir, 'style.css'));
-	const theme = haveTheme ? THEME_SHEETS.map(f => join(themeDir, f)) : [];
+	const theme = haveTheme ? THEME_SHEETS.map(f => inTheme(themeDir, f)) : [];
 	missing.push(...theme.filter(f => !existsSync(f)));
 	if (missing.length) throw new Error('style sheet not found: ' + missing.map(f => f.replace(pluginDir, '<plugin>').replace(themeDir, '<theme>')).join(', '));
 	// WordPress's sheets come with the theme: the global styles are its theme.json's, so a stale fixture stops the run.
 	const globalStyles = haveTheme ? globalStylesFor(themeDir, fixtureDir) : null;
 	const fixture = haveTheme ? FIXTURE_SHEETS.map(f => join(fixtureDir, f)) : [];
 	// Every sheet in the surface's own order, the theme's and WordPress's left out when there is no theme.
-	const at = { plugin: f => join(pluginDir, 'assets/css', f), theme: f => join(themeDir, f), fixture: f => join(fixtureDir, f) };
+	const at = { plugin: f => join(pluginDir, 'assets/css', f), theme: f => inTheme(themeDir, f), fixture: f => join(fixtureDir, f) };
 	const ordered = spec.sheets.filter(([from]) => haveTheme || 'plugin' === from).map(([from, f]) => at[from](f));
 	return { plugin, theme, fixture, ordered, haveTheme, globalStyles, slug: haveTheme ? themeSlug(themeDir) : '' };
 }

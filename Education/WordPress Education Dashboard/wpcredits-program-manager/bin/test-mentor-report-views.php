@@ -76,6 +76,7 @@ class WP_User {
 	public function exists() { return $this->ID > 0; }
 }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 }

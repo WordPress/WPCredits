@@ -23,22 +23,37 @@ final class WPCPM_Countries_Added {
 	/** As long as a name may be. */
 	const LONGEST = 60;
 
-	/** Short names people type, as `fold()` leaves them => the name in full, folded too. */
-	const SHORT = array(
-		'usa'                      => 'united states',
-		'us'                       => 'united states',
-		'u s a'                    => 'united states',
-		'u s'                      => 'united states',
-		'united states of america' => 'united states',
-		'uk'                       => 'united kingdom',
-		'u k'                      => 'united kingdom',
-		'great britain'            => 'united kingdom',
-		'uae'                      => 'united arab emirates',
-		'drc'                      => 'democratic republic of congo',
-		'dr congo'                 => 'democratic republic of congo',
-		'czechia'                  => 'czech republic',
-		'czech republic'           => 'czechia',
-		'turkiye'                  => 'turkey',
+	/** Short names people type, as `fold()` leaves them => the name the forms get. */
+	const IN_FULL = array(
+		'us'        => 'United States',
+		'usa'       => 'United States',
+		'u s'       => 'United States',
+		'u s a'     => 'United States',
+		'uk'        => 'United Kingdom',
+		'u k'       => 'United Kingdom',
+		'gb'        => 'United Kingdom',
+		'uae'       => 'United Arab Emirates',
+		'u a e'     => 'United Arab Emirates',
+		'drc'       => 'Democratic Republic of the Congo',
+		'd r c'     => 'Democratic Republic of the Congo',
+		'dr congo'  => 'Democratic Republic of the Congo',
+		'd r congo' => 'Democratic Republic of the Congo',
+	);
+
+	/** Other names of a country, as `fold()` leaves them => one it is known by, folded too. */
+	const OTHER = array(
+		'united states of america'     => 'united states',
+		'great britain'                => 'united kingdom',
+		'congo drc'                    => 'democratic republic of congo',
+		'congo kinshasa'               => 'democratic republic of congo',
+		'congo democratic republic of' => 'democratic republic of congo',
+		'congo brazzaville'            => 'republic of congo',
+		'congo republic'               => 'republic of congo',
+		'congo republic of'            => 'republic of congo',
+		'czechia'                      => 'czech republic',
+		'czech republic'               => 'czechia',
+		'turkiye'                      => 'turkey',
+		'burma'                        => 'myanmar',
 	);
 
 	/** The words inside a name that take no capital. */
@@ -130,17 +145,19 @@ final class WPCPM_Countries_Added {
 		$every = self::every();
 		$key   = '';
 
-		foreach ( $every as $had => $row ) {
+		foreach ( $every as $one => $row ) {
 			if ( self::same( $row['name'], $name ) ) {
-				$key = (string) $had;
+				$key = (string) $one;
 			}
 		}
 
-		// The same name typed again corrects how it is written. Another name of the country leaves the one its records show.
-		$keeps         = '' !== $key && self::fold( $every[ $key ]['name'] ) !== self::fold( $name );
+		// The same name typed again corrects how it is written, and any name takes the place of a short one as "Uk".
+		// Another name of the country leaves the one its records show.
+		$had           = '' === $key ? '' : self::fold( $every[ $key ]['name'] );
+		$keeps         = '' !== $had && self::fold( $name ) !== $had && ! isset( self::IN_FULL[ $had ] );
 		$key           = '' === $key ? WPCPM_People_Keys::mint_country() : $key;
 		$every[ $key ] = array(
-			'name'   => $keeps ? $every[ $key ]['name'] : self::written( $name ),
+			'name'   => $keeps ? $every[ $key ]['name'] : ( self::IN_FULL[ self::fold( $name ) ] ?? self::written( $name ) ),
 			'region' => $region,
 			'off'    => false,
 		);
@@ -201,25 +218,43 @@ final class WPCPM_Countries_Added {
 
 	/**
 	 * Whether a name is a country's: its whole name, one of the two of "Myanmar (Burma)", or another name of it,
-	 * whichever of the two the list has.
+	 * whichever of the two the list has. "Congo" is not "Congo (DRC)": another country goes by that name.
 	 *
 	 * @param string $country The country's name, as a list has it.
 	 * @param string $name    The name.
 	 * @return bool
 	 */
 	private static function same( string $country, string $name ): bool {
-		$names = self::both_names( $country );
+		$names = array_merge( self::both_names( $country ), array_diff( array_map( array( __CLASS__, 'fold' ), self::parts( $country ) ), array( 'congo' ) ) );
+		$typed = self::both_names( $name );
+		$parts = array_map( array( __CLASS__, 'both_names' ), self::parts( $name ) );
 
-		if ( 1 === preg_match( '/\A([^()]+)\(([^()]+)\)\z/u', trim( $country ), $both ) ) {
-			$names[] = self::fold( $both[1] );
-			$names[] = self::fold( $both[2] );
+		// The same two names the other way round: "Swaziland (Eswatini)".
+		if ( array() !== $parts && array() !== self::parts( $country ) && array( $parts[1][0], $parts[0][0] ) === array_map( array( __CLASS__, 'fold' ), self::parts( $country ) ) ) {
+			return true;
 		}
 
-		return array() !== array_intersect( self::both_names( $name ), $names );
+		// "Turkey (Türkiye)": brackets count when they hold a second name of the country. In "Hong Kong (China)" and in
+		// "Korea (North)" they say something else.
+		if ( array() !== $parts && array() !== array_intersect( $parts[0], $parts[1] ) ) {
+			$typed = array_merge( $typed, $parts[0], $parts[1] );
+		}
+
+		return array() !== array_intersect( $typed, $names );
 	}
 
 	/**
-	 * A name as `fold()` leaves it, and the other one it has in `SHORT`.
+	 * The name before the brackets and the one in them.
+	 *
+	 * @param string $name The name.
+	 * @return string[] Both, or none for a name without brackets.
+	 */
+	private static function parts( string $name ): array {
+		return 1 === preg_match( '/\A([^()]+)\(([^()]+)\)\z/u', trim( $name ), $both ) ? array( $both[1], $both[2] ) : array();
+	}
+
+	/**
+	 * A name as `fold()` leaves it, and the other one it has in `IN_FULL` or `OTHER`.
 	 *
 	 * @param string $name The name.
 	 * @return string[]
@@ -227,7 +262,7 @@ final class WPCPM_Countries_Added {
 	private static function both_names( string $name ): array {
 		$fold = self::fold( $name );
 
-		return array( $fold, self::SHORT[ $fold ] ?? $fold );
+		return array( $fold, isset( self::IN_FULL[ $fold ] ) ? self::fold( self::IN_FULL[ $fold ] ) : ( self::OTHER[ $fold ] ?? $fold ) );
 	}
 
 	/**

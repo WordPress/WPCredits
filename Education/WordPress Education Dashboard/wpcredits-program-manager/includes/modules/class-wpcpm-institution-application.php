@@ -1292,7 +1292,7 @@ class WPCPM_Institution_Application {
 
 			// The reason, and only for somebody who can do something about it.
 			if ( $can_manage ) {
-				echo WPCPM_Form_Guard::closed_note( $closed, ! self::is_open() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in closed_note().
+				echo WPCPM_Form_Guard::closed_note( $closed, ! self::is_open() || empty( $countries ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in closed_note().
 			}
 		} elseif ( $draws ) {
 			self::render_form(

@@ -84,7 +84,7 @@ function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolo
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function shortcode_atts( $pairs, $atts, $sc = '' ) { return array_merge( $pairs, is_array( $atts ) ? array_intersect_key( $atts, $pairs ) : array() ); }
 function number_format_i18n( $n ) { return number_format( (float) $n, 0, '.', ',' ); }
-function wp_enqueue_style( $h ) {}
+function wp_enqueue_style( $h ) { $GLOBALS['styles_asked'][] = $h; }
 function wp_enqueue_script( $h ) { $GLOBALS['enqueued'][] = $h; }
 function wp_register_style( $h, $s = '', $d = array(), $v = false ) {}
 function wp_style_is( $h, $l = 'enqueued' ) { return false; }
@@ -235,6 +235,7 @@ class WPCPM_Mentor_Availability {
 }
 class WPCPM_Group_Sessions { public static function for_student( $id ) { return array(); } }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 	public static function render_student( $s, $m, $lead = '', bool $events = true ) {
@@ -461,6 +462,9 @@ $tabs_of = static function ( $html ) {
 };
 $at      = 'https://example.test/student-dashboard/?wpcpm_view=report';
 $parts   = array( 'wpcpm-report-form', 'wpcpm-feedback wpcpm-feedback-f1 wpcpm-feedback-f2 wpcpm-feedback-f3 wpcpm-feedback-f4' );
+$asked_on = static function ( array $get ) { $GLOBALS['styles_asked'] = array(); page( 30, false, $get ); return in_array( WPCPM_Call_Calendar::STYLE, $GLOBALS['styles_asked'], true ); };
+ck( 'the report, the feedback and the hours on My course ask for the sheet they are dressed by, which the theme no longer brings along (1.123.180)', array( $asked_on( array( 'wpcpm_view' => 'report' ) ), $asked_on( array( 'wpcpm_view' => 'report', 'wpcpm_page' => 'feedback' ) ), $asked_on( array( 'wpcpm_view' => 'program' ) ) ), array( true, true, true ) );
+ck( 'the Overview, which wears nothing of it, does not', $asked_on( array() ), false );
 $html    = page( 30, false, array( 'wpcpm_view' => 'report' ) );
 $holds   = array( has( $html, 'id="wpcpm-report-form"' ), has( $html, 'id="wpcpm-feedback"' ), in_array( 'wpcpm-unsaved', $GLOBALS['enqueued'], true ) );
 ck( 'the view\'s own address opens the report, with the other tab beside it', array( $tabs_of( $html ), $holds ), array( array( 'Report' => array( $at, true, $parts[0] ), 'Feedback' => array( $at . '&wpcpm_page=feedback', false, $parts[1] ) ), array( true, false, true ) ) );

@@ -927,7 +927,7 @@ $GLOBALS['uid']    = 9;
 $GLOBALS['manage'] = array( 9 );
 $no_countries      = html_entity_decode( strip_tags( WPCPM_Mentor_Application_Form::render() ), ENT_QUOTES );
 reset_world();
-ck( 'closed with no countries to offer: an Administrator is told where to add the first one', array( false !== strpos( $no_countries, 'every application names a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.' ), 1 === preg_match( '/sync/i', $no_countries ) ), array( true, false ) );
+ck( 'closed with no countries to offer: an Administrator is told where to add the first one', array( false !== strpos( $no_countries, 'every application names a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.' ), 1 === preg_match( '/sync/i', $no_countries ), 1 === preg_match( '/under Public forms\. Open Public forms\s*\z/', $no_countries ) ), array( true, false, true ) );
 
 // The same with no team to offer. The teams are the list the mentors sync read; once the site keeps the mentors' record
 // no sync runs and the Mentors screen has no Sync tab, so the sentence may not send an Administrator to either.

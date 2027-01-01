@@ -1030,9 +1030,9 @@ preg_match_all( '/\.wpcpm-report__[a-zA-Z0-9_-]+/', $institution_css, $named );
 
 
 // The note class is not this page's own either. It comes with that same markup, and the
-// stylesheet defining it is the student dashboard's whole dress, which this page has no other
-// use for: one muted line in institution.css rather than a second stylesheet for a paragraph.
-ck( 'the note the card prints is dressed by the page stylesheet', has_rule( $institution_css, 'wpcpm-student__note' ), true );
+// rule stands once, in the sheet every dashboard loads (1.123.180), so this page needs neither the
+// student dashboard's whole dress nor a copy of the line.
+ck( 'the note the card prints is dressed by the sheet every dashboard loads, and this page holds no copy', array( has_rule( $dashboard_css, 'wpcpm-student__note' ), has_rule( $institution_css, 'wpcpm-student__note' ) ), array( true, false ) );
 
 // A student with no report record: the disclosure would fetch a record that does not exist.
 $GLOBALS['umeta'][10][ WPCPM_Students_Sync::META_RECORD_ID ] = '';

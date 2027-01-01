@@ -201,10 +201,9 @@ final class WPCPM_Administrators_Dashboard {
 	/**
 	 * Register (but do not enqueue) the stylesheet.
 	 *
-	 * Public because the Sponsor Dashboard's sheet and the cohort timeline's depend on this one: the
-	 * Sponsor Dashboard's Overview wears this sheet's quiet line (`.wpcpm-overview__quiet`) and its frame
-	 * rules, so it asks this class for the sheet that dresses them, the way both pages ask the mentors'
-	 * class for theirs.
+	 * Public because the Sponsor Dashboard's sheet and the cohort timeline's depend on this one: the cards'
+	 * rows of the Sponsor Dashboard are dressed here, so it asks this class for the sheet, the way both
+	 * pages ask the mentors' class for theirs.
 	 */
 	public static function register_assets() {
 		// The Tools section's whole base look lives in the mentors' stylesheet, as it does for
@@ -389,14 +388,6 @@ final class WPCPM_Administrators_Dashboard {
 		$atts = shortcode_atts( array( 'title' => '' ), is_array( $attributes ) ? $attributes : array(), self::SHORTCODE );
 
 		wp_enqueue_style( self::STYLE );
-
-		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
-			wp_enqueue_style( WPCPM_Cohort_Timeline_View::STYLE );
-		}
-
-		if ( class_exists( 'WPCPM_Tutor_Transcripts_View' ) ) {
-			wp_enqueue_style( WPCPM_Tutor_Transcripts_View::STYLE );
-		}
 
 		// Every form on this page prints `data-wpcpm-once`; the guard is inert without the
 		// script, and the Institution Dashboard shipped once that way.

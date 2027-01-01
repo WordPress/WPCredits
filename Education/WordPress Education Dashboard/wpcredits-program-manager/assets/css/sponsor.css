@@ -24,7 +24,6 @@
    widest action, Plan an event (120px), and 16px between. The disclosure gives up the 2.5em a group
    keeps under it, as the theme's groups do: the cards' own margins keep the room between cards, and
    under 600px the action sits 8px under its row. */
-.wpcpm-sponsor__state { color: #656a71; font-size: 14px; line-height: 20px; }
 .wpcpm-sponsor__card { position: relative; }
 .wpcpm-sponsor__card > .wpcpm-group__disclosure { margin-bottom: 0; }
 /* The action and the room kept for it sit at the row's end, whichever way the language runs (Scan release 2). */
@@ -306,12 +305,6 @@
 .wpcpm-errors__list {
 	margin: 0;
 	padding-inline-start: 1.25em;
-}
-
-/* forms.js moves the focus here so that a screen reader says it. There is nothing to press on it: no frame. */
-.wpcpm-errors:focus,
-[data-wpcpm-card-message]:focus {
-	outline: none;
 }
 
 /* What is wrong with one answer, beside its control (1.123.58). Never color alone: the field is

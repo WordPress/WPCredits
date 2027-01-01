@@ -51,11 +51,7 @@
 }
 
 .wpcpm-roster__read,
-.wpcpm-roster__empty,
-/* Not this page's own name: it arrives with the Student Report Card's markup, whose
-   stylesheet is the student dashboard's entire dress, and this page has no other use for
-   that. One selector here rather than a second stylesheet for one paragraph. */
-.wpcpm-student__note {
+.wpcpm-roster__empty {
 	color: inherit;
 	opacity: 0.72;
 }
@@ -229,12 +225,6 @@
 .wpcpm-errors__list {
 	margin: 0;
 	padding-inline-start: 1.25em;
-}
-
-/* forms.js moves the focus here so that a screen reader says it. There is nothing to press on it: no frame. */
-.wpcpm-errors:focus,
-[data-wpcpm-card-message]:focus {
-	outline: none;
 }
 
 /* What is wrong with one answer, beside its control (1.123.58). Never color alone: the field is

@@ -1285,9 +1285,10 @@ button.wpcpm-tools__code {
 	padding-inline-start: 1.25em;
 }
 
-/* forms.js moves the focus here so that a screen reader says it. There is nothing to press on it: no frame. */
-.wpcpm-errors:focus,
-[data-wpcpm-card-message]:focus {
+/* forms.js moves the focus here so that a screen reader says it. There is nothing to press on it: no ring. Each name
+   stands twice, so the rule outweighs the frame's ring (`.wpcpm-frame :focus-visible`), whose sheet comes later. */
+.wpcpm-errors.wpcpm-errors:focus,
+[data-wpcpm-card-message][data-wpcpm-card-message]:focus {
 	outline: none;
 }
 
@@ -1331,4 +1332,95 @@ button.wpcpm-tools__code {
 
 .wpcpm-mentee__quiet > .wpcpm-quiet__notice {
 	margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------------
+   Shared by more than one dashboard (1.123.180). Every dashboard loads this sheet and its own, and no
+   other dashboard's: what two of them print is dressed here.
+   ------------------------------------------------------------------ */
+.wpcpm-student__heading {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	font-size: 1.05em;
+	gap: 0.5em;
+	margin: 0 0 1em;
+	padding: 0;
+}
+
+.wpcpm-button--secondary {
+	background: none;
+	font-weight: 500;
+}
+
+.wpcpm-student__note {
+	color: inherit;
+	font-size: 0.875em;
+	margin: 1em 0 0;
+	opacity: 0.72;
+}
+
+.wpcpm-sponsor__state {
+	color: #656a71;
+	font-size: 14px;
+	line-height: 20px;
+}
+
+.wpcpm-overview__quiet {
+	color: var( --wpc-ink-60, #656a71 );
+	font-size: 14px;
+	line-height: 1.55;
+	margin: 12px 0 0;
+}
+
+.wpcpm-updates {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-updates__item {
+	border-bottom: 1px solid var( --wpcpm-border );
+	padding: 0.6em 0;
+}
+
+.wpcpm-updates__item:first-child {
+	padding-top: 0;
+}
+
+.wpcpm-updates__item:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+/* Title above date rather than beside it: the titles are the scannable part, and a date
+   column would set the width of the whole list from its least interesting element. */
+.wpcpm-updates__link {
+	display: block;
+	font-weight: 600;
+}
+
+.wpcpm-updates__date {
+	color: var( --wpcpm-f-muted );
+	display: block;
+	font-size: 0.85em;
+}
+
+/* A form that is on its way. forms.js marks it on every dashboard. Pressing a time slot used to look like nothing had
+   happened until the page came back, so students pressed again, and a second press can meet the booking lock and be told
+   that somebody else was booking, when their own first press was. */
+.is-sending {
+	cursor: progress;
+}
+
+/* The controls that were not pressed step back; the one that was keeps full contrast,
+   because it is the one now saying "Booking…". */
+.is-sending button[disabled],
+.is-sending input[disabled] {
+	cursor: progress;
+	opacity: 0.5;
+}
+
+.is-sending button[data-wpcpm-label] {
+	opacity: 1;
 }

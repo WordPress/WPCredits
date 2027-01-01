@@ -173,6 +173,7 @@ class WPCPM_Handbook_Assistant {
 	public static function guides() { return array(); }
 }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 	public static function render_mentor_calls( $mentor ) {}

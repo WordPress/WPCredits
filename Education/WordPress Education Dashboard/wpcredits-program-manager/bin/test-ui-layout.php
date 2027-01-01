@@ -352,9 +352,10 @@ const drawing = { name: 'Theme button', html: '<div class="wp-block-button"><a c
 let html = '';
 try { html = mod.page([drawing], [800], { pluginDir: plugin, themeDir: theme, fixtureDir: join(tmp, 'fresh') }); } catch (e) { html = ''; out(false, 'the page is drawn with a fresh fixture', String(e.message || e)); }
 const t = pathToFileURL(theme).href;
-const order = ['/report-print.css"', '/block-library.css"', '/global-styles.css"', t + '/style.css"', '/sponsor.css"', t + '/assets/css/dashboard.css"', t + '/assets/css/hub.css"'].map(f => html.indexOf(f));
+const order = ['/report-print.css"', '/block-library.css"', '/global-styles.css"', t + '/style.css"', t + '/assets/css/dashboard.css"', t + '/assets/css/hub.css"'].map(f => html.indexOf(f));
 out(order.every(i => i > 0), 'the page links both sheets of the fixture', order);
-out(order.every((v, i) => i === 0 || v > order[i - 1]), 'in the site\'s order: the plugin\'s render sheets, the block library, the global styles, the theme\'s style.css, the dashboard sheets, hub.css last', order);
+out(order.every((v, i) => i === 0 || v > order[i - 1]), 'in the site\'s order: the plugin\'s render sheets, the block library, the global styles, the theme\'s style.css, its dashboard.css, the typefaces last, which a theme without faces.css has in hub.css', order);
+out(!/\/(sponsor|student|administrator)\.css"/.test(html), 'and no other dashboard\'s sheet: the page asked for none (theme 1.32.52)', html.match(/[a-z-]+\.css"/g));
 out(html.includes('<body class="page-template-page-institution-dashboard page wp-singular logged-in wp-embed-responsive wp-theme-stand-in-theme wpc-dashboard-page wpc-institution-page wpc-signed-in">'), 'the body carries the Institution Dashboard page\'s classes, the theme slug from its Text Domain', (html.match(/<body[^>]*>/) || [''])[0]);
 out(/<div class="wp-site-blocks"><main id="wp--skip-link--target" class="wp-block-group wpc-main wpc-main--app wpc-main--institution [^"]*"><div class="entry-content wp-block-post-content wpc-app__content [^"]*"><div class="h-case"/.test(html), 'the cases sit in the template\'s wrappers: .wp-site-blocks, the main group, the post content', html.slice(html.indexOf('<body'), html.indexOf('<body') + 400));
 let stale = '';
@@ -377,8 +378,8 @@ const adminBody = (admin.match(/<body[^>]*>/) || [''])[0];
 out(adminBody === '<body class="page-template-page-administrator-dashboard page wp-singular logged-in wp-embed-responsive wp-theme-stand-in-theme wpc-dashboard-page wpc-administrator-page wpc-signed-in">', 'an Administrator Dashboard case carries that page\'s body classes', adminBody);
 out(admin.includes('class="wp-block-group wpc-main wpc-main--app wpc-main--administrator ') && nest(admin, 'wpcpm-frame--administrator wpcpm-ui-on', 'wpcpm-dashboard wpcpm-administrator wpcpm-administrator--overview wpcpm-ui-on'), 'and its main group, its frame and its root, on the Overview', admin.slice(admin.indexOf('<body'), admin.indexOf('<body') + 700));
 out(!/institution/.test(admin.slice(admin.indexOf('<body'))), 'and not one of the Institution Dashboard\'s classes', (admin.slice(admin.indexOf('<body')).match(/[a-z-]*institution[a-z-]*/g) || []));
-const aOrder = ['/administrator.css"', '/cohort-timeline.css"', '/dashboard-frame.css"', '/global-styles.css"', t + '/style.css"', '/institution.css"', t + '/assets/css/dashboard.css"'].map(f => admin.indexOf(f));
-out(aOrder.every((v, i) => v > 0 && (i === 0 || v > aOrder[i - 1])) && !admin.includes('/report-print.css"'), 'and that page\'s sheets in its order: administrator.css and cohort-timeline.css before the frame\'s, institution.css among the theme\'s, no report-print.css', aOrder);
+const aOrder = ['/administrator.css"', '/cohort-timeline.css"', '/dashboard-frame.css"', '/global-styles.css"', t + '/style.css"', t + '/assets/css/dashboard.css"'].map(f => admin.indexOf(f));
+out(aOrder.every((v, i) => v > 0 && (i === 0 || v > aOrder[i - 1])) && !admin.includes('/report-print.css"') && !admin.includes('/institution.css"'), 'and that page\'s sheets in its order: administrator.css and cohort-timeline.css before the frame\'s, no institution.css and no report-print.css', aOrder);
 let settings = '';
 try { settings = mod.page([{ name: 'w', html: '<p>x</p>', surface: 'administrator/settings' }], [800], fresh); } catch (e) { settings = String(e.message || e); }
 out(settings.includes('<div class="wpcpm-dashboard wpcpm-administrator wpcpm-administrator--settings wpcpm-ui-on">'), 'a surface can name the view its root names: administrator/settings', settings.slice(0, 200));

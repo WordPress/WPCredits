@@ -135,7 +135,7 @@ final class WPCPM_Sponsors_Dashboard {
 	 * share a shell - the color tokens, the "view as" switcher, the disclosure cards, the
 	 * muted-text treatment - and defining that once means a theme styling one page has already
 	 * styled this one. It depends on the Administrator Dashboard's too, for the same reason: the
-	 * Overview's quiet lines and the cards' rows in the frame are that page's rules. Each sheet is
+	 * cards' rows in the frame are that page's rules. Each sheet is
 	 * registered here first by the class that owns it, since WordPress prints nothing for a sheet
 	 * whose dependency nobody registered.
 	 */

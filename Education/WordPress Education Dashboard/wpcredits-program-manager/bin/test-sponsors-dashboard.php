@@ -1089,10 +1089,10 @@ ck( 'the member\'s views offer the profile\'s action alone, on Your company, aft
 	false !== strpos( $company_view, '<p class="wpcpm-sponsor__row-action"><a class="wpcpm-button wpcpm-button--secondary" href="#wpcpm-sponsor-profile">Edit<span class="screen-reader-text"> the company profile and logo</span></a></p></section>' ),
 ), array( 1, true ) );
 ck( 'the stylesheet is registered from assets/css/sponsor.css and switched on', isset( $GLOBALS['styles'][ $D::STYLE ] ) && false !== strpos( $GLOBALS['styles'][ $D::STYLE ]['src'], 'assets/css/sponsor.css' ) && ! empty( $GLOBALS['styles'][ $D::STYLE ]['on'] ), true );
-// The sheet still depends on the Administrator Dashboard's, which dresses the Overview's quiet lines
-// (.wpcpm-overview__quiet) as on that page, and registers it first itself, as it does the mentor sheet:
-// never a sheet that waits on a handle nobody registered.
-ck( 'on the mentor stylesheet and the Administrator Dashboard\'s, whose quiet line the Overview\'s "Nothing waits for you." wears, each registered by the page itself', array( $GLOBALS['styles'][ $D::STYLE ]['deps'], isset( $GLOBALS['styles'][ WPCPM_Mentors_Dashboard::STYLE ] ), isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ), isset( sheet_rules( 'administrator.css' )['|.wpcpm-overview__quiet'] ) ), array( array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Administrators_Dashboard::STYLE ), true, true, true ) );
+// The sheet still depends on the Administrator Dashboard's, which dresses the cards' rows in the frame as on
+// that page, and registers it first itself, as it does the mentor sheet: never a sheet that waits on a handle
+// nobody registered. The Overview's quiet lines (.wpcpm-overview__quiet) stand in the shared sheet (1.123.180).
+ck( 'on the mentor stylesheet, whose quiet line the Overview\'s "Nothing waits for you." wears, and the Administrator Dashboard\'s, each registered by the page itself', array( $GLOBALS['styles'][ $D::STYLE ]['deps'], isset( $GLOBALS['styles'][ WPCPM_Mentors_Dashboard::STYLE ] ), isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ), isset( sheet_rules( 'dashboard.css' )['|.wpcpm-overview__quiet'] ) ), array( array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Administrators_Dashboard::STYLE ), true, true, true ) );
 // The frame's own sheet and script, which dress the menu, the head and the status tags and open the menu
 // as a drawer on a phone, come with the frame on every view.
 ck( 'and the frame\'s own sheet and script are switched on with it', array( ! empty( $GLOBALS['styles'][ WPCPM_Dashboard_Frame::STYLE ]['on'] ), in_array( WPCPM_Dashboard_Frame::SCRIPT, $GLOBALS['scripts'], true ) ), array( true, true ) );
@@ -1636,7 +1636,7 @@ $student_sheet     = sheet_rules( 'student.css' );
 $institution_sheet = sheet_rules( 'institution.css' );
 $row_room          = '.wpcpm-sponsor__card:has( > .wpcpm-sponsor__row-action ) > .wpcpm-group__disclosure:not([open]) > .wpcpm-group__summary';
 ck( 'the plugin\'s own sheet dresses a card\'s row as the theme does: the state in the preview voice, the action beside the row with the card as its positioning context, the disclosure with no room of its own under it and room kept in the row, and under 600px the action 8px under its row', array(
-	$sponsor_sheet['|.wpcpm-sponsor__state'] ?? null,
+	sheet_rules( 'dashboard.css' )['|.wpcpm-sponsor__state'] ?? null,
 	false !== strpos( $sponsor_sheet['|.wpcpm-sponsor__card'] ?? '', 'position: relative;' ),
 	$sponsor_sheet['|.wpcpm-sponsor__card > .wpcpm-group__disclosure'] ?? null,
 	$sponsor_sheet['|.wpcpm-sponsor__row-action'] ?? null,

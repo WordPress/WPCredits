@@ -103,6 +103,8 @@ final class WPCPM_Cohort_Timeline_View {
 	 * @param string $eyebrow The page's name, as the dashboard prints it, or '' for none. Markup.
 	 */
 	public static function render_view( array $report, $eyebrow = '' ) {
+		wp_enqueue_style( self::STYLE );
+
 		echo '<div class="wpcpm-timeline-view">';
 
 		printf( '<header class="wpcpm-head wpcpm-timeline-view__header" id="wpcpm-%s"><div class="wpcpm-head__copy">', esc_attr( self::CARD ) );

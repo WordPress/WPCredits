@@ -240,6 +240,7 @@ class WPCPM_Mentor_Availability {
 }
 class WPCPM_Group_Sessions { public static function for_student( $id ) { return array(); } }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 	const ANCHOR    = 'wpcpm-calls';

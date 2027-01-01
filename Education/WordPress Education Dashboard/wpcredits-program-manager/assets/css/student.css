@@ -28,17 +28,6 @@
 	margin: 0;
 }
 
-/* Matches .wpcpm-group__title on the mentor page. */
-.wpcpm-student__heading {
-	align-items: center;
-	display: flex;
-	flex-wrap: wrap;
-	font-size: 1.05em;
-	gap: 0.5em;
-	margin: 0 0 1em;
-	padding: 0;
-}
-
 /* Detail tables use the mentor page's metrics: same 12em label column, same
    padding and rules, so a student and a mentor reading their own page see the
    same thing in the same place. */
@@ -88,20 +77,6 @@
 	margin: 0;
 }
 
-/* Two buttons, and one of them is the course - the thing a student is actually working
-   through. The report form is the second errand, so it is outlined rather than filled. */
-.wpcpm-button--secondary {
-	background: none;
-	font-weight: 500;
-}
-
-.wpcpm-student__note {
-	color: inherit;
-	font-size: 0.875em;
-	margin: 1em 0 0;
-	opacity: 0.72;
-}
-
 /* ------------------------------------------------------------------
    Resources, in halves: what to read on the left, what is new on the right.
    ------------------------------------------------------------------ */
@@ -131,39 +106,6 @@
    buttons now - its own `margin: 1em 0 0` - and a short column simply ends early. */
 .wpcpm-resources__col .wpcpm-student__note:last-child {
 	margin-top: 1em;
-}
-
-.wpcpm-updates {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-
-.wpcpm-updates__item {
-	border-bottom: 1px solid var( --wpcpm-border );
-	padding: 0.6em 0;
-}
-
-.wpcpm-updates__item:first-child {
-	padding-top: 0;
-}
-
-.wpcpm-updates__item:last-child {
-	border-bottom: 0;
-	padding-bottom: 0;
-}
-
-/* Title above date rather than beside it: the titles are the scannable part, and a date
-   column would set the width of the whole list from its least interesting element. */
-.wpcpm-updates__link {
-	display: block;
-	font-weight: 600;
-}
-
-.wpcpm-updates__date {
-	color: var( --wpcpm-f-muted );
-	display: block;
-	font-size: 0.85em;
 }
 
 /* Programs, past and current, as the owner's sketch draws them (14 Dec 2026): the name, the state, the dates and

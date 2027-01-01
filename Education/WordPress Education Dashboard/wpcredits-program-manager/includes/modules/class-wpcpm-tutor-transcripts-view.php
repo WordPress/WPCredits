@@ -111,6 +111,8 @@ final class WPCPM_Tutor_Transcripts_View {
 			return;
 		}
 
+		wp_enqueue_style( self::STYLE );
+
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read; what it records is the opening itself.
 		$record = isset( $_GET[ self::RECORD_ARG ] ) ? trim( sanitize_text_field( wp_unslash( $_GET[ self::RECORD_ARG ] ) ) ) : '';
 		$rows   = WPCPM_People_Keys::is_enrollment_key( trim( (string) $record ) ) ? WPCPM_Tutor_Store::by_record( $record ) : array();

@@ -174,6 +174,7 @@ class WPCPM_Mentor_Availability {
 	public static function viewer_timezone( $id ) { return new DateTimeZone( 'Europe/Warsaw' ); }
 }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 }

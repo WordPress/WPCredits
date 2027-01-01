@@ -235,6 +235,7 @@ class WPCPM_People_Freeze {
 }
 /** The calendar's pieces, each a marker with the id the view is told by. */
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';
 	public static function render_mentor_calls( WP_User $mentor ): void { echo '<section class="wpcpm-calls" id="wpcpm-calls">Calls of ' . esc_html( $mentor->display_name ) . '</section>'; }

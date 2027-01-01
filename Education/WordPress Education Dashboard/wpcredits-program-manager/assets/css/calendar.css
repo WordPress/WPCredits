@@ -769,29 +769,6 @@
 	display: none;
 }
 
-/* --------------------------------------------------------------------------
-   A form that is on its way
-
-   Pressing a time slot used to look like nothing had happened until the page came
-   back, so students pressed again - and a second press can hit the booking lock and
-   be told somebody else was booking, when their own first press was.
-   -------------------------------------------------------------------------- */
-.is-sending {
-	cursor: progress;
-}
-
-/* The controls that were not pressed step back; the one that was keeps full contrast,
-   because it is the one now saying "Booking…". */
-.is-sending button[disabled],
-.is-sending input[disabled] {
-	cursor: progress;
-	opacity: 0.5;
-}
-
-.is-sending button[data-wpcpm-label] {
-	opacity: 1;
-}
-
 .wpcpm-slots__busy {
 	color: inherit;
 	font-size: 0.9em;

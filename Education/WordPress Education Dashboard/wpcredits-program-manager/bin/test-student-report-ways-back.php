@@ -103,6 +103,7 @@ class WPCPM_Students_Sync {
 	public static function get_mentor( $id ) { return array(); }
 }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	const ANCHOR    = 'wpcpm-calls';
 	const ARG_MONTH = 'wpcpm_month';
 	const ARG_DAY   = 'wpcpm_day';

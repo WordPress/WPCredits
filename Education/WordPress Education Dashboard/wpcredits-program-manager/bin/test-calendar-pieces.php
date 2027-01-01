@@ -1178,7 +1178,9 @@ ck( 'and an Administrator reads those about the mentor', 0 === strpos( $away_rea
 $GLOBALS['uid']            = 12;
 WPCPM_Mentor_Calls::$taken = false;
 $away_set( array_map( $away_on, array( 0, 7, 14, 21, 28 ) ), $away_once );
-ck( 'away today and on the later days that could be booked: until when, and then the later days', $away_read(), array( 'Your mentor is away until ' . $away_says( 0 ) . '.', array( 'Your mentor is away on these days: ' . implode( '; ', array_map( $away_says, array( 7, 14, 21, 28 ) ) ) . '. No other time is open yet.' ), false ) );
+// The student's zone is Kathmandu's: from 18:15 UTC their next day has begun, and a day already past is never named.
+$away_ends = ( new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Kathmandu' ) ) )->format( 'Y-m-d' ) > $away_on( 0 ) ? 1 : 0;
+ck( 'away today and on the later days that could be booked: until when, and then the later days', $away_read(), array( 'Your mentor is away until ' . $away_says( $away_ends ) . '.', array( 'Your mentor is away on these days: ' . implode( '; ', array_map( $away_says, array( 7, 14, 21, 28 ) ) ) . '. No other time is open yet.' ), false ) );
 $away_set( array_merge( $away_from( -1, 2 ), $away_from( 9, 60 ) ) );
 WPCPM_Mentor_Calls::$taken = true;
 ck( 'away now and again later, and the times between are taken: both', $away_read(), array( 'Your mentor is away until ' . $away_says( 2 ) . '.', array( 'Your mentor is away from ' . $away_says( 9 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet.' ), false ) );

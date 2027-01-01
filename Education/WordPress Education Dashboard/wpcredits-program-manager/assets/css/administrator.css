@@ -264,13 +264,6 @@
 	grid-template-columns: minmax( 0, 1fr );
 }
 
-.wpcpm-overview__quiet {
-	color: var( --wpc-ink-60, #656a71 );
-	font-size: 14px;
-	line-height: 1.55;
-	margin: 12px 0 0;
-}
-
 /* Lines inside a fold, such as the decided applications or a school's import (1.123.145): the last line ends on the
    fold's own hairline, not on one of its own just over it. */
 

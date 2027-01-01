@@ -129,6 +129,28 @@ WPCPM_Countries_Added::remove( key_of( 'Turkiye' ) );
 WPCPM_Countries_Added::add( "T\u{fc}rkiye", 'asia' );
 ck( 'while the same name typed again, now with its accent, corrects it', array_column( WPCPM_Countries_Added::every(), 'name' ), array( "T\u{fc}rkiye" ) );
 given();
+foreach ( array( 'UK' => 'United Kingdom', 'u.k.' => 'United Kingdom', 'USA' => 'United States', 'us' => 'United States', 'UAE' => 'United Arab Emirates', 'DRC' => 'Democratic Republic of the Congo' ) as $typed => $full ) {
+	ck( 'a country typed by its short name goes on the forms by its full one: ' . $typed, array( WPCPM_Countries_Added::add( $typed, 'europe' ), in_array( $full, WPCPM_Countries::options(), true ), in_array( WPCPM_Countries_Added::known( $typed ), array( $full ), true ) ), array( in_array( $typed, array( 'u.k.', 'us' ), true ) ? 'listed' : 'added', true, true ) );
+}
+given();
+$GLOBALS['opts'][ WPCPM_Countries_Added::OPTION ] = array( 'recSITE0000000001' => array( 'name' => 'Uk', 'region' => 'europe', 'off' => true ) );
+ck( 'one that an earlier version stored by its short name takes the full one when it comes back', array( WPCPM_Countries_Added::add( 'United Kingdom', 'europe' ), key_of( 'United Kingdom' ), count( WPCPM_Countries_Added::every() ) ), array( 'added', 'recSITE0000000001', 1 ) );
+given();
+foreach ( array( 'Turkey', 'Czech Republic', 'Congo (DRC)', 'China', 'Korea (South)' ) as $name ) {
+	WPCPM_Countries_Added::add( $name, 'asia' );
+}
+ck( 'a second name typed in brackets is read too, and so is the one the list has in them', array_map( array( 'WPCPM_Countries_Added', 'known' ), array( "Turkey (T\u{fc}rkiye)", "T\u{fc}rkiye (Turkey)", 'Czechia (Czech Republic)', 'Democratic Republic of the Congo', 'DRC', 'Congo (Kinshasa)' ) ), array( 'Turkey', 'Turkey', 'Czech Republic', 'Congo (DRC)', 'Congo (DRC)', 'Congo (DRC)' ) );
+given();
+foreach ( array( "Ivory Coast (C\u{f4}te d'Ivoire)", 'Eswatini (Swaziland)', 'United Arab Emirates', 'United Kingdom', 'Democratic Republic of the Congo', 'Republic of the Congo' ) as $name ) {
+	WPCPM_Countries_Added::add( $name, 'africa' );
+}
+ck( 'and so are two names that stand the other way round, a short one with its points, and a name that is turned over', array_map( array( 'WPCPM_Countries_Added', 'known' ), array( "Cote d'Ivoire (Ivory Coast)", 'Swaziland (Eswatini)', 'U.A.E.', 'GB', 'D.R.C.', 'D.R. Congo', 'Congo, Republic of the', 'Congo, Democratic Republic of the', 'Congo' ) ), array( "Ivory Coast (C\u{f4}te d'Ivoire)", 'Eswatini (Swaziland)', 'United Arab Emirates', 'United Kingdom', 'Democratic Republic of the Congo', 'Democratic Republic of the Congo', 'Republic of the Congo', 'Democratic Republic of the Congo', '' ) );
+given();
+foreach ( array( 'Turkey', 'Czech Republic', 'Congo (DRC)', 'China', 'Korea (South)' ) as $name ) {
+	WPCPM_Countries_Added::add( $name, 'asia' );
+}
+ck( 'while brackets that tell one place from another, or say what it belongs to, make no two places one', array_map( array( 'WPCPM_Countries_Added', 'known' ), array( 'Congo', 'Congo (Brazzaville)', 'Republic of the Congo', 'Hong Kong (China)', 'Korea (North)' ) ), array( '', '', '', '', '' ) );
+given();
 ck( 'a country whose name only begins like another is its own', array( WPCPM_Countries_Added::known( 'Congo Example' ), WPCPM_Countries_Added::known( 'United' ) ), array( '', '' ) );
 given();
 WPCPM_Countries_Added::add( 'Djibouti', 'africa' );

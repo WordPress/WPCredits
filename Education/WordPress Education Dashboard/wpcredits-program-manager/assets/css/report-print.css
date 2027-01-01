@@ -415,11 +415,10 @@ body.wpcpm-report-print--sponsor .wpcpm-report-doc__subheading {
 
 	/* The controls are not part of the document. Somebody pressing Ctrl-P on the dashboard gets
 	   the report rather than the report with a form wrapped around it, which is the same thing
-	   the print link gives them. */
+	   the print link gives them. And the withdrawal line, which the print handler leaves off the
+	   paper on purpose: on a sheet handed to a rector it says something about a student that the
+	   student's withdrawal was meant to stop the document saying. Ctrl-P must not put it back. */
 	.wpcpm-report-card__message,
-	/* And the withdrawal line, which the print handler leaves off the paper on purpose: on a
-	   sheet handed to a rector it says something about a student that the student's
-	   withdrawal was meant to stop the document saying. Ctrl-P must not put it back. */
 	.wpcpm-report-doc__withdrawn {
 		display: none;
 	}

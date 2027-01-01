@@ -133,6 +133,7 @@ function wp_parse_str( $s, &$out ) { parse_str( (string) $s, $out ); }
 function _n( $one, $many, $n, $d = null ) { return 1 === (int) $n ? $one : $many; }
 function wp_style_is( $h, $s = 'enqueued' ) { return isset( $GLOBALS['styles'][ $h ] ); }
 function wp_register_style( $h, $src, $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = array( $src, $deps ); }
+function wp_enqueue_style( $h ) { $GLOBALS['asked_styles'][] = $h; }
 function add_action( $h, $cb, $p = 10, $n = 1 ) { return true; }
 function add_filter( $h, $cb, $p = 10, $n = 1 ) { return true; }
 function wp_next_scheduled( $h ) { return false; }
@@ -260,7 +261,9 @@ $GLOBALS['open_to_all'] = false;
 echo "\n=== The list ===\n";
 
 fresh_table();
+$GLOBALS['asked_styles'] = array();
 $list = draw();
+ck( 'the view asks for its own stylesheet: no other page of the dashboard loads it (1.123.180)', $GLOBALS['asked_styles'], array( WPCPM_Tutor_Transcripts_View::STYLE ) );
 ck( 'with nothing kept: the empty state', has( $list, 'No AI Mentor conversations in the last 90 days.' ), true );
 ck( 'and no table', has( $list, '<table' ), false );
 

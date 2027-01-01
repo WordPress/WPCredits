@@ -2612,6 +2612,9 @@ class WPCPM_Students_Dashboard {
 	 * @return string The name of the section drawn, its heading; empty when nothing was drawn.
 	 */
 	private static function render_links( array $program, WP_User $student ) {
+		// The hours' box keeps its rules in the calendar's sheet, as the report form does.
+		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+
 		$status = ! empty( $program['status'] ) ? (string) $program['status'] : ( isset( $program['program'] ) ? (string) $program['program'] : '' );
 		// The course they are on, or for a student waiting to graduate the one they took, so the
 		// course stays one click away for as long as the programs list names it.
@@ -2770,6 +2773,9 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User $student The student.
 	 */
 	private static function render_report_form( array $program, WP_User $student ) {
+		// The form's own rules, and the feedback's, stand in the calendar's sheet.
+		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+
 		if ( self::program_parts() ) {
 			if ( self::PAGE_FEEDBACK === self::report_page() ) {
 				echo '<section class="wpcpm-ui-block" id="wpcpm-feedback">';

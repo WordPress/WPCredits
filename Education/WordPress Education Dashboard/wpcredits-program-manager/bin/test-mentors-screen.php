@@ -145,6 +145,7 @@ class WPCPM_Mentor_Calls {
 	public static function schedule() {}
 }
 class WPCPM_Call_Calendar {
+	const STYLE     = 'wpcpm-call-calendar';
 	public static function init() {}
 }
 class WPCPM_Group_Sessions {

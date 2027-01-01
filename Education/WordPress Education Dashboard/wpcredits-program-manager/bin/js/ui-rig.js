@@ -1045,10 +1045,9 @@ function scenario( name, want, got ) {
 	// student.css declares dashboard.css (the Mentor Report Card's sheet) its dependency (WPCPM_Students_Dashboard::register_assets()), so
 	// WordPress prints dashboard.css first and once (Gate B, 18 Dec, Codex rvgb3 finding 2).
 	scenario( 'layout page(): the Student Report Card loads dashboard.css once, before student.css, as its dependency', [ 1, true ], ( () => { const html = lay.page( [ { name: 'a', html: '<p>x</p>', surface: 'student' } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } ); return [ html.split( '/assets/css/dashboard.css"' ).length - 1, html.indexOf( '/assets/css/dashboard.css"' ) < html.indexOf( '/assets/css/student.css"' ) ]; } )() );
-	// Gate B, 18 Dec (fix round 3): the theme's wpcredits_dashboard_assets() then prints, on every frame page, the
-	// dashboard sheets the page has not printed yet (inc/dashboard.php): on a Report Card administrator.css among them,
-	// whose 12px above the quiet line the copy measured under Waiting for you and the harness did not.
-	scenario( 'layout page(): and then the dashboard sheets the theme prints on every frame page, as the copy loads them', [ true, true ], ( () => { const order = ( key, names ) => { const html = lay.page( [ { name: 'a', html: '<p>x</p>', surface: key } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } ); const at = names.map( n => html.indexOf( '/assets/css/' + n + '.css"' ) ); return at.every( ( v, i ) => v > 0 && ( 0 === i || v > at[ i - 1 ] ) ); }; return [ order( 'mentor', [ 'report-print', 'student', 'institution', 'administrator', 'sponsor' ] ), order( 'student', [ 'report-print', 'institution', 'administrator', 'sponsor' ] ) ]; } )() );
+	// The theme prints no dashboard's sheet the page did not ask for (theme 1.32.52, inc/dashboard.php). Before, a Report
+	// Card had student.css, institution.css, administrator.css and sponsor.css after its own.
+	scenario( 'layout page(): and no other dashboard\'s sheet, as the theme brings none', [ [], [] ], [ [ 'mentor', [ 'student', 'institution', 'administrator', 'sponsor' ] ], [ 'student', [ 'institution', 'administrator', 'sponsor' ] ] ].map( ( [ key, names ] ) => { const html = lay.page( [ { name: 'a', html: '<p>x</p>', surface: key } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } ); return names.filter( n => html.includes( '/assets/css/' + n + '.css"' ) ); } ) );
 
 	// ------------------------------------------------------------ the layout harness, in Chrome
 	const run = await import( pathToFileURL( path.join( ROOT, 'bin/ui/layout/run.mjs' ) ).href );

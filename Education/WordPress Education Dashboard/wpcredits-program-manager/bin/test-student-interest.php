@@ -1196,7 +1196,7 @@ ck( 'while it cannot be drawn the form says one sentence that it is closed, to e
 		'the switch off, to a visitor'             => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '</div>',
 		'the switch off, to an Administrator'      => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">The student interest form is switched off. When the program is ready to hear from students, tick &quot;Interest from students is open&quot; in Settings on the Administrator Dashboard, under Public forms. <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p></div>',
 		'no country to offer, to a visitor'        => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '</div>',
-		'no country to offer, to an Administrator' => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Add the first one in Settings on the Administrator Dashboard, under Public forms.</p></div>',
+		'no country to offer, to an Administrator' => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Add the first one in Settings on the Administrator Dashboard, under Public forms. <a href="https://example.test/administrator-dashboard/?view=settings#public-forms">Open Public forms</a></p></div>',
 	) );
 
 echo "\n--- The thank-you, and the page's other words ---\n";

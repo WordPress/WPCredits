@@ -92,7 +92,7 @@ function delete_user_meta( $id, $key ) { unset( $GLOBALS['umeta'][ (int) $id ][ 
 $GLOBALS['styles']  = array();
 $GLOBALS['scripts'] = array();
 function wp_style_is( $h, $list = 'enqueued' ) { return isset( $GLOBALS['styles'][ $h ] ); }
-function wp_register_style( $h, $src, $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = true; }
+function wp_register_style( $h, $src, $deps = array(), $ver = false ) { $GLOBALS['styles'][ $h ] = true; $GLOBALS['style_deps'][ $h ] = $deps; }
 function wp_enqueue_style( $h ) {}
 function wp_script_is( $h, $list = 'enqueued' ) { return isset( $GLOBALS['scripts'][ $h ] ); }
 function wp_register_script( $h, $src, $deps = array(), $ver = false, $footer = false ) { $GLOBALS['scripts'][ $h ] = true; }
@@ -427,6 +427,9 @@ foreach ( array( 'mentor' => 1, 'student' => 2 ) as $audience => $owner ) {
 	}
 }
 $GLOBALS['site'] = false;
+unset( $GLOBALS['styles'][ WPCPM_Administrator_Guide_View::STYLE ] );
+WPCPM_Administrator_Guide_View::register_assets();
+ck( 'a guide and an update bring the sheet with the icons\' and the buttons\' own rules, which the theme no longer brings along (1.123.180)', $GLOBALS['style_deps'][ WPCPM_Administrator_Guide_View::STYLE ] ?? null, array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Dashboard_Frame::STYLE ) );
 $css = file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/administrator-guide.css' );
 ck( 'phone update order is scoped to the two Report Cards', (bool) preg_match( '/@container wpcpm-main \( max-width: 959px \).*?\.wpcpm-frame--mentor-updates.*?\.wpcpm-frame--student-updates.*?grid-template-areas:\s*"head"\s*"body"\s*"contents"/s', $css ), true );
 echo $failed ? "$failed of $checks checks failed\n" : "all passed ($checks checks)\n";
