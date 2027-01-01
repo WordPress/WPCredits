@@ -118,6 +118,10 @@ class WPCPM_Sponsor_Posts {
 		add_filter( 'rest_attachment_query', array( __CLASS__, 'scope_media' ) );
 		add_filter( 'wp_prepare_attachment_for_js', array( __CLASS__, 'scope_attachment_details' ), 10, 2 );
 		add_filter( 'upload_mimes', array( __CLASS__, 'limit_mimes' ) );
+		// WordPress answers the site's templates to every account that may write posts; a sponsor's reads none.
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'keep_templates' ), 10, 2 );
+		// Nor does it choose one for a post: the post's preview would show what the template holds.
+		add_filter( 'theme_templates', array( __CLASS__, 'no_templates' ), 99 );
 		add_action( 'add_meta_boxes', array( __CLASS__, 'remove_access_box' ), 20 );
 		add_action( 'admin_menu', array( __CLASS__, 'trim_menu' ), 999 );
 		add_action( 'admin_bar_menu', array( __CLASS__, 'trim_bar' ), 999 );
@@ -629,6 +633,47 @@ class WPCPM_Sponsor_Posts {
 		);
 
 		return array_intersect_key( $allowed, is_array( $mimes ) ? $mimes : array() );
+	}
+
+	/**
+	 * A fenced user reads none of the site's templates or their parts. WordPress answers them to any account
+	 * that may write posts (since 6.6, so that the post editor can preview a post in its template), and a
+	 * template holds a page's words also while the page itself is not public. Refused with core's own code,
+	 * as core refused them before 6.6; the post editor then opens without that preview.
+	 *
+	 * Known by the handler core matched the route to, core's templates controller, for the reason
+	 * `hide_test_post_rest()` gives. Nobody else is touched: core's own check decides for them.
+	 *
+	 * @param mixed $response Null, or the answer already decided.
+	 * @param array $handler  The handler the route matched.
+	 * @return mixed
+	 */
+	public static function keep_templates( $response, $handler ) {
+		if ( null !== $response || ! self::fenced() ) {
+			return $response;
+		}
+
+		$callback = is_array( $handler ) && isset( $handler['callback'] ) ? $handler['callback'] : null;
+
+		if ( ! is_array( $callback ) || ! isset( $callback[0] ) || ! $callback[0] instanceof WP_REST_Templates_Controller ) {
+			return $response;
+		}
+
+		return new WP_Error( 'rest_cannot_manage_templates', __( 'Sorry, you are not allowed to access the templates on this site.', 'wpcredits-program-manager' ), array( 'status' => 403 ) );
+	}
+
+	/**
+	 * A fenced user is offered no template for what they write. WordPress draws a post with the template it
+	 * names, so a post that names another page's would show that page's words in its preview, whether the page
+	 * is public or not. This is the one list the editor, **Quick Edit** and the REST API offer and accept, for
+	 * every post type. A template an Administrator gave the post stays when the sponsor saves it in the editor
+	 * (core accepts the one it has); **Quick Edit**, which knows no other, puts the default one back.
+	 *
+	 * @param string[] $templates The templates on offer, file or slug => name.
+	 * @return string[]
+	 */
+	public static function no_templates( $templates ) {
+		return self::fenced() ? array() : $templates;
 	}
 
 	/** The level is a manager's decision: the box goes for a member. */

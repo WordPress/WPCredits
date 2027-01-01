@@ -471,7 +471,7 @@ reset_calls();
 WPCPM_Sponsor_Posts::init();
 $hooked = array_map( static function ( $c ) { return $c[1]; }, array_merge( calls( 'add_filter' ), calls( 'add_action' ) ) );
 sort( $hooked );
-ck( 'init() hooks the fence for everyone, and decides per call', $hooked, array( 'add_meta_boxes', 'admin_bar_menu', 'admin_menu', 'admin_post_wpcpm_sponsor_flags', 'admin_post_wpcpm_sponsor_post_publish', 'admin_post_wpcpm_sponsor_post_return', 'ajax_query_attachments_args', 'disable_categories_dropdown', 'get_terms_args', 'get_the_author_display_name', 'init', 'jetpack_subscriptions_exclude_these_categories', 'oembed_response_data', 'old_slug_redirect_post_id', 'posts_results', 'pre_get_posts', 'pre_get_posts', 'pre_redirect_guess_404_permalink', 'redirect_canonical', 'rest_after_insert_post', 'rest_attachment_query', 'rest_category_query', 'rest_request_before_callbacks', 'save_post_post', 'set_user_role', 'the_author', 'the_content', 'upload_mimes', 'wp_insert_post_data', 'wp_prepare_attachment_for_js' ) );
+ck( 'init() hooks the fence for everyone, and decides per call', $hooked, array( 'add_meta_boxes', 'admin_bar_menu', 'admin_menu', 'admin_post_wpcpm_sponsor_flags', 'admin_post_wpcpm_sponsor_post_publish', 'admin_post_wpcpm_sponsor_post_return', 'ajax_query_attachments_args', 'disable_categories_dropdown', 'get_terms_args', 'get_the_author_display_name', 'init', 'jetpack_subscriptions_exclude_these_categories', 'oembed_response_data', 'old_slug_redirect_post_id', 'posts_results', 'pre_get_posts', 'pre_get_posts', 'pre_redirect_guess_404_permalink', 'redirect_canonical', 'rest_after_insert_post', 'rest_attachment_query', 'rest_category_query', 'rest_request_before_callbacks', 'rest_request_before_callbacks', 'save_post_post', 'set_user_role', 'the_author', 'the_content', 'theme_templates', 'upload_mimes', 'wp_insert_post_data', 'wp_prepare_attachment_for_js' ) );
 ck( 'the hooks that need two or more arguments ask for them', array( in_array( array( 'add_action', 'save_post_post', 20, 2 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'wp_insert_post_data', 10, 2 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'get_the_author_display_name', 10, 2 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'the_content', 6, 1 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'oembed_response_data', 20, 2 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'posts_results', 10, 2 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'rest_request_before_callbacks', 10, 3 ), $GLOBALS['calls'], true ), in_array( array( 'add_filter', 'redirect_canonical', 10, 2 ), $GLOBALS['calls'], true ) ), array( true, true, true, true, true, true, true, true ) );
 $GLOBALS['uid'] = 1;
 $untouched = array( 'post_type' => 'post', 'post_status' => 'publish', 'post_author' => 1, 'post_date' => '2030-01-01 00:00:00', 'post_date_gmt' => '2030-01-01 00:00:00' );
@@ -2114,6 +2114,30 @@ ck( 'on, the refused note\'s message is the refusal sentence as one link to the 
 unset( $GLOBALS['kept_typing'][1][ WPCPM_Institutions::FLASH ], $GLOBALS['faithful_nonces'] );
 $GLOBALS['kept_typing'] = array();
 $GLOBALS['uid']         = 20;
+
+echo "\n=== The site's templates ===\n";
+// WordPress answers the site's templates and their parts to any account that may write posts (since 6.6, for the post
+// editor's preview of the template). A sponsor's account may write posts, and a template can hold a page's words before
+// the page is public, so the fence keeps them from it, as WordPress did before 6.6.
+/** Core's controllers for templates: one class for templates and their parts, and its guess of a template for a post. */
+class WP_REST_Templates_Controller extends WP_REST_Controller { public function get_item( $request ) {} public function get_items( $request ) {} public function get_template_fallback( $request ) {} }
+/** What the REST server is left to answer for the templates, for one account: null goes on to the controller. */
+function templates_for( $uid, $method_called = 'get_item', $response = null, $controller = null ) { $GLOBALS['uid'] = $uid; $answer = WPCPM_Sponsor_Posts::keep_templates( $response, array( 'callback' => array( $controller ? $controller : new WP_REST_Templates_Controller(), $method_called ) ) ); return $answer instanceof WP_Error ? array( $answer->get_error_code(), $answer->get_error_data() ) : $answer; }
+$refused = array( 'rest_cannot_manage_templates', array( 'status' => 403 ) );
+/** A plugin's own templates controller, which extends core's. */
+class Another_Templates_Controller extends WP_REST_Templates_Controller {}
+ck( 'a sponsor\'s account reads none of them: one template, the list and the guess for a post are refused as core refuses them', array( templates_for( 41 ), templates_for( 41, 'get_items' ), templates_for( 41, 'get_template_fallback' ) ), array( $refused, $refused, $refused ) );
+ck( 'an Administrator, a former member and a visitor go on to WordPress\'s own check', array( templates_for( 1 ), templates_for( 42 ), templates_for( 0 ) ), array( null, null, null ) );
+ck( 'another controller goes on as it was, so a sponsor still reads and writes posts, and an answer already decided stays', array( templates_for( 41, 'get_item', null, new WP_REST_Posts_Controller() ), templates_for( 41, 'get_item', 'decided' ) ), array( null, 'decided' ) );
+ck( 'a handler that is no controller\'s method goes on too', ( static function () { $GLOBALS['uid'] = 41; return array( WPCPM_Sponsor_Posts::keep_templates( null, array( 'callback' => '__return_true' ) ), WPCPM_Sponsor_Posts::keep_templates( null, array() ) ); } )(), array( null, null ) );
+ck( 'a plugin\'s controller that extends core\'s is refused too', templates_for( 41, 'get_item', null, new Another_Templates_Controller() ), $refused );
+/** The templates an account may choose from for a post: what the editor, Quick Edit and the REST API offer and accept. */
+function templates_offered( $uid ) { $GLOBALS['uid'] = $uid; return WPCPM_Sponsor_Posts::no_templates( array( 'page-a' => 'A', 'single-b' => 'B' ) ); }
+ck( 'and a sponsor chooses no template for a post, so none is read in its preview', templates_offered( 41 ), array() );
+ck( 'an Administrator, a former member and a visitor are offered what they were', array( templates_offered( 1 ), templates_offered( 42 ), templates_offered( 0 ) ), array_fill( 0, 3, array( 'page-a' => 'A', 'single-b' => 'B' ) ) );
+WPCPM_Sponsor_Posts::init();
+ck( 'the guard is hooked where the REST server asks, with the answer and the handler', in_array( array( array( 'WPCPM_Sponsor_Posts', 'keep_templates' ), 2 ), $GLOBALS['filters']['rest_request_before_callbacks'], true ), true );
+ck( 'and the other where WordPress asks for the templates of any post type', in_array( array( array( 'WPCPM_Sponsor_Posts', 'no_templates' ), 1 ), $GLOBALS['filters']['theme_templates'] ?? array(), true ), true );
 
 echo "\n=== House rules ===\n";
 $src = file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-posts.php' );

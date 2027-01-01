@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.175
+Stable tag: 1.123.176
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,12 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.176 =
+
+A sponsor's account no longer reaches the site's page templates.
+
+* A person who writes posts for a sponsor can neither read the site's page templates nor choose one for a post. They write, save and send their posts as before.
 
 = 1.123.175 =
 

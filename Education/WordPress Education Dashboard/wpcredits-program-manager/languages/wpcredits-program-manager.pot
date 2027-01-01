@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-01T14:54:22+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.175\n"
+"POT-Creation-Date: 2027-01-01T14:55:42+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.176\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1538,7 +1538,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:3707
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:1132
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:1263
-#: includes/modules/class-wpcpm-sponsor-posts.php:2297
+#: includes/modules/class-wpcpm-sponsor-posts.php:2341
 #: includes/modules/class-wpcpm-sponsor-report-files.php:151
 #: includes/modules/class-wpcpm-sponsor-report-files.php:245
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1701
@@ -2948,7 +2948,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-resources-view.php:165
 #: includes/modules/class-wpcpm-settings-cards.php:126
 #: includes/modules/class-wpcpm-settings-cards.php:817
-#: includes/modules/class-wpcpm-sponsor-posts.php:848
+#: includes/modules/class-wpcpm-sponsor-posts.php:892
 #: includes/modules/class-wpcpm-sponsors-view.php:922
 #: includes/modules/class-wpcpm-sponsors.php:231
 #: includes/modules/class-wpcpm-sponsors.php:2971
@@ -10195,7 +10195,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:3727
 #: includes/modules/class-wpcpm-mentors.php:432
 #: includes/modules/class-wpcpm-sponsor-offers.php:1912
-#: includes/modules/class-wpcpm-sponsor-posts.php:1209
+#: includes/modules/class-wpcpm-sponsor-posts.php:1253
 #: includes/modules/class-wpcpm-sponsors-view.php:826
 #: includes/modules/class-wpcpm-sponsors.php:2970
 msgid "Waiting for review"
@@ -20035,7 +20035,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-agreement.php:662
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:682
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:516
-#: includes/modules/class-wpcpm-sponsor-posts.php:1922
+#: includes/modules/class-wpcpm-sponsor-posts.php:1966
 msgid "Return with a note"
 msgstr ""
 
@@ -20043,7 +20043,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-agreement.php:685
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:695
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:538
-#: includes/modules/class-wpcpm-sponsor-posts.php:1944
+#: includes/modules/class-wpcpm-sponsor-posts.php:1988
 msgid "Return it with this note"
 msgstr ""
 
@@ -36824,7 +36824,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-semester-report.php:598
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:432
-#: includes/modules/class-wpcpm-sponsor-posts.php:1207
+#: includes/modules/class-wpcpm-sponsor-posts.php:1251
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:550
 #: includes/tools/class-wpcpm-track-builder-screen.php:1558
 msgid "Draft"
@@ -39807,8 +39807,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:102
 #: includes/modules/class-wpcpm-sponsor-offers-view.php:199
-#: includes/modules/class-wpcpm-sponsor-posts.php:1646
-#: includes/modules/class-wpcpm-sponsor-posts.php:1811
+#: includes/modules/class-wpcpm-sponsor-posts.php:1690
+#: includes/modules/class-wpcpm-sponsor-posts.php:1855
 msgid "(no title)"
 msgstr ""
 
@@ -40542,7 +40542,7 @@ msgid "Ended"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-offers.php:1916
-#: includes/modules/class-wpcpm-sponsor-posts.php:1210
+#: includes/modules/class-wpcpm-sponsor-posts.php:1254
 msgid "Dormant"
 msgstr ""
 
@@ -41084,42 +41084,46 @@ msgstr ""
 msgid "The sponsor's record could not be found, so it is not marked as having an account. If the sponsor is still listed, saving its record marks it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:307
+#: includes/modules/class-wpcpm-sponsor-posts.php:311
 msgid "Invalid post ID."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:751
+#: includes/modules/class-wpcpm-sponsor-posts.php:662
+msgid "Sorry, you are not allowed to access the templates on this site."
+msgstr ""
+
+#: includes/modules/class-wpcpm-sponsor-posts.php:795
 msgid "Posting was switched on for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:752
+#: includes/modules/class-wpcpm-sponsor-posts.php:796
 msgid "Posting was switched off for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1208
+#: includes/modules/class-wpcpm-sponsor-posts.php:1252
 msgid "Returned with a note"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1211
+#: includes/modules/class-wpcpm-sponsor-posts.php:1255
 #: includes/tools/class-wpcpm-track-builder-screen.php:1559
 #: includes/tools/class-wpcpm-track-history-screen.php:427
 msgid "Published"
 msgstr ""
 
 #. translators: 1: the sponsor's tier's name, 2: the name of the lowest tier that includes posts.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1278
+#: includes/modules/class-wpcpm-sponsor-posts.php:1322
 #, php-format
 msgid "Your tier, %1$s, includes no posts. Posts start at %2$s: talk to your program contact."
 msgstr ""
 
 #. translators: %s: the tier's name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1290
+#: includes/modules/class-wpcpm-sponsor-posts.php:1334
 #, php-format
 msgid "Your tier, %s, includes one post at a time, in review or published. The next can follow once the program returns this one or takes it down."
 msgstr ""
 
 #. translators: 1: the tier's name, 2: how many posts it includes at a time.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1295
+#: includes/modules/class-wpcpm-sponsor-posts.php:1339
 #, php-format
 msgid "Your tier, %1$s, includes %2$d post at a time, in review or published."
 msgid_plural "Your tier, %1$s, includes %2$d posts at a time, in review or published."
@@ -41127,90 +41131,90 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the tier's name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1328
+#: includes/modules/class-wpcpm-sponsor-posts.php:1372
 #, php-format
 msgid "Not published: the sponsor's tier, %s, includes no more published posts. The tier is set in the sponsor's record."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1416
+#: includes/modules/class-wpcpm-sponsor-posts.php:1460
 msgid "Held back by the program: not shown right now. It returns by itself when the program sets it live again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1429
+#: includes/modules/class-wpcpm-sponsor-posts.php:1473
 msgid "Held back until the next daily run, which brings back what your tier has room for."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1433
+#: includes/modules/class-wpcpm-sponsor-posts.php:1477
 msgid "Dormant: your tier includes no posts, so a published post is held back. It returns by itself when an Administrator sets a tier that includes it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1437
+#: includes/modules/class-wpcpm-sponsor-posts.php:1481
 msgid "Dormant: your tier includes one published post at a time, so the others are held back. They return by themselves when an Administrator sets a tier that includes them."
 msgstr ""
 
 #. translators: %d: how many published posts the tier includes at a time.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1442
+#: includes/modules/class-wpcpm-sponsor-posts.php:1486
 #, php-format
 msgid "Dormant: your tier includes %d published post at a time, so the others are held back. They return by themselves when an Administrator sets a tier that includes them."
 msgid_plural "Dormant: your tier includes %d published posts at a time, so the others are held back. They return by themselves when an Administrator sets a tier that includes them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1503
+#: includes/modules/class-wpcpm-sponsor-posts.php:1547
 #: includes/modules/class-wpcpm-sponsor-record-view.php:948
 msgid "Posts"
 msgstr ""
 
 #. translators: 1: how many of the sponsor's posts are published, 2: how many are waiting for review.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1508
+#: includes/modules/class-wpcpm-sponsor-posts.php:1552
 #, php-format
 msgid "%1$s published, %2$s waiting"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1513
-#: includes/modules/class-wpcpm-sponsor-posts.php:1535
+#: includes/modules/class-wpcpm-sponsor-posts.php:1557
+#: includes/modules/class-wpcpm-sponsor-posts.php:1579
 msgid "Write a post"
 msgstr ""
 
 #. translators: read after "Write a post" by a screen reader alone.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1516
+#: includes/modules/class-wpcpm-sponsor-posts.php:1560
 msgid "in the WordPress editor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1523
+#: includes/modules/class-wpcpm-sponsor-posts.php:1567
 msgid "A post appears under your offer in Tools from our sponsors, on the Student Report Card and the Mentor Report Card, once an Administrator publishes it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1537
-#: includes/modules/class-wpcpm-sponsor-posts.php:1546
+#: includes/modules/class-wpcpm-sponsor-posts.php:1581
+#: includes/modules/class-wpcpm-sponsor-posts.php:1590
 msgid "Your posts in wp-admin"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1550
+#: includes/modules/class-wpcpm-sponsor-posts.php:1594
 msgid "The program has not enabled posting for this sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1556
+#: includes/modules/class-wpcpm-sponsor-posts.php:1600
 msgid "Posting is off for this sponsor. To turn it on, open the company under All sponsors on the Administrator Dashboard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1557
+#: includes/modules/class-wpcpm-sponsor-posts.php:1601
 msgid "Posting is off for this sponsor. Switch it on from Manage accounts on the Sponsors screen's Accounts tab."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1569
+#: includes/modules/class-wpcpm-sponsor-posts.php:1613
 msgid "This sponsor's posts in wp-admin"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1575
+#: includes/modules/class-wpcpm-sponsor-posts.php:1619
 msgid "No posts yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1909
+#: includes/modules/class-wpcpm-sponsor-posts.php:1953
 msgid "Publish emails nobody."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1914
+#: includes/modules/class-wpcpm-sponsor-posts.php:1958
 #: includes/modules/class-wpcpm-track-certificate-view.php:156
 #: includes/modules/class-wpcpm-track-publish-view.php:53
 #: includes/modules/class-wpcpm-tracks-view.php:735
@@ -41219,76 +41223,76 @@ msgstr ""
 msgid "Publish"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1931
+#: includes/modules/class-wpcpm-sponsor-posts.php:1975
 msgid "The post goes back to the sponsor's account as a draft, and your note is sent to its author by email."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:1939
+#: includes/modules/class-wpcpm-sponsor-posts.php:1983
 msgid "What should change before it is published"
 msgstr ""
 
 #. translators: %s: the company name.
-#: includes/modules/class-wpcpm-sponsor-posts.php:1971
+#: includes/modules/class-wpcpm-sponsor-posts.php:2015
 #: includes/modules/class-wpcpm-sponsor-tools.php:622
 #, php-format
 msgid "Guides from %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2021
+#: includes/modules/class-wpcpm-sponsor-posts.php:2065
 msgid "The post is published. It appears under the sponsor's offer on the Student Report Card and the Mentor Report Card."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2022
+#: includes/modules/class-wpcpm-sponsor-posts.php:2066
 msgid "The post went back to its author as a draft, with your note."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2023
+#: includes/modules/class-wpcpm-sponsor-posts.php:2067
 msgid "Write a note for the author before returning the post."
 msgstr ""
 
 #. translators: %s: the longest note allowed, in characters.
-#: includes/modules/class-wpcpm-sponsor-posts.php:2025
+#: includes/modules/class-wpcpm-sponsor-posts.php:2069
 #, php-format
 msgid "The note is longer than %s characters. Shorten it and return the post again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2027
+#: includes/modules/class-wpcpm-sponsor-posts.php:2071
 msgid "Only a post waiting for review can be published or returned here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2031
+#: includes/modules/class-wpcpm-sponsor-posts.php:2075
 msgid "Not published: the sponsor's tier includes no more published posts. The tier is set in the sponsor's record."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2032
+#: includes/modules/class-wpcpm-sponsor-posts.php:2076
 msgid "The post could not be changed right now. Try again later."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2043
+#: includes/modules/class-wpcpm-sponsor-posts.php:2087
 msgid "A note for the author"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2170
+#: includes/modules/class-wpcpm-sponsor-posts.php:2214
 msgid "A sponsor post was published."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2277
+#: includes/modules/class-wpcpm-sponsor-posts.php:2321
 msgid "A sponsor post was returned to its author with a note."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2379
-#: includes/modules/class-wpcpm-sponsor-posts.php:2408
+#: includes/modules/class-wpcpm-sponsor-posts.php:2423
+#: includes/modules/class-wpcpm-sponsor-posts.php:2452
 msgid "A sponsor of the program"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsor-posts.php:2436
+#: includes/modules/class-wpcpm-sponsor-posts.php:2480
 #: includes/modules/class-wpcpm-sponsor-tools.php:588
 #: includes/modules/class-wpcpm-sponsor-tools.php:727
 msgid "A sponsor"
 msgstr ""
 
 #. translators: %s: the company name, possibly linked.
-#: includes/modules/class-wpcpm-sponsor-posts.php:2455
+#: includes/modules/class-wpcpm-sponsor-posts.php:2499
 #, php-format
 msgid "A guide from %s, a sponsor of the WordPress Credits program."
 msgstr ""

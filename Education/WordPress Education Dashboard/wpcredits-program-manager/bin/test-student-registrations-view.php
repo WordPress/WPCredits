@@ -274,6 +274,10 @@ $fay_was = array( $GLOBALS['posts'][ $ids['fay'] ]->post_date, $GLOBALS['posts']
 ck( 'one whose link has ended has no steps: no link confirms it any more', $stages_of( $ids['fay'] ), array() );
 $GLOBALS['posts'][ $ids['fay'] ]->post_date     = gmdate( 'Y-m-d H:i:s' );
 $GLOBALS['posts'][ $ids['fay'] ]->post_date_gmt = gmdate( 'Y-m-d H:i:s' );
+foreach ( array( 'superseded', 'failed' ) as $sent ) {
+	update_post_meta( $ids['fay'], Reg::META_OUTCOME, array( 'confirm_mail' => $sent ) );
+	ck( 'nor has one that a later registration replaced, or whose email could not be sent: ' . $sent, array( Reg::link_fate( get_post( $ids['fay'] ) )['fate'], $stages_of( $ids['fay'] ) ), array( 'superseded' === $sent ? 'newer' : 'unsent', array() ) );
+}
 update_post_meta( $ids['fay'], Reg::META_OUTCOME, array( 'confirm_mail' => 'ceiling' ) );
 ck( 'one whose link is still to be sent says so', $stages_of( $ids['fay'] )[0] ?? '', 'now: 1 They confirm their address The email with the link is not sent yet. The site tries again every hour.' );
 update_post_meta( $ids['fay'], Reg::META_STATE, Reg::STATE_PUBLISHING );
