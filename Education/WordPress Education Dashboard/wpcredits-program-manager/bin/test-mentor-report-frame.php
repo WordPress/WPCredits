@@ -604,7 +604,7 @@ keep( 'Mentor Report Card in the frame: Calls', $calls );
 
 $availability = page( 100, array( 'wpcpm_view' => 'availability' ) );
 ck( 'Availability draws the editor and not the calls', array( has( $availability, 'id="wpcpm-availability"' ), has( $availability, 'id="wpcpm-calls"' ) ), array( true, false ) );
-ck( 'its head says what it holds', has( $availability, 'The hours students can pick for a call.' ) );
+ck( 'its head says what it holds', array( has( $availability, '>The hours students can pick for a call, and your days away.<' ), has( $availability, 'the mentor&#039;s days away' ) ), array( true, false ) );
 keep( 'Mentor Report Card in the frame: Availability', $availability );
 
 $events_page = page( 100, array( 'wpcpm_view' => 'events' ) );
@@ -658,6 +658,8 @@ ck( 'the switcher names the mentor chosen', has( $out, 'value="100" selected=\'s
 $GLOBALS['updates'] = array( (object) array( 'ID' => 9, 'url' => 'https://example.test/updates/newest/' ) );
 $out                = page( 60, array( 'wpcpm_mentor' => '100' ) );
 ck( 'Program updates keeps the mentor an Administrator looks at', menu_hrefs( $out )['Program updates'], 'https://example.test/updates/newest/?wpcpm_mentor=100' );
+$theirs = page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'availability' ) );
+ck( 'an Administrator\'s Availability speaks of the mentor\'s days away, and never of theirs', array( has( $theirs, '>The hours students can pick for a call, and the mentor&#039;s days away.<' ), has( $theirs, 'your days away' ) ), array( true, false ) );
 $tools = page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'tools' ) );
 ck( 'an Administrator gets the mentor\'s rows of Tools and resources, the update keeping the mentor, with no offer and no code', array( has( $tools, 'wpcpm-mentor--tools' ), 2 === substr_count( $tools, 'https://example.test/mentor-guide/' ), 2 === substr_count( $tools, 'https://example.test/updates/newest/?wpcpm_mentor=100' ), has( $tools, 'id="wpcpm-tools"' ) ), array( true, true, true, false ) );
 // This site publishes the Mentor guide, which draws in the card's frame: its link keeps whose card it is, as the updates' does.
@@ -868,7 +870,8 @@ wpcpm_check_report_card_viewing(
 				'overview_head' => md5( str_replace( 'has no note in the last 30 days.', 'needs a call.', substr( $overview, 0, (int) strpos( $overview, '</header>' ) + 9 ) ) ),
 				'students_head' => md5( substr( $students, 0, (int) strpos( $students, '</header>' ) + 9 ) ),
 				'calls'         => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ) ) ) ) ),
-				'availability'  => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ) ) ),
+				// Its head names the days away too since 1 January 2027; the rest is pinned as it was.
+				'availability'  => md5( str_replace( 'pick for a call, and the mentor&#039;s days away.', 'pick for a call.', without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'availability', 'wpcpm_mentor' => '100' ) ) ) ) ) ),
 				'bare_calls'    => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'calls', 'wpcpm_mentor' => '100' ), array() ) ) ) ),
 				'choice'        => md5( without_resources( without_join_slack( page( 60, array( 'wpcpm_view' => 'students' ) ) ) ) ),
 			);

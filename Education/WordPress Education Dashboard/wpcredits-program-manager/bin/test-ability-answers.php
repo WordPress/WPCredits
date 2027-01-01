@@ -570,10 +570,10 @@ ck( 'the states, in the real class, are the nine the stand-in lists, and the que
 	WPCPM_Mentor_Application::open_states(),
 ), array( 1, 1, array( 'new', 'held', 'info', 'second' ) ) );
 
-// The languages an application may hold are the form's fixed list, in the code: the stand-in's list is the real one.
-preg_match( '/public static function languages\(\) \{\s*return array\((.*?)\n\t\t\);/s', $form_source, $real_languages );
-preg_match_all( "/'([^']+)',/", isset( $real_languages[1] ) ? $real_languages[1] : '', $real_languages );
-ck( 'the form still has the stand-in\'s 39 languages, name for name, in the same order, and they do not read an option', array( count( $real_languages[1] ), $real_languages[1] === WPCPM_Mentor_Application_Form::languages(), false !== strpos( $method_body( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php', 'languages' ), 'get_option' ) ), array( 39, true, false ) );
+// The languages an application may hold are the forms' one list, the plugin's names and the ones an Administrator added:
+// the stand-in reads the real class, as the real form does.
+$languages_body = $method_body( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php', 'languages' );
+ck( 'the form offers the list the stand-in reads, 43 names and the added ones', array( false !== strpos( $languages_body, 'return WPCPM_Spoken_Languages::names();' ), count( WPCPM_Mentor_Application_Form::languages() ) ), array( true, 43 ) );
 
 // Each accessor the answer calls reads the one post meta key the stand-in says it does, and the list query
 // selects by the state alone, among the private posts of the application type, oldest first.
@@ -620,10 +620,10 @@ $question_type = static function ( $key ) use ( $form_source ) {
 ck( 'the form asks the teacher question as a yes or no, the country as a country, the languages and the contribution areas as picks from a list, and the hours as a number', array(
 	'teacher' => $question_type( 'teacher' ), 'country' => $question_type( 'country' ), 'languages' => $question_type( 'languages' ), 'expertise' => $question_type( 'expertise' ), 'hours' => $question_type( 'hours' ),
 ), array( 'teacher' => 'yesno', 'country' => 'country', 'languages' => 'languages', 'expertise' => 'teams', 'hours' => 'number' ) );
-ck( 'and keeps nothing else of them: a yes or no is Yes or No, a country one of the list, a pick the ticked choices of the list, hours a number from min to max', array(
+ck( 'and keeps nothing else of them: a yes or no is Yes or No, a country one of the list, a pick the ticked choices of the list, the languages those and one typed, which an answer leaves out unless the list has it, hours a number from min to max', array(
 	0 < preg_match( "/'yesno' === \\\$type.*?'choices' => array\( 'Yes', 'No' \)/s", $form_source ),
 	0 < preg_match( "/'country' === \\\$type.*?in_array\( \\\$value, self::countries\(\), true \) \? self::accept\( \\\$value \) : self::refuse\( 'bad_choice' \)/s", $form_source ),
-	0 < preg_match( "/in_array\( \\\$type, array\( 'languages', 'teams' \), true \).*?self::picked\( \\\$raw, 'languages' === \\\$type \? self::languages\(\) : self::teams\(\) \)/s", $form_source ),
+	0 < preg_match( "/'languages' === \\\$type \) \{\s+return WPCPM_Spoken_Languages::clean\( \\\$raw \);.*?'teams' === \\\$type \) \{\s+return self::accept\( self::picked\( \\\$raw, self::teams\(\) \) \);/s", $form_source ),
 	0 < preg_match( "/return array_values\( array_intersect\( \\\$choices, \\\$posted \) \);/", $form_source ),
 	0 < preg_match( "/'number' === \\\$type.*?is_numeric\( \\\$typed \).*?'below_min'.*?'above_max'/s", $form_source ),
 ), array( true, true, true, true, true ) );
@@ -2324,9 +2324,12 @@ ck( 'with the countries never synced, the list is empty and the country is null,
 readers_reset();
 ck( 'languages and areas are the choices ticked, as clean lines, in the order ticked, each once', array( $field( 701, array( 'languages' => array( 'Polish', 'English', 'Polish', 'Polish ' ), 'expertise' => array( 'Training', "Photo\nDirectory", 'Training' ) ) )['languages'], $field( 701, array( 'languages' => array( 'Polish', 'English', 'Polish', 'Polish ' ), 'expertise' => array( 'Training', "Photo\nDirectory", 'Training' ) ) )['areas'] ), array( array( 'Polish', 'English' ), array( 'Training', 'Photo Directory' ) ) );
 ck( 'a language is kept only when it is on the form\'s fixed list: a language the form does not offer, a name, an address, a profile address and a language in another case are dropped (a hand-edited answer cannot carry text out)', $field( 701, array( 'languages' => array( 'Polish', 'Klingon', 'Applicant Name Alpha', 'applicant-alpha@example.test', 'https://profiles.wordpress.org/applicant-alpha-example/', 'polish', "En\nglish", 'English' ) ) )['languages'], array( 'Polish', 'English' ) );
+$GLOBALS['reader_options'][ WPCPM_Spoken_Languages::OPTION ] = array( 'Icelandic' );
+ck( 'a language an Administrator added is on the list, and one that was only typed is not', $field( 701, array( 'languages' => array( 'Polish', 'Icelandic', 'Faroese' ) ) )['languages'], array( 'Polish', 'Icelandic' ) );
+unset( $GLOBALS['reader_options'][ WPCPM_Spoken_Languages::OPTION ] );
 ck( 'an area is kept only when it is on the form\'s list of teams: a team the form does not offer, a name, an address, a profile address and a team in another case are dropped, and the ones on the list stay in the order ticked', $field( 701, array( 'expertise' => array( 'Training', 'Applicant Name Alpha', 'applicant-alpha@example.test', 'https://profiles.wordpress.org/applicant-alpha-example/', 'Underwater Basket Weaving', 'design', 'Design', 'Applicant Name Alpha, Core' ) ) )['areas'], array( 'Training', 'Design' ) );
 ck( 'and none of it is in the answer', false !== stripos( json_of( build( 'applications' ) ), 'applicant' ), false );
-ck( 'the whole list, in the order ticked, comes out whole: thirty-eight languages', $field( 701, array( 'languages' => array_reverse( WPCPM_Mentor_Application_Form::languages() ) ) )['languages'], array_reverse( WPCPM_Mentor_Application_Form::languages() ) );
+ck( 'the whole list, in the order ticked, comes out whole', $field( 701, array( 'languages' => array_reverse( WPCPM_Mentor_Application_Form::languages() ) ) )['languages'], array_reverse( WPCPM_Mentor_Application_Form::languages() ) );
 ck( 'anything in a list that is not text is left out', $field( 701, array( 'languages' => array( 'Polish', 12, null, array( 'x' ), '', "\n" ) ) )['languages'], array( 'Polish' ) );
 ck( 'a list that is not a list is an empty list', array( $field( 701, array( 'languages' => 'Polish', 'expertise' => 'Training' ) )['languages'], $field( 701, array( 'languages' => 'Polish', 'expertise' => 'Training' ) )['areas'] ), array( array(), array() ) );
 $GLOBALS['readers']['form_teams'] = array();
@@ -2851,6 +2854,10 @@ $expected_app = array(
 	array( 'question' => 'Anything else you’d like us to know?', 'answer' => 'A new cohort' ),
 );
 ck( 'application: newest approved site application wins over imported, older, trash and another school, in form order with form labels', $app, $expected_app );
+$GLOBALS['institution_apps'][505]['site']['student_languages'] = array( 'English', 'Typed By Somebody', 'Polish' );
+$typed_app = $app_of( 'recINST0000000001' );
+ck( 'application: a language somebody typed, which the list lacks, is never given', is_array( $typed_app ) ? $typed_app[4]['answer'] : null, 'English, Polish' );
+$GLOBALS['institution_apps'][505]['site']['student_languages'] = array( 'English', 'Polish' );
 ck( 'application: email and phone masked in an answer', is_array( $app ) ? $app[2]['answer'] : null, 'Write to [email hidden] or [phone hidden]' );
 foreach ( array( 'Private Mira Vale', 'private@example.org', 'Private Role', 'Private Signer', 'Private Title', 'Private Consent', 'Private Unlisted' ) as $secret ) {
 	ck( 'application: never returns ' . $secret, is_array( $app ) && false === strpos( json_of( $app ), $secret ), true );
@@ -4640,6 +4647,13 @@ ck( 'nothing was asked, so nothing matched', $a['matched'], array( 'languages' =
 people_walk( 'every active mentor', $built, $MENTOR_ROWS );
 ck( 'nor what the record holds besides: a sponsor or an answer of theirs', array( strpos( json_of( $built ), 'Sponsor Of' ), strpos( json_of( $built ), 'Answer Of' ) ), array( false, false ) );
 
+ck( 'a language a mentor typed, which the list lacks, is never given and finds nobody; one in another case or by another name is', ( static function () use ( $found, $MENTOR_ROWS ) {
+	readers_mentor_on_record( 2, 'mntSITE0000000002', array( 'country' => 'Nigeria', 'languages' => array( 'English', 'nepali', 'Bangla', 'Typed By Somebody' ) ), $MENTOR_ROWS['nu'] );
+	$rows = array_column( build( 'mentors' )['answer']['mentors'], 'languages', 'record_id' );
+	$got  = array( $rows['mntSITE0000000002'], $found( array( 'language' => 'Typed By Somebody' ) ) );
+	mentors_on_record();
+	return $got;
+} )(), array( array( 'English', 'nepali', 'Bangla' ), array() ) );
 ck( 'by language, in any case', array( $found( array( 'language' => 'spanish' ) ), $found( array( 'language' => " HAUSA\n" ) ) ), array( array( 'recMENT0000000001' ), array( 'mntSITE0000000002' ) ) );
 ck( 'Bengali and Bangla are one language, whichever is asked, as Mentor impact counts them', array( $found( array( 'language' => 'Bengali' ) ), $found( array( 'language' => 'bangla' ) ), build( 'mentors', array( 'language' => 'Bengali' ) )['answer']['matched']['languages'] ), array( array( 'recMENT0000000004', 'recMENT0000000003' ), array( 'recMENT0000000004', 'recMENT0000000003' ), array( 'Bangla', 'Bengali' ) ) );
 ck( 'part of one of the two spellings finds both too', $found( array( 'language' => 'bang' ) ), array( 'recMENT0000000004', 'recMENT0000000003' ) );
@@ -4713,9 +4727,9 @@ ck( 'a name, an address or a username of a mentor finds nobody', array( $found( 
 
 mentors_on_record();
 for ( $n = 10; $n < 36; $n++ ) {
-	readers_mentor_on_record( $n, sprintf( 'recMANYM%09d', $n ), array( 'country' => 'Ghana', 'languages' => array( 'Akan' ), 'expertise' => array( 'Photos' ), 'hours' => '1', 'account' => 0 ), $MENTOR_ROWS['nu'] );
+	readers_mentor_on_record( $n, sprintf( 'recMANYM%09d', $n ), array( 'country' => 'Ghana', 'languages' => array( 'Thai' ), 'expertise' => array( 'Photos' ), 'hours' => '1', 'account' => 0 ), $MENTOR_ROWS['nu'] );
 }
-$pages = array( build( 'mentors', array( 'language' => 'Akan' ) ), build( 'mentors', array( 'language' => 'Akan', 'page' => 2 ) ), build( 'mentors', array( 'language' => 'Akan', 'page' => 3 ) ) );
+$pages = array( build( 'mentors', array( 'language' => 'Thai' ) ), build( 'mentors', array( 'language' => 'Thai', 'page' => 2 ) ), build( 'mentors', array( 'language' => 'Thai', 'page' => 3 ) ) );
 ck( '26 mentors: 25 a page, one on the second, none on the third', array_map( static function ( $built ) { return array( count( $built['records'] ), $built['answer']['total'], $built['answer']['pages'] ); }, $pages ), array( array( 25, 26, 2 ), array( 1, 26, 2 ), array( 0, 26, 2 ) ) );
 $GLOBALS['reader_calls'] = array();
 build( 'mentors' );

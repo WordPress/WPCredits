@@ -1470,5 +1470,62 @@ function languages( printed, chosen, ticks, then ) {
 scenario( 'Languages: the fold\'s line says what is ticked, in the list\'s order, and asks again when nothing is', [ 'Polish', 'English, Polish', 'English', 'Choose at least one' ], () => languages( 'Choose at least one', [], [ [ 'Polish', true ], [ 'English', true ], [ 'Polish', false ], [ 'English', false ] ] ) );
 scenario( 'Languages: a page the browser brings back says the ticks it holds', [ 'English, Urdu' ], () => languages( 'English', [ 'English' ], [ [ 'Urdu', true ] ], pageshow ) );
 
+// The same fold ending with Another language: its box, and the field that names it. What is read after each step is the
+// line's words, whether the field shows, and whether it would be sent.
+function another( ticked, typed, steps ) {
+	const form = mk( 'form', {} );
+	const fold = mk( 'details', { 'data-wpcpm-ticks': 'Choose at least one' } );
+	const line = control( 'span', { 'data-wpcpm-ticks-words': '' }, 'As the server printed it' );
+	const wrap = mk( 'p', { 'data-wpcpm-another-name': '' } );
+	const field = mk( 'input', { type: 'text' } );
+	const boxes = {};
+
+	fold.add( line );
+	[ 'English', 'Another language' ].forEach( ( name ) => {
+		const label = control( 'label', {}, ' ' + name + ' ' );
+
+		boxes[ name ] = mk( 'input', 'English' === name ? { type: 'checkbox' } : { type: 'checkbox', 'data-wpcpm-another': '' } );
+		boxes[ name ].checked = 'English' === name || ticked;
+		label.add( boxes[ name ] );
+		fold.add( label );
+	} );
+	field.value = typed;
+	wrap.add( field );
+	fold.add( wrap );
+	form.add( fold );
+
+	const { log } = load( FORMS );
+	const now = () => [ line.textContent, ! wrap.hidden, ! field.disabled ];
+
+	return [ now() ].concat( steps.map( ( step ) => {
+		step( { box: boxes[ 'Another language' ], field, log } );
+
+		return now();
+	} ) );
+}
+const tickIt = ( on ) => ( { box } ) => {
+	box.checked = on;
+	dispatch( box, 'change' );
+};
+const typeIt = ( words ) => ( { field } ) => {
+	field.value = words;
+	dispatch( field, 'input' );
+};
+
+scenario( 'Another language: its field shows, and is sent, while the box is ticked, and the line names what is typed in it', [
+	[ 'English', false, false ],
+	[ 'English, Another language', true, true ],
+	[ 'English, Icelandic', true, true ],
+	[ 'English, Another language', true, true ],
+	[ 'English, Icelandic', true, true ],
+	[ 'English', false, false ],
+	[ 'English, Icelandic', true, true ],
+], () => another( false, '', [ tickIt( true ), typeIt( ' Icelandic ' ), typeIt( '  ' ), typeIt( 'Icelandic' ), tickIt( false ), tickIt( true ) ] ) );
+scenario( 'Another language: ticked as the page is drawn, its field shows at once', [ [ 'English, Icelandic', true, true ] ], () => another( true, 'Icelandic', [] ) );
+scenario( 'Another language: a page the browser brings back with the box ticked shows the field', [ [ 'English', false, false ], [ 'English, Another language', true, true ] ], () => another( false, '', [ ( { box, log } ) => {
+	box.checked = true;
+	pageshow( log );
+} ] ) );
+
 console.log( '\n' + ran + ' scenarios, ' + failed + ' differ' );
 process.exit( failed ? 1 : 0 );

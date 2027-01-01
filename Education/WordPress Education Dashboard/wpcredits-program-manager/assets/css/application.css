@@ -631,6 +631,16 @@
 	padding: 0.75em 0.6em;
 }
 
+/* The field that names Another language, under its box (`WPCPM_Spoken_Languages::field()`). An author `display` beats
+   the browser's `[hidden]`, so the hidden state is said again. */
+.wpcpm-application .wpcpm-field--another {
+	margin-top: 0.75em;
+}
+
+.wpcpm-application .wpcpm-field--another[hidden] {
+	display: none;
+}
+
 /*
  * A refused form's summary (`WPCPM_Form_Errors::summary()`, 1.123.58): the count of answers to change
  * and a link to each, bordered on the leading edge as the outcome of an attempt is, and outlined when

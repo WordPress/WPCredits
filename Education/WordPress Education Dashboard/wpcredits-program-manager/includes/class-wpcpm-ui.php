@@ -689,6 +689,10 @@ final class WPCPM_UI {
 	 *                    in a closed fold, ticks_open(), with the refusal over it instead; a string: the same, and the words of
 	 *                    its line while none is ticked, for a list that may stay empty). With none of them (or each
 	 *                    '' or false), and for a checkbox alone, it prints as before (Institution Dashboard, Task 19).
+	 *                    And another: one more box after the options, for an answer the list lacks, with a field of its own
+	 *                    under them: name (what the box posts `1` under), label, ticked, and field (what field() takes). The
+	 *                    fold's line names what the field holds, or the box's words, and a refused field opens the fold.
+	 *                    assets/js/forms.js shows the field while the box is ticked; with no script it is always there.
 	 * @return string Escaped markup.
 	 */
 	public static function choices( array $args ): string {
@@ -751,6 +755,20 @@ final class WPCPM_UI {
 				. '</label>';
 		}
 
+		$another = isset( $args['another'] ) && is_array( $args['another'] ) ? $args['another'] : array();
+		$own     = '';
+		if ( array() !== $another ) {
+			$id     = self::choice_id( $base, 'another' );
+			$words  = (string) ( $another['label'] ?? '' );
+			$typed  = trim( (string) ( $another['field']['value'] ?? '' ) );
+			$items .= '<label class="wpcpm-ui-choice" for="' . esc_attr( $id ) . '"><input type="checkbox" class="wpcpm-ui-choice__input" id="' . esc_attr( $id ) . '" name="' . esc_attr( (string) ( $another['name'] ?? '' ) ) . '" value="1" data-wpcpm-another' . ( ! empty( $another['ticked'] ) ? ' checked' : '' ) . '><span class="wpcpm-ui-choice__text">'
+				. '<span class="wpcpm-ui-choice__words" id="' . esc_attr( $id . '-words' ) . '">' . esc_html( $words ) . '</span></span></label>';
+			$own    = '<div class="wpcpm-ui-choices__another" data-wpcpm-another-name>' . self::field( $another['field'] ?? array() ) . '</div>';
+			if ( ! empty( $another['ticked'] ) ) {
+				$named[] = '' !== $typed ? $typed : $words;
+			}
+		}
+
 		if ( $alone ) {
 			// Refused, it is a field's wrapper too, so its sentence takes the field's refusal look (parts.css).
 			return '<div class="wpcpm-ui-choices wpcpm-ui-choices--alone' . ( '' !== trim( $problem ) ? ' wpcpm-ui-field' : '' ) . '">' . $items . WPCPM_Form_Errors::problem( $base, $problem ) . '</div>';
@@ -770,9 +788,9 @@ final class WPCPM_UI {
 
 		$fold    = $columns && ! empty( $args['fold'] );
 		$problem = WPCPM_Form_Errors::problem( $base, $refused );
-		$items   = $columns ? '<div class="wpcpm-ui-choices__grid">' . $items . '</div>' : $items;
+		$items   = ( $columns ? '<div class="wpcpm-ui-choices__grid">' . $items . '</div>' : $items ) . $own;
 		if ( $fold ) {
-			$open  = '' !== $problem;
+			$open  = '' !== $problem || '' !== trim( (string) ( $another['field']['problem'] ?? '' ) );
 			$items = self::ticks_open( $named, $open, '', is_string( $args['fold'] ) ? $args['fold'] : '' ) . $items . self::ticks_close();
 		}
 
@@ -818,15 +836,18 @@ final class WPCPM_UI {
 
 	/**
 	 * The id choices() gives one option of a group: the group's id, a hyphen, and the option's value with anything but
-	 * letters, digits, hyphens and underscores left out. Public, so an outcome that leads to a group's first option names
-	 * the id the group draws (Institution Dashboard, Task 20).
+	 * letters, digits, hyphens and underscores left out, or a short hash of a value that has none of them, such as a name in
+	 * another script. Public, so an outcome that leads to a group's first option names the id the group draws (Institution
+	 * Dashboard, Task 20).
 	 *
 	 * @param string $base  The group's id.
 	 * @param string $value The option's value.
 	 * @return string
 	 */
 	public static function choice_id( string $base, string $value ): string {
-		return $base . '-' . preg_replace( '/[^A-Za-z0-9_-]/', '', $value );
+		$kept = (string) preg_replace( '/[^A-Za-z0-9_-]/', '', $value );
+
+		return $base . '-' . ( '' === $kept && '' !== $value ? substr( md5( $value ), 0, 8 ) : $kept );
 	}
 
 	/**

@@ -679,14 +679,15 @@ final class WPCPM_Mentor_Card {
 
 	/**
 	 * What the form posted, as text: the one value of each box, the ticked values of each group, and a tick as '1' or ''.
-	 * Nothing else the post holds is read.
+	 * Nothing else the post holds is read. A language is read as the list spells it, so on a record that has it in another
+	 * spelling it counts as changed, and any save of the form writes it as the list has it.
 	 *
 	 * @return array{country: string, languages: string[], expertise: string[], hours: string, sponsored: string, sponsor: string, sponsor_list: string}
 	 */
 	private static function posted(): array {
 		return array(
 			'country'      => (string) WPCPM_Request::posted_text( 'country' ),
-			'languages'    => self::posted_names( 'languages' ),
+			'languages'    => WPCPM_Spoken_Languages::spelled( self::posted_names( 'languages' ) ),
 			'expertise'    => self::posted_names( 'expertise' ),
 			'hours'        => (string) WPCPM_Request::posted_text( 'hours' ),
 			'sponsored'    => '1' === WPCPM_Request::posted_text( 'sponsored' ) ? '1' : '',
@@ -1519,6 +1520,7 @@ final class WPCPM_Mentor_Card {
 			return 'wpcpm-mrec-' . $field . '-' . $key;
 		};
 		$drawn    = self::drawn( $record );
+		$spoken   = WPCPM_Spoken_Languages::spelled( self::items( $record['languages'] ) );
 		$was      = array();
 
 		foreach ( $drawn as $field => $value ) {
@@ -1542,7 +1544,7 @@ final class WPCPM_Mentor_Card {
 			);
 
 		$out .= self::country_field( $id( 'country' ), $text( 'country', self::country( $record ) ), $record, $say( 'country' ) );
-		$out .= self::group_field( $id( 'languages' ), 'languages', __( 'Languages', 'wpcredits-program-manager' ), WPCPM_Mentor_Application_Form::languages(), self::items( $record['languages'] ), $list( 'languages', self::items( $record['languages'] ) ), $say( 'languages' ) );
+		$out .= self::group_field( $id( 'languages' ), 'languages', __( 'Languages', 'wpcredits-program-manager' ), WPCPM_Mentor_Application_Form::languages(), $spoken, $list( 'languages', $spoken ), $say( 'languages' ) );
 		$out .= self::group_field( $id( 'expertise' ), 'expertise', __( 'Expertise', 'wpcredits-program-manager' ), WPCPM_Mentor_Application_Form::teams(), self::items( $record['expertise'] ), $list( 'expertise', self::items( $record['expertise'] ) ), $say( 'expertise' ) );
 		$out .= WPCPM_UI::field(
 			array(

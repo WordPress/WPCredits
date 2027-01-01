@@ -17,7 +17,8 @@ You get the email "New institution application from {school}" or "{school} is as
 
 1. On **Overview**, press **Review** on **Institution applications**. The one that has waited longest is open. For another, press its name.
 2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
-3. Open **Read the application**, then press the button that fits:
+3. Open **Read the application**. Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
+4. Press the button that fits:
 
 | Button | What happens |
 |---|---|
@@ -166,7 +167,7 @@ The school is not emailed.
 ### Correct a school's details and its tracks
 
 1. Open the school's page and choose **Your institution**.
-2. Press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them.
+2. Press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them. If a language is not in the list, tick **Another language** and name it.
 3. For the tracks, press **Change the tracks**, tick the ones the school offers and press **Save tracks**.
 
 The school is not emailed.

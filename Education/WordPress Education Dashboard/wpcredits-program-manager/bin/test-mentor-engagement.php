@@ -405,6 +405,14 @@ ck( 'the accounts are the Mentor role and any account holding a non-empty mentor
 ck( 'their users and meta are read in one go', $GLOBALS['cached'], array( 1, 2 ) );
 ck( 'an account\'s facts', $read['accounts'][0], array( 'id' => 1, 'name' => 'Ada', 'login' => 'u1', 'email' => 'u1@example.test', 'roles' => array( 'wpcpm_mentor' ), 'active' => true, 'students_now' => 4, 'students_past' => 1, 'last_sign_in' => 1792000000, 'last_visit' => 1792050000, 'schedule_saved' => true, 'weekly_hours' => true, 'meeting_link' => true ) );
 ck( 'an account with nothing stored reads as not active, nothing saved', array( $read['accounts'][1]['active'], $read['accounts'][1]['schedule_saved'], $read['accounts'][1]['last_sign_in'] ), array( false, false, 0 ) );
+// Days away alone: anybody who may change them can have added them, an Administrator among them, and no hours were saved.
+$saved_as = static function ( $stored ) use ( $NOW ) {
+	$GLOBALS['umeta'][2]['wpcpm_mentor_availability'] = $stored;
+	$of = WPCPM_Mentor_Engagement::compute( array( WPCPM_Mentor_Engagement::read()['accounts'][1] ), array(), array(), $NOW )['rows'][0];
+	unset( $GLOBALS['umeta'][2]['wpcpm_mentor_availability'] );
+	return array( WPCPM_Mentor_Engagement::schedule_label( $of ), $of['acted'] );
+};
+ck( 'days away with no saved hours are no saved schedule and no action of the mentor\'s, nor is a list emptied again; a schedule saved with no hours is both', array( $saved_as( array( 'blocked' => array( '2026-12-24' ) ) ), $saved_as( array( 'blocked' => array() ) ), $saved_as( array( 'weekly' => array(), 'meeting_url' => '', 'blocked' => array( '2026-12-24' ) ) ) ), array( array( 'Not set', false ), array( 'Not set', false ), array( 'Saved, no hours', true ) ) );
 ck( 'the notes: no auto-draft, the student and the session, the time in UTC, nothing else', $read['notes'], array( array( 'id' => 11, 'author' => 1, 'created' => gmmktime( 8, 0, 0, 10, 10, 2026 ), 'records' => array( 'recSTUDENTA' ), 'session' => 22, 'source' => '' ) ) );
 ck( 'a Need help? note is on no engagement count: the mentor\'s own note counts, the one about the student (also a mentor) and one with an unknown source do not', array( array_map( function ( $n ) { return $n['id']; }, $read['notes'] ), WPCPM_Mentor_Engagement::compute( $read['accounts'], $read['notes'], $read['calls'], gmmktime( 12, 0, 0, 10, 15, 2026 ) )['rows'][0]['notes'] ), array( array( 11 ), 1 ) );
 ck( 'the calls: a one-to-one call and a cancelled group session with both its students; no other post type', $read['calls'], array(

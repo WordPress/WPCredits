@@ -1621,6 +1621,8 @@ class WPCPM_Contribution_Teams {
 	}
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
+
 /**
  * The form's marks of an application, as the queue reads them. bin/test-ability-answers.php checks each
  * constant against the real class.
@@ -1633,49 +1635,9 @@ class WPCPM_Mentor_Application_Form {
 	const SIGNAL_MAIL_CEILING = 'mail-ceiling';
 	const SIGNAL_MAIL_FAILED  = 'mail-failed';
 
-	/** The languages a mentor can mentor in: the real class's fixed list, which bin/test-ability-answers.php checks name for name. */
+	/** The languages a mentor can mentor in: the forms' one list, which bin/test-ability-answers.php checks the real form reads too. */
 	public static function languages() {
-		return array(
-			'Bengali',
-			'Catalan',
-			'Croatian',
-			'Egyptian Arabic',
-			'English',
-			'Finnish',
-			'French',
-			'German',
-			'Greek',
-			'Gujarati',
-			'Hausa',
-			'Hindi',
-			'Indonesian',
-			'Iranian Persian',
-			'Italian',
-			'Japanese',
-			'Javanese',
-			'Korean',
-			'Levantine Arabic',
-			'Mandarin Chinese',
-			'Marathi',
-			'Modern Standard Arabic',
-			'Nepali',
-			'Nigerian Pidgin',
-			'Polish',
-			'Portuguese',
-			'Russian',
-			'Spanish',
-			'Swahili',
-			'Tagalog (Filipino)',
-			'Tamil',
-			'Telugu',
-			'Thai',
-			'Turkish',
-			'Urdu',
-			'Vietnamese',
-			'Western Punjabi',
-			'Wu Chinese (Shanghainese)',
-			'Yue Chinese (Cantonese)',
-		);
+		return WPCPM_Spoken_Languages::names();
 	}
 
 	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.

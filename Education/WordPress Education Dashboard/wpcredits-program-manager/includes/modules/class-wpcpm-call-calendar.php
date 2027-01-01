@@ -188,11 +188,16 @@ class WPCPM_Call_Calendar {
 		$reason = WPCPM_Mentor_Calls::why_not_bookable( $student->ID, $mentor );
 
 		if ( '' !== $reason ) {
+			echo self::away_callout( $student, $mentor, array(), $upcoming, $zone, $viewer_is_student ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in away_callout().
 			printf( '<p class="wpcpm-calls__empty">%s</p>', esc_html( $reason ) );
 			self::close_student( $student, $viewer_is_student, $can_manage, $events );
 
 			return;
 		}
+
+		$times = WPCPM_Mentor_Availability::times( (int) $mentor->ID );
+		$slots = $times['open'];
+		echo self::away_callout( $student, $mentor, $slots, $upcoming, $zone, $viewer_is_student ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in away_callout().
 
 		// A manager looking at somebody else's page can book on their behalf, which is a
 		// real need, but the copy should not pretend the call is the manager's own.
@@ -234,13 +239,13 @@ class WPCPM_Call_Calendar {
 			self::render_timezone_form( $student->ID, $zone );
 		}
 
-		$slots = WPCPM_Mentor_Availability::slots( $mentor->ID );
-
 		if ( empty( $slots ) ) {
-			printf(
-				'<p class="wpcpm-calls__empty">%s</p>',
-				esc_html__( 'Your mentor has availability set but nothing is open at the moment: every slot in the current window is taken. Check back in a few days.', 'wpcredits-program-manager' )
-			);
+			$none = WPCPM_Mentor_Days_Away::nothing_open( (int) $mentor->ID, $times, $upcoming, $zone, $viewer_is_student );
+
+			if ( '' !== $none ) {
+				printf( '<p class="wpcpm-calls__empty">%s</p>', esc_html( $none ) );
+			}
+
 			self::close_student( $student, $viewer_is_student, $can_manage, $events );
 
 			return;
@@ -319,8 +324,12 @@ class WPCPM_Call_Calendar {
 			$reason = sprintf( __( 'You cannot book a call with your mentor here yet. If you have a question, write to %s.', 'wpcredits-program-manager' ), WPCPM_Student_Registration_Form::CONTACT );
 			echo WPCPM_Student_Registration_Form::link_contact( WPCPM_UI::list_empty( $reason ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
 		} elseif ( '' !== $reason ) {
+			echo self::away_callout( $student, $mentor, array(), $upcoming, $zone, $own ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in away_callout().
 			echo WPCPM_UI::list_empty( $reason ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
 		} elseif ( $mentor instanceof WP_User ) {
+			$times = WPCPM_Mentor_Availability::times( (int) $mentor->ID );
+			$slots = $times['open'];
+			echo self::away_callout( $student, $mentor, $slots, $upcoming, $zone, $own ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in away_callout().
 			if ( ! $own && $can_manage ) {
 				/* translators: %s: student's name. */
 				echo WPCPM_UI::intro( sprintf( __( 'Booking on behalf of %s.', 'wpcredits-program-manager' ), $student->display_name ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
@@ -334,9 +343,9 @@ class WPCPM_Call_Calendar {
 			if ( $own ) {
 				self::render_timezone_form( $student->ID, $zone );
 			}
-			$slots = WPCPM_Mentor_Availability::slots( $mentor->ID );
 			if ( empty( $slots ) ) {
-				echo WPCPM_UI::list_empty( __( 'Your mentor has availability set but nothing is open at the moment: every slot in the current window is taken. Check back in a few days.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
+				$none = WPCPM_Mentor_Days_Away::nothing_open( (int) $mentor->ID, $times, $upcoming, $zone, $own );
+				echo '' !== $none ? WPCPM_UI::list_empty( $none ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared empty line escapes its text.
 			} else {
 				$by_day = self::group_by_day( $slots, $zone );
 				$months = self::shown_months( $by_day, $zone );
@@ -352,6 +361,26 @@ class WPCPM_Call_Calendar {
 		}
 		echo '<section class="wpcpm-ui-block wpcpm-calls wpcpm-calls--parts" id="' . esc_attr( self::ANCHOR ) . '">';
 		echo WPCPM_UI::heading( __( 'My mentor call', 'wpcredits-program-manager' ), 'h3' ) . $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text; the body is escaped where it is drawn above.
+	}
+
+	/**
+	 * That the student's mentor is away, above the times they can book. Not for a student who has finished: they book no
+	 * call, whether the mentor is away or not.
+	 *
+	 * @param WP_User      $student Whose card this is.
+	 * @param WP_User      $mentor  Their mentor.
+	 * @param array[]      $open    The free times the student can book, soonest first.
+	 * @param WP_Post[]    $calls   The student's upcoming one-to-one calls, soonest first.
+	 * @param DateTimeZone $zone    The student's zone.
+	 * @param bool         $own     Whether the student is the reader.
+	 * @return string Escaped markup, '' when the mentor is not away.
+	 */
+	private static function away_callout( WP_User $student, WP_User $mentor, array $open, array $calls, DateTimeZone $zone, bool $own ): string {
+		$lines = WPCPM_Mentor_Days_Away::away_lines( (int) $mentor->ID, $open, $calls, $zone, $own );
+
+		return array() !== $lines && '' === WPCPM_Mentor_Calls::why_not_bookable( $student->ID, $mentor, false )
+			? WPCPM_Report_Card_Frame::callout( '<p class="wpcpm-calls__away">' . implode( '</p><p class="wpcpm-calls__away">', array_map( 'esc_html', $lines ) ) . '</p>' )
+			: '';
 	}
 
 	/**
@@ -1172,6 +1201,7 @@ class WPCPM_Call_Calendar {
 		echo '</div>';
 
 		WPCPM_Mentor_Availability::render_editor( $mentor );
+		WPCPM_Mentor_Days_Away::render( $mentor );
 	}
 
 	/**
@@ -1194,6 +1224,7 @@ class WPCPM_Call_Calendar {
 		echo '</section>';
 
 		WPCPM_Mentor_Availability::render_editor( $mentor );
+		WPCPM_Mentor_Days_Away::render( $mentor );
 	}
 
 	/**
@@ -1656,13 +1687,28 @@ class WPCPM_Call_Calendar {
 			esc_attr(
 				// A session is canceled for everybody on it, and its question says so, as
 				// the sessions list's own Cancel does (SESSIONS-12).
-				$facts['is_group']
-					? __( 'Cancel this session for everybody on it?', 'wpcredits-program-manager' )
-					: __( 'Cancel this call? The slot goes back on the calendar.', 'wpcredits-program-manager' )
+				self::cancel_question( $facts )
 			),
 			esc_html__( 'Cancel', 'wpcredits-program-manager' )
 		);
 		echo '</form>';
+	}
+
+	/**
+	 * What a call's Cancel asks first. The slot of a call on a day the mentor is away is not offered again, so its question
+	 * does not say it is.
+	 *
+	 * @param array $facts From `WPCPM_Mentor_Calls::details()`.
+	 * @return string
+	 */
+	private static function cancel_question( array $facts ): string {
+		if ( $facts['is_group'] ) {
+			return __( 'Cancel this session for everybody on it?', 'wpcredits-program-manager' );
+		}
+
+		return WPCPM_Mentor_Days_Away::falls_on( (int) $facts['mentor_id'], (int) $facts['start'] )
+			? __( 'Cancel this call?', 'wpcredits-program-manager' )
+			: __( 'Cancel this call? The slot goes back on the calendar.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1674,6 +1720,19 @@ class WPCPM_Call_Calendar {
 	 * @param string  $context Screen-reader context naming the call.
 	 */
 	private static function render_cancel_form_parts( WP_Post $call, array $facts, string $context ): void {
+		echo self::cancel_form( $call, $facts, $context, __( 'Cancel', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in cancel_form().
+	}
+
+	/**
+	 * The same control as markup, with the words its button says, for a card that is not a list of calls.
+	 *
+	 * @param WP_Post $call    The call or session.
+	 * @param array   $facts   From `WPCPM_Mentor_Calls::details()`.
+	 * @param string  $context Screen-reader context naming the call.
+	 * @param string  $label   The button's words.
+	 * @return string Escaped markup.
+	 */
+	public static function cancel_form( WP_Post $call, array $facts, string $context, string $label ): string {
 		$form = sprintf(
 			'<form class="wpcpm-call__cancel" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
 			esc_url( admin_url( 'admin-post.php' ) ),
@@ -1685,18 +1744,16 @@ class WPCPM_Call_Calendar {
 			. WPCPM_UI::intro( WPCPM_Mentor_Calls::cancel_line( $call, $facts ) )
 			. WPCPM_UI::button(
 				array(
-					'label'   => __( 'Cancel', 'wpcredits-program-manager' ),
+					'label'   => $label,
 					'kind'    => 'quiet-danger',
-					'confirm' => $facts['is_group']
-						? __( 'Cancel this session for everybody on it?', 'wpcredits-program-manager' )
-						: __( 'Cancel this call? The slot goes back on the calendar.', 'wpcredits-program-manager' ),
+					'confirm' => self::cancel_question( $facts ),
 					'context' => $context,
 					'side'    => 'front',
 				)
 			)
 			. '</form>';
 
-		echo WPCPM_UI::actions( array( $form ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions(), button(), nonce() and above.
+		return WPCPM_UI::actions( array( $form ) );
 	}
 
 	/**

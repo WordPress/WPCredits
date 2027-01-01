@@ -1567,6 +1567,57 @@
 	margin: 0;
 }
 
+/* A mentor's days away: its card is the weekly hours' (dashboard-frame.css), what it holds 16px apart. The calls booked
+   on an entry's days stand on the quiet ground a row's form has, after the entry's own Remove at every width, so no
+   press reads as another's. */
+.wpcpm-days-away > .wpcpm-dashboard__message,
+.wpcpm-days-away > .wpcpm-errors,
+.wpcpm-days-away > .wpcpm-days-away__form,
+.wpcpm-days-away > .wpcpm-ui-list {
+	margin-top: 16px;
+}
+
+.wpcpm-days-away > .wpcpm-ui-list > .wpcpm-ui-list__row > .wpcpm-ui-list__more {
+	background: var( --wpcpm-f-neutral );
+	margin-bottom: 8px;
+	order: 2;
+	padding: 12px 16px 4px;
+}
+
+.wpcpm-days-away .wpcpm-ui-list__more .wpcpm-ui-list {
+	border-bottom: 0;
+	margin-top: 8px;
+}
+
+.wpcpm-days-away .wpcpm-ui-list__more .wpcpm-ui-list__row:last-child {
+	border-bottom: 0;
+}
+
+.wpcpm-days-away .wpcpm-ui-list__more .wpcpm-ui-actions {
+	margin: 0;
+}
+
+.wpcpm-days-away .wpcpm-call__cancel .wpcpm-btn--quiet {
+	padding-inline: 0;
+}
+
+/* That the mentor is away: over the times a student can book, 16px under their booked calls and from what follows it. */
+.wpcpm-calls__away {
+	margin: 0;
+}
+
+.wpcpm-calls__away + .wpcpm-calls__away {
+	margin-top: 4px;
+}
+
+.wpcpm-callout:has( > .wpcpm-calls__away ) {
+	margin-bottom: 16px;
+}
+
+.wpcpm-ui-list + .wpcpm-callout:has( > .wpcpm-calls__away ) {
+	margin-top: 16px;
+}
+
 /* Inside the calls block the student's group sessions start with their heading 24px under the slots, as an in-card
    heading over its block (parts design 2.11). A session row's Join or Leave stands 8px under its line or note and 8px
    over the row's hairline, the room a phone row gives its action (Task 18d); a series' summary stands 16px under the

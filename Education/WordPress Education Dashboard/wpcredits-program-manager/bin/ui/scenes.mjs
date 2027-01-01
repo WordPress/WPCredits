@@ -601,6 +601,14 @@ function reportCardNoScriptWriteScenes() {
       { submit: { form: '#wpcpm-availability form.wpcpm-availability__form-parts', fill: [['#wpcpm-av-1-0-start', '09:00'], ['#wpcpm-av-1-0-end', '11:00'], ['#wpcpm-av-note', 'Example availability note without script.']] } },
       { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=availability', selectors: [currentItem('availability'), '#wpcpm-availability .wpcpm-dashboard__message--success'], texts: [['#wpcpm-availability .wpcpm-dashboard__message--success', 'Availability saved. Students can book the slots it opens.']] },
       { note: `${reader}: save mentor availability with JavaScript off` });
+    add('mentor', reader, 'mentor-days-away', `noscript-${reader}-days-away-add`, 'availability',
+      { submit: { form: '#wpcpm-days-away form:has(input[name="action"][value="wpcpm_add_days_away"])', fill: [['#wpcpm-da-first', 60, 'future-date'], ['#wpcpm-da-last', 62, 'future-date']] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=availability', selectors: [currentItem('availability'), '#wpcpm-days-away .wpcpm-dashboard__message--success'], texts: [['#wpcpm-days-away .wpcpm-dashboard__message--success', 'Days away added.']] },
+      { resetDaysAway: 'none', note: `${reader}: add days away with JavaScript off` });
+    add('mentor', reader, 'mentor-days-away-remove', `noscript-${reader}-days-away-remove`, 'availability',
+      { submit: { form: '#wpcpm-days-away form:has(input[name="action"][value="wpcpm_remove_days_away"])', fill: [] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=availability', selectors: [currentItem('availability'), '#wpcpm-days-away .wpcpm-dashboard__message--success'], texts: [['#wpcpm-days-away .wpcpm-dashboard__message--success', 'Days away removed.']] },
+      { resetDaysAway: 'set', note: `${reader}: remove days away with JavaScript off` });
     add('mentor', reader, 'mentor-planner', `noscript-${reader}-planner-save`, 'calls',
       { submit: { form: '#wpcpm-calls details.wpcpm-sessions__new form.wpcpm-sessions__form', fill: [['#wpcpm-session-date', reader === M ? 14 : 17, 'future-date'], ['#wpcpm-session-time', '10:00'], ['#wpcpm-session-topic', 'Example group session without script.']] } },
       { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=calls', selectors: [currentItem('calls'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'Your group session is created. Your students can see it and join.']] },

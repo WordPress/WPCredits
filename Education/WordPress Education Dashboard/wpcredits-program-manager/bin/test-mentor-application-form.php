@@ -78,7 +78,10 @@ function wp_enqueue_script( $handle ) {
 	$GLOBALS['enqueued'][] = $handle;
 }
 function wp_check_comment_disallowed_list( $author, $email, $url, $comment, $ip, $agent ) {
-	return (bool) $GLOBALS['disallowed'];
+	$GLOBALS['disallowed_asked'] = $comment;
+
+	// A word to find in the text, or whether everything matches.
+	return is_string( $GLOBALS['disallowed'] ) ? false !== strpos( $comment, $GLOBALS['disallowed'] ) : (bool) $GLOBALS['disallowed'];
 }
 
 /** The settings the form reads, as a check sets them. */
@@ -138,6 +141,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-guard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-contribution-teams.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
+// The other names of a language, which a typed one is read by.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
@@ -398,7 +403,10 @@ ck(
 );
 ck( 'the countries are the site\'s own list, by name, A to Z', WPCPM_Mentor_Application_Form::countries(), array( 'Costa Rica', 'Poland' ) );
 ck( 'and so are the contribution teams', WPCPM_Mentor_Application_Form::teams(), array( 'Core', 'Polyglots', 'Training' ) );
-ck( 'the languages are a fixed list, A to Z, each once', array( count( WPCPM_Mentor_Application_Form::languages() ), WPCPM_Mentor_Application_Form::languages() === array_values( array_unique( WPCPM_Mentor_Application_Form::languages() ) ), array_slice( WPCPM_Mentor_Application_Form::languages(), 0, 3 ) ), array( 39, true, array( 'Bengali', 'Catalan', 'Croatian' ) ) );
+ck( 'the languages are a fixed list, A to Z, each once', array( count( WPCPM_Mentor_Application_Form::languages() ), WPCPM_Mentor_Application_Form::languages() === array_values( array_unique( WPCPM_Mentor_Application_Form::languages() ) ), array_slice( WPCPM_Mentor_Application_Form::languages(), 0, 3 ) ), array( 43, true, array( 'Bengali', 'Catalan', 'Croatian' ) ) );
+$in_order = WPCPM_Mentor_Application_Form::languages();
+sort( $in_order, SORT_STRING );
+ck( 'Czech, Dutch, Swedish and Ukrainian are among them, each in its place', array( array_values( array_intersect( WPCPM_Mentor_Application_Form::languages(), array( 'Czech', 'Dutch', 'Swedish', 'Ukrainian' ) ) ), WPCPM_Mentor_Application_Form::languages() === $in_order ), array( array( 'Czech', 'Dutch', 'Swedish', 'Ukrainian' ), true ) );
 
 echo "\n=== Each answer, cleaned ===\n";
 
@@ -620,6 +628,67 @@ reset_world();
 $GLOBALS['disallowed'] = true;
 submit( answers() );
 ck( '   and so does a match on the site\'s disallowed list', WPCPM_Mentor_Application::signals_of( only_row() ), array( 'disallowed' ) );
+
+echo "\n=== Another language, named by the applicant ===\n";
+
+/** An answer to the languages question: what is ticked, the box Another language, and what its field holds. */
+function speaks( array $ticked, $box, $name ) {
+	return answers( array( 'languages' => array_filter( array_merge( $ticked, array( 'another' => $box ? '1' : '', 'name' => $name ) ), 'strlen' ) ) );
+}
+/** The languages the one application this check made holds. */
+function spoken() {
+	return only_row() ? WPCPM_Mentor_Application::fields_of( only_row() )['languages'] : 'no application';
+}
+
+reset_world();
+submit( speaks( array( 'Polish', 'English' ), true, ' Icelandic ' ) );
+ck( 'a language that is not on the list is kept, after the ticked ones', spoken(), array( 'English', 'Polish', 'Icelandic' ) );
+reset_world();
+submit( speaks( array(), false, 'Icelandic' ) );
+ck( 'its name counts with the box not ticked, and is an answer by itself', spoken(), array( 'Icelandic' ) );
+reset_world();
+submit( speaks( array( 'English' ), true, 'bangla' ) );
+ck( 'another name of one on the list becomes the one on the list', spoken(), array( 'Bengali', 'English' ) );
+
+reset_world();
+$unnamed = submit( speaks( array( 'Polish', 'English' ), true, '' ) );
+$again   = page_after( $unnamed );
+ck( 'the box ticked with no name: the form comes back and nothing is kept as an application', array( $unnamed['outcome'], count( rows() ), $unnamed['stash']['problems'] ), array( 'again', 0, array( 'languages' => 'language_missing' ) ) );
+ck( '   the sentence is at the field, which is marked, in the open fold; the question itself is not marked', array(
+	1 === preg_match( '#<p class="wpcpm-field wpcpm-field--another has-problem" data-wpcpm-another-name><label for="wpcpm-mentor-application-languages-name">Which language\?</label><input type="text" id="wpcpm-mentor-application-languages-name" name="wpcpm_mentor_application\[languages\]\[name\]" value="" maxlength="40" aria-invalid="true" aria-describedby="wpcpm-mentor-application-languages-name-problem" /><span class="wpcpm-field__problem" id="wpcpm-mentor-application-languages-name-problem">Name the language, or untick Another language\.</span></p>#', $again ),
+	1 === preg_match( '#<div class="wpcpm-field wpcpm-field--languages" id="wpcpm-mentor-application-languages">.*?</span></span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open><summary [^>]*><span [^>]*>English, Polish, Another language</span>#', $again ),
+	false !== strpos( $again, 'id="wpcpm-mentor-application-languages-problem"' ),
+), array( true, true, false ) );
+ck( '   the summary at the top names the question and leads to the field', 1 === preg_match( '#<a href="\#wpcpm-mentor-application-languages-name">Languages in which you could mentor students</a>[^<]*Name the language, or untick Another language\.#', $again ), true );
+ck( '   and everything ticked and typed is still there', array( 1 === preg_match( '#value="Polish" checked="checked"#', $again ), 1 === preg_match( '#value="English" checked="checked"#', $again ), 1 === preg_match( '#\[languages\]\[another\]" value="1" data-wpcpm-another checked="checked"#', $again ), false !== strpos( $again, 'I lead a meetup.' ) ), array( true, true, true, true ) );
+
+reset_world();
+$odd   = submit( speaks( array( 'Polish' ), false, 'C++ <b>& "more"</b>' ) );
+$again = page_after( $odd );
+ck( 'what is no name of a language is refused, and comes back as it was typed, with its box ticked', array(
+	$odd['stash']['problems'], count( rows() ),
+	false !== strpos( $again, 'name="wpcpm_mentor_application[languages][name]" value="C++ &lt;b&gt;&amp; &quot;more&quot;&lt;/b&gt;" maxlength="40" aria-invalid="true"' ),
+	false !== strpos( $again, '>Name one language, with letters, spaces, hyphens, apostrophes and parentheses only.</span>' ),
+	1 === preg_match( '#\[languages\]\[another\]" value="1" data-wpcpm-another checked="checked"#', $again ),
+), array( array( 'languages' => 'language_letters' ), 0, true, true, true ) );
+reset_world();
+$long = submit( speaks( array( 'Polish' ), true, str_repeat( 'Long ', 9 ) ) );
+ck( 'and so is a name longer than 40 characters', array( $long['stash']['problems'], false !== strpos( page_after( $long ), '>Use no more than 40 characters.</span>' ) ), array( array( 'languages' => 'language_long' ), true ) );
+
+reset_world();
+$again = page_after( submit( array_merge( speaks( array( 'Polish' ), true, 'Icelandic' ), array( 'name' => '' ) ) ) );
+ck( 'a form that comes back for another question has the name in its field, and the closed line names it', array(
+	1 === preg_match( '#data-wpcpm-ticks="Choose at least one"><summary [^>]*><span [^>]*>Polish, Icelandic</span>#', $again ),
+	false !== strpos( $again, 'name="wpcpm_mentor_application[languages][name]" value="Icelandic" maxlength="40" />' ),
+), array( true, true ) );
+
+reset_world();
+$GLOBALS['disallowed'] = 'Icelandic';
+submit( speaks( array( 'English' ), true, 'Icelandic' ) );
+ck( 'the site\'s disallowed list is asked about a typed name, as about the free text', array( WPCPM_Mentor_Application::signals_of( only_row() ), $GLOBALS['disallowed_asked'] ), array( array( 'disallowed' ), "I lead a meetup.\nIcelandic" ) );
+reset_world();
+submit( speaks( array( 'English' ), false, '' ) );
+ck( '   and the names of the list, which nobody typed, are not', $GLOBALS['disallowed_asked'], 'I lead a meetup.' );
 
 echo "\n=== Duplicates hold, read from the site alone ===\n";
 
@@ -929,9 +998,9 @@ ck(
 ck(
 	'the languages and the teams are boxes in a named group, the contribution areas not marked Required, the teacher question two radios',
 	array( substr_count( $page, 'name="wpcpm_mentor_application[languages][]"' ), substr_count( $page, 'name="wpcpm_mentor_application[expertise][]"' ), false !== strpos( $page, 'id="wpcpm-mentor-application-expertise-label">In which WordPress contribution areas do you have expertise?</span>' ), substr_count( $page, 'type="radio" name="wpcpm_mentor_application[teacher]"' ), false !== strpos( $page, 'role="group" aria-labelledby="wpcpm-mentor-application-languages-label"' ) ),
-	array( 39, 3, true, 2, true )
+	array( 43, 3, true, 2, true )
 );
-// The 39 languages in a closed fold whose line says what is ticked (1 January 2027). The boxes are in the page, so a browser
+// The 43 languages in a closed fold whose line says what is ticked (1 January 2027). The boxes are in the page, so a browser
 // with no script opens the fold, ticks and sends; a refused form comes back with the fold open under its sentence.
 $speaks_fold = static function ( $html ) {
 	return 1 === preg_match( '#<div class="wpcpm-field wpcpm-field--languages[^>]*>.*?</details>.*?</div>(?=<div|<p|</)#s', $html, $m ) ? $m[0] : '';
@@ -941,7 +1010,8 @@ ck( 'the languages are in a closed fold named by the question, the first line of
 	substr_count( strstr( strstr( $speaks_fold( $page ), '<details' ), '</details>', true ), 'type="checkbox"' ),
 	substr_count( $page, 'id="wpcpm-mentor-application-languages"' ),
 	substr_count( $page, 'data-wpcpm-ticks="Choose at least one"' ),
-), array( true, 39, 1, 1 ) );
+), array( true, 44, 1, 1 ) );
+ck( 'the last box of them is Another language, with its field under the boxes, inside the fold: no script, and the field is there', 1 === preg_match( '#Yue Chinese \(Cantonese\)</span></label><label class="wpcpm-field__check"><input type="checkbox" name="wpcpm_mentor_application\[languages\]\[another\]" value="1" data-wpcpm-another /> <span>Another language</span></label></span><p class="wpcpm-field wpcpm-field--another" data-wpcpm-another-name><label for="wpcpm-mentor-application-languages-name">Which language\?</label><input type="text" id="wpcpm-mentor-application-languages-name" name="wpcpm_mentor_application\[languages\]\[name\]" value="" maxlength="40" /></p></div></details>#', $page ), true );
 // The contribution areas, 25 of them on the live site, stand in the same fold; they may stay empty, and the line says so.
 ck( 'the contribution areas are in a closed fold too, whose line says that none is ticked', array(
 	1 === preg_match( '#<div class="wpcpm-field wpcpm-field--teams" id="wpcpm-mentor-application-expertise"><span class="wpcpm-field__label" id="wpcpm-mentor-application-expertise-label">[^<]+</span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="None ticked"><summary class="wpcpm-ui-ticks__line" aria-labelledby="wpcpm-mentor-application-expertise-label wpcpm-mentor-application-expertise-ticks"><span class="wpcpm-ui-ticks__words" id="wpcpm-mentor-application-expertise-ticks" data-wpcpm-ticks-words>None ticked</span>#', $page ),
@@ -1198,6 +1268,11 @@ ck(
 	array( kept_transients(), $busy['url'], false !== strpos( $page, 'Too many attempts were made from this connection in this hour, so this one was not taken. Send the form again after 14:00.' ), strpos( $page, '<form' ) ),
 	array( array(), 'https://example.test/become-a-mentor/?' . WPCPM_Mentor_Application_Form::QUERY_OUTCOME . '=busy', true, false )
 );
+
+reset_world();
+at_the_limit();
+$busy = submit( speaks( array( 'Polish' ), true, '' ) );
+ck( 'the ticks and the box Another language come back from a busy connection too', array( $busy['outcome'], 1 === preg_match( '#>Polish, Another language</span>#', page_after( $busy ) ) ), array( 'busy-kept', true ) );
 
 reset_world();
 at_the_limit();

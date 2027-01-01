@@ -61,6 +61,7 @@ function wpcpm_translators_files() {
 		// What a mentor opens: their students page, availability, call notes and the application form.
 		'includes/modules/class-wpcpm-mentors-dashboard.php',
 		'includes/modules/class-wpcpm-mentor-availability.php',
+		'includes/modules/class-wpcpm-mentor-days-away.php',
 		'includes/modules/class-wpcpm-mentor-notes.php',
 		'includes/modules/class-wpcpm-mentor-application-form.php',
 
@@ -68,6 +69,7 @@ function wpcpm_translators_files() {
 		// resources, their own language, the dashboards' frame and what a refused form says.
 		'includes/modules/class-wpcpm-mentor-calls.php',
 		'includes/modules/class-wpcpm-call-calendar.php',
+		'includes/class-wpcpm-spoken-languages.php',
 		'includes/modules/class-wpcpm-group-sessions.php',
 		'includes/modules/class-wpcpm-sponsor-tools.php',
 		'includes/class-wpcpm-updates.php',

@@ -132,6 +132,8 @@ function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? time() : $t
 function date_i18n( $f, $t = null ) { return gmdate( $f, null === $t ? time() : (int) $t ); }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
+function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
+function remove_accents( $s ) { return (string) $s; }
 function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
 function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
 function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', $v ); } return is_string( $v ) ? addslashes( $v ) : $v; }
@@ -1192,6 +1194,55 @@ post_as( 7, 'now', array( 'wpcpm_details_contact_role' => '', 'wpcpm_details_stu
 ck( 'a refused save keeps its tick', ticked( disclosure( draw( 7 ), 'now' ) ), array( 'Klingon' ) );
 post_as( 7, 'now', array( 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => array( 'English' ) ) );
 ck( 'unticked it leaves the record, and the form with it', array( $GLOBALS['records'][ A ]['student_languages'], has( draw( 7 ), 'Klingon' ) ), array( array( 'English' ), false ) );
+
+// Another language, the list's last box, and the field that names it.
+/** The box Another language and its field as a form draws them: ticked or not, what the field holds, the sentence under it. */
+function another( $html ) {
+	return array(
+		has( $html, 'name="wpcpm_details_student_languages_another" value="1" data-wpcpm-another checked>' ),
+		box( $html, 'wpcpm_details_student_languages_name' ),
+		1 === preg_match( '#id="wpcpm-details-student_languages_name-problem">([^<]*)<#', $html, $m ) ? $m[1] : '',
+	);
+}
+fresh();
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'the last box is Another language, not ticked, with its field under the boxes', array( another( $form ), 1 === preg_match( '#Yue Chinese \(Cantonese\)</span></span></label><label class="wpcpm-ui-choice" for="wpcpm-details-student_languages-another"><input [^>]*><span class="wpcpm-ui-choice__text"><span [^>]*>Another language</span></span></label></div><div class="wpcpm-ui-choices__another" data-wpcpm-another-name><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-details-student_languages_name">Which language\?</label><input type="text" class="wpcpm-ui-field__control" id="wpcpm-details-student_languages_name" name="wpcpm_details_student_languages_name" maxlength="40" value=""></div></div>#', $form ) ), array( array( false, '', '' ), true ) );
+$out = post_as( 7, 'now', array( 'wpcpm_details_student_languages' => array( 'English' ), 'wpcpm_details_student_languages_another' => '1', 'wpcpm_details_student_languages_name' => 'Icelandic' ) );
+ck( 'a language typed there is saved to the record', array( $out, $GLOBALS['records'][ A ]['student_languages'] ), array( member_back(), array( 'English', 'Icelandic' ) ) );
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'on record it has its own box, and Another language is free for the next one', array( ticked( $form ), another( $form ) ), array( array( 'English', 'Icelandic' ), array( false, '', '' ) ) );
+post_as( 7, 'now', array( 'wpcpm_details_student_languages' => array( 'English', 'Icelandic' ), 'wpcpm_details_student_languages_name' => 'Faroese' ) );
+ck( 'a second one is saved beside it, its tick not needed', $GLOBALS['records'][ A ]['student_languages'], array( 'English', 'Icelandic', 'Faroese' ) );
+
+// A language the record has in another spelling than the list: the record keeps it until somebody saves the details.
+fresh();
+$GLOBALS['records'][ A ]['student_languages'] = array( 'English', 'FAROESE', 'ICELANDIC' );
+$old = ticked( disclosure( draw( 7 ), 'now' ) );
+WPCPM_Spoken_Languages::add( 'ICELANDIC' );
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'added to the list, the record keeps its own spelling, and its form ticks the one on the list, once', array( $GLOBALS['records'][ A ]['student_languages'], ticked( $form ), has( $form, 'value="ICELANDIC"' ) ), array( array( 'English', 'FAROESE', 'ICELANDIC' ), array( 'English', 'Icelandic', 'FAROESE' ), false ) );
+$saved = array();
+foreach ( array( ticked( $form ), $old ) as $posted ) {
+	$GLOBALS['records'][ A ]['student_languages'] = array( 'English', 'FAROESE', 'ICELANDIC' );
+	post_as( 7, 'now', array( 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => $posted ) );
+	$saved[] = $GLOBALS['records'][ A ]['student_languages'];
+}
+ck( 'a save of another detail writes it as the list has it, the one that is not on the list as it was typed; so does a form that was open before', $saved, array_fill( 0, 2, array( 'English', 'Icelandic', 'FAROESE' ) ) );
+$rows = count( audit( A, 'details_saved' ) );
+post_as( 7, 'now', array( 'wpcpm_details_contact_role' => 'Dean of Studies', 'wpcpm_details_student_languages' => ticked( disclosure( draw( 7 ), 'now' ) ) ) );
+ck( 'the history has a row for each, and the next save of the same writes none', array( $rows, count( audit( A, 'details_saved' ) ) ), array( 2, 2 ) );
+WPCPM_Spoken_Languages::remove( 'Icelandic' );
+
+fresh();
+$GLOBALS['records'][ A ]['student_languages'] = array( 'Spanish', 'Klingon' );
+$out  = post_as( 7, 'now', array( 'wpcpm_details_contact_person' => 'Contact Two', 'wpcpm_details_student_languages' => array( 'Spanish', 'Klingon' ), 'wpcpm_details_student_languages_another' => '1' ) );
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'ticked without a name it is refused at the field, the fold open and everything typed kept, and nothing is written', array( $out, another( $form ), ticked( $form ), box( $form, 'wpcpm_details_contact_person' ), has( $form, 'data-wpcpm-ticks="Choose at least one" open>' ), has( $form, 'id="wpcpm-details-student_languages-problem"' ), $GLOBALS['records'][ A ]['student_languages'] ), array( fold_back( 'now' ), array( true, '', 'Name the language, or untick Another language.' ), array( 'Spanish', 'Klingon' ), 'Contact Two', true, false, array( 'Spanish', 'Klingon' ) ) );
+post_as( 7, 'now', array( 'wpcpm_details_student_languages' => array( 'Spanish' ), 'wpcpm_details_student_languages_name' => 'English & "more"' ) );
+$form = disclosure( draw( 7 ), 'now' );
+ck( 'what is no name of a language is refused there too, and comes back as it was typed', array( another( $form ), has( $form, 'data-wpcpm-ticks-words>Spanish, English &amp; &quot;more&quot;</span>' ) ), array( array( true, 'English & "more"', 'Name one language, with letters, spaces, hyphens, apostrophes and parentheses only.' ), true ) );
+post_as( 7, 'now', array( 'wpcpm_details_contact_role' => '', 'wpcpm_details_student_languages' => array( 'Spanish' ), 'wpcpm_details_student_languages_name' => 'Icelandic' ) );
+ck( 'a save refused for another answer keeps the name in its field', another( disclosure( draw( 7 ), 'now' ) ), array( true, 'Icelandic', '' ) );
 
 fresh();
 $out = post_as( 7, 'now', array(), A, array( 'wpcpm_details_student_languages' => array() ) );
@@ -2385,7 +2436,8 @@ ck( 'one primary button to each form: Save the details, Send to an Administrator
 $t19_post_diff = array();
 foreach ( $t19_states as $t19_name => $t19_state ) {
 	// Each drawing plays its scene afresh, so a waiting request is a new post each time: its ID is masked.
-	if ( md5( serialize( t19_forms( t19_mask( $t19_new[ $t19_name ] ) ) ) ) !== $t19_old_pins['forms'][ $t19_name ] ) {
+	// The field that names another language is asked since 1.123.169 (checked above), so it is left out.
+	if ( md5( serialize( t19_forms( t19_mask( preg_replace( '#<input [^>]*name="wpcpm_details_student_languages_name"[^>]*>#', '', $t19_new[ $t19_name ] ) ) ) ) ) !== $t19_old_pins['forms'][ $t19_name ] ) {
 		$t19_post_diff[] = $t19_name;
 	}
 }
@@ -2590,8 +2642,11 @@ ck( 'an Administrator\'s Assigned Administrator: the one row, then Change who fo
 $t19_facts = array();
 foreach ( $t19_states as $t19_name => $t19_state ) {
 	// The hint under the tracks' boxes says since 1.123.162 which tracks are seen (checked above), so its old words are put back.
-	// A list of languages with none ticked says so in its fold's line (checked above), words the old card had nowhere.
-	if ( md5( serialize( t19_words( t19_mask( str_replace( 'they see every track that is open to all schools, and the one that is ticked.', 'they see every track.', str_replace( ' data-wpcpm-ticks-words>Choose at least one<', '><', $t19_new[ $t19_name ] ) ) ) ) ) ) !== $t19_old_pins['words'][ $t19_name ] ) {
+	// A list of languages with none ticked says so in its fold's line (checked above), words the old card had nowhere. Four
+	// languages have joined the list since (1.123.169), each a box of its own.
+	// Another language and its question are the same release's.
+	$t19_same = str_replace( array( '>Czech<', '>Dutch<', '>Swedish<', '>Ukrainian<', '>Another language<', '>Which language?<' ), '><', $t19_new[ $t19_name ] );
+	if ( md5( serialize( t19_words( t19_mask( str_replace( 'they see every track that is open to all schools, and the one that is ticked.', 'they see every track.', str_replace( ' data-wpcpm-ticks-words>Choose at least one<', '><', $t19_same ) ) ) ) ) ) !== $t19_old_pins['words'][ $t19_name ] ) {
 		$t19_facts[] = $t19_name;
 	}
 }

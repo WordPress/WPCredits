@@ -973,6 +973,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
 require_once __DIR__ . '/../includes/class-wpcpm-request.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-availability.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-days-away.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-call-calendar.php';
 
 $GLOBALS['opts']['date_format'] = 'F j, Y';

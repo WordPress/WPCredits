@@ -87,6 +87,9 @@ class WPCPM_Institution_Details_Card {
 	/** What every posted field is named before its detail's key. */
 	const FIELD_PREFIX = 'wpcpm_details_';
 
+	/** What follows a detail's key in the name of the box Another language. */
+	const ANOTHER = '_another';
+
 	/** A value of a posted list: one line of printable characters. */
 	const LIST_VALUE = '/\A[^\x00-\x1F\x7F]{1,100}\z/u';
 
@@ -498,6 +501,26 @@ class WPCPM_Institution_Details_Card {
 			$spec['picked']  = is_array( $typed ) ? $typed : (array) $value;
 			$spec['choices'] = WPCPM_Institution_Details::choices( $key, array( $key => $value ) );
 
+			// The box Another language and its field: a language on record has a box of its own, so they hold what a refused post
+			// typed, or nothing.
+			if ( ! empty( $question['another'] ) ) {
+				$drawn           = WPCPM_Spoken_Languages::drawn( $spec['picked'], WPCPM_Institution_Details::held( $key, array( $key => $value ) ) );
+				$spec['picked']  = $drawn['names'];
+				$spec['another'] = array(
+					'name'   => $spec['name'] . self::ANOTHER,
+					'label'  => WPCPM_Spoken_Languages::label(),
+					'ticked' => $drawn['ticked'],
+					'field'  => array(
+						'type'  => 'text',
+						'id'    => $spec['id'] . WPCPM_Institution_Details::NAME,
+						'name'  => $spec['name'] . WPCPM_Institution_Details::NAME,
+						'label' => WPCPM_Spoken_Languages::question(),
+						'value' => $drawn['typed'],
+						'attrs' => array( 'maxlength' => WPCPM_Spoken_Languages::LONGEST ),
+					),
+				);
+			}
+
 			return $spec;
 		}
 
@@ -774,9 +797,28 @@ class WPCPM_Institution_Details_Card {
 				continue;
 			}
 
+			$question = $questions[ WPCPM_Institution_Details::question( $key ) ];
+
+			// The name a refused post typed for a language is kept beside the ticks (`keep_typing()`), and read with them.
+			if ( ! empty( $question['another'] ) && isset( $typed[ $key ] ) ) {
+				$typed[ $key ] = array_merge(
+					(array) $typed[ $key ],
+					array(
+						WPCPM_Spoken_Languages::BOX  => isset( $typed[ $key . self::ANOTHER ] ) ? $typed[ $key . self::ANOTHER ] : '',
+						WPCPM_Spoken_Languages::NAME => isset( $typed[ $key . WPCPM_Institution_Details::NAME ] ) ? $typed[ $key . WPCPM_Institution_Details::NAME ] : '',
+					)
+				);
+			}
+
+			$drawn = self::field_spec( $key, $spec['type'], $question, $current[ $key ], isset( $typed[ $key ] ) ? $typed[ $key ] : null );
+
+			if ( isset( $drawn['another'] ) ) {
+				$drawn['another']['field']['problem'] = isset( $problems[ $key . WPCPM_Institution_Details::NAME ] ) ? (string) $problems[ $key . WPCPM_Institution_Details::NAME ] : '';
+			}
+
 			$field = self::field_parts(
 				$spec['type'],
-				self::field_spec( $key, $spec['type'], $questions[ WPCPM_Institution_Details::question( $key ) ], $current[ $key ], isset( $typed[ $key ] ) ? $typed[ $key ] : null ),
+				$drawn,
 				isset( $problems[ $key ] ) ? (string) $problems[ $key ] : ''
 			);
 
@@ -824,6 +866,7 @@ class WPCPM_Institution_Details_Card {
 					'hint'          => $spec['help'],
 					'group_problem' => $problem,
 					'columns'       => $spec['columns'],
+					'another'       => isset( $spec['another'] ) ? $spec['another'] : array(),
 					// An answer that may stay empty asks for none.
 					'fold'          => $spec['columns'] && ! $spec['required'] ? __( 'None ticked', 'wpcredits-program-manager' ) : $spec['columns'],
 				)
@@ -1097,7 +1140,17 @@ class WPCPM_Institution_Details_Card {
 			}
 
 			if ( 'choices' === $spec['type'] ) {
-				$typed[ $key ] = array_values( array_intersect( WPCPM_Request::posted_list( self::FIELD_PREFIX . $key, self::LIST_VALUE ), WPCPM_Institution_Details::choices( $key, $current ) ) );
+				$typed[ $key ] = WPCPM_Request::posted_list( self::FIELD_PREFIX . $key, self::LIST_VALUE );
+
+				if ( empty( $questions[ WPCPM_Institution_Details::question( $key ) ]['another'] ) ) {
+					$typed[ $key ] = array_values( array_intersect( $typed[ $key ], WPCPM_Institution_Details::choices( $key, $current ) ) );
+
+					continue;
+				}
+
+				$typed[ $key ][ WPCPM_Spoken_Languages::BOX ]  = WPCPM_Request::posted_raw( self::FIELD_PREFIX . $key . self::ANOTHER );
+				$typed[ $key ][ WPCPM_Spoken_Languages::NAME ] = WPCPM_Request::posted_raw( self::FIELD_PREFIX . $key . WPCPM_Institution_Details::NAME );
+				$typed[ $key ]                                 = WPCPM_Spoken_Languages::kept( $typed[ $key ], WPCPM_Institution_Details::held( $key, $current ) );
 
 				continue;
 			}
@@ -1311,6 +1364,19 @@ class WPCPM_Institution_Details_Card {
 
 		foreach ( $typed as $key => $value ) {
 			if ( is_array( $value ) ) {
+				// A kept list has no keys, so the box Another language and what its field held are kept beside it, as text.
+				foreach ( array(
+					WPCPM_Spoken_Languages::BOX  => self::ANOTHER,
+					WPCPM_Spoken_Languages::NAME => WPCPM_Institution_Details::NAME,
+				) as $part => $after ) {
+					if ( isset( $value[ $part ] ) ) {
+						$typed[ $key . $after ] = $value[ $part ];
+						$room[ $key . $after ]  = mb_strlen( $value[ $part ] );
+
+						unset( $typed[ $key ][ $part ] );
+					}
+				}
+
 				continue;
 			}
 

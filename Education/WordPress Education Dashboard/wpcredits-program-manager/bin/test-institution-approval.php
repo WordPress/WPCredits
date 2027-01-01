@@ -147,6 +147,7 @@ function add_option( $k, $v, $x = '', $a = null ) {
 }
 function delete_post_meta( $id, $key, $value = '' ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ], $GLOBALS['mcache'][ (int) $id ][ $key ] ); return true; }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ], $GLOBALS['opts_autoload'][ $k ] ); return true; }
+function remove_accents( $s ) { return (string) $s; }
 
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
 // This request's copy of a post's meta while `$GLOBALS['meta_cache']` is on (the second review, F), as WordPress keeps
@@ -705,6 +706,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-approval.php';
 
 $fail = 0;
@@ -1388,6 +1390,20 @@ ck( 'it fills nothing', count( $GLOBALS['site_filled'] ), 1 );
 ck( 'it writes nothing at all', $GLOBALS['journal'], array() );
 ck( 'the record is as the first press left it', array( record_posts(), $GLOBALS['site_records'] ), array( 1, array( $institution => $site ) ) );
 ck( 'and no second Airtable record or account was made', array( count( $GLOBALS['created'] ), count( $GLOBALS['users'] ) ), array( 1, 1 ) );
+
+// A language the school typed under Another language goes to the record with the ones of the list.
+reset_world();
+$GLOBALS['create_answer'] = $institution;
+$app                      = seed_application( 'new', array( WPCPM_Institution_Application::META_SITE => array_merge( $site, array( 'student_languages' => array( 'English', "K'iche'" ) ) ) ) );
+WPCPM_Institution_Approval::approve( $app, 7 );
+ck( 'a language the school typed goes to the record with the ones of the list', $GLOBALS['site_records'][ $institution ]['student_languages'] ?? null, array( 'English', "K'iche'" ) );
+reset_world();
+WPCPM_Spoken_Languages::add( 'Icelandic' );
+$GLOBALS['create_answer'] = $institution;
+$app                      = seed_application( 'new', array( WPCPM_Institution_Application::META_SITE => array_merge( $site, array( 'student_languages' => array( 'English', 'ICELANDIC', 'FAROESE' ) ) ) ) );
+WPCPM_Institution_Approval::approve( $app, 7 );
+ck( 'one that is on the list by now goes there as the list spells it, one that is not as it was typed, and the application keeps both', array( $GLOBALS['site_records'][ $institution ]['student_languages'] ?? null, WPCPM_Institution_Application::site_answers( $app )['student_languages'] ), array( array( 'English', 'Icelandic', 'FAROESE' ), array( 'English', 'ICELANDIC', 'FAROESE' ) ) );
+WPCPM_Spoken_Languages::remove( 'Icelandic' );
 
 echo "\n-- the same on a record the program already had --\n";
 

@@ -243,7 +243,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 	/**
 	 * The five decisions a manager takes on an application, the confirmation link sent again
-	 * (1.123.26), and the deletion behind them.
+	 * (1.123.26), a language the applicant typed added to the list of every form, and the deletion behind them.
 	 *
 	 * One action apiece rather than one handler reading a posted verb: the nonce is keyed to
 	 * the action and the application together, so a nonce harvested from the Reject form of
@@ -255,6 +255,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	const ACTION_SPAM        = 'wpcpm_app_spam';
 	const ACTION_REOPEN      = 'wpcpm_app_reopen';
 	const ACTION_RESEND_LINK = 'wpcpm_app_resend_link';
+	const ACTION_LANGUAGE    = 'wpcpm_app_language';
 	const ACTION_PURGE       = 'wpcpm_app_purge';
 
 	/** The daily retention run, which deletes what the three retention settings say to. */
@@ -340,6 +341,12 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	const EVENT_REJECTED = 'rejected';
 	const EVENT_SPAM     = 'marked as spam';
 	const EVENT_REOPENED = 'reopened';
+
+	/**
+	 * A language the applicant typed, added to the list of every form, with its name as the note. It is no decision, so no
+	 * day is counted from it (`decided_at()`). An application to mentor has the same words for it.
+	 */
+	const EVENT_LANGUAGE = 'language added to the forms';
 
 	/*
 	 * The two that send the acknowledgement after the form did, or in its place (1.123.26), are
@@ -535,6 +542,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		add_action( 'admin_post_' . self::ACTION_SPAM, array( $this, 'handle_spam' ) );
 		add_action( 'admin_post_' . self::ACTION_REOPEN, array( $this, 'handle_reopen' ) );
 		add_action( 'admin_post_' . self::ACTION_RESEND_LINK, array( $this, 'handle_resend_link' ) );
+		add_action( 'admin_post_' . self::ACTION_LANGUAGE, array( $this, 'handle_language' ) );
 		add_action( 'admin_post_' . self::ACTION_PURGE, array( $this, 'handle_purge' ) );
 
 		add_action( self::CRON_PURGE, array( __CLASS__, 'purge_applications' ) );
@@ -1843,6 +1851,38 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * Add a language the applicant typed to the list of every form, whatever state the application is in. The application
+	 * and its state stay as they are; its history says who added which.
+	 */
+	public function handle_language() {
+		$application_id = WPCPM_Request::posted_id( self::FIELD_APPLICATION );
+
+		$this->verify( self::ACTION_LANGUAGE . '_' . $application_id );
+
+		$post = self::application( $application_id );
+
+		if ( null === $post ) {
+			$this->redirect_back( 'app-unknown' );
+		}
+
+		$answers                = WPCPM_Institution_Application::site_answers( (int) $post->ID );
+		list( $outcome, $name ) = WPCPM_Spoken_Languages::add_from( isset( $answers['student_languages'] ) ? $answers['student_languages'] : array() );
+		$said                   = array(
+			'added'   => 'app-language-added',
+			'listed'  => 'app-language-listed',
+			'refused' => 'app-language-refused',
+			'failed'  => 'app-language-failed',
+			'unknown' => 'app-language-unknown',
+		);
+
+		if ( 'added' === $outcome ) {
+			self::record_event( (int) $post->ID, self::EVENT_LANGUAGE, $name );
+		}
+
+		$this->back_to_application( $said[ $outcome ], $post );
+	}
+
+	/**
 	 * Delete one decided application for good, and log that it happened.
 	 *
 	 * `wp_delete_post( $id, true )`: no trash, because a retention rule that leaves the row
@@ -2243,8 +2283,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * Back to the application a question or a Reject was refused for, with the outcome flashed for
-	 * the person who pressed, and stop.
+	 * Back to the application a question or a Reject was refused for, or a language was added from, with
+	 * the outcome flashed for the person who pressed, and stop.
 	 *
 	 * The refusal is of the box's own words, and the box gets back what was typed, so the press
 	 * lands where that box is drawn: the application opened on this screen, or, for a press from
@@ -2865,8 +2905,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * When an application was last decided.
 	 *
 	 * The newest row of its own history, because that is when the state it is being kept
-	 * under began. An application with no history at all falls back to when it arrived,
-	 * which is the only other date it has.
+	 * under began; a language added from it is none of that. An application with no history at all
+	 * falls back to when it arrived, which is the only other date it has.
 	 *
 	 * @param WP_Post $post The application.
 	 * @return int Unix time, UTC.
@@ -2875,7 +2915,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$latest = 0;
 
 		foreach ( (array) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_EVENT, false ) as $event ) {
-			if ( is_array( $event ) && isset( $event['at'] ) && (int) $event['at'] > $latest ) {
+			if ( is_array( $event ) && isset( $event['at'] ) && (int) $event['at'] > $latest && ( ! isset( $event['event'] ) || self::EVENT_LANGUAGE !== $event['event'] ) ) {
 				$latest = (int) $event['at'];
 			}
 		}
@@ -3042,6 +3082,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'app-reopened'         => array( 'info', __( 'The application is open again and back in the queue.', 'wpcredits-program-manager' ) ),
 			'app-reopened-sent'    => array( 'info', __( 'The application is open again and back in the queue. It was never acknowledged, so the applicant was sent the acknowledgement now, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
 			'app-link-sent'        => array( 'success', __( 'The confirmation link was sent again.', 'wpcredits-program-manager' ) ),
+			'app-language-added'   => array( 'success', WPCPM_Spoken_Languages::said( 'added' ) ),
+			'app-language-listed'  => array( 'warning', WPCPM_Spoken_Languages::said( 'listed' ) ),
+			'app-language-refused' => array( 'error', WPCPM_Spoken_Languages::said( 'refused' ) ),
+			'app-language-failed'  => array( 'error', WPCPM_Spoken_Languages::said( 'failed' ) ),
+			'app-language-unknown' => array( 'error', WPCPM_Spoken_Languages::said( 'unknown' ) ),
 			'app-link-confirmed'   => array( 'info', __( 'Nothing was sent. The applicant has already confirmed the address, so the application can be approved.', 'wpcredits-program-manager' ) ),
 			'app-link-no-email'    => array( 'error', __( 'Nothing was sent. This application carries no usable address, so there is nowhere to send the link.', 'wpcredits-program-manager' ) ),
 			'app-resend-ceiling'   => array(
@@ -4004,9 +4049,21 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 *
 	 * Public since 1.92.0 for the Administrator Dashboard, which draws the same queue.
 	 *
-	 * @param WP_Post $post The application.
+	 * @param WP_Post $post  The application.
+	 * @param string  $where Where a press on a language the list lacks comes back to: '', or WPCPM_Return::ADMIN, is this
+	 *                       screen, as `WPCPM_Return::field()` reads it.
 	 */
-	public function render_application_answers( WP_Post $post ) {
+	public function render_application_answers( WP_Post $post, $where = '' ) {
+		$language = static function () use ( $post, $where ) {
+			wp_nonce_field( self::ACTION_LANGUAGE . '_' . (int) $post->ID );
+			printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_LANGUAGE ) );
+			printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_APPLICATION ), (int) $post->ID );
+
+			if ( class_exists( 'WPCPM_Return' ) ) {
+				WPCPM_Return::field( (string) $where, 'applications', (int) $post->ID );
+			}
+		};
+
 		$fields  = self::application_fields( $post );
 		$site    = WPCPM_Institution_Application::site_answers( (int) $post->ID );
 		$columns = WPCPM_Institutions_Sync::fields();
@@ -4036,10 +4093,16 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			$column  = (string) $column;
 			$label   = is_array( $spec ) && ! empty( $spec['label'] ) ? (string) $spec['label'] : $column;
 			$on_site = is_array( $spec ) && ! empty( $spec['site'] );
+			$marked  = null;
 
 			if ( $on_site ) {
 				$answer = isset( $site[ $column ] ) ? $site[ $column ] : '';
 				$value  = is_array( $answer ) ? implode( ', ', array_map( 'strval', $answer ) ) : (string) $answer;
+
+				// Markup of its own where the list lacks one of them: the mark, and the press that adds it.
+				if ( 'student_languages' === $column && is_array( $answer ) ) {
+					$marked = WPCPM_Spoken_Languages::marked( $answer, $language );
+				}
 			} elseif ( isset( $columns['country'] ) && $columns['country'] === $column ) {
 				$value = self::country_name( $country, (string) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_COUNTRY_NAME, true ) );
 			} elseif ( isset( $columns['consent'] ) && $columns['consent'] === $column ) {
@@ -4054,7 +4117,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			if ( $parts ) {
 				$empty = '' === trim( $value );
 				$row   = WPCPM_UI::row_open() . WPCPM_UI::cell( $question_at, esc_html( $label ) )
-					. WPCPM_UI::cell( $answer_at, $empty ? esc_html__( 'no answer', 'wpcredits-program-manager' ) : esc_html( $value ), $empty ? 'empty' : '' )
+					. WPCPM_UI::cell( $answer_at, $empty ? esc_html__( 'no answer', 'wpcredits-program-manager' ) : ( $marked ?? esc_html( $value ) ), $empty ? 'empty' : '' )
 					. WPCPM_UI::row_close();
 
 				echo $row; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped here and in WPCPM_UI.
@@ -4067,7 +4130,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				esc_html( $label ),
 				$on_site ? '' : '<br /><code class="wpcpm-inst-record">' . esc_html( $column ) . '</code>',
 				'' !== trim( $value )
-					? esc_html( $value )
+					? ( $marked ?? esc_html( $value ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Spoken_Languages::marked().
 					: '<span class="wpcpm-inst-muted">' . esc_html__( 'no answer', 'wpcredits-program-manager' ) . '</span>'
 			);
 		}

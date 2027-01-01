@@ -8,6 +8,13 @@
 
 **If it goes wrong:** The form still says it is closed? Open it while you are signed in. Administrators see the reason there.
 
+### Take an added language off the forms
+
+1. On the Administrator Dashboard, choose **Settings**. It opens on **Public forms**.
+2. Under **Added languages**, press **Take off the list** beside the language, and confirm.
+
+A record that has the language keeps it.
+
 ### Choose who is emailed
 
 1. On the Administrator Dashboard, choose **Settings**, then **Who is emailed**.

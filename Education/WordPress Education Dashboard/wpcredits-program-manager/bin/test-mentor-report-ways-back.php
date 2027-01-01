@@ -128,6 +128,7 @@ foreach ( array(
 	'modules/class-wpcpm-mentors-dashboard.php',
 	'modules/class-wpcpm-students-dashboard.php',
 	'modules/class-wpcpm-mentor-availability.php',
+	'modules/class-wpcpm-mentor-days-away.php',
 	'modules/class-wpcpm-mentor-notes.php',
 	'modules/class-wpcpm-student-questions.php',
 	'modules/class-wpcpm-mentor-calls.php',
@@ -187,6 +188,7 @@ function destination( $url ) {
 
 $rows = array(
 	array( 'availability saved', 'WPCPM_Mentor_Availability', 'redirect_back', array( 30, 'saved' ), 'availability', 'wpcpm-availability', 'availability', 'saved' ),
+	array( 'days away added', 'WPCPM_Mentor_Days_Away', 'redirect_back', array( 30, 'added' ), 'availability', 'wpcpm-days-away', 'days-away', 'added' ),
 	array( 'note added', 'WPCPM_Mentor_Notes', 'redirect_back', array( $record, 'saved' ), 'student', 'wpcpm-student-' . $record, 'note', 'saved' ),
 	array( 'note deleted', 'WPCPM_Mentor_Notes', 'redirect_back', array( $record, 'deleted' ), 'student', 'wpcpm-student-' . $record, 'note', 'deleted' ),
 	array( 'question answered', 'WPCPM_Student_Questions', 'handle_answered', array(), 'student', 'wpcpm-student-' . $record, 'question', 'answered' ),
@@ -229,6 +231,12 @@ foreach ( array( false, true ) as $admin ) {
 				$admin && 'student' === $side ? '10' : '', '', 'wpcpm-calls',
 			) );
 			ck( "$side $name keeps its flash " . (int) $admin, get_user_meta( get_current_user_id(), WPCPM_Flash::META, true )['call'] ?? '', $status );
+		}
+		if ( 'mentor' === $side ) {
+			$GLOBALS['referer'] = $dashboard::view_card_url( 'availability', $admin ? 30 : 0, WPCPM_Mentor_Days_Away::ANCHOR );
+			ck( 'a call canceled from the list under the days away comes back to that list, reader ' . (int) $admin, destination( redirected( 'WPCPM_Mentor_Calls', 'bounce_to', array( 'cancelled-away' ) ) ), array(
+				$page, $dashboard::view_of( 'availability' ), $admin ? '30' : '', '', '', 'wpcpm-days-away',
+			) );
 		}
 		foreach ( array( 'joined', 'left' ) as $status ) {
 			$_POST = array( WPCPM_Sponsor_Event_List::FIELD_BACK => $side );

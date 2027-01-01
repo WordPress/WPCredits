@@ -220,6 +220,12 @@ final class WPCPM_Mentor_Application {
 	const EVENT_REMINDED         = 'reminded of the course';
 	const EVENT_REMINDED_CLOSING = 'reminded before closing';
 
+	/**
+	 * A language the applicant typed, added to the list of every form by an Administrator, with its name as the note. It is
+	 * not a decision and nothing that happened to the application: no day is counted from it.
+	 */
+	const EVENT_LANGUAGE = 'language added to the forms';
+
 	/** The daily run: the lapse clock, then retention. */
 	const CRON_DAILY = 'wpcpm_mentor_applications_daily';
 
@@ -541,7 +547,7 @@ final class WPCPM_Mentor_Application {
 
 	/**
 	 * When an event last happened to an application: the newest row of that event, or, with no
-	 * event named, the newest row of any.
+	 * event named, the newest row of any but `EVENT_LANGUAGE`.
 	 *
 	 * @param int    $post_id The application.
 	 * @param string $event   One of the `EVENT_*` values, or '' for any.
@@ -551,7 +557,7 @@ final class WPCPM_Mentor_Application {
 		$latest = 0;
 
 		foreach ( self::events( $post_id ) as $row ) {
-			if ( ( '' === $event || $event === $row['event'] ) && $row['at'] > $latest ) {
+			if ( ( '' === $event ? self::EVENT_LANGUAGE !== $row['event'] : $event === $row['event'] ) && $row['at'] > $latest ) {
 				$latest = $row['at'];
 			}
 		}

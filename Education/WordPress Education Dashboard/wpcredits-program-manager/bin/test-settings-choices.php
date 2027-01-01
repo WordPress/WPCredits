@@ -269,6 +269,7 @@ if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-choices.php'
 	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-choices.php';
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
 // The real tracks reader, over its compiled index in the options, and the real track rules the save

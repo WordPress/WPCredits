@@ -127,6 +127,7 @@ $emails = array(
 		'series-joined-mentor-no-link' => 'Session series joined, to a mentor with no meeting link',
 		'session-moved-mentor' => 'Group session moved, to the mentor',
 		'call-cancelled-mentor' => 'Call canceled, to the mentor',
+		'call-cancelled-mentor-away' => 'Call canceled, to a mentor who is away that day',
 		'call-reminder-mentor' => 'Call reminder, to the mentor',
 		'student-quiet-mentor' => 'Quiet students, to the mentor',
 		'student-question-mentor' => 'A student\'s question, to the mentor',

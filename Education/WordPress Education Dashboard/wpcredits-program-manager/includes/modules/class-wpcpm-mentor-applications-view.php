@@ -1145,7 +1145,11 @@ final class WPCPM_Mentor_Applications_View {
 
 		$decide = self::render_decide( $row, $chosen );
 
-		foreach ( WPCPM_Mentor_Application_Queue::answers( $row['post'] ) as $answer ) {
+		$language = static function () use ( $row, $chosen ): void {
+			self::hidden( $row, array( 'action' => WPCPM_Mentor_Application_Queue::ACTION_LANGUAGE ), $chosen );
+		};
+
+		foreach ( WPCPM_Mentor_Application_Queue::answers( $row['post'], $language ) as $answer ) {
 			$answers[] = array( $answer[0], $answer[1] );
 		}
 
@@ -1439,7 +1443,7 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
-	 * Print what a decision sends: its own nonce, which application, the state it was drawn in, and the way back to this
+	 * Print what a press sends: its own nonce, which application, the state it was drawn in, and the way back to this
 	 * page over the list as it stood.
 	 *
 	 * @param array $row    A row of `read()`.

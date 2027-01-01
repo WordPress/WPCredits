@@ -691,6 +691,7 @@ $named_options = array(
 	'wpcpm_guide_page_moved',              // WPCPM_Settings_Screen::OPT_GUIDE_MOVED, the one-time move of the Administrator guide's page (1.123.41).
 	'wpcpm_sign_ins_version',              // WPCPM_Sign_Ins::OPT_VERSION.
 	'wpcpm_sign_ins_since',                // WPCPM_Sign_Ins::OPT_SINCE.
+	'wpcpm_added_languages',               // WPCPM_Spoken_Languages::OPTION.
 	'wpcpm_student_flags',                 // WPCPM_Student_Flags::OPT_SNAPSHOT.
 	'wpcpm_emails_codes_count',            // WPCPM_Emails_Codes_Card::OPT_COUNT, how many emails and codes Overview says (1.123.148).
 	'wpcpm_student_flags_on_since',        // WPCPM_Student_Flags::OPT_ON_SINCE.
@@ -1420,6 +1421,7 @@ $names = array(
 	'WPCPM_Settings_Screen::OPT_GUIDE_MOVED'        => 'wpcpm_guide_page_moved',
 	'WPCPM_Sign_Ins::OPT_VERSION'                   => 'wpcpm_sign_ins_version',
 	'WPCPM_Sign_Ins::OPT_SINCE'                     => 'wpcpm_sign_ins_since',
+	'WPCPM_Spoken_Languages::OPTION'                => 'wpcpm_added_languages',
 	'WPCPM_Airtable::BACKOFF_OPTION'                => 'wpcpm_airtable_backoff',
 	'WPCPM_Outcome_Figures::OPTION'                 => 'wpcpm_outcome_figures',
 	'WPCPM_Outcome_Figures::RUN_OPTION'             => 'wpcpm_outcome_figures_run',

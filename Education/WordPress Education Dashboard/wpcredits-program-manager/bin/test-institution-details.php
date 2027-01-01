@@ -602,6 +602,10 @@ $off_list = static function ( array $posted ) use ( $held ) {
 };
 ck( 'a language on record that the list lacks stays while it is ticked, alone too', array( $off_list( array( 'English', 'Klingon' ) ), $off_list( array( 'Klingon' ) ) ), array( array( array( 'English', 'Klingon' ), array() ), array( array( 'Klingon' ), array() ) ) );
 ck( 'unticked it goes, and one the record never held is not taken', array( $off_list( array( 'English' ) ), $off_list( array( 'French', 'Vulcan' ) ) ), array( array( array( 'English' ), array() ), array( array( 'French' ), array() ) ) );
+// Another language, named in its field (1.123.169): `another` is the box and `name` what was typed.
+ck( 'a language that was typed is kept after the others, its tick given or not', array( $off_list( array( 'Klingon', 'English', 'another' => '1', 'name' => 'Icelandic' ) ), $off_list( array( 'name' => 'Icelandic' ) ) ), array( array( array( 'English', 'Klingon', 'Icelandic' ), array() ), array( array( 'Icelandic' ), array() ) ) );
+ck( 'one the list has is the one on the list, and one the record holds is the one on record', array( $off_list( array( 'English', 'name' => 'french' ) )[0], $off_list( array( 'Klingon', 'name' => 'KLINGON' ) )[0] ), array( array( 'English', 'French' ), array( 'Klingon' ) ) );
+ck( 'the box ticked with no name, and what is no name, are refused at the field that names it, and the languages are no value', array( $off_list( array( 'English', 'another' => '1' ) ), $off_list( array( 'English', 'name' => 'C++' ) ) ), array( array( null, array( 'student_languages_name' => 'Name the language, or untick Another language.' ) ), array( null, array( 'student_languages_name' => 'Name one language, with letters, spaces, hyphens, apostrophes and parentheses only.' ) ) ) );
 $emptied = WPCPM_Institution_Details::clean( 'now', array( 'contact_person' => '', 'contact_role' => '', 'student_languages' => array() ), array_merge( $held, array( 'student_languages' => array( 'Spanish' ) ) ) );
 ck( 'an answer on record that was emptied now is asked for, the languages in words of their own', $emptied['problems'], array( 'contact_person' => 'Fill this in.', 'student_languages' => 'Tick at least one language.' ) );
 $wrong = WPCPM_Institution_Details::clean( 'checked', array( 'name' => 'Universidad', 'website' => 'not a site', 'city' => '', 'country' => COSTA, 'contact_email' => 'ana at example dot test' ), array( 'name' => 'Universidad', 'website' => '', 'city' => '', 'country' => COSTA, 'contact_email' => '' ) );
@@ -1008,7 +1012,12 @@ foreach (
 reset_world();
 
 ck( 'a change that is clean already is written as it is', WPCPM_Institution_Details::write( REC, array( 'website' => array( 'from' => 'https://ejemplo.edu', 'to' => 'https://uev.edu' ) ), 7, 'member' ), true );
-ck( 'and one that is not quite, the scheme missing and the space around it, is written as the form would have it', true === WPCPM_Institution_Details::write( REC, array( 'website' => array( 'from' => 'https://uev.edu', 'to' => '  ejemplo.edu/sur ' ), 'student_languages' => array( 'from' => array(), 'to' => array( 'English', 'Klingon', 'English' ) ) ), 7, 'member' ) && 'https://ejemplo.edu/sur' === $GLOBALS['patched'][1][1][0]['fields']['Website'] && array( 'English' ) === WPCPM_Institution_Record::get( REC )['student_languages'], true );
+ck( 'and one that is not quite, the scheme missing and the space around it, is written as the form would have it', true === WPCPM_Institution_Details::write( REC, array( 'website' => array( 'from' => 'https://uev.edu', 'to' => '  ejemplo.edu/sur ' ), 'student_languages' => array( 'from' => array(), 'to' => array( 'English', 'K1ingon', 'English' ) ) ), 7, 'member' ) && 'https://ejemplo.edu/sur' === $GLOBALS['patched'][1][1][0]['fields']['Website'] && array( 'English' ) === WPCPM_Institution_Record::get( REC )['student_languages'], true );
+
+// A language the list lacks: one that was typed, and one the record holds in any spelling, are both written.
+reset_world();
+ck( 'a typed language is written with the others', array( WPCPM_Institution_Details::write( REC, array( 'student_languages' => array( 'from' => array( 'English' ), 'to' => array( 'English', 'Icelandic' ) ) ), 7, 'member' ), WPCPM_Institution_Record::get( REC )['student_languages'] ), array( true, array( 'English', 'Icelandic' ) ) );
+ck( 'and a change of the languages keeps the ones on record that the list lacks', array( WPCPM_Institution_Details::write( REC, array( 'student_languages' => array( 'from' => array( 'English', 'Icelandic', 'Old name (2)' ), 'to' => array( 'French', 'Old name (2)', 'Icelandic' ) ) ), 7, 'member' ), WPCPM_Institution_Record::get( REC )['student_languages'] ), array( true, array( 'French', 'Old name (2)', 'Icelandic' ) ) );
 
 echo "\n-- write(): an institution the index does not hold ----------------------------\n";
 

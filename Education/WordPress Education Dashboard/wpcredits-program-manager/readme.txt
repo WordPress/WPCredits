@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.169
+Stable tag: 1.123.170
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -102,7 +102,7 @@ A mentor can delete their own notes; an Administrator can delete any. Nobody can
 
 Students book their own mentor calls, from hours the mentor has set. A mentor who has set no availability offers nothing - the calendar is never a guess at when somebody might be free.
 
-**The mentor sets their hours first.** *Your availability for calls*, on the mentor dashboard, takes a weekly pattern - two ranges per day, so a morning can be split from an afternoon - plus the call length, the shortest notice they will accept, how far ahead students may book, how many calls one student may hold at once, days off, and an optional note shown above the slots. The panel says how many slots that opens right now, so a schedule can be checked before anyone books against it.
+**The mentor sets their hours first.** *Your availability for calls*, on the mentor dashboard, takes a weekly pattern - two ranges per day, so a morning can be split from an afternoon - plus the call length, the shortest notice they will accept, how far ahead students may book, how many calls one student may hold at once, days away, and an optional note shown above the slots. The panel says how many slots that opens right now, so a schedule can be checked before anyone books against it.
 
 **Students pick from a month calendar.** Days with something open are marked with a count and lead to that day's times. Booking is one press, with an optional note about what they would like to discuss. Both people get an email, and both can cancel - which puts the slot straight back on the calendar.
 
@@ -211,6 +211,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.170 =
+
+A mentor's days away, and languages that are not on the list.
+
+* **Availability** has a card **Days away**: a first and a last day, and every call and group session already booked on them, each with its way to cancel. Nothing is canceled by itself. Dates typed before are kept, and past ones are no longer listed.
+* A student whose mentor is away reads until when, or the next free time. When no other time is open, the page names the days away. Before, it said that every time was taken.
+* The forms for mentors and institutions, and a school's details, have a box **Another language** with a field for its name.
+* An application shows a language that is **Not on the list**, and **Add to the list** puts it on the forms. **Settings**, under **Public forms**, takes it off again.
+* Czech, Dutch, Swedish and Ukrainian are on the list.
+* A change of a school's languages no longer drops one that the list lacks.
+* Long lists of boxes in the dashboards open in two columns.
 
 = 1.123.169 =
 

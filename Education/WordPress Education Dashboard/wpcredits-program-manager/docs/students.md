@@ -54,7 +54,7 @@ The line under the calendar gives the last day you can book.
 
 You both get an email with a calendar invitation, and a reminder the day before if you booked early enough.
 
-**If it goes wrong:** No times? Write to your mentor and ask for some.
+**If it goes wrong:** No times? If your mentor is away, the page says until when. Otherwise write to your mentor and ask for some.
 
 ### Move or cancel a call
 

@@ -137,7 +137,8 @@ class WPCPM_Abilities {
 	 * address are typed text too. Email addresses and phone numbers in answers, notes and next steps are
 	 * hidden before cleaning and cutting; the contact is never hidden.
 	 * The mentor applications' country and areas are checked against lists synced from the records, as an
-	 * institution's stage is, so they are listed; their languages are the form's own fixed choices.
+	 * institution's stage is, so they are listed; of their languages only those on the forms' list are given, never
+	 * one that somebody typed and no Administrator added.
 	 */
 	const TYPED = array(
 		'wpcpm/program-counts'        => array( 'keys of students.tracks', 'keys of institutions.by_stage', 'keys of sponsors.tiers' ),

@@ -699,7 +699,8 @@ final class WPCPM_Mentor_Activation {
 	 * address, the profile's address, the country and the hours as text, the languages and expertise as
 	 * names, the answers and the sponsorship by the Mentors columns `WPCPM_Mentor_Airtable_Row::ANSWERS`
 	 * names, non-empty ones only), and, for an application the import made, the Mentors row's ID it
-	 * holds, trimmed, when it is a mentor key.
+	 * holds, trimmed, when it is a mentor key. A language that is on the forms' list by now is spelled
+	 * as it is there; the application keeps what was typed.
 	 *
 	 * @param WP_Post $post    The application.
 	 * @param string  $key     The new mentor key.
@@ -720,7 +721,7 @@ final class WPCPM_Mentor_Activation {
 			'email'       => WPCPM_Mentor_Application::email_of( $post ),
 			'profile'     => WPCPM_Mentor_Application::profile_url( WPCPM_Mentor_Application::handle_of( $post ) ),
 			'country'     => self::answer_text( $answers, 'country' ),
-			'languages'   => self::answer_names( $answers, 'languages' ),
+			'languages'   => WPCPM_Spoken_Languages::spelled( self::answer_names( $answers, 'languages' ) ),
 			'expertise'   => self::answer_names( $answers, 'expertise' ),
 			'hours'       => self::answer_text( $answers, 'hours' ),
 			'answers'     => self::answer_columns( $answers, array( 'teacher', 'anything' ) ),

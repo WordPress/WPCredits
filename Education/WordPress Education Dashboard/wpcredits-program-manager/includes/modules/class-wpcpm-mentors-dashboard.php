@@ -1961,10 +1961,13 @@ class WPCPM_Mentors_Dashboard {
 	 * @param string  $viewing    The Administrator's compact Viewing as mentor control for the head's first row, or ''.
 	 */
 	private static function render_view( string $view, WP_User $mentor, WP_User $viewer, bool $can_manage, array $mentees, string $viewing = '' ): void {
+		$hours = (int) $viewer->ID === (int) $mentor->ID
+			? __( 'The hours students can pick for a call, and your days away.', 'wpcredits-program-manager' )
+			: __( 'The hours students can pick for a call, and the mentor\'s days away.', 'wpcredits-program-manager' );
 		$heads = array(
 			self::VIEW_STUDENTS     => array( __( 'My students', 'wpcredits-program-manager' ), __( 'Current and past students, with the notes on each.', 'wpcredits-program-manager' ) ),
 			self::VIEW_CALLS        => array( __( 'Calls', 'wpcredits-program-manager' ), __( 'Upcoming calls and group sessions, and the planner for new sessions.', 'wpcredits-program-manager' ) ),
-			self::VIEW_AVAILABILITY => array( __( 'Availability', 'wpcredits-program-manager' ), __( 'The hours students can pick for a call.', 'wpcredits-program-manager' ) ),
+			self::VIEW_AVAILABILITY => array( __( 'Availability', 'wpcredits-program-manager' ), $hours ),
 			self::VIEW_EVENTS       => array( __( 'Events', 'wpcredits-program-manager' ), __( 'Events the program\'s sponsors host for mentors.', 'wpcredits-program-manager' ) ),
 			self::VIEW_TOOLS        => array( WPCPM_Resources::title(), WPCPM_Resources::lede() ),
 		);

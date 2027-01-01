@@ -487,9 +487,9 @@ echo "=== The hooks ===\n";
 $GLOBALS['hooks'] = array();
 WPCPM_Mentor_Application_Queue::init();
 ck(
-	'eleven decisions, each for a signed-in request alone',
+	'eleven decisions and the press that adds a language, each for a signed-in request alone',
 	array( array_values( array_filter( array_keys( $GLOBALS['hooks'] ), function ( $hook ) { return 0 === strpos( $hook, 'admin_post_' ); } ) ) ),
-	array( array( 'admin_post_wpcpm_mapp_select', 'admin_post_wpcpm_mapp_info', 'admin_post_wpcpm_mapp_second', 'admin_post_wpcpm_mapp_decline', 'admin_post_wpcpm_mapp_spam', 'admin_post_wpcpm_mapp_withdraw', 'admin_post_wpcpm_mapp_reopen', 'admin_post_wpcpm_mapp_complete', 'admin_post_wpcpm_mapp_airtable', 'admin_post_wpcpm_mapp_acknowledge', 'admin_post_wpcpm_mapp_resend' ) )
+	array( array( 'admin_post_wpcpm_mapp_select', 'admin_post_wpcpm_mapp_info', 'admin_post_wpcpm_mapp_second', 'admin_post_wpcpm_mapp_decline', 'admin_post_wpcpm_mapp_spam', 'admin_post_wpcpm_mapp_withdraw', 'admin_post_wpcpm_mapp_reopen', 'admin_post_wpcpm_mapp_complete', 'admin_post_wpcpm_mapp_airtable', 'admin_post_wpcpm_mapp_acknowledge', 'admin_post_wpcpm_mapp_resend', 'admin_post_wpcpm_mapp_language' ) )
 );
 
 echo "\n=== Who may press ===\n";
@@ -583,6 +583,8 @@ $takes = array(
 	'wpcpm_mapp_airtable'    => array( array( 'active' ), null, 'mapp-airtable-written', 0 ),
 	'wpcpm_mapp_acknowledge' => array( array( 'new', 'held', 'info', 'second' ), null, 'mapp-acknowledged', 1 ),
 	'wpcpm_mapp_resend'      => array( array( 'new', 'held', 'info', 'second' ), null, 'mapp-link-sent', 1 ),
+	// Taken from every state; the press names no language of the row here (bin/test-mentor-applications-view.php adds one).
+	'wpcpm_mapp_language'    => array( WPCPM_Mentor_Application::states(), null, 'mapp-lang-unknown', 0 ),
 );
 $pressed  = array();
 $wanted   = array();
@@ -2004,8 +2006,8 @@ function queue_days_named( array $recording ) {
 
 $queue_recording = queue_off_recording();
 
-// The notices of an invitation the queue did not take are newer than the pin, which compares the rest.
-foreach ( array( 'mapp-activated-busy', 'mapp-activated-busy-refused' ) as $newer ) { unset( $queue_recording['messages'][ $newer ], $queue_recording['notices'][ $newer ] ); }
+// The notices of an invitation the queue did not take, and of a language added, are newer than the pin, which compares the rest.
+foreach ( array( 'mapp-activated-busy', 'mapp-activated-busy-refused', 'mapp-lang-added', 'mapp-lang-listed', 'mapp-lang-refused', 'mapp-lang-failed', 'mapp-lang-unknown' ) as $newer ) { unset( $queue_recording['messages'][ $newer ], $queue_recording['notices'][ $newer ] ); }
 
 ck( 'with the setting off and no freeze, the Course pending and Made a mentor views, every notice and where each press lands are the recording taken on the code before the record was kept on the site, but for the views\' names and the applicant in the history (1.123.141)',
 	array( md5( serialize( queue_days_named( $queue_recording ) ) ), substr_count( $queue_recording['active'], 'Write the Airtable row again' ), count( $queue_recording['presses'] ) ),

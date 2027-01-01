@@ -1024,7 +1024,8 @@ class WPCPM_Mentor_Calls {
 		if ( null === $slot ) {
 			self::unlock( $mentor->ID );
 			self::keep_topic( $form, $start, $typed );
-			self::bounce( 'taken' );
+			// The mentor may have added the day to their days away since the calendar was drawn: nobody booked it first.
+			self::bounce( WPCPM_Mentor_Days_Away::falls_on( (int) $mentor->ID, $start ) ? 'away' : 'taken' );
 		}
 
 		// The per-student limit again, now that nothing else can be booking with this
@@ -1206,6 +1207,10 @@ class WPCPM_Mentor_Calls {
 
 		$mentor_id = (int) get_post_meta( $call->ID, self::META_MENTOR, true );
 
+		// On a day the mentor is away the slot is not offered again, and the answer does not say it is. Read before the
+		// trash, which takes the call's meta with it where it is switched off.
+		$cancelled = WPCPM_Mentor_Days_Away::falls_on( $mentor_id, (int) get_post_meta( $call->ID, self::META_START, true ) ) ? 'cancelled-away' : 'cancelled';
+
 		// Under the mentor's booking lock, as a join and a leave are: who is on a session is read
 		// here to decide who is told, and a join landing between that read and the trash put a
 		// student on a canceled session with an invitation and no cancellation (the deep check of
@@ -1229,7 +1234,7 @@ class WPCPM_Mentor_Calls {
 		// second time before (the fix round of SESSIONS-5). A session is gone; a call is canceled.
 		if ( 'trash' === $call->post_status ) {
 			self::unlock( $mentor_id );
-			self::bounce( self::capacity( $call->ID ) > 1 ? 'session-gone' : 'cancelled' );
+			self::bounce( self::capacity( $call->ID ) > 1 ? 'session-gone' : $cancelled );
 		}
 
 		update_post_meta( $call->ID, self::META_CANCELLED_BY, get_current_user_id() );
@@ -1252,7 +1257,7 @@ class WPCPM_Mentor_Calls {
 		self::notify_cancelled( $call, $facts, $revision );
 
 		// A session is told in its own words, by the same test the trash guard above uses.
-		self::bounce( self::capacity( $call->ID ) > 1 ? 'session-cancelled' : 'cancelled' );
+		self::bounce( self::capacity( $call->ID ) > 1 ? 'session-cancelled' : $cancelled );
 	}
 
 	/**
@@ -1455,10 +1460,22 @@ class WPCPM_Mentor_Calls {
 		// The arguments the redirect carries, which are not the message's: `$args` above is what
 		// the sentence takes, and one name for both made this method read as if the flash's
 		// arguments ended up in the URL (the final review of 1.108.0).
-		$query = array();
+		$query  = array();
+		$anchor = WPCPM_Call_Calendar::ANCHOR;
+		$parts  = array();
+
+		if ( $referer ) {
+			wp_parse_str( (string) wp_parse_url( $referer, PHP_URL_QUERY ), $parts );
+		}
 
 		if ( '' !== $mentor_page && $page === $mentor_page ) {
 			$query['wpcpm_view'] = WPCPM_Mentors_Dashboard::VIEW_CALLS;
+
+			// A call canceled from the list under the mentor's days away: back to that list.
+			if ( WPCPM_Mentors_Dashboard::VIEW_AVAILABILITY === ( $parts['wpcpm_view'] ?? '' ) ) {
+				$query['wpcpm_view'] = WPCPM_Mentors_Dashboard::VIEW_AVAILABILITY;
+				$anchor              = WPCPM_Mentor_Days_Away::ANCHOR;
+			}
 		} elseif ( '' !== $student_page && $page === $student_page ) {
 			$query['wpcpm_view'] = WPCPM_Students_Dashboard::VIEW_MENTOR;
 		}
@@ -1472,9 +1489,6 @@ class WPCPM_Mentor_Calls {
 		// this cannot grant a view the viewer does not already have - and it is only read
 		// for somebody who has that capability in the first place.
 		if ( $referer && current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-			$referer_query = (string) wp_parse_url( $referer, PHP_URL_QUERY );
-			$parts         = array();
-			wp_parse_str( $referer_query, $parts );
 
 			foreach ( array( 'wpcpm_mentor', 'wpcpm_student_view' ) as $keep ) {
 				if ( ! empty( $parts[ $keep ] ) ) {
@@ -1483,10 +1497,10 @@ class WPCPM_Mentor_Calls {
 			}
 		}
 
-		// `WPCPM_Call_Calendar::ANCHOR`, not `self::` - the anchor belongs to the section the
+		// `WPCPM_Call_Calendar::ANCHOR` above, not `self::` - the anchor belongs to the section the
 		// calendar renders, and this class has no constant of that name. `self::` here was a
 		// fatal on every booking, cancellation and timezone change from 1.13.1 until 1.17.1.
-		wp_safe_redirect( add_query_arg( $query, $page ) . '#' . WPCPM_Call_Calendar::ANCHOR );
+		wp_safe_redirect( add_query_arg( $query, $page ) . '#' . $anchor );
 		exit;
 	}
 
@@ -1729,8 +1743,10 @@ class WPCPM_Mentor_Calls {
 		$messages = array(
 			'booked'              => array( 'success', __( 'Your call is booked. It is in the list above, and your mentor can see it too.', 'wpcredits-program-manager' ) ),
 			'cancelled'           => array( 'success', __( 'That call is canceled and the slot is free again.', 'wpcredits-program-manager' ) ),
+			'cancelled-away'      => array( 'success', __( 'That call is canceled.', 'wpcredits-program-manager' ) ),
 			'zone'                => array( 'success', __( 'Times are now shown in your timezone.', 'wpcredits-program-manager' ) ),
 			'taken'               => array( 'error', __( 'Somebody booked that slot first. Pick another one.', 'wpcredits-program-manager' ) ),
+			'away'                => array( 'error', __( 'The mentor is away at that time. Pick another one.', 'wpcredits-program-manager' ) ),
 			'busy'                => array( 'error', __( 'Another booking was going through at the same moment. Try again.', 'wpcredits-program-manager' ) ),
 			// A record an erasure has marked: the store's own words for it.
 			'erasing'             => array( 'error', __( 'This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it.', 'wpcredits-program-manager' ) ),
@@ -1821,6 +1837,17 @@ class WPCPM_Mentor_Calls {
 			}
 
 			$message[1] = false === $filled ? $message[1] : $filled;
+		}
+
+		// A session planned or moved onto a day the mentor is away: how many of them, and who pressed, come after the
+		// arguments of the sentence itself (`WPCPM_Mentor_Days_Away::planned_args()`).
+		if ( in_array( $status, array( 'session-created', 'session-updated', 'series-planned' ), true ) ) {
+			$series = 'series-planned' === $status;
+			$away   = array_slice( array_values( $args ), $series ? 1 : 0 );
+
+			if ( isset( $away[0] ) && (int) $away[0] > 0 ) {
+				$message[1] .= ' ' . WPCPM_Mentor_Days_Away::planned_words( (int) $away[0], isset( $away[1] ) && 'own' === $away[1], $series );
+			}
 		}
 
 		return $message;
@@ -2116,7 +2143,8 @@ class WPCPM_Mentor_Calls {
 	 * A session's cancellation says the same words to its mentor and to every student on it
 	 * (`session-cancelled`); a one-to-one call's tells the mentor that the slot is free again and open
 	 * for booking, and the student that they can book another time on their Student Report Card
-	 * (`call-cancelled-mentor`, `call-cancelled-student`).
+	 * (`call-cancelled-mentor`, `call-cancelled-student`). Nobody can book a slot on a day the mentor is
+	 * away, so for a call on such a day the mentor's says nothing about it (`call-cancelled-mentor-away`).
 	 *
 	 * @param WP_Post  $call     Call post.
 	 * @param array    $facts    Its facts, read under the booking lock as it was trashed, so the
@@ -2165,8 +2193,10 @@ class WPCPM_Mentor_Calls {
 
 			if ( $session ) {
 				$id = 'session-cancelled';
+			} elseif ( $to_mentor ) {
+				$id = WPCPM_Mentor_Days_Away::falls_on( (int) $facts['mentor_id'], (int) $facts['start'] ) ? 'call-cancelled-mentor-away' : 'call-cancelled-mentor';
 			} else {
-				$id = $to_mentor ? 'call-cancelled-mentor' : 'call-cancelled-student';
+				$id = 'call-cancelled-student';
 			}
 
 			WPCPM_Mail::send(

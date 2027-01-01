@@ -794,6 +794,8 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-notices-view.php'                      => array( 'administrator-dashboard' ),
 	// Remove, on a row's page of Tools and resources (1.123.149).
 	'includes/modules/class-wpcpm-resources-view.php'                    => array( 'administrator-dashboard' ),
+	// Take off the list, at an added language on the Public forms card (1.123.169): the cards are drawn in wp-admin too, while the dashboard has no page.
+	'includes/modules/class-wpcpm-settings-cards.php'                    => array( 'admin', 'administrator-dashboard' ),
 	// Void, on an offer's page of the Offers and codes view (1.123.143).
 	'includes/modules/class-wpcpm-sponsor-offers-view.php'               => array( 'administrator-dashboard' ),
 	// The report editor's Remove the PDF, Mark final and Regenerate, and Not a renewal's form, are drawn on

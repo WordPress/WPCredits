@@ -633,11 +633,14 @@ class WPCPM_Group_Sessions {
 			self::refuse_plan( $form, $typed, 'error' );
 		}
 
+		// A day the mentor is away is theirs to plan on: nothing is refused, and the answer says it.
+		$away = WPCPM_Mentor_Days_Away::planned_args( $mentor_id, $starts );
+
 		if ( count( $created ) > 1 ) {
-			self::bounce( 'series-planned', array( count( $created ) ) );
+			self::bounce( 'series-planned', array_merge( array( count( $created ) ), $away ) );
 		}
 
-		self::bounce( 'session-created' );
+		self::bounce( 'session-created', $away );
 	}
 
 	/**
@@ -1206,7 +1209,7 @@ class WPCPM_Group_Sessions {
 			WPCPM_Mentor_Calls::notify_session_moved( $call->ID, $was_start, $revision );
 		}
 
-		self::bounce( 'session-updated' );
+		self::bounce( 'session-updated', $moved ? WPCPM_Mentor_Days_Away::planned_args( $mentor_id, array( $start_ts ) ) : array() );
 	}
 
 	/**

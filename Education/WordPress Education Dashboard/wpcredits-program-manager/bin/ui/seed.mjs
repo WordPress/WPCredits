@@ -1004,6 +1004,13 @@ export function ensureMentorCall(mentorId) {
   runStatesHelper({ ensure_mentor_call: true, mentor: id });
 }
 
+/** Put an invented Example mentor's days away in `none` (ready to add) or `set` (one entry, ready to remove) state (states.php, `ensure_days_away`). */
+export function ensureDaysAway(mentorId, mode) {
+  const id = Number(mentorId);
+  if (!Number.isInteger(id) || id <= 0 || !['none', 'set'].includes(mode)) return;
+  runStatesHelper({ ensure_days_away: true, mentor: id, mode });
+}
+
 /** Put an invented Example student's one-to-one call in `none` (ready to book) or `booked` (ready to cancel) state (states.php, `ensure_student_call`). */
 export function ensureStudentCall(studentId, mode) {
   const id = Number(studentId);

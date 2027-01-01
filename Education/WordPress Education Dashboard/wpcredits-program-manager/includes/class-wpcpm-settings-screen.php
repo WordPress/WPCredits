@@ -79,6 +79,12 @@ class WPCPM_Settings_Screen {
 	const REFRESH_ACTION = 'wpcpm_refresh_lists';
 
 	/**
+	 * The `admin-post.php` action, and its nonce's, of the press on the Public forms card that takes an added language off
+	 * the list of every form (`handle_language_off()`).
+	 */
+	const LANGUAGE_ACTION = 'wpcpm_language_off';
+
+	/**
 	 * The path of the page the site publishes the Administrator guide at, whose content is the
 	 * guide bin/build-docs.php builds: the page each section of the settings screen links its part
 	 * of (`settings_guide()`).
@@ -145,8 +151,8 @@ class WPCPM_Settings_Screen {
 	const PUBLISH_PARTNERS = 'wpcpm_publish_partners';
 
 	/**
-	 * Hooks: the save every settings form posts, the button that reads the Airtable lists again, and
-	 * the guide's move to its new address with the old address's redirect.
+	 * Hooks: the save every settings form posts, the button that reads the Airtable lists again, the press
+	 * that takes an added language off, and the guide's move to its new address with the old address's redirect.
 	 *
 	 * The screen is built on every request (`WPCPM_Admin`), not only in wp-admin, which the last two
 	 * need: the move runs on whichever request comes first after the update, and the redirect answers
@@ -156,6 +162,7 @@ class WPCPM_Settings_Screen {
 		add_action( 'admin_init', array( $this, 'handle_settings_save' ) );
 		add_action( 'admin_post_' . self::SETTINGS_NONCE, array( $this, 'handle_card_save' ) );
 		add_action( 'admin_post_' . self::REFRESH_ACTION, array( $this, 'handle_refresh_lists' ) );
+		add_action( 'admin_post_' . self::LANGUAGE_ACTION, array( $this, 'handle_language_off' ) );
 		// After the post types are registered, and once only, as the application form's page moves.
 		add_action( 'init', array( __CLASS__, 'maybe_move_guide_page' ), 20 );
 		// At 9, before core's `redirect_canonical()` and `wp_old_slug_redirect()`, both at 10.
@@ -1076,6 +1083,24 @@ class WPCPM_Settings_Screen {
 		self::flash_outcome( 'lists-read' );
 
 		wp_safe_redirect( self::settings_url( 'connection' ) );
+		exit;
+	}
+
+	/**
+	 * Take a language an Administrator added off the list of every form. No record changes. The nonce first, then the
+	 * right, as above; the Public forms card says what came of it.
+	 */
+	public function handle_language_off() {
+		check_admin_referer( self::LANGUAGE_ACTION );
+
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$name = (string) WPCPM_Request::posted_text( WPCPM_Spoken_Languages::FIELD );
+
+		WPCPM_Flash::set( self::LANGUAGE_ACTION, array( WPCPM_Spoken_Languages::remove( $name ), $name ) );
+		wp_safe_redirect( WPCPM_Settings_View::card_url( 'public-forms' ) );
 		exit;
 	}
 

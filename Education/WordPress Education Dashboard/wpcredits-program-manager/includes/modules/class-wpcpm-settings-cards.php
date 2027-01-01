@@ -520,6 +520,8 @@ final class WPCPM_Settings_Cards {
 		// After the card's own form: a form cannot hold another, and the script reads the first as the card's.
 		if ( $answers ) {
 			WPCPM_Help_Folds::render_index();
+		} elseif ( 'public-forms' === $set ) {
+			self::added_languages();
 		}
 
 		echo WPCPM_UI::card_close( $folds );
@@ -713,6 +715,79 @@ final class WPCPM_Settings_Cards {
 			WPCPM_Settings_Choices::institution_stages( $settings ),
 			array( 'why' => WPCPM_Settings_Rows::typed( 'stages', self::plain( WPCPM_Settings_Choices::why_empty( 'institution_stages', $settings ) ) ) )
 		);
+	}
+
+	/**
+	 * The languages Administrators added from applications, each with the press that takes it off the forms again. With none
+	 * there is nothing to say.
+	 */
+	private static function added_languages() {
+		$added = WPCPM_Spoken_Languages::added();
+
+		if ( array() === $added ) {
+			return;
+		}
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI and here.
+		echo WPCPM_UI::heading( __( 'Added languages', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::intro( __( 'An Administrator added these from an application. The forms for mentors and institutions offer them too.', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::list_open();
+
+		foreach ( $added as $name ) {
+			$button = WPCPM_UI::button(
+				array(
+					'kind'    => 'quiet',
+					'label'   => __( 'Take off the list', 'wpcredits-program-manager' ),
+					'context' => $name,
+					/* translators: %s: a language. */
+					'confirm' => sprintf( __( 'Take %s off the list? The forms for mentors and institutions stop offering it. A record that has it keeps it.', 'wpcredits-program-manager' ), $name ),
+				)
+			);
+			$form   = sprintf(
+				'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s"><input type="hidden" name="action" value="%3$s" />%4$s<input type="hidden" name="%5$s" value="%6$s" />%7$s</form>',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_attr__( 'Working', 'wpcredits-program-manager' ),
+				esc_attr( WPCPM_Settings_Screen::LANGUAGE_ACTION ),
+				WPCPM_UI::nonce( WPCPM_Settings_Screen::LANGUAGE_ACTION, '_wpnonce', false ),
+				esc_attr( WPCPM_Spoken_Languages::FIELD ),
+				esc_attr( $name ),
+				$button
+			);
+
+			echo WPCPM_UI::row(
+				array(
+					'name'    => $name,
+					'actions' => array( $form ),
+				)
+			);
+		}
+
+		echo WPCPM_UI::list_close();
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * What the last press that took an added language off came to.
+	 *
+	 * @param string $set The card.
+	 * @return array[] None, or one message as `say()` takes it.
+	 */
+	private static function language_message( $set ) {
+		$left = 'public-forms' === $set ? WPCPM_Flash::take( WPCPM_Settings_Screen::LANGUAGE_ACTION ) : '';
+
+		if ( ! is_array( $left ) || 2 !== count( $left ) ) {
+			return array();
+		}
+
+		switch ( $left[0] ) {
+			case 'removed':
+				/* translators: %s: a language. */
+				return array( array( 'success', sprintf( __( '%s is off the list. The forms for mentors and institutions no longer offer it. A record that has it keeps it.', 'wpcredits-program-manager' ), $left[1] ), '' ) );
+			case 'failed':
+				return array( array( 'error', __( 'The site did not save the change, so the language is still on the list. Press Take off the list again.', 'wpcredits-program-manager' ), '' ) );
+		}
+
+		return array( array( 'warning', __( 'That language is not among the added ones, so nothing was changed.', 'wpcredits-program-manager' ), '' ) );
 	}
 
 	/**
@@ -1954,7 +2029,7 @@ final class WPCPM_Settings_Cards {
 			);
 		}
 
-		foreach ( array_merge( $said, self::partners_message( $set ) ) as $message ) {
+		foreach ( array_merge( $said, self::partners_message( $set ), self::language_message( $set ) ) as $message ) {
 			self::say( $message[0], $message[1], $message[2] );
 		}
 	}

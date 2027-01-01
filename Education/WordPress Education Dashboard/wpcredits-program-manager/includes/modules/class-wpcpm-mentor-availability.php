@@ -405,10 +405,28 @@ class WPCPM_Mentor_Availability {
 	 *                 (`Y-m-d` in the mentor's timezone).
 	 */
 	public static function slots( $mentor_id, $days = 0 ) {
+		return self::times( (int) $mentor_id, (int) $days )['open'];
+	}
+
+	/**
+	 * The bookable slots, and why others in the same days are not: what a student whose mentor has nothing open is told
+	 * depends on it.
+	 *
+	 * @param int $mentor_id Mentor user ID.
+	 * @param int $days      Optional horizon override, in days.
+	 * @return array `open` (as `slots()` returns them), `taken` (whether a time was left out because a call or a session
+	 *               is on it) and `away` (the days away, `Y-m-d`, that a time would otherwise be on).
+	 */
+	public static function times( int $mentor_id, int $days = 0 ): array {
 		$schedule = self::get( $mentor_id );
+		$times    = array(
+			'open'  => array(),
+			'taken' => false,
+			'away'  => array(),
+		);
 
 		if ( empty( $schedule['weekly'] ) ) {
-			return array();
+			return $times;
 		}
 
 		$zone     = self::timezone( $schedule['timezone'] );
@@ -437,10 +455,7 @@ class WPCPM_Mentor_Availability {
 			// seconds, so the day after a clock change is still that day.
 			$day  = $midnight->modify( '+' . $offset . ' days' );
 			$date = $day->format( 'Y-m-d' );
-
-			if ( in_array( $date, $schedule['blocked'], true ) ) {
-				continue;
-			}
+			$away = in_array( $date, $schedule['blocked'], true );
 
 			$weekday = (int) $day->format( 'N' );
 
@@ -476,7 +491,17 @@ class WPCPM_Mentor_Availability {
 
 					$offered[ $label ] = true;
 
-					if ( $start < $earliest || WPCPM_Mentor_Calls::overlaps( $start, $start + $seconds, $taken ) ) {
+					if ( $start < $earliest ) {
+						continue;
+					}
+
+					if ( $away ) {
+						$times['away'][] = $date;
+						continue 3;
+					}
+
+					if ( WPCPM_Mentor_Calls::overlaps( $start, $start + $seconds, $taken ) ) {
+						$times['taken'] = true;
 						continue;
 					}
 
@@ -495,7 +520,9 @@ class WPCPM_Mentor_Availability {
 
 		ksort( $slots );
 
-		return array_values( $slots );
+		$times['open'] = array_values( $slots );
+
+		return $times;
 	}
 
 	/**
@@ -600,6 +627,7 @@ class WPCPM_Mentor_Availability {
 		// Whatever comes of this save, what an earlier one was refused with is over.
 		WPCPM_Flash::forget( self::kept_form( $mentor ) );
 
+		// The days away are in it, and stay as they are: they are added and removed on their own (`WPCPM_Mentor_Days_Away`).
 		$schedule = self::get( $mentor );
 
 		$posted = isset( $_POST['availability'] ) && is_array( $_POST['availability'] )
@@ -663,21 +691,10 @@ class WPCPM_Mentor_Availability {
 			$schedule['meeting_url'] = self::meeting_url( self::scalar( $posted['meeting_url'] ) );
 		}
 
-		// Blocked days arrive as free text - one date per line is the only thing a
-		// mentor can type without a date picker for each.
+		// A page opened before 1.123.170 still posts its box of days off. Its dates join what the card holds by now.
 		if ( isset( $posted['blocked'] ) ) {
-			$dates = preg_split( '/[\s,;]+/', self::scalar( $posted['blocked'] ) );
-			$clean = array();
-
-			foreach ( (array) $dates as $date ) {
-				$date = self::date_string( $date );
-
-				if ( '' !== $date ) {
-					$clean[] = $date;
-				}
-			}
-
-			$schedule['blocked'] = $clean;
+			$dates               = (array) preg_split( '/[\s,;]+/', self::scalar( $posted['blocked'] ) );
+			$schedule['blocked'] = array_merge( $schedule['blocked'], array_filter( array_map( array( __CLASS__, 'date_string' ), $dates ) ) );
 		}
 
 		// Slashed, because user meta unslashes what it is handed and the typed note is not.
@@ -741,8 +758,8 @@ class WPCPM_Mentor_Availability {
 
 	/**
 	 * What a posted schedule cannot be saved with: a range with one of its two times, a time that cannot be read, an
-	 * end not after its start, a day off that is no date, and a meeting link that is no web address. Each was dropped without a word before 1.123.160, under
-	 * "Availability saved".
+	 * end not after its start, and a meeting link that is no web address. Each was dropped without a word before 1.123.160,
+	 * under "Availability saved".
 	 *
 	 * @param array $posted The unslashed `availability` fields.
 	 * @return array<string, string> The refused box's id => the sentence saying why.
@@ -772,36 +789,6 @@ class WPCPM_Mentor_Availability {
 			}
 		}
 
-		$unread = array();
-
-		// Read a line at a time, so a day typed in words is named whole: "24 December", not "24" and "December".
-		foreach ( (array) preg_split( '/[\r\n,;]+/', self::scalar( $posted['blocked'] ?? '' ) ) as $line ) {
-			$words = array();
-
-			foreach ( (array) preg_split( '/\s+/', trim( $line ) ) as $word ) {
-				if ( '' !== $word && '' === self::date_string( $word ) ) {
-					$words[] = $word;
-				}
-			}
-
-			if ( array() !== $words ) {
-				$unread[] = implode( ' ', $words );
-			}
-		}
-
-		if ( array() !== $unread ) {
-			$problems['wpcpm-av-blocked'] = sprintf(
-				/* translators: %s: what was typed as a day off and is no date, or several of them with commas between. */
-				_n(
-					'%s cannot be read as a date. Write it as 2026-12-24.',
-					'%s cannot be read as dates. Write each as 2026-12-24.',
-					count( $unread ),
-					'wpcredits-program-manager'
-				),
-				implode( ', ', $unread )
-			);
-		}
-
 		$link = trim( self::scalar( $posted['meeting_url'] ?? '' ) );
 
 		if ( '' !== $link && '' === self::meeting_url( $link ) ) {
@@ -826,7 +813,7 @@ class WPCPM_Mentor_Availability {
 			}
 		}
 
-		foreach ( array( 'timezone', 'duration', 'lead_hours', 'horizon', 'per_student', 'blocked', 'meeting_url', 'note' ) as $key ) {
+		foreach ( array( 'timezone', 'duration', 'lead_hours', 'horizon', 'per_student', 'meeting_url', 'note' ) as $key ) {
 			if ( isset( $posted[ $key ] ) ) {
 				$typed[ $key ] = self::scalar( $posted[ $key ] );
 			}
@@ -863,10 +850,6 @@ class WPCPM_Mentor_Availability {
 			}
 		}
 
-		if ( isset( $typed['blocked'] ) ) {
-			$schedule['blocked'] = explode( "\n", (string) $typed['blocked'] );
-		}
-
 		return $schedule;
 	}
 
@@ -896,10 +879,6 @@ class WPCPM_Mentor_Availability {
 			}
 		}
 
-		$fields['wpcpm-av-blocked'] = array(
-			'id'    => 'wpcpm-av-blocked',
-			'label' => __( 'Days off', 'wpcredits-program-manager' ),
-		);
 		$fields['wpcpm-av-meeting'] = array(
 			'id'    => 'wpcpm-av-meeting',
 			'label' => __( 'Where we meet', 'wpcredits-program-manager' ),
@@ -1499,23 +1478,6 @@ class WPCPM_Mentor_Availability {
 
 		echo '<p class="wpcpm-availability__field">';
 		printf(
-			'<label for="wpcpm-av-blocked">%s</label>',
-			esc_html__( 'Days off', 'wpcredits-program-manager' )
-		);
-		printf(
-			'<textarea id="wpcpm-av-blocked" name="availability[blocked]" rows="2" placeholder="2026-12-24"%2$s>%1$s</textarea>',
-			esc_textarea( implode( "\n", $schedule['blocked'] ) ),
-			WPCPM_Form_Errors::attrs( 'wpcpm-av-blocked', $problems['wpcpm-av-blocked'] ?? '' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-		);
-		printf(
-			'<span class="wpcpm-availability__note">%s</span>',
-			esc_html__( 'One date per line, as 2026-12-24. Nothing is offered on these days.', 'wpcredits-program-manager' )
-		);
-		echo '</p>';
-		echo WPCPM_Form_Errors::problem( 'wpcpm-av-blocked', $problems['wpcpm-av-blocked'] ?? '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
-
-		echo '<p class="wpcpm-availability__field">';
-		printf(
 			'<label for="wpcpm-av-meeting">%s</label>',
 			esc_html__( 'Where we meet', 'wpcredits-program-manager' )
 		);
@@ -1915,20 +1877,6 @@ class WPCPM_Mentor_Availability {
 					'min'  => 1,
 					'max'  => 10,
 					'step' => 1,
-				),
-			),
-			array(
-				'id'      => 'wpcpm-av-blocked',
-				'name'    => 'availability[blocked]',
-				'label'   => __( 'Days off', 'wpcredits-program-manager' ),
-				'type'    => 'textarea',
-				'need'    => 'optional',
-				'rows'    => 2,
-				'value'   => implode( "\n", $schedule['blocked'] ),
-				'hint'    => __( 'One date per line, as 2026-12-24. Nothing is offered on these days.', 'wpcredits-program-manager' ),
-				'problem' => $problems['wpcpm-av-blocked'] ?? '',
-				'attrs'   => array(
-					'placeholder' => '2026-12-24',
 				),
 			),
 			array(

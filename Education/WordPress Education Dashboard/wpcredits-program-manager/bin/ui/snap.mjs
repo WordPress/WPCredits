@@ -30,7 +30,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ADMIN_LOGIN, BASE, DOCKER, cookiesFor, frozenNow, refreshRig, refuseUnlessCopy, rigLoaded, waitForCopy, wp } from './copy.mjs';
 import { SIZES, brokenImages, checkExpect, fileName, fill, gateMeasures, gateWhy, overflowFacts, overflowLines, prepare, scenes, sectionBox, sizeOf, stage, still, takenAt, widthsOf } from './scenes.mjs';
-import { INVENTED, WORK, applyState, ensureEventState, ensureGroupSession, ensureMentorCall, ensureMentorNote, ensureQuietStudent, ensureSessionAttendee, ensureStudentCall, ensureStudentSession, ensureToolState, ensureTutorMemory, lookups, seed } from './seed.mjs';
+import { INVENTED, WORK, applyState, ensureDaysAway, ensureEventState, ensureGroupSession, ensureMentorCall, ensureMentorNote, ensureQuietStudent, ensureSessionAttendee, ensureStudentCall, ensureStudentSession, ensureToolState, ensureTutorMemory, lookups, seed } from './seed.mjs';
 import { RHYTHM, collect, dumpPayload, gateLine } from './collect.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -179,6 +179,7 @@ try {
     if (filled.resetTicks && values.STUDENT_ID) try { wp(['user', 'meta', 'delete', values.STUDENT_ID, 'wpcpm_checklist_ticks']); } catch {}
     if (filled.resetSession && values.MENTOR_ID) try { ensureGroupSession(values.MENTOR_ID); } catch {}
     if (filled.resetMentorCall && values.MENTOR_ID) try { ensureMentorCall(values.MENTOR_ID); } catch {}
+    if (filled.resetDaysAway && values.MENTOR_ID) try { ensureDaysAway(values.MENTOR_ID, filled.resetDaysAway); } catch {}
     if (filled.resetStudentCall && values.STUDENT_ID) try { ensureStudentCall(values.STUDENT_ID, filled.resetStudentCall); } catch {}
     if (filled.resetEvent) {
       const uid = filled.area === 'mentor-report-card' ? values.MENTOR_ID : values.STUDENT_ID;

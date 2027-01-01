@@ -168,6 +168,7 @@ final class WPCPM_Mail_Catalog {
 			'session-left'                       => array( __( 'Left a group session, to the student', 'wpcredits-program-manager' ), $c, self::TYPE_STUDENT ),
 			'session-released'                   => array( __( 'Place on a group session released, to the student', 'wpcredits-program-manager' ), $c, self::TYPE_STUDENT ),
 			'call-cancelled-mentor'              => array( __( 'Call canceled, to the mentor', 'wpcredits-program-manager' ), $c, self::TYPE_MENTOR ),
+			'call-cancelled-mentor-away'         => array( __( 'Call canceled, to a mentor who is away that day', 'wpcredits-program-manager' ), $c, self::TYPE_MENTOR ),
 			'call-cancelled-student'             => array( __( 'Call canceled, to the student', 'wpcredits-program-manager' ), $c, self::TYPE_STUDENT ),
 			'session-cancelled'                  => array( __( 'Group session canceled', 'wpcredits-program-manager' ), $c, '' ),
 			'call-reminder-mentor'               => array( __( 'Call reminder, to the mentor', 'wpcredits-program-manager' ), $c, self::TYPE_MENTOR ),

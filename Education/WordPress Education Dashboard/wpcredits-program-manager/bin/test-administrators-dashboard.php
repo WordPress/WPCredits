@@ -436,6 +436,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-guide-jobs.php';
 // What the courtesy scan noticed, in words (`WPCPM_Pdf_Check::in_words()`).
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-pdf-check.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-return.php';
@@ -752,7 +753,7 @@ class WPCPM_Institutions {
 	 * name below, and this hands it the post, so the card's "Read the application" folds in exactly
 	 * what the screen's queue draws.
 	 */
-	public function render_application_answers( WP_Post $post ) { ( new WPCPM_Test_Real_Institutions() )->render_application_answers( $post ); }
+	public function render_application_answers( WP_Post $post, $where = '' ) { ( new WPCPM_Test_Real_Institutions() )->render_application_answers( $post, $where ); }
 	/** What is read before deciding, as a mark that says what the card handed over: bin/test-institutions-screen.php draws the real one. */
 	public function render_application_checks( WP_Post $post, $state, array $more = array() ) { echo '<p data-checks="' . (int) $post->ID . '|' . esc_attr( $state . '|' . ( $more['joined'] ?? '' ) . implode( ',', $more['twins'] ?? array() ) ) . '"></p>' . ( '' !== (string) ( $more['join'] ?? '' ) ? '<p data-join>' . $more['join'] . '</p>' : '' ); }
 	public static function look_alikes( array $posts ) { return $GLOBALS['look_alikes'] ?? array(); }
@@ -3587,6 +3588,8 @@ ck( 'a link to the card goes to the view that draws it', array( WPCPM_Administra
 // with the setting off stay byte for byte as they were, and the Reference view drawn further down holds the card.
 if ( ! class_exists( 'WPCPM_Mentor_Impact' ) ) {
 	class WPCPM_Mentor_Impact {
+		/** Another name of a language, as the real class maps them; the forms read the same map. */
+		public static function language_aliases() { return array(); }
 		public static function totals() {
 			return $GLOBALS['mentor_impact'] ?? array();
 		}
@@ -7951,6 +7954,16 @@ ck( 'the item stands inside its line with its own id, headed by its reference, w
 	1 === preg_match( '#id="wpcpm-application-7101"><h4 class="wpcpm-ui-item__title"><a href="[^"]*wpcpm_app_id=7101[^"]*">APP-2026-7101</a></h4><p class="wpcpm-ui-item__facts"><span class="wpcpm-ui-item__run">#', $line_html ),
 	substr_count( $line_html, 'Read the application' ),
 ), array( 3, true, 3 ) );
+// A language the applicant typed (1.123.169): said on the closed fold, marked in it, and added with one press that comes back to this application.
+$tongue_html = $line_card( array( $line_app( 7107, 'Example Fjord College', 'new', 2, array( '_wpcpm_app_site' => array( 'student_languages' => array( 'English', 'Icelandic' ) ) ) ), $line_app( 7108, 'Example Lake College', 'new', 1, array( '_wpcpm_app_site' => array( 'student_languages' => array( 'English', 'Faroese', 'Icelandic' ) ) ) ), $line_app( 7109, 'Example Shore College', 'new', 0, array( '_wpcpm_app_site' => array( 'student_languages' => array( 'English' ) ) ) ) ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Institution applications: an application with a language the list lacks', str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $tongue_html ), 'administrator' ); }
+preg_match_all( '#Read the application</span>(?:<span class="wpcpm-ui-fold__second">(.*?)</span>)?#', $tongue_html, $tongue_said );
+preg_match_all( '#<div class="wpcpm-ui-unlisted"><span>(.*?)</span> <span class="wpcpm-status wpcpm-status--amber">Not on the list</span>#', $tongue_html, $tongue_marked );
+preg_match( '#<div class="wpcpm-ui-unlisted">.*?<form(.*?)</form>#s', $tongue_html, $tongue_form );
+preg_match_all( '#name="([a-z_]+)" value="([^"]*)"#', $tongue_form[1] ?? '', $tongue_sent );
+ck( 'a language that is not on the list is said on the fold the answers are in, and marked in them', array( $tongue_said[1], $tongue_marked[1] ), array( array( 'Has a language that is not on the list', 'Has languages that are not on the list', '' ), array( 'English, Icelandic', 'Faroese', 'Icelandic' ) ) );
+ck( 'and its press names the application, the language and this page', array_intersect_key( array_combine( $tongue_sent[1], $tongue_sent[2] ), array_flip( array( 'action', 'wpcpm_application', 'wpcpm_language', 'wpcpm_return', 'wpcpm_return_to', 'wpcpm_return_item' ) ) ), array( 'action' => 'wpcpm_app_language', 'wpcpm_application' => '7107', 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'applications', 'wpcpm_return_item' => '7107', 'wpcpm_language' => 'Icelandic' ) );
+unset( $GLOBALS['posts'][7107], $GLOBALS['posts'][7108], $GLOBALS['posts'][7109] );
 ck( 'one alone is open', $lines_of( $line_card( array( $line_apps[1] ) ) ), array( str_replace( 'closed: ', 'open: ', $line_three[1] ) ) );
 $line_test = $line_app( 7106, 'TEST - Example Institute', 'new', 20 );
 ck( 'a test school\'s application is a line with its mark; the first of the real ones is the one open, which is the oldest the card counts', $lines_of( $line_card( array( $line_test, $line_apps[0], $line_apps[1] ) ) ), array( 'closed: TEST - Example Institute Test | 20 days waiting | new', $line_three[0], $line_three[1] ) );

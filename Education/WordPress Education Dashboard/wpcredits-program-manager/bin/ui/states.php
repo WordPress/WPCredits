@@ -423,6 +423,37 @@ if ( ! empty( $in['ensure_mentor_call'] ) ) {
 	return;
 }
 
+// ------------------------------------------------------------------ mentor days away for no-script add/remove scenes
+// Puts an invented example.org mentor's days away in `none` (ready to add) or `set` (one entry of three days, ready to
+// remove) state, so the two scenes repeat cleanly across widths and readers. The weekly hours are left as they are.
+if ( ! empty( $in['ensure_days_away'] ) ) {
+	$mid    = isset( $in['mentor'] ) ? (int) $in['mentor'] : 0;
+	$mentor = $mid > 0 ? get_user_by( 'id', $mid ) : false;
+	if ( ! $mentor || ! preg_match( '/@example\.org$/i', (string) $mentor->user_email ) ) {
+		echo "refusing: not an invented Example mentor\n";
+		return;
+	}
+	$mode   = isset( $in['mode'] ) && 'set' === $in['mode'] ? 'set' : 'none';
+	$stored = get_user_meta( (int) $mentor->ID, WPCPM_Mentor_Availability::META, true );
+	$stored = is_array( $stored ) ? $stored : array();
+
+	$stored['blocked'] = array();
+	foreach ( 'set' === $mode ? array( 60, 61, 62 ) : array() as $days ) {
+		$stored['blocked'][] = gmdate( 'Y-m-d', time() + $days * DAY_IN_SECONDS );
+	}
+
+	update_user_meta( (int) $mentor->ID, WPCPM_Mentor_Availability::META, wp_slash( $stored ) );
+	wp_cache_flush();
+	echo "ensured days away: {$mode}\n";
+	echo wp_json_encode(
+		array(
+			'ensure_days_away' => (int) $mentor->ID,
+			'mode'             => $mode,
+		)
+	) . "\n";
+	return;
+}
+
 // ------------------------------------------------------------------ student one-to-one call state for no-script book/cancel scenes
 // Puts an invented example.org student in `none` (ready to book or set timezone) or `booked` (ready to cancel)
 // state so paired book and cancel scenes repeat cleanly across widths and readers.

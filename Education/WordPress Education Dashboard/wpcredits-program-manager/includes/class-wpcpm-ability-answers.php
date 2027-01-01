@@ -1334,6 +1334,11 @@ class WPCPM_Ability_Answers {
 				$value  = isset( $source[ $key ] ) ? $source[ $key ] : '';
 			}
 
+			// A language the list lacks is one somebody typed.
+			if ( 'student_languages' === $key && is_array( $value ) ) {
+				$value = array_diff( $value, WPCPM_Spoken_Languages::unlisted( $value ) );
+			}
+
 			$value = is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value;
 			$value = WPCPM_Abilities::text( self::masked( $value ), 1500 );
 
@@ -2089,10 +2094,12 @@ class WPCPM_Ability_Answers {
 			}
 
 			$key       = trim( (string) $row['key'] );
+			$languages = self::listed( $record['languages'] );
 			$mentors[] = array(
 				'key'       => $key,
 				'account'   => isset( $row['user_id'] ) ? (int) $row['user_id'] : 0,
-				'languages' => self::listed( $record['languages'] ),
+				// A name the list lacks, in any spelling, is one somebody typed: it never leaves the site.
+				'languages' => array_values( array_diff( $languages, WPCPM_Spoken_Languages::unlisted( $languages ) ) ),
 				'areas'     => self::listed( $record['expertise'] ),
 				'countries' => self::countries_of( $record['country'], $named, $whole ),
 				'hours'     => self::hours( $record['hours'] ),

@@ -42,6 +42,9 @@
  * - `data-wpcpm-ticks` on a fold holding a long list of boxes is what its line says while none is ticked;
  *   otherwise the line, `data-wpcpm-ticks-words` in it, names the ticked ones, "English, Polish". The server
  *   prints it so, and it is written again at each tick, and when the browser brings a page back with its ticks;
+ * - `data-wpcpm-another` on a box of such a fold is Another language, and `data-wpcpm-another-name` in the same fold
+ *   wraps the field that names it. The field shows while the box is ticked and is not sent while it is not, and the
+ *   line names what is typed in it in place of the box's words. With no script the field is always there;
  * - `data-wpcpm-confirm` on a form or on a submit control is a question asked with
  *   `window.confirm()` before the form posts, and a No posts nothing. A yes adds the hidden field
  *   `wpcpm_confirmed` to the form, so a handler guarded by `WPCPM_Request::ask_first()` does not ask
@@ -787,6 +790,34 @@
 	}
 
 	/**
+	 * The field that names Another language.
+	 *
+	 * @param {HTMLElement} fold The fold.
+	 * @return {HTMLInputElement|null} The field, or null where the list has none.
+	 */
+	function anotherField( fold ) {
+		var wrap = fold.querySelector( '[data-wpcpm-another-name]' );
+
+		return wrap ? wrap.querySelector( 'input' ) : null;
+	}
+
+	/**
+	 * Show the field that names Another language while its box is ticked. Hidden, it is not sent: a name nobody sees any
+	 * more would count as an answer.
+	 *
+	 * @param {HTMLElement|null} fold The fold, or null.
+	 */
+	function showAnother( fold ) {
+		var box = fold ? fold.querySelector( '[data-wpcpm-another]' ) : null;
+		var field = box ? anotherField( fold ) : null;
+
+		if ( field ) {
+			field.closest( '[data-wpcpm-another-name]' ).hidden = ! box.checked;
+			field.disabled = ! box.checked;
+		}
+	}
+
+	/**
 	 * Write a fold's line again: the words of its ticked boxes, in the list's order, or its own words for none.
 	 *
 	 * @param {HTMLElement|null} fold The fold, or null.
@@ -797,12 +828,14 @@
 		var words = [];
 		var i;
 		var label;
+		var another;
 
 		for ( i = 0; i < boxes.length; i++ ) {
 			label = boxes[ i ].checked ? boxes[ i ].closest( 'label' ) : null;
 
 			if ( label ) {
-				words.push( label.textContent.trim() );
+				another = null !== boxes[ i ].getAttribute( 'data-wpcpm-another' ) ? anotherField( fold ) : null;
+				words.push( ( another && another.value.trim() ) || label.textContent.trim() );
 			}
 		}
 
@@ -811,20 +844,36 @@
 		}
 	}
 
+	/**
+	 * Bring a fold up to what is ticked in it: its line, and the field of Another language.
+	 *
+	 * @param {HTMLElement|null} fold The fold, or null.
+	 */
+	function readTicks( fold ) {
+		showAnother( fold );
+		sayTicks( fold );
+	}
+
+	function readEveryTick() {
+		var folds = document.querySelectorAll( '[data-wpcpm-ticks]' );
+		var i;
+
+		for ( i = 0; i < folds.length; i++ ) {
+			readTicks( folds[ i ] );
+		}
+	}
+
 	function nameTicks() {
-		document.addEventListener( 'change', function ( event ) {
-			sayTicks( event.target && event.target.closest ? event.target.closest( '[data-wpcpm-ticks]' ) : null );
-		} );
+		function read( event ) {
+			readTicks( event.target && event.target.closest ? event.target.closest( '[data-wpcpm-ticks]' ) : null );
+		}
+
+		document.addEventListener( 'change', read );
+		document.addEventListener( 'input', read );
 
 		// A page the browser brings back, from its cache or with the answers it kept, holds the ticks and not the line.
-		window.addEventListener( 'pageshow', function () {
-			var folds = document.querySelectorAll( '[data-wpcpm-ticks]' );
-			var i;
-
-			for ( i = 0; i < folds.length; i++ ) {
-				sayTicks( folds[ i ] );
-			}
-		} );
+		window.addEventListener( 'pageshow', readEveryTick );
+		readEveryTick();
 	}
 
 	ready( function () {

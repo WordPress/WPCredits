@@ -23,6 +23,8 @@ Below is only what the screen does not tell you. The column *Starts as* is the v
 | **Sponsor application is open** | Not ticked |
 | **Institutions a student can choose** | **Confirmed** |
 
+**Added languages** shows once an Administrator has added a language from an application.
+
 Step by step: [[Open or close a public form]].
 
 ### Settings: who is emailed

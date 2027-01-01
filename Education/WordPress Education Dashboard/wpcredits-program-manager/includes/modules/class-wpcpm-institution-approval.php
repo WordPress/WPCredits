@@ -412,6 +412,11 @@ class WPCPM_Institution_Approval {
 			}
 		}
 
+		// A language that is on the forms' list by now is spelled as it is there; the application keeps what was typed.
+		if ( isset( $site['student_languages'] ) && is_array( $site['student_languages'] ) ) {
+			$site['student_languages'] = WPCPM_Spoken_Languages::spelled( $site['student_languages'] );
+		}
+
 		if ( ! empty( $site ) ) {
 			WPCPM_Institution_Record::fill_empty( $record, $site );
 

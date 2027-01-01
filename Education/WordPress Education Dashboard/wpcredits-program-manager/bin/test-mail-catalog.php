@@ -95,7 +95,7 @@ WPCPM_Mail_Catalog::emails();
 WPCPM_Mail_Catalog::label( 'enrollment-registered' );
 ck( 'and keeps its list for the request: reading it again asks the tracks nothing more', WPCPM_Tracks::$reads['live'], $live_reads );
 
-ck( 'the catalog names the plugin\'s 75 emails: the 42 contexts it sent before 1.122.19, the institution invitation for an agreement on file, the test of the signature and footer, the 19 Mentor calls emails of their own since 1.122.21, the 4 Institutions and 2 Sponsors emails of their own since 1.122.22, the institution\'s invitation with no sender named, its own since 1.122.23, and the 5 Mentor applications emails since 1.122.31; with the 2 Sponsors emails of a term\'s end, the 27 Sponsor events emails and, since 1.123.18, the Sponsors email of an offer returned with a note, and the 5 Institutions emails about the details of a school of Institutions release 2, and the 1 that tells an Administrator an institution is assigned to them, and, since Institutions release 1, the 2 invitations of a tutor, and, since 1.123.54, the 3 Student registrations emails, and, since 1.123.60, the 3 Quiet students emails, and, since 1.123.64, the 2 Student interests emails, and the mentor\'s email about a new student, and, since Institutions release 2, the Monday email of follow-ups due, and, since 1.123.103, the mentor\'s email of a student\'s question from Need help?, and the Enrollments area\'s 5 emails about a student\'s enrollment and its welcome for each live track, 2 here, and the email that asks a student to confirm the address of a registration, and, since 1.123.169, the 2 reminders of the mentors\' course and the Monday email of applications that wait too long, 135', count( array_filter( $emails, function ( $e ) { return ! in_array( $e['module'], array( 'wordpress', 'two-factor' ), true ); } ) ), 135 );
+ck( 'the catalog names the plugin\'s 75 emails: the 42 contexts it sent before 1.122.19, the institution invitation for an agreement on file, the test of the signature and footer, the 19 Mentor calls emails of their own since 1.122.21, the 4 Institutions and 2 Sponsors emails of their own since 1.122.22, the institution\'s invitation with no sender named, its own since 1.122.23, and the 5 Mentor applications emails since 1.122.31; with the 2 Sponsors emails of a term\'s end, the 27 Sponsor events emails and, since 1.123.18, the Sponsors email of an offer returned with a note, and the 5 Institutions emails about the details of a school of Institutions release 2, and the 1 that tells an Administrator an institution is assigned to them, and, since Institutions release 1, the 2 invitations of a tutor, and, since 1.123.54, the 3 Student registrations emails, and, since 1.123.60, the 3 Quiet students emails, and, since 1.123.64, the 2 Student interests emails, and the mentor\'s email about a new student, and, since Institutions release 2, the Monday email of follow-ups due, and, since 1.123.103, the mentor\'s email of a student\'s question from Need help?, and the Enrollments area\'s 5 emails about a student\'s enrollment and its welcome for each live track, 2 here, and the email that asks a student to confirm the address of a registration, and, since 1.123.169, the 2 reminders of the mentors\' course and the Monday email of applications that wait too long, and, since 1.123.170, the second version of a canceled call\'s email to the mentor, 136', count( array_filter( $emails, function ( $e ) { return ! in_array( $e['module'], array( 'wordpress', 'two-factor' ), true ); } ) ), 136 );
 ck( 'and reads the same list twice in a request', WPCPM_Mail_Catalog::emails() === $emails, true );
 
 $bad = array();
@@ -125,7 +125,7 @@ foreach ( $emails as $id => $e ) {
 	}
 }
 ck(
-	'the Mentor calls area names its five ids of before 1.122.21, each labeled as one of before, and the nineteen emails it sends since, each with who receives it',
+	'the Mentor calls area names its five ids of before 1.122.21, each labeled as one of before, and the twenty emails it sends since, each with who receives it',
 	$calls,
 	array(
 		'call-booked'                   => 'Call booked (no longer sent) / the account decides',
@@ -147,6 +147,7 @@ ck(
 		'session-left'                  => 'Left a group session, to the student / student',
 		'session-released'              => 'Place on a group session released, to the student / student',
 		'call-cancelled-mentor'         => 'Call canceled, to the mentor / mentor',
+		'call-cancelled-mentor-away'    => 'Call canceled, to a mentor who is away that day / mentor',
 		'call-cancelled-student'        => 'Call canceled, to the student / student',
 		'session-cancelled'             => 'Group session canceled / the account decides',
 		'call-reminder-mentor'          => 'Call reminder, to the mentor / mentor',
@@ -426,8 +427,8 @@ ck(
 // in its order, the catalog as it stood before the area came (its var_export(), taken on that code).
 // The email that asks a student to confirm the address of a registration came after that recording, so
 // it is left out of it too, and so are the two reminders of the mentors' course and the Monday email of
-// applications, an area of its own.
-$others = array_filter( $emails, function ( $e, $id ) { return ! in_array( $e['module'], array( 'enrollments', 'all-applications' ), true ) && ! in_array( $id, array( 'student-registration-confirm', 'mentor-course-reminder', 'mentor-closing-reminder' ), true ); }, ARRAY_FILTER_USE_BOTH );
+// applications, an area of its own, and the second version of a canceled call's email to the mentor.
+$others = array_filter( $emails, function ( $e, $id ) { return ! in_array( $e['module'], array( 'enrollments', 'all-applications' ), true ) && ! in_array( $id, array( 'student-registration-confirm', 'call-cancelled-mentor-away', 'mentor-course-reminder', 'mentor-closing-reminder' ), true ); }, ARRAY_FILTER_USE_BOTH );
 ck( 'every email of every other area keeps its id, its place, its name, its area and its audience', array( count( $others ), md5( var_export( $others, true ) ) ), array( 144, '64c3e2b94437b5dcd4f0d1bbbd9c0ebc' ) );
 
 // The catalog is loaded alone by many suites, with neither the tracks nor the program map: read so, in

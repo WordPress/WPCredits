@@ -245,6 +245,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-provision.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-activation.php';
 
 $fails = 0;
@@ -1430,6 +1431,22 @@ ck( 'the record holds the answers as the fill keeps a mentor\'s: the name as typ
 			'Sponsor company' => 'Example Co',
 		),
 	) );
+// A language the applicant typed under Another language is an answer as the others are: it goes to the record as it was typed.
+site_world();
+WPCPM_Mentor_Activation::activate( zdzblo_app( array( 'languages' => array( 'English', "K'iche'" ) ) ), 0 );
+ck( 'a language the applicant typed goes to the record with the ones of the list', WPCPM_Mentor_Records::$log[0][1]['languages'] ?? null, array( 'English', "K'iche'" ) );
+site_world();
+WPCPM_Spoken_Languages::add( 'Icelandic' );
+$z = zdzblo_app( array( 'languages' => array( 'English', 'ICELANDIC', 'FAROESE' ) ) );
+WPCPM_Mentor_Activation::activate( $z, 0 );
+ck( 'one that is on the list by now goes there as the list spells it, one that is not as it was typed, and the application keeps both', array( WPCPM_Mentor_Records::$log[0][1]['languages'] ?? null, WPCPM_Mentor_Application::fields_of( WPCPM_Mentor_Application::application( $z ) )['languages'] ), array( array( 'English', 'Icelandic', 'FAROESE' ), array( 'English', 'ICELANDIC', 'FAROESE' ) ) );
+WPCPM_Spoken_Languages::remove( 'Icelandic' );
+
+site_world();
+$z = zdzblo_app();
+$r = WPCPM_Mentor_Activation::activate( $z, 0 );
+$made = isset( WPCPM_Mentor_Records::$log[0] ) ? WPCPM_Mentor_Records::$log[0] : array( '', array(), null, null, null );
+$key  = isset( $made[1]['key'] ) ? $made[1]['key'] : '';
 ck( 'the account made holds the key, is a Mentor, waits for no Airtable row and is stamped as made a mentor now',
 	array( get_user_meta( $r['user_id'], 'wpcpm_mentor_record_id', true ), get_userdata( $r['user_id'] )->roles, isset( $GLOBALS['umeta'][ $r['user_id'] ][ WPCPM_Mentor_Provision::USER_ROW_PENDING ] ), abs( (int) get_user_meta( $r['user_id'], WPCPM_Mentor_Provision::USER_ACTIVATED_AT, true ) - time() ) <= 2 ),
 	array( $key, array( 'wpcpm_mentor' ), false, true ) );

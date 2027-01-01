@@ -1021,6 +1021,8 @@ ksort( $by_hand );
 ck( 'the part classes written by hand outside the helpers are only those no helper prints', $by_hand, array(
 	// Tools and resources: the section around a group's heading and list, as a card's (1.123.149).
 	'includes/class-wpcpm-resources.php' => array( 'wpcpm-ui-block' ),
+	// The line of a language the forms do not offer, on both applications, with its mark and its press (1.123.169).
+	'includes/class-wpcpm-spoken-languages.php' => array( 'wpcpm-ui-unlisted' ),
 	'includes/modules/class-wpcpm-administrators-dashboard.php' => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold--row', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__head', 'wpcpm-ui-fold__help', 'wpcpm-ui-group__note' ),
 	// Task V1: an agreement's review is a block of its item (ruling 12); a code in a cell (ruling 8). The Tools section draws
 	// today's offers on the parts (ruling 5), so it builds no row media by hand any more.
@@ -1217,6 +1219,21 @@ ck( '  with nothing ticked the line asks for a choice, and a refused list is ope
 	1 === preg_match( '#</p><p class="wpcpm-field__problem" id="lang-problem">Tick one\.</p><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open><summary class="wpcpm-ui-ticks__line"><span class="wpcpm-ui-ticks__words" data-wpcpm-ticks-words>Choose at least one</span>#', $ticks_none ),
 	substr_count( $ticks_none, 'id="lang-problem"' ),
 ), array( true, 1 ) );
+// One more box at the end of a list, with a field of its own under the boxes, for an answer the list lacks.
+$ticks_another = array( 'name' => 'lang_another', 'label' => 'Another <one>', 'ticked' => true, 'field' => array( 'type' => 'text', 'id' => 'lang-name', 'name' => 'lang_name', 'label' => 'Which?', 'value' => 'Icelandic' ) );
+$ticks_with    = WPCPM_UI::choices( array_merge( $ticks_args, array( 'another' => $ticks_another ) ) );
+ck( 'choices( another ): a box after the list\'s own, and a field of its own under the grid, inside the fold, whose line names what it holds', array(
+	1 === preg_match( '#Polish &amp; more</span></span></label><label class="wpcpm-ui-choice" for="lang-another"><input type="checkbox" class="wpcpm-ui-choice__input" id="lang-another" name="lang_another" value="1" data-wpcpm-another checked><span class="wpcpm-ui-choice__text"><span class="wpcpm-ui-choice__words" id="lang-another-words">Another &lt;one&gt;</span></span></label></div><div class="wpcpm-ui-choices__another" data-wpcpm-another-name><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="lang-name">Which\?</label><input type="text" class="wpcpm-ui-field__control" id="lang-name" name="lang_name" value="Icelandic"></div></div></div></details></fieldset>$#', $ticks_with ),
+	1 === preg_match( '#<details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line"><span class="wpcpm-ui-ticks__words" data-wpcpm-ticks-words>English, Polish &amp; more, Icelandic</span>#', $ticks_with ),
+), array( true, true ) );
+$ticks_with = WPCPM_UI::choices( array_merge( $ticks_args, array( 'another' => array_merge( $ticks_another, array( 'field' => array( 'value' => ' ', 'problem' => 'Name it.' ) + $ticks_another['field'] ) ) ) ) );
+ck( '  a field that is refused opens the fold and is said at the field alone; with nothing in it the line has the box\'s words', array(
+	1 === preg_match( '#<details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one" open><summary [^>]*><span [^>]*>English, Polish &amp; more, Another &lt;one&gt;</span>#', $ticks_with ),
+	1 === preg_match( '#id="lang-name"[^>]* aria-invalid="true" aria-describedby="lang-name-problem"#', $ticks_with ), substr_count( $ticks_with, 'id="lang-problem"' ), false !== strpos( $ticks_with, '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--columns" ' ),
+), array( true, true, 0, true ) );
+ck( '  not ticked, it is a box like the others and the line leaves it out', array( false !== strpos( WPCPM_UI::choices( array_merge( $ticks_args, array( 'another' => array( 'ticked' => false ) + $ticks_another ) ) ), 'value="1" data-wpcpm-another>' ), 1 === preg_match( '#data-wpcpm-ticks-words>English, Polish &amp; more</span>#', WPCPM_UI::choices( array_merge( $ticks_args, array( 'another' => array( 'ticked' => false ) + $ticks_another ) ) ) ) ), array( true, true ) );
+$ids = array( WPCPM_UI::choice_id( 'lang', "\u{65E5}\u{672C}\u{8A9E}" ), WPCPM_UI::choice_id( 'lang', "\u{0939}\u{093F}" ) );
+ck( 'choice_id(): values with no letter an id takes have an id each, and the others the one they had', array( $ids[0] !== $ids[1], 1 === preg_match( '/\Alang-[a-z0-9]+\z/', $ids[0] ), 1 === preg_match( '/\Alang-[a-z0-9]+\z/', $ids[1] ), WPCPM_UI::choice_id( 'lang', "\u{00CD}slenska" ), WPCPM_UI::choice_id( 'lang', '' ) ), array( true, true, true, 'lang-slenska', 'lang-' ) );
 ck( 'choices(): a hint, a group refusal and columns are a group\'s alone: a checkbox alone prints as before', array(
 	md5( WPCPM_UI::choices( array( 'id' => 'x', 'name' => 'x', 'options' => array( '1' => 'One' ), 'need' => 'required', 'hint' => 'H', 'group_problem' => 'P', 'columns' => true ) ) ),
 ), array( '285eca76d9a7d3394ca9ced9bcfde144' ) );

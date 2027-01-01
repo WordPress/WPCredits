@@ -86,6 +86,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-updates.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-agreement-template.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-two-factor.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-language.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-spoken-languages.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-cohort.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-dates.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-roster-index.php';
@@ -168,6 +169,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tutor-t
 // forgets is a fatal in the middle of cleanup - which leaves everything behind and
 // says nothing.
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-availability.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-days-away.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-calls.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-call-calendar.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-group-sessions.php';
@@ -453,6 +455,8 @@ delete_option( WPCPM_Track_Builder::LOCK );
 // What Administrators added to Tools and resources and hid there (1.123.149).
 delete_option( WPCPM_Resources_Store::OPTION );
 delete_option( WPCPM_Resources_Store::LOCK );
+// The languages Administrators added to the forms.
+delete_option( WPCPM_Spoken_Languages::OPTION );
 
 // A student's last report save, last Airtable edit and "we've already talked" stamp.
 delete_metadata( 'user', 0, WPCPM_Student_Activity::META_REPORT, '', true );

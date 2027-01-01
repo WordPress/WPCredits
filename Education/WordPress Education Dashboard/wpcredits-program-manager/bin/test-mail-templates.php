@@ -313,6 +313,7 @@ ck(
 		'session-left',
 		'session-released',
 		'call-cancelled-mentor',
+		'call-cancelled-mentor-away',
 		'call-cancelled-student',
 		'session-cancelled',
 		'call-reminder-mentor',
@@ -463,7 +464,7 @@ $fingerprint = static function ( array $entries ) {
 // The Monday email of follow-ups due says Partnerships where it said Talks, in its last line, its trigger and what its
 // placeholders mean; with those words put back it is as before.
 // And the two reminders of the mentors' course are new in the Mentor applications area, and are read word for word below, as is the Monday email of applications, an area of its own.
-$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return ! in_array( $entry['module'], array( 'enrollments', 'all-applications' ), true ); } ), array( 'student-registration-confirm' => true, 'mentor-course-reminder' => true, 'mentor-closing-reminder' => true ) ) );
+$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return ! in_array( $entry['module'], array( 'enrollments', 'all-applications' ), true ); } ), array( 'student-registration-confirm' => true, 'call-cancelled-mentor-away' => true, 'mentor-course-reminder' => true, 'mentor-closing-reminder' => true ) ) );
 // Three sentences name the page an institution's application, or its people, are on, where they named the Institutions
 // screen, which left wp-admin in 1.123.139; with those words put back every template is as before.
 $others_139 = array(
@@ -499,6 +500,9 @@ $others_139 = array(
 	'presses Talk to your program contact or Renew on' => 'presses Talk to your program contact on',
 	// And the mentor's invitation's words for the list of students, the Mentor Report Card's own (1 January 2027).
 	'a list that shows who has no recent note,' => 'a triage of who needs a call,',
+	// And when a canceled call's email is sent to the mentor, which has a second version for a day the mentor is away: it is left
+	// out above, and read beside the first in bin/test-calls-reports-text.php.
+	', and the mentor is not away on the day of the call.' => '.',
 );
 ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( strtr( var_export( $others, true ), $others_139 ) ) ), array( 114, 'b4fe07fd86e970171fafa8633bdaa603' ) );
 
@@ -647,6 +651,7 @@ $shape = array(
 	'session-left'                  => array( "\n", array( 'when' ), array( 'session_topic' ) ),
 	'session-released'              => array( "\n", array( 'when' ), array( 'session_topic' ) ),
 	'call-cancelled-mentor'         => array( "\n", array( 'when' ), array() ),
+	'call-cancelled-mentor-away'    => array( "\n", array( 'when' ), array() ),
 	'call-cancelled-student'        => array( "\n", array( 'when' ), array() ),
 	'session-cancelled'             => array( "\n", array( 'when' ), array() ),
 	'call-reminder-mentor'          => array( "\n", array( 'when' ), array( 'meeting_place', 'topic' ) ),

@@ -137,6 +137,9 @@ class WPCPM_Mentor_Availability {
 	// Asked by the freeze's lines for a reader's own zone: no account here has one.
 	public static function has_timezone( $user_id ) { return false; }
 }
+class WPCPM_Mentor_Days_Away {
+	public static function init() {}
+}
 class WPCPM_Mentor_Calls {
 	public static function init() {}
 	public static function schedule() {}

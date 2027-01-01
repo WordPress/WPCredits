@@ -9,7 +9,7 @@ The program makes your account and sends you an email, **Your mentor account is 
 | **Overview** | Start here. **Waiting for you** lists the students who need you |
 | **My students** | Read a student's details and report, and add notes |
 | **Calls** | See your calls and plan group sessions |
-| **Availability** | Choose the hours when students can book you |
+| **Availability** | Choose the hours when students can book you, and your days away |
 | **Events** | Join an event, when there is one |
 | **Program updates** | Read the program's news |
 | **Tools and resources** | Find the mentors' Slack channel, the guide and the offers from sponsors |
@@ -129,10 +129,12 @@ If your language is not in the list, or a sentence could be better, help us tran
 
 ### Take time off
 
-1. Open **Availability** and type each date in **Days off**, one on each line, like 2026-12-24. For a longer break, empty your **Weekly hours**.
-2. Press **Save availability**.
-3. Open **Calls** and cancel the calls you cannot come to.
-4. Tell your students.
+1. Open **Availability** and find **Days away**.
+2. Choose the **First day** and the **Last day**. For one day alone, leave the last day empty.
+3. Press **Add days away**.
+4. Under those days you see the calls and group sessions already booked on them. Cancel the ones you cannot come to. The others stay.
+
+Students cannot book a call on these days. While you are away, they read until when, or your next free time. To take the days back, press **Remove** beside them.
 
 If you do not want new students for now, tell the Administrators.
 

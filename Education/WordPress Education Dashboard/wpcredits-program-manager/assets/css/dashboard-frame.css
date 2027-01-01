@@ -1996,6 +1996,7 @@
 }
 
 .wpcpm-frame .wpcpm-agenda,
+.wpcpm-frame .wpcpm-days-away,
 .wpcpm-frame .wpcpm-hourscard {
 	background: var( --wpcpm-f-surface );
 	border: 1px solid var( --wpcpm-f-line );
@@ -2141,7 +2142,8 @@
 	overflow-wrap: break-word;
 }
 
-.wpcpm-frame .wpcpm-hourscard + .wpcpm-availability {
+.wpcpm-frame .wpcpm-hourscard + .wpcpm-availability,
+.wpcpm-frame .wpcpm-days-away {
 	margin-top: 16px;
 }
 
@@ -2191,6 +2193,7 @@
 
 @container wpcpm-main ( max-width: 560px ) {
 	.wpcpm-frame .wpcpm-agenda,
+	.wpcpm-frame .wpcpm-days-away,
 	.wpcpm-frame .wpcpm-hourscard {
 		padding: 16px;
 	}

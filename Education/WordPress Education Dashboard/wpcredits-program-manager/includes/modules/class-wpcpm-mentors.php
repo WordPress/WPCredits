@@ -149,6 +149,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 		WPCPM_Mentor_Notes::init();
 		WPCPM_Student_Questions::init();
 		WPCPM_Mentor_Availability::init();
+		WPCPM_Mentor_Days_Away::init();
 		WPCPM_Mentor_Calls::init();
 		WPCPM_Call_Calendar::init();
 		WPCPM_Group_Sessions::init();

@@ -869,6 +869,36 @@
 	padding: 12px;
 }
 
+/* Two columns in the fold, not three: the long names of the languages stand in one line then, so every row is as high. */
+.wpcpm-ui-ticks .wpcpm-ui-choices__grid {
+	grid-template-columns: repeat( auto-fill, minmax( 200px, 1fr ) );
+}
+
+/* The field of the list's last box, for an answer the list lacks: a field's room under the boxes. */
+.wpcpm-ui-choices__another {
+	margin-top: var( --wpcpm-f-field );
+}
+
+/* A language of an application that the forms do not offer (WPCPM_Spoken_Languages::marked()): the words, the mark and the
+   press that adds it stand in one line, and each wraps whole. The press is as high as the mark, so the line stays
+   level with its question; on a phone it answers at 44px as every press does, and two such lines stand apart for it. */
+.wpcpm-ui-unlisted {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+}
+
+.wpcpm-ui-on .wpcpm-ui-unlisted .wpcpm-btn {
+	margin: -1px 0;
+	min-height: 24px;
+	padding-block: 0;
+}
+
+.wpcpm-ui-unlisted:not( :first-child ) {
+	margin-top: 8px;
+}
+
 /* The one combobox as a field (WPCPM_UI::field() type combo, Task 19): the select is a field's select; the field that
    stands in for it fills its block, whose width switcher.js holds at the select's, as the Viewing as box does. */
 
@@ -5884,6 +5914,10 @@ blockquote.wpcpm-ui-note {
 
 	.wpcpm-ui-list__line:has( .wpcpm-tools__code ) {
 		row-gap: 12px;
+	}
+
+	.wpcpm-ui-unlisted + .wpcpm-ui-unlisted {
+		margin-top: 30px;
 	}
 
 	/* A code to copy and the button beside it, which wraps under a long one. */

@@ -13,6 +13,8 @@
  * a one-to-one call and a group session alike; each email that says different words is a template
  * of its own now. A mentor who has not set a meeting link is told so where the others are told
  * where to meet, so the mentor's three confirmations each have a second template for that case.
+ * A canceled call's email to the mentor has one too, for a call on a day the mentor is away: its slot
+ * is not open for booking again, so that one does not say so.
  *
  * Every time is the recipient's, on their own clock, as the code always wrote it: `{when}` and the
  * other times are worked out where the email is sent, and `{time_zone}` names that clock.
@@ -536,7 +538,7 @@ return array(
 		'placeholders' => $wpcpm_take( $wpcpm_student, array( 'site_name', 'mentor_name', 'when', 'time_zone', 'session_topic', 'dashboard_link' ), array( 'when' ) ),
 	),
 	'call-cancelled-mentor'         => array(
-		'trigger'      => __( 'When the student or an Administrator cancels a one-to-one call, or the student moves to another mentor.', 'wpcredits-program-manager' ),
+		'trigger'      => __( 'When the student or an Administrator cancels a one-to-one call, or the student moves to another mentor, and the mentor is not away on the day of the call.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: site name, 2: date of the canceled call. */
 			__( '[%1$s] Call on %2$s canceled', 'wpcredits-program-manager' ),
@@ -553,6 +555,28 @@ return array(
 				),
 				$wpcpm_times,
 				__( 'The slot is free again and open for booking.', 'wpcredits-program-manager' ),
+				'{dashboard_link}',
+			)
+		),
+		'placeholders' => $wpcpm_take( $wpcpm_mentor, array( 'site_name', 'call_date', 'when', 'canceled_by', 'time_zone', 'dashboard_link' ), array( 'when' ) ),
+	),
+	'call-cancelled-mentor-away'    => array(
+		'trigger'      => __( 'When the student or an Administrator cancels a one-to-one call, or the student moves to another mentor, and the mentor is away on the day of the call.', 'wpcredits-program-manager' ),
+		'subject'      => sprintf(
+			/* translators: 1: site name, 2: date of the canceled call. */
+			__( '[%1$s] Call on %2$s canceled', 'wpcredits-program-manager' ),
+			'{site_name}',
+			'{call_date}'
+		),
+		'body'         => $wpcpm_body(
+			array(
+				sprintf(
+					/* translators: 1: date and time of the call, 2: who canceled. */
+					__( 'The call on %1$s was canceled by %2$s.', 'wpcredits-program-manager' ),
+					'{when}',
+					'{canceled_by}'
+				),
+				$wpcpm_times,
 				'{dashboard_link}',
 			)
 		),

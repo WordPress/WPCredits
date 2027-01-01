@@ -1067,7 +1067,7 @@ $_POST = array(
 	'availability' => array(
 		'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ),
 		'timezone' => 'Europe/Riga', 'duration' => 30, 'lead_hours' => 24,
-		'horizon' => 28, 'per_student' => 1, 'blocked' => weeks_on( 11 ) . "\n" . weeks_on( 11, 1 ), 'note' => 'Video link follows.',
+		'horizon' => 28, 'per_student' => 1, 'note' => 'Video link follows.',
 	),
 );
 run( 'handle_save (mentor saves own schedule)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
@@ -1121,32 +1121,226 @@ check( 'one time without the other refuses it, at the empty box',
     refused_hours( array( 'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '' ) ), 5 => array( array( 'start' => '09:00', 'end' => '10:00' ), array( 'start' => '', 'end' => '15:00' ) ) ) ) ),
     array( true, false, array( 'wpcpm-av-1-0-end' => 'Add an end time, or empty the start time.', 'wpcpm-av-5-1-start' => 'Add a start time, or empty the end time.' ) ) );
 check( 'a time that cannot be read refuses it, at its own box', refused_hours( array( 'weekly' => array( 4 => array( array( 'start' => '9am', 'end' => '12:00' ) ) ) ) ), array( true, false, array( 'wpcpm-av-4-0-start' => 'Write the time as 09:00.' ) ) );
-check( 'a day off that cannot be read refuses it, named as typed',
-    refused_hours( array( 'weekly' => array( 2 => $good_day ), 'blocked' => weeks_on( 11 ) . "\r\n24 December\r\n" . weeks_on( 12 ) . ', ' . weeks_on( 13 ) ) ),
-    array( true, false, array( 'wpcpm-av-blocked' => '24 December cannot be read as a date. Write it as 2026-12-24.' ) ) );
-check( 'two of them are both named, a date the calendar does not have among them',
-    refused_hours( array( 'blocked' => "2026-02-31; tomorrow" ) ),
-    array( true, false, array( 'wpcpm-av-blocked' => '2026-02-31, tomorrow cannot be read as dates. Write each as 2026-12-24.' ) ) );
 // The link of the calls was dropped without a word too, so students were sent an invitation with no place in it.
 check( 'a meeting link the site cannot use refuses it, at its own box, and is kept as typed',
     array( refused_hours( array( 'weekly' => array( 2 => $good_day ), 'meeting_url' => ' skype:example ' ) ), kept_hours()['values']['meeting_url'] ?? null ),
     array( array( true, false, array( 'wpcpm-av-meeting' => 'This link cannot be used. Paste one that starts with https://.' ) ), ' skype:example ' ) );
 
-$_POST = array( 'mentor' => 20, 'availability' => array( 'timezone' => 'UTC', 'weekly' => array( 2 => $good_day, 3 => array( array( 'start' => '', 'end' => '' ) ) ), 'blocked' => weeks_on( 11 ) . "\n" . weeks_on( 12 ) . ' ' . weeks_on( 13 ) . "\n" ) );
+$_POST = array( 'mentor' => 20, 'availability' => array( 'timezone' => 'UTC', 'weekly' => array( 2 => $good_day, 3 => array( array( 'start' => '', 'end' => '' ) ) ) ) );
 // The next press is a request of its own, with nothing read yet.
 call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
 run( 'handle_save (every day can be kept)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
 $saved_hours = $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ];
 check( 'a save without such a day works as before, and forgets the refusal',
     array( $saved_hours['weekly'], $saved_hours['blocked'], kept_hours()['problems'], $GLOBALS['umeta'][20][ WPCPM_Flash::META ]['availability'] ?? '' ),
-    array( array( 2 => array( array( 'start' => '10:00', 'end' => '11:00' ) ) ), array( weeks_on( 11 ), weeks_on( 12 ), weeks_on( 13 ) ), array(), 'saved' ) );
+    array( array( 2 => array( array( 'start' => '10:00', 'end' => '11:00' ) ) ), array(), array(), 'saved' ) );
 $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $held_hours[0];
 WPCPM_Mentor_Availability::set_timezone( 20, 'Europe/Riga' );
 unset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ] );
 $_POST = array();
 
-echo "\n=== WPCPM_Student_Report_Form ===\n";
-$GLOBALS['uid'] = 30; $GLOBALS['caps'] = false;
+echo "\n=== WPCPM_Mentor_Days_Away ===\n";
+/**
+ * One press on the days away, by whoever is signed in, as a request of its own.
+ *
+ * @param string $what  `add` or `remove`.
+ * @param string $first The first day, as posted.
+ * @param string $last  The last day, as posted.
+ * @return array What is stored under `blocked` after it, the outcome the page is told, and why each box was refused.
+ */
+function press_days_away( $what, $first, $last ) {
+	unset( $GLOBALS['umeta'][ $GLOBALS['uid'] ][ WPCPM_Flash::META ] );
+	call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
+	$_POST = array( 'mentor' => 20, 'first_day' => $first, 'last_day' => $last );
+	run( 'handle_' . $what . ' (days away ' . json_encode( array( $first, $last ) ) . ')', array( 'WPCPM_Mentor_Days_Away', 'handle_' . $what ) );
+	$_POST   = array();
+	$pending = $GLOBALS['umeta'][ $GLOBALS['uid'] ][ WPCPM_Flash::META ] ?? array();
+
+	return array(
+		$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'] ?? null,
+		$pending['days-away'] ?? '',
+		$pending[ WPCPM_Flash::KEPT_CHANNEL . 'days-away:20' ]['problems'] ?? array(),
+	);
+}
+
+/** Every day from one to another, as they are stored. */
+function days_between( $first, $last ) {
+	$out = array();
+	for ( $day = new DateTimeImmutable( $first ); $day->format( 'Y-m-d' ) <= $last; $day = $day->modify( '+1 day' ) ) { $out[] = $day->format( 'Y-m-d' ); }
+	return $out;
+}
+$GLOBALS['uid']  = 20;
+$GLOBALS['caps'] = false;
+$away_today      = new DateTimeImmutable( 'today', new DateTimeZone( 'Europe/Riga' ) );
+$away_on         = static function ( $days ) use ( $away_today ) { return $away_today->modify( sprintf( '%+d days', $days ) )->format( 'Y-m-d' ); };
+$away_hours      = array( 'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ), 'timezone' => 'Europe/Riga', 'duration' => 45, 'lead_hours' => 24, 'horizon' => 28, 'per_student' => 2, 'note' => 'Example \\ note', 'meeting_url' => 'https://meet.example.test/room' );
+
+check( 'days that follow each other are one entry, over a month, a year, a leap day and a change of the clocks, whatever order they were typed in',
+    array(
+        WPCPM_Mentor_Days_Away::ranges( array( '2025-01-01', '2024-12-24', '2024-12-31', '2024-12-25', '2024-12-25' ) ),
+        WPCPM_Mentor_Days_Away::ranges( array( '2024-02-28', '2024-02-29', '2024-03-01', '2025-03-29', '2025-03-30', '2025-03-31' ) ),
+        WPCPM_Mentor_Days_Away::ranges( array() ),
+    ),
+    array(
+        array( array( 'first' => '2024-12-24', 'last' => '2024-12-25' ), array( 'first' => '2024-12-31', 'last' => '2025-01-01' ) ),
+        array( array( 'first' => '2024-02-28', 'last' => '2024-03-01' ), array( 'first' => '2025-03-29', 'last' => '2025-03-31' ) ),
+        array(),
+    ) );
+
+// The dates typed in the old box: three past ones, one of them yesterday beside today and tomorrow.
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $away_hours + array( 'blocked' => array( $away_on( -40 ), $away_on( -39 ), $away_on( -1 ), $away_on( 0 ), $away_on( 1 ), $away_on( 9 ) ) );
+check( 'the list holds what is to come: past days are gone from it, and days that run now keep their first day',
+    WPCPM_Mentor_Days_Away::coming( 20 ),
+    array( array( 'first' => $away_on( -1 ), 'last' => $away_on( 1 ) ), array( 'first' => $away_on( 9 ), 'last' => $away_on( 9 ) ) ) );
+
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $away_hours + array( 'blocked' => array( $away_on( -40 ), $away_on( 12 ) ) );
+check( 'a first and a last day are added, whole, beside what was there',
+    press_days_away( 'add', $away_on( 20 ), $away_on( 24 ) ),
+    array( array_merge( array( $away_on( -40 ), $away_on( 12 ) ), days_between( $away_on( 20 ), $away_on( 24 ) ) ), 'added', array() ) );
+check( 'and the press goes back to the list', substr( $GLOBALS['redirected_to'], -16 ), '#wpcpm-days-away' );
+check( 'nothing else of the schedule is touched', array_diff_key( $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ], array( 'blocked' => 1 ) ), $away_hours );
+check( 'one day alone is the last day left empty, or the same day twice',
+    array( press_days_away( 'add', $away_on( 40 ), '' )[0], press_days_away( 'add', $away_on( 42 ), $away_on( 42 ) )[0] ),
+    array( array_merge( array( $away_on( -40 ), $away_on( 12 ) ), days_between( $away_on( 20 ), $away_on( 24 ) ), array( $away_on( 40 ) ) ), array_merge( array( $away_on( -40 ), $away_on( 12 ) ), days_between( $away_on( 20 ), $away_on( 24 ) ), array( $away_on( 40 ), $away_on( 42 ) ) ) ) );
+press_days_away( 'add', $away_on( 25 ), $away_on( 26 ) );
+press_days_away( 'add', $away_on( 22 ), $away_on( 28 ) );
+press_days_away( 'add', $away_on( 41 ), '' );
+check( 'days that touch or overlap become one entry',
+    WPCPM_Mentor_Days_Away::coming( 20 ),
+    array( array( 'first' => $away_on( 12 ), 'last' => $away_on( 12 ) ), array( 'first' => $away_on( 20 ), 'last' => $away_on( 28 ) ), array( 'first' => $away_on( 40 ), 'last' => $away_on( 42 ) ) ) );
+check( 'days that are all in the list already say so', press_days_away( 'add', $away_on( 21 ), $away_on( 23 ) )[1], 'there' );
+
+$held_days = $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'];
+$year_on   = static function ( $first ) { return ( new DateTimeImmutable( $first ) )->modify( '+1 year' )->modify( '-1 day' ); };
+$refusals  = array(
+	'a last day before the first'  => array( $away_on( 5 ), $away_on( 4 ), 'wpcpm-da-last', 'The last day cannot be before the first day.' ),
+	'a first day that is past'     => array( $away_on( -1 ), $away_on( 4 ), 'wpcpm-da-first', 'This day is past. Choose today or a later day.' ),
+	'days longer than a year'      => array( $away_on( 60 ), $year_on( $away_on( 60 ) )->modify( '+1 day' )->format( 'Y-m-d' ), 'wpcpm-da-last', 'That is longer than a year. Choose ' . $year_on( $away_on( 60 ) )->format( 'F j, Y' ) . ' or an earlier day.' ),
+	'no first day'                 => array( '', $away_on( 4 ), 'wpcpm-da-first', 'Choose the first day.' ),
+	'a first day that is no date'  => array( '24 December', '', 'wpcpm-da-first', 'This cannot be read as a date. Write it as 2026-12-24.' ),
+	'a last day no calendar holds' => array( $away_on( 5 ), '2025-02-31', 'wpcpm-da-last', 'This cannot be read as a date. Write it as 2026-12-24.' ),
+);
+$GLOBALS['opts']['date_format'] = 'F j, Y';
+foreach ( $refusals as $what => $one ) {
+	$got  = press_days_away( 'add', $one[0], $one[1] );
+	$kept = $GLOBALS['umeta'][20][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'days-away:20' ]['values'] ?? array();
+	check( $what . ' is refused at its field, with what was typed kept and nothing written', array( $got, $kept ), array( array( $held_days, '', array( $one[2] => $one[3] ) ), array( 'first' => $one[0], 'last' => $one[1] ) ) );
+}
+check( 'a year to the day is taken', press_days_away( 'add', $away_on( 60 ), $year_on( $away_on( 60 ) )->format( 'Y-m-d' ) )[1], 'added' );
+check( 'today is no past day, on the mentor\'s own calendar', press_days_away( 'add', $away_on( 0 ), '' )[1], 'added' );
+press_days_away( 'remove', $away_on( 0 ), $away_on( 0 ) );
+
+check( 'Remove takes that entry and leaves the others', press_days_away( 'remove', $away_on( 60 ), $year_on( $away_on( 60 ) )->format( 'Y-m-d' ) ), array( $held_days, 'removed', array() ) );
+check( 'a second Remove of the same entry changes nothing and says so', press_days_away( 'remove', $away_on( 60 ), $away_on( 61 ) ), array( $held_days, 'gone', array() ) );
+check( 'a Remove whose days cannot be read changes nothing', press_days_away( 'remove', 'x', array( 'y' ) ), array( $held_days, 'gone', array() ) );
+
+// What a press was refused with is over with the next one, whichever it is: a request of its own, with nothing read yet.
+foreach ( array( 'add' => array( $away_on( 50 ), '' ), 'remove' => array( $away_on( 50 ), $away_on( 50 ) ) ) as $what => $days ) {
+	press_days_away( 'add', $away_on( 5 ), $away_on( 4 ) );
+	$refused_days = isset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'days-away:20' ] );
+	call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
+	$_POST = array( 'mentor' => 20, 'first_day' => $days[0], 'last_day' => $days[1] );
+	run( 'handle_' . $what . ' (after days that were refused)', array( 'WPCPM_Mentor_Days_Away', 'handle_' . $what ) );
+	check( 'a later press forgets the refused days, ' . $what, array( $refused_days, isset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'days-away:20' ] ), $GLOBALS['umeta'][20][ WPCPM_Flash::META ]['days-away'] ?? '' ), array( true, false, 'add' === $what ? 'added' : 'removed' ) );
+}
+
+// Today is the mentor's own. At every hour one of these two places has another date than the site, which keeps UTC.
+$site_today = gmdate( 'Y-m-d' );
+$far_dates  = array();
+foreach ( array( 'Pacific/Kiritimati', 'Pacific/Pago_Pago' ) as $far ) {
+	$far_today   = new DateTimeImmutable( 'today', new DateTimeZone( $far ) );
+	$far_dates[] = $far_today->format( 'Y-m-d' );
+	$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = array( 'timezone' => $far, 'blocked' => array() ) + $away_hours;
+	check( 'the day before today on the mentor\'s clock is past and today is not, in ' . $far,
+	    array( press_days_away( 'add', $far_today->modify( '-1 day' )->format( 'Y-m-d' ), '' )[2], press_days_away( 'add', $far_today->format( 'Y-m-d' ), '' )[1] ),
+	    array( array( 'wpcpm-da-first' => 'This day is past. Choose today or a later day.' ), 'added' ) );
+}
+check( 'and one of them has another date than the site', array() !== array_diff( $far_dates, array( $site_today ) ), true );
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $away_hours + array( 'blocked' => $held_days );
+
+// The weekly hours saved on their own: the days stay.
+$_POST = array( 'mentor' => 20, 'availability' => array( 'timezone' => 'UTC', 'weekly' => array( 2 => $good_day ) ) );
+call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
+run( 'handle_save (the weekly hours alone)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
+check( 'saving the weekly hours leaves the days away as they were', array( $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['weekly'], $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'] ), array( array( 2 => array( array( 'start' => '10:00', 'end' => '11:00' ) ) ), $held_days ) );
+
+// A page opened before the update still posts its box of dates: they are kept, beside what the card holds by now.
+$_POST = array( 'mentor' => 20, 'availability' => array( 'timezone' => 'UTC', 'weekly' => array( 2 => $good_day ), 'blocked' => $held_days[0] . "\r\n" . $away_on( 70 ) . ', ' . $away_on( 45 ) . "\n31 February\n" ) );
+call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
+run( 'handle_save (a page from before the update)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
+$with_typed = array_merge( $held_days, array( $away_on( 45 ), $away_on( 70 ) ) );
+sort( $with_typed );
+check( 'dates posted by the older page\'s box are kept', $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'], $with_typed );
+$_POST['availability']['blocked'] = array( array( 'x' ) );
+call_user_func( Closure::bind( static function () { self::$taken = array(); }, null, 'WPCPM_Flash' ) );
+run( 'handle_save (a box that is no text)', array( 'WPCPM_Mentor_Availability', 'handle_save' ) );
+check( 'and a box that is no text changes no day', $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'], $with_typed );
+
+// A mentor who never saved any hours has days away of their own all the same.
+unset( $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] );
+press_days_away( 'add', $away_on( 3 ), '' );
+check( 'with no hours saved the days alone are stored', $GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ], array( 'blocked' => array( $away_on( 3 ) ) ) );
+
+// Somebody else's days are not a student's to change; an Administrator comes back to the same mentor.
+$GLOBALS['uid'] = 30;
+check( 'a student cannot add days to a mentor, nor take them away',
+    array( press_days_away( 'add', $away_on( 5 ), '' )[0], $GLOBALS['died_with'], press_days_away( 'remove', $away_on( 3 ), $away_on( 3 ) )[0], $GLOBALS['died_with'] ),
+    array( array( $away_on( 3 ) ), 'You cannot change that mentor&#039;s availability.', array( $away_on( 3 ) ), 'You cannot change that mentor&#039;s availability.' ) );
+$GLOBALS['uid']  = 1;
+$GLOBALS['caps'] = true;
+check( 'an Administrator adds them for the mentor',
+    array( press_days_away( 'add', $away_on( 4 ), '' )[0], substr( $GLOBALS['redirected_to'], -16 ) ),
+    array( array( $away_on( 3 ), $away_on( 4 ) ), '#wpcpm-days-away' ) );
+$GLOBALS['nonce_fails'] = true;
+check( 'a press with no good nonce changes nothing',
+    array( press_days_away( 'add', $away_on( 8 ), '' )[0], $GLOBALS['died_with'], press_days_away( 'remove', $away_on( 3 ), $away_on( 4 ) )[0], $GLOBALS['died_with'] ),
+    array( array( $away_on( 3 ), $away_on( 4 ) ), 'The link you followed has expired.', array( $away_on( 3 ), $away_on( 4 ) ), 'The link you followed has expired.' ) );
+unset( $GLOBALS['nonce_fails'] );
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $held_hours[0];
+WPCPM_Mentor_Availability::set_timezone( 20, 'Europe/Riga' );
+// Booked calls and days away. A student whose page was open while the mentor added the day is not told that somebody
+// else booked the time; a call canceled on such a day does not say that its slot is free again.
+$away_slots  = WPCPM_Mentor_Availability::slots( 20 );
+$away_slot   = $away_slots[ count( $away_slots ) - 1 ]['start'];
+$away_before = count( $GLOBALS['posts'] );
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'] = array( wp_date( 'Y-m-d', $away_slot, WPCPM_Mentor_Availability::timezone( WPCPM_Mentor_Availability::get( 20 )['timezone'] ) ) );
+$_POST = array( 'student' => 30, 'start' => $away_slot, 'topic' => '' );
+run( 'handle_book (the mentor is away that day)', array( 'WPCPM_Mentor_Calls', 'handle_book' ) );
+$away_told = flashed( 1, 'call' );
+check( 'a time on a day just added to the days away is not booked, and the student reads that the mentor is away',
+    array( $away_told, WPCPM_Mentor_Calls::message( $away_told ), count( $GLOBALS['posts'] ) ),
+    array( 'away', array( 'error', 'The mentor is away at that time. Pick another one.' ), $away_before ) );
+$away_cancel = static function ( $id, $capacity ) use ( $away_slot, $student_rec ) {
+	$GLOBALS['posts'][ $id ]            = new WP_Post();
+	$GLOBALS['posts'][ $id ]->ID        = $id;
+	$GLOBALS['posts'][ $id ]->post_type = WPCPM_Mentor_Calls::POST_TYPE;
+	$GLOBALS['pmeta'][ $id ]            = array( WPCPM_Mentor_Calls::META_MENTOR => 20, WPCPM_Mentor_Calls::META_STUDENT => 30, WPCPM_Mentor_Calls::META_START => $away_slot, WPCPM_Mentor_Calls::META_END => $away_slot + 1800, WPCPM_Mentor_Calls::META_RECORD => $student_rec, WPCPM_Mentor_Calls::META_NAME => 'Sam Student', WPCPM_Mentor_Calls::META_ZONE => 'UTC', WPCPM_Mentor_Calls::META_CAPACITY => $capacity );
+	$told                               = array();
+	foreach ( array( 'once', 'twice' ) as $press ) {
+		$_POST = array( 'call' => $id );
+		run( 'handle_cancel (on a day away, ' . $press . ')', array( 'WPCPM_Mentor_Calls', 'handle_cancel' ) );
+		$told[] = flashed( 1, 'call' );
+	}
+	unset( $GLOBALS['posts'][ $id ], $GLOBALS['pmeta'][ $id ] );
+	return $told;
+};
+check( 'a call canceled on a day away says it is canceled, and never that its slot is free again, at the second press too',
+    array( $away_cancel( 980, 1 ), WPCPM_Mentor_Calls::message( 'cancelled-away' ) ),
+    array( array( 'cancelled-away', 'cancelled-away' ), array( 'success', 'That call is canceled.' ) ) );
+$GLOBALS['mail_ids'] = array();
+$away_cancel( 980, 1 );
+check( 'and the mentor is written to in the version of the email that does not say it either', $GLOBALS['mail_ids'], array( 'call-cancelled-mentor-away', 'call-cancelled-student' ) );
+check( 'a session canceled on a day away keeps its own words', $away_cancel( 981, 5 )[0], 'session-cancelled' );
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ]['blocked'] = array();
+check( 'and off those days the slot is free again, as today', $away_cancel( 982, 1 ), array( 'cancelled', 'cancelled' ) );
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $held_hours[0];
+WPCPM_Mentor_Availability::set_timezone( 20, 'Europe/Riga' );
+unset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ], $GLOBALS['umeta'][1][ WPCPM_Flash::META ], $GLOBALS['umeta'][30][ WPCPM_Flash::META ] );
+$GLOBALS['uid']  = 20;
+$GLOBALS['caps'] = false;
+$_POST = array();
+
+echo "\n=== WPCPM_Student_Report_Form ===\n";$GLOBALS['uid'] = 30; $GLOBALS['caps'] = false;
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'api_token' => '', 'base_id' => '' );
 
 $_POST = array( 'student' => 30, 'report' => array() );
@@ -1670,6 +1864,73 @@ $GLOBALS['pmeta'][ $moved ] = $moved_meta;
 check( 'a change onto an hour the clocks jump over is refused and the session stays; a held lock refuses the change; the same change lands once the lock is free and leaves it released',
     array( $edit_gap, $edit_busy, $edit_done ),
     array( array( 'session-gap', true ), array( 'busy', true ), array( 'session-updated', weeks_on( 15 ) . ' 11:00', false ) ) );
+
+// Planning or moving a session onto a day the mentor is away is allowed, and the answer says it after its usual words: "you"
+// to the mentor, "the mentor" to an Administrator, and for a series how many of its sessions are on such days.
+$away_hours = array( 'blocked' => array( weeks_on( 200 ), weeks_on( 201 ) ) ) + $mentor_settings;
+$away_plan  = static function ( $uid, $handler, array $post ) use ( $away_hours ) {
+	$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $away_hours;
+	$GLOBALS['uid']  = $uid;
+	$GLOBALS['caps'] = 1 === $uid;
+	$before          = count( $GLOBALS['posts'] );
+	$_POST           = $post + array( 'mentor' => 20, 'time' => '10:00', 'minutes' => 60, 'capacity' => 6, 'topic' => 'Release cycle' );
+	run( $handler . ' (beside days away, by account ' . $uid . ')', array( 'WPCPM_Group_Sessions', $handler ) );
+	$told = (array) flashed( $uid, 'call' );
+	$made = created_since( $before );
+	foreach ( $made as $id ) {
+		unset( $GLOBALS['posts'][ $id ], $GLOBALS['pmeta'][ $id ] );
+	}
+	return array( count( $made ), WPCPM_Mentor_Calls::message( $told[0], array_map( 'strval', array_slice( $told, 1 ) ) ) );
+};
+$tell_them = 'The site does not email your students. Tell them.';
+$one_told  = 'Your group session is created. Your students can see it and join. ' . $tell_them;
+$some_told = 'Your 3 sessions are planned. Your students can see the series and join it. ' . $tell_them;
+check( 'a session planned onto a day the mentor is away is created, and the answer says so, in the words of who pressed; on any other day it says nothing',
+    array(
+        $away_plan( 20, 'handle_create', array( 'date' => weeks_on( 200 ) ) ),
+        $away_plan( 1, 'handle_create', array( 'date' => weeks_on( 200 ) ) ),
+        $away_plan( 20, 'handle_create', array( 'date' => weeks_on( 202 ) ) ),
+    ),
+    array(
+        array( 1, array( 'success', $one_told . ' You are away on that day.' ) ),
+        array( 1, array( 'success', $one_told . ' The mentor is away on that day.' ) ),
+        array( 1, array( 'success', $one_told ) ),
+    ) );
+check( 'a series says how many of its sessions are on days away, one and several, in the words of who pressed, and nothing when none is',
+    array(
+        $away_plan( 20, 'handle_create', array( 'date' => weeks_on( 199 ), 'more_dates' => array( weeks_on( 200 ), weeks_on( 201 ) ) ) ),
+        $away_plan( 1, 'handle_create', array( 'date' => weeks_on( 199 ), 'more_dates' => array( weeks_on( 200 ), weeks_on( 201 ) ) ) ),
+        $away_plan( 20, 'handle_create', array( 'date' => weeks_on( 201 ), 'more_dates' => array( weeks_on( 202 ), weeks_on( 203 ) ) ) ),
+        $away_plan( 1, 'handle_create', array( 'date' => weeks_on( 201 ), 'more_dates' => array( weeks_on( 202 ), weeks_on( 203 ) ) ) ),
+        $away_plan( 20, 'handle_create', array( 'date' => weeks_on( 202 ), 'more_dates' => array( weeks_on( 203 ), weeks_on( 204 ) ) ) ),
+    ),
+    array(
+        array( 3, array( 'success', $some_told . ' 2 of the sessions are on days you are away.' ) ),
+        array( 3, array( 'success', $some_told . ' 2 of the sessions are on days the mentor is away.' ) ),
+        array( 3, array( 'success', $some_told . ' 1 of the sessions is on a day you are away.' ) ),
+        array( 3, array( 'success', $some_told . ' 1 of the sessions is on a day the mentor is away.' ) ),
+        array( 3, array( 'success', $some_told ) ),
+    ) );
+$edit_told = 'Your group session is updated. If the time changed, everybody on it has been emailed a new invitation.';
+check( 'a session moved onto a day away moves, and the answer says so, in the words of who pressed; a new topic alone, and a move off those days, say nothing of it',
+    array(
+        $away_plan( 20, 'handle_edit', array( 'session' => $moved, 'date' => weeks_on( 200 ) ) ),
+        wp_date( 'Y-m-d', (int) get_post_meta( $moved, WPCPM_Mentor_Calls::META_START, true ), $mentor_zone ),
+        $away_plan( 20, 'handle_edit', array( 'session' => $moved, 'date' => weeks_on( 200 ), 'topic' => 'A new topic' ) ),
+        $away_plan( 1, 'handle_edit', array( 'session' => $moved, 'date' => weeks_on( 201 ) ) ),
+        $away_plan( 20, 'handle_edit', array( 'session' => $moved, 'date' => weeks_on( 202 ) ) ),
+    ),
+    array(
+        array( 0, array( 'success', $edit_told . ' You are away on that day.' ) ),
+        weeks_on( 200 ),
+        array( 0, array( 'success', $edit_told ) ),
+        array( 0, array( 'success', $edit_told . ' The mentor is away on that day.' ) ),
+        array( 0, array( 'success', $edit_told ) ),
+    ) );
+$GLOBALS['pmeta'][ $moved ] = $moved_meta;
+$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = $mentor_settings;
+$GLOBALS['uid']  = 20;
+$GLOBALS['caps'] = false;
 
 ob_start();
 WPCPM_Group_Sessions::render_mentor_planner( $GLOBALS['users'][20] );

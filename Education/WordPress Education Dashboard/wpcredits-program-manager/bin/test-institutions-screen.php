@@ -454,6 +454,7 @@ if ( ! function_exists( 'wp_register_style' ) ) {
 require_once __DIR__ . '/stubs/stamps.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
@@ -1144,7 +1145,7 @@ if ( ! class_exists( 'WPCPM_Institution_Application' ) ) {
 				'How do your internships or practices typically work?' => array( 'group' => 'program', 'label' => 'How do your internships or practices typically work?' ),
 				'Comments'       => array( 'group' => 'program', 'label' => 'If you ticked "Other", please tell us how' ),
 				'Estimated number of students who may be interested'   => array( 'group' => 'program', 'label' => 'How many students might be interested?' ),
-				'student_languages' => array( 'group' => 'program', 'label' => 'In which languages do your students study?', 'site' => true ),
+				'student_languages' => array( 'group' => 'program', 'label' => 'In which languages do your students study?', 'another' => true, 'site' => true ),
 				'signer_name'    => array( 'group' => 'agreement', 'label' => 'Who will sign the agreement for the institution?', 'site' => true ),
 				'signer_title'   => array( 'group' => 'agreement', 'label' => 'Their title', 'site' => true ),
 				'credits_page'   => array( 'group' => 'agreement', 'label' => 'Your page about WordPress Credits', 'site' => true ),
@@ -2058,7 +2059,7 @@ ck( 'and draws its cards as .wpcpm-card', substr_count( $src, "'<div class=\"wpc
 // (WPCPM_Accounts_Screen); the scan reads those three sources after this module's own.
 $handler_src = $src . (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php' ) . (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php' ) . (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php' );
 preg_match_all( '/public function (handle_[a-z_]+)\s*\(/', $handler_src, $handlers );
-ck( 'the sixteen handlers exist', $handlers[1], array(
+ck( 'the seventeen handlers exist', $handlers[1], array(
 	// The account presses of the Accounts tab: one institution's Create account, and the
 	// invitations card's button. Create account on the ticked institutions and the invitations on
 	// the ticked accounts are the list's own form, handled on the screen's load hook.
@@ -2069,7 +2070,9 @@ ck( 'the sixteen handlers exist', $handlers[1], array(
 	'handle_approve', 'handle_info', 'handle_reject', 'handle_spam', 'handle_reopen',
 	// Sending the confirmation link again, on an open application whose address is unconfirmed
 	// (1.123.26).
-	'handle_resend_link', 'handle_purge',
+	'handle_resend_link',
+	// A language the applicant typed, added to the list of every form.
+	'handle_language', 'handle_purge',
 	// From the shared sync module, Run anyway among them (1.123.58), which this module hooks nothing to:
 	// its sync has its own empty-read guard and no Run anyway.
 	'handle_tick', 'handle_sync', 'handle_accept', 'handle_cancel',
@@ -5789,11 +5792,11 @@ ck( 'and the numbers in them are the form\'s own', array(
 wp_delete_post( 510, true );
 $GLOBALS['deleted'] = array();
 
-/* ---- the queue's six handlers ------------------------------------------- */
+/* ---- the queue's handlers ------------------------------------------- */
 
 echo "\n=== The queue's handlers ===\n";
 
-$queue_handlers = array( 'handle_approve', 'handle_info', 'handle_reject', 'handle_spam', 'handle_reopen', 'handle_resend_link', 'handle_purge' );
+$queue_handlers = array( 'handle_approve', 'handle_info', 'handle_reject', 'handle_spam', 'handle_reopen', 'handle_resend_link', 'handle_language', 'handle_purge' );
 
 $GLOBALS['caps'] = false;
 $_POST           = array( WPCPM_Institutions::FIELD_APPLICATION => 501 );
@@ -6432,6 +6435,42 @@ ck( 'put back in the queue, it is sent the acknowledgement with the link, and op
 ck( 'its history says both', $link_events( 543 ), array( 'reopened, acknowledgement sent' ) );
 ck( 'and the notice says the link went', false !== strpos( WPCPM_Institutions::queue_messages()['app-reopened-sent'][1], 'with the link that confirms the address' ), true );
 
+// A language the applicant typed (1.123.169): marked among the answers, and on every form after one press.
+$tongues      = array( 'contact_role' => 'Internship coordinator', 'student_languages' => array( 'Spanish', 'Icelandic' ) );
+$tongue_cell  = static function ( $id, $where = '' ) use ( $module, $answer_rows ) {
+	ob_start();
+	$module->render_application_answers( get_post( $id ), $where );
+	$rows = array_column( $answer_rows( (string) ob_get_clean() ), 1, 0 );
+	return (string) ( $rows['In which languages do your students study?'] ?? '' );
+};
+$tongue_press = static function ( $id, $name ) use ( $module ) {
+	$_POST   = array( WPCPM_Institutions::FIELD_APPLICATION => (int) $id, WPCPM_Spoken_Languages::FIELD => $name );
+	$went    = outcome( array( $module, 'handle_language' ) );
+	$flashed = get_user_meta( 1, WPCPM_Flash::META );
+	delete_user_meta( 1, WPCPM_Flash::META );
+	$_POST = array();
+	return array( $went, $GLOBALS['referer'], $flashed['institutions'] ?? '', WPCPM_Spoken_Languages::added() );
+};
+$tongue_rows  = static function ( $id ) { return array_map( static function ( $row ) { return array( $row['event'], $row['actor'], $row['note'] ); }, (array) get_post_meta( $id, WPCPM_Institution_Application::META_EVENT, false ) ); };
+seed_application( 560, 'Typed Language Example', WPCPM_Institution_Application::STATE_NEW, $now - ( 3 * $day ), array( WPCPM_Institution_Application::META_SITE => $tongues ) );
+$tongue_drawn = $tongue_cell( 560, WPCPM_Return::DASHBOARD );
+ck( 'a language the list lacks is marked among the answers, with the press that adds it', array( trim( preg_replace( '/\s+/', ' ', strip_tags( $tongue_drawn ) ) ), form_fields( $tongue_drawn, 'wpcpm_app_language' ), false !== strpos( $tongue_drawn, 'nonce-wpcpm_app_language_560' ), false !== strpos( $tongue_drawn, 'data-wpcpm-confirm' ) ), array( 'Spanish, Icelandic Not on the list Add to the list Icelandic', array( 'action' => 'wpcpm_app_language', 'wpcpm_application' => '560', 'wpcpm_language' => 'Icelandic', 'wpcpm_return' => 'dashboard', 'wpcpm_return_item' => '560', 'wpcpm_return_to' => 'applications' ), true, false ) );
+$tongue_went = $tongue_press( 560, 'Icelandic' );
+ck( 'one press puts it on every form, with its nonce keyed to the application, and comes back to it', $tongue_went, array( 'redirect: https://example.test/wp-admin/admin.php?page=wpcpm-institutions&wpcpm_app_id=560', array( 'wpcpm_app_language_560' ), 'app-language-added', array( 'Icelandic' ) ) );
+ck( 'the application\'s history says who added which, and its answers and its state stay', array( $tongue_rows( 560 ), WPCPM_Institution_Application::site_answers( 560 ), get_post_meta( 560, WPCPM_Institution_Application::META_STATE, true ) ), array( array( array( 'language added to the forms', 1, 'Icelandic' ) ), $tongues, 'new' ) );
+ck( 'the mark is gone, and a press of an older page adds nothing and writes no history', array( $tongue_cell( 560 ), $tongue_press( 560, 'Icelandic' )[2], $tongue_press( 560, 'Faroese' )[2], count( $tongue_rows( 560 ) ), WPCPM_Spoken_Languages::added() ), array( 'Spanish, Icelandic', 'app-language-listed', 'app-language-unknown', 1, array( 'Icelandic' ) ) );
+ck( 'the sentences are the ones on an application to mentor', array_intersect_key( WPCPM_Institutions::queue_messages(), array_flip( array( 'app-language-added', 'app-language-listed', 'app-language-unknown' ) ) ), array(
+	'app-language-added'   => array( 'success', 'The language is added to the list. The forms for mentors and institutions offer it from now on. To take it off again, open Public forms in Settings.' ),
+	'app-language-listed'  => array( 'warning', 'That language is on the list already, so nothing was changed.' ),
+	'app-language-unknown' => array( 'error', 'That language is not on this application, so nothing was added.' ),
+) );
+seed_application( 561, 'Long Decided Example', WPCPM_Institution_Application::STATE_REJECTED, $now - ( 400 * $day ), array( WPCPM_Institution_Application::META_SITE => array( 'student_languages' => array( 'Faroese' ) ) ) );
+add_post_meta( 561, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'rejected', 'at' => $now - ( 300 * $day ), 'actor' => 1, 'note' => '' ) );
+ck( 'on a decided one it is offered too, and the day it was decided, which its deletion is counted from, does not move', array( $tongue_press( 561, 'Faroese' )[2], count( $tongue_rows( 561 ) ), WPCPM_Institutions::decided_at( get_post( 561 ) ) ), array( 'app-language-added', 2, $now - ( 300 * $day ) ) );
+ck( 'an application that is none is answered as every other press of the queue is', $tongue_press( 99999, 'Icelandic' )[2], 'app-unknown' );
+delete_option( WPCPM_Spoken_Languages::OPTION );
+unset( $GLOBALS['posts'][560], $GLOBALS['pmeta'][560], $GLOBALS['posts'][561], $GLOBALS['pmeta'][561] );
+
 // Marked as spam again and put back once more: the history says it went, so it does not go twice.
 update_post_meta( 543, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_SPAM );
 ck( 'one that has had it is put back with nothing sent', $reopen_press( 543 ), array( array(), 'new', 'app-reopened' ) );
@@ -6813,7 +6852,7 @@ $wanted = array(
 	// Linking an unlinked Students row.
 	'admin_post_wpcpm_institutions_link', 'wp_ajax_wpcpm_institutions_tick',
 	'admin_post_wpcpm_app_approve', 'admin_post_wpcpm_app_info', 'admin_post_wpcpm_app_reject',
-	'admin_post_wpcpm_app_spam', 'admin_post_wpcpm_app_reopen', 'admin_post_wpcpm_app_resend_link', 'admin_post_wpcpm_app_purge',
+	'admin_post_wpcpm_app_spam', 'admin_post_wpcpm_app_reopen', 'admin_post_wpcpm_app_resend_link', 'admin_post_wpcpm_app_language', 'admin_post_wpcpm_app_purge',
 	'wpcpm_purge_applications',
 	// Last, the screen's own load hook, hooked once the menu exists, as every audience's
 	// accounts screen hooks it (`boot_screen()`); its rows-per-page save is a filter beside it.
@@ -7183,6 +7222,7 @@ $handler_tabs = array(
 	'handle_spam'          => 'queue',
 	'handle_reopen'        => 'queue',
 	'handle_resend_link'   => 'queue',
+	'handle_language'      => 'queue',
 	'handle_purge'         => 'queue',
 );
 $left         = array_fill_keys( array( 'queue', 'sync', 'accounts', 'agreements' ), array() );
@@ -7246,6 +7286,7 @@ $decided  = array(
 	'handle_provision_one: ...self::provision_one($record_id)'          => array( 'accounts', body_of_method( $module_src, 'provision_one' ), "/(?:(?<![a-z_])array\(\s*|[?:]\s*)'([a-z][a-z0-9-]*)'(?=\s*[,:])/" ),
 	'handle_bulk_invite: self::queue_bulk($pending)'                    => array( 'accounts', body_of_method( $trait_src, 'queue_bulk' ), $returned ),
 	'handle_approve: self::approval_outcome($result->get_error_code())' => array( 'queue', body_of_method( $module_src, 'approval_outcome' ), $values ),
+	'handle_language: $said[$outcome]'                                  => array( 'queue', body_of_method( $module_src, 'handle_language' ), $values ),
 	'handle_list_form: $status'                                         => array( 'accounts', body_of_method( $module_src, 'provision_ticked' ), $pairs ),
 	'invite_selected: $status'                                          => array( 'accounts', body_of_method( $table_src, 'queue_ticked' ), $pairs ),
 	'handle_invite: WPCPM_Mail::invite_outcome($result)'                => array( 'accounts', body_of_method( $mail_src, 'invite_outcome' ), $returned ),

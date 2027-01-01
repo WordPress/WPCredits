@@ -44,6 +44,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   for the unconfirmed address; the same sender and signed link, counted against the day's limit on
  *   acknowledgements, recorded in the history, under the application's lock.
  *
+ * Beside them, and no decision: **Add to the list**, at a language the applicant typed that the forms do not offer. One
+ * press puts it on the list of every form, whatever state the application is in, which stays as it is
+ * (`WPCPM_Spoken_Languages`).
+ *
  * While the students' and mentors' record is frozen for the move, The course is completed and Write
  * the Airtable row again make nothing (`mapp-frozen`): the note typed with the first is kept for its
  * box until the freeze has ended (`keep_frozen()`, `kept_note()`). Once the site keeps the record,
@@ -63,7 +67,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class WPCPM_Mentor_Application_Queue {
 
-	/** The ten decisions, one action apiece, so a nonce from one form cannot press another. */
+	/** The decisions, one action apiece, so a nonce from one form cannot press another. */
 	const ACTION_SELECT      = 'wpcpm_mapp_select';
 	const ACTION_INFO        = 'wpcpm_mapp_info';
 	const ACTION_SECOND      = 'wpcpm_mapp_second';
@@ -75,6 +79,7 @@ final class WPCPM_Mentor_Application_Queue {
 	const ACTION_AIRTABLE    = 'wpcpm_mapp_airtable';
 	const ACTION_ACKNOWLEDGE = 'wpcpm_mapp_acknowledge';
 	const ACTION_RESEND      = 'wpcpm_mapp_resend';
+	const ACTION_LANGUAGE    = 'wpcpm_mapp_language';
 
 	/** The field naming the application a decision is posted for. */
 	const FIELD_APPLICATION = 'wpcpm_mapp_app';
@@ -160,6 +165,7 @@ final class WPCPM_Mentor_Application_Queue {
 			self::ACTION_AIRTABLE    => 'handle_airtable',
 			self::ACTION_ACKNOWLEDGE => 'handle_acknowledge',
 			self::ACTION_RESEND      => 'handle_resend',
+			self::ACTION_LANGUAGE    => 'handle_language',
 		);
 	}
 
@@ -604,6 +610,7 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED,
 			WPCPM_Mentor_Application::EVENT_REMINDED,
 			WPCPM_Mentor_Application::EVENT_REMINDED_CLOSING,
+			WPCPM_Mentor_Application::EVENT_LANGUAGE,
 		);
 		$last    = null;
 
@@ -980,6 +987,22 @@ final class WPCPM_Mentor_Application_Queue {
 				return 'mapp-link-sent';
 			}
 		);
+	}
+
+	/**
+	 * Add a language the applicant typed to the list of every form, from any state. The application and its state stay as
+	 * they are, and its history says who added which.
+	 */
+	public static function handle_language() {
+		$post                   = self::begin( self::ACTION_LANGUAGE, WPCPM_Mentor_Application::states() );
+		$fields                 = WPCPM_Mentor_Application::fields_of( $post );
+		list( $outcome, $name ) = WPCPM_Spoken_Languages::add_from( isset( $fields['languages'] ) ? $fields['languages'] : array() );
+
+		if ( 'added' === $outcome ) {
+			WPCPM_Mentor_Application::add_event( (int) $post->ID, WPCPM_Mentor_Application::EVENT_LANGUAGE, get_current_user_id(), $name );
+		}
+
+		self::leave( 'mapp-lang-' . $outcome );
 	}
 
 	/**
@@ -1380,6 +1403,11 @@ final class WPCPM_Mentor_Application_Queue {
 			/* translators: %s: the longest note allowed, in characters. */
 			'mapp-note-long'      => array( 'error', sprintf( __( 'Nothing was done. The note is longer than %s characters: shorten it and press again.', 'wpcredits-program-manager' ), number_format_i18n( self::MAX_NOTE ) ) ),
 			'mapp-note-loss'      => array( 'error', WPCPM_Typed_Text::loss_message( __( 'Note', 'wpcredits-program-manager' ), 'save' ) ),
+			'mapp-lang-added'     => array( 'success', WPCPM_Spoken_Languages::said( 'added' ) ),
+			'mapp-lang-listed'    => array( 'warning', WPCPM_Spoken_Languages::said( 'listed' ) ),
+			'mapp-lang-refused'   => array( 'error', WPCPM_Spoken_Languages::said( 'refused' ) ),
+			'mapp-lang-failed'    => array( 'error', WPCPM_Spoken_Languages::said( 'failed' ) ),
+			'mapp-lang-unknown'   => array( 'error', WPCPM_Spoken_Languages::said( 'unknown' ) ),
 		);
 	}
 
@@ -1634,7 +1662,7 @@ final class WPCPM_Mentor_Application_Queue {
 			self::render_activation( $post );
 		}
 
-		self::render_answers( $post );
+		self::render_answers( $post, $view );
 		self::render_history( $post );
 		self::render_decisions( $post, $state, $view );
 
@@ -2173,10 +2201,12 @@ final class WPCPM_Mentor_Application_Queue {
 	 * Every answer, in the order the form asked, each printed escaped: a stranger's words on an
 	 * Administrator's screen. The profile is a link, with the username beside it.
 	 *
-	 * @param WP_Post $post The row.
+	 * @param WP_Post  $post   The row.
+	 * @param callable $hidden Prints what the press on a language the list lacks sends (`WPCPM_Spoken_Languages::marked()`):
+	 *                         `ACTION_LANGUAGE`, its nonce, the row and the way back to where the answers stand.
 	 * @return array[] Each the question's label and the answer as escaped markup, null for none.
 	 */
-	public static function answers( WP_Post $post ) {
+	public static function answers( WP_Post $post, callable $hidden ) {
 		$fields = WPCPM_Mentor_Application::fields_of( $post );
 		$out    = array();
 
@@ -2218,6 +2248,8 @@ final class WPCPM_Mentor_Application_Queue {
 					);
 			} elseif ( 'statement' === $spec['type'] ) {
 				$cell = esc_html( true === $answer ? __( 'Agreed', 'wpcredits-program-manager' ) : __( 'Not agreed', 'wpcredits-program-manager' ) );
+			} elseif ( 'languages' === $key && is_array( $answer ) && array() !== $answer ) {
+				$cell = WPCPM_Spoken_Languages::marked( $answer, $hidden );
 			} else {
 				$text = is_array( $answer ) ? implode( ', ', array_map( 'strval', $answer ) ) : (string) $answer;
 				$cell = '' !== trim( $text ) ? nl2br( esc_html( $text ) ) : null;
@@ -2233,11 +2265,16 @@ final class WPCPM_Mentor_Application_Queue {
 	 * Print every answer.
 	 *
 	 * @param WP_Post $post The row.
+	 * @param string  $view The view it is drawn in, which a press comes back to.
 	 */
-	private static function render_answers( WP_Post $post ) {
+	private static function render_answers( WP_Post $post, $view ) {
+		$hidden = static function () use ( $post, $view ) {
+			self::hidden( $post, $view, self::ACTION_LANGUAGE );
+		};
+
 		echo '<table class="widefat striped wpcpm-list wpcpm-app-answers"><tbody>';
 
-		foreach ( self::answers( $post ) as $answer ) {
+		foreach ( self::answers( $post, $hidden ) as $answer ) {
 			$cell = null !== $answer[1] ? $answer[1] : '<span class="wpcpm-inst-muted">' . esc_html__( 'no answer', 'wpcredits-program-manager' ) . '</span>';
 
 			printf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html( $answer[0] ), $cell ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each cell is built escaped in answers().
@@ -2376,6 +2413,7 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_REMINDED_CLOSING => __( 'sent the email that the application closes soon', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_LAPSED         => __( 'closed', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ACTIVATED      => __( 'made a mentor', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_LANGUAGE       => __( 'added a language to the forms', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_INVITE_UNQUEUED => __( 'the invitation could not be queued', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ALREADY_MENTOR => __( 'filed as already a mentor', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN => $site ? __( 'wrote the mentor\'s record', 'wpcredits-program-manager' ) : __( 'wrote the Airtable row', 'wpcredits-program-manager' ),
@@ -2545,6 +2583,27 @@ final class WPCPM_Mentor_Application_Queue {
 	}
 
 	/**
+	 * Print what a press's form sends: the nonce keyed to the press and the row, the state the row was drawn in where the
+	 * press asks for it, the press, the row and the view to come back to.
+	 *
+	 * @param WP_Post $post   The row.
+	 * @param string  $view   The view.
+	 * @param string  $action The press.
+	 * @param string  $drawn  The state the row was drawn in, or ''.
+	 */
+	private static function hidden( WP_Post $post, $view, $action, $drawn = '' ) {
+		wp_nonce_field( $action . '_' . (int) $post->ID );
+
+		if ( '' !== $drawn ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_DRAWN ), esc_attr( $drawn ) );
+		}
+
+		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( $action ) );
+		printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_APPLICATION ), (int) $post->ID );
+		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::VIEW_ARG ), esc_attr( $view ) );
+	}
+
+	/**
 	 * One decision's form: the nonce keyed to the decision and the row, the view to come back to, a
 	 * note box where the decision takes one, and the button, which asks first where `confirm` says.
 	 *
@@ -2578,15 +2637,7 @@ final class WPCPM_Mentor_Application_Queue {
 			esc_attr__( 'Working', 'wpcredits-program-manager' ),
 			'' !== $args['confirm'] ? ' data-wpcpm-confirm="' . esc_attr( $args['confirm'] ) . '"' : ''
 		);
-		wp_nonce_field( $args['action'] . '_' . (int) $post->ID );
-
-		if ( '' !== $args['drawn'] ) {
-			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_DRAWN ), esc_attr( $args['drawn'] ) );
-		}
-
-		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( $args['action'] ) );
-		printf( '<input type="hidden" name="%1$s" value="%2$d" />', esc_attr( self::FIELD_APPLICATION ), (int) $post->ID );
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::VIEW_ARG ), esc_attr( $view ) );
+		self::hidden( $post, $view, $args['action'], $args['drawn'] );
 
 		if ( '' !== $args['note'] ) {
 			printf(

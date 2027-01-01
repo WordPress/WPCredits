@@ -234,6 +234,78 @@ $GLOBALS['mail'] = array();
 press( $one, 'Select and send the email' );
 ck( 'one a colleague decided meanwhile is not decided twice, and the message says who did', array( $GLOBALS['mail'], App::state_of( App::application( $ids['Ana'] ) ), has( told_in( page( array( ONE => (string) $ids['Ana'] ) ) )[0] ?? '', 'Example Olaf already decided this application: declined' ) ), array( array(), 'declined', true ) );
 
+echo "\n=== A language the list lacks ===\n";
+
+$named = static function ( $state = 'new', array $languages = array( 'English', 'Icelandic' ) ) {
+	here();
+	return applied( 'Ana', $state, '2026-12-20', '2026-12-22', array( 'fields' => array( 'languages' => $languages ) ) );
+};
+$cell  = static function ( $html ) { return array_values( array_filter( facts_in( $html, 'Answers' ), static function ( $words ) { return 0 === strpos( $words, 'English' ); } ) )[0] ?? ''; };
+$id    = $named();
+$one   = page( array( ONE => (string) $id ) );
+$press = (string) strstr( (string) strstr( $one, 'wpcpm-ui-unlisted' ), '</form>', true );
+ck( 'the languages name it, marked, with the press that puts it on the list', $cell( $one ), 'English, Icelandic Not on the list Add to the list Icelandic' );
+ck( 'in the look of every mark and of a small press', array( has( $press, '<span class="wpcpm-status wpcpm-status--amber">Not on the list</span>' ), has( $press, '<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">Add to the list<span class="screen-reader-text"> Icelandic</span></button>' ), has( $press, ' data-wpcpm-once' ), has( $press, 'data-wpcpm-confirm' ) ), array( true, true, true, false ) );
+ck( 'with its own nonce, keyed to the application', has( $press, 'value="' . wp_create_nonce( 'wpcpm_mapp_language_' . $id ) . '"' ), true );
+$at    = array( SHOW => 'all', FIND => 'Ana' );
+$was   = array( App::fields_of( App::application( $id ) ), App::state_of( App::application( $id ) ) );
+$went  = press( page( $at + array( ONE => (string) $id ) ), 'Add to the list' );
+$back  = page( way( $went ) );
+ck( 'one press, and every form has it; the application is as it was, and nobody is emailed', array( WPCPM_Spoken_Languages::added(), in_array( 'Icelandic', WPCPM_Mentor_Application_Form::languages(), true ), array( App::fields_of( App::application( $id ) ), App::state_of( App::application( $id ) ) ) === $was, $GLOBALS['mail'] ), array( array( 'Icelandic' ), true, true, array() ) );
+ck( 'it comes back to the page it was pressed on, which says so, and marks nothing any more', array( way( $went ), told_in( $back ), $cell( $back ) ), array( $at + array( ONE => (string) $id ), array( 'success: Example Ana (' . App::reference( $id ) . '): The language is added to the list. The forms for mentors and institutions offer it from now on. To take it off again, open Public forms in Settings.' ), 'English, Icelandic' ) );
+$last = array_slice( App::events( $id ), -1 )[0];
+ck( 'the history says who added which, and when', array( $last['event'], $last['actor'], $last['note'], has( plain( $back ), 'History Added a language to the forms' ), has( plain( $back ), 'Example Ida Icelandic' ) ), array( App::EVENT_LANGUAGE, 9, 'Icelandic', true, true ) );
+press( $one, 'Add to the list' );
+ck( 'the press of a page that is no longer true adds nothing, writes no history, and says so', array( count( App::events( $id ) ), WPCPM_Spoken_Languages::added(), told_in( page( array( ONE => (string) $id ) ) ) ), array( 3, array( 'Icelandic' ), array( 'warning: Example Ana (' . App::reference( $id ) . '): That language is on the list already, so nothing was changed.' ) ) );
+$id  = $named();
+$one = page( array( ONE => (string) $id ) );
+press( $one, 'Add to the list', array( WPCPM_Spoken_Languages::FIELD => 'Faroese' ) );
+ck( 'a name that is not on the application is not added', array( WPCPM_Spoken_Languages::added(), count( App::events( $id ) ), told_in( page( array( ONE => (string) $id ) ) ) ), array( array(), 2, array( 'error: Example Ana (' . App::reference( $id ) . '): That language is not on this application, so nothing was added.' ) ) );
+$GLOBALS['manage'] = array( 11 );
+ck( 'only who manages the program can press it', array( press( $one, 'Add to the list' ), WPCPM_Spoken_Languages::added() ), array( 'wp_die: You do not have permission to manage the program.', array() ) );
+$states = array();
+foreach ( array( 'new', 'held', 'info', 'second', 'selected', 'active', 'lapsed', 'declined', 'spam' ) as $state ) {
+	$id = $named( $state );
+	press( page( array( ONE => (string) $id ) ), 'Add to the list' );
+	$states[ $state ] = array( App::state_of( App::application( $id ) ), WPCPM_Spoken_Languages::added() );
+}
+ck( 'whatever state the application is in, which stays as it is', $states, array_combine( array_keys( $states ), array_map( static function ( $state ) { return array( $state, array( 'Icelandic' ) ); }, array_keys( $states ) ) ) );
+ck( 'the day a closed one was decided, and is deleted from, does not move', array_map( static function ( $state ) use ( $named ) {
+	$id   = $named( $state );
+	$was  = array( App::decided_at( App::application( $id ) ), App::last_at( $id ) );
+	press( page( array( ONE => (string) $id ) ), 'Add to the list' );
+	return array( App::decided_at( App::application( $id ) ), App::last_at( $id ) ) === $was;
+}, array( 'declined', 'lapsed', 'spam', 'active' ) ), array( true, true, true, true ) );
+// An active one is deleted by its last event, and the fixture writes the first ones now: all of them go back to their day.
+$id = $named( 'active' );
+foreach ( $GLOBALS['pmeta'][ $id ][ App::META_EVENT ] as &$row ) { $row['at'] = min( $row['at'], strtotime( '2026-12-22 10:00:00 UTC' ) ); }
+unset( $row );
+press( page( array( ONE => (string) $id ) ), 'Add to the list' );
+ck( 'nor does the last thing that happened to an active one, which its deletion is counted from; the press is in its history', array( App::last_at( $id ), array_slice( App::events( $id ), -1 )[0]['event'], array_slice( App::events( $id ), -1 )[0]['at'] > strtotime( '2026-12-22 10:00:00 UTC' ) ), array( strtotime( '2026-12-22 10:00:00 UTC' ), App::EVENT_LANGUAGE, true ) );
+$id  = $named( 'declined' );
+$one = page( array( ONE => (string) $id ) );
+press( $one, 'Add to the list' );
+press( str_replace( 'value="declined"', 'value="new"', $one ), 'Select and send the email' );
+ck( 'and it is never taken for the decision', has( told_in( page( array( ONE => (string) $id ) ) )[0] ?? '', 'already decided this application: declined' ), true );
+// Typed all in capitals or all in small letters, it is written on the forms as the other names are.
+$shouted = array();
+foreach ( array( 'ICELANDIC', 'icelandic' ) as $typed ) {
+	$id   = $named( 'new', array( 'English', $typed ) );
+	$was  = $cell( page( array( ONE => (string) $id ) ) );
+	press( page( array( ONE => (string) $id ) ), 'Add to the list' );
+	$shouted[ $typed ] = array( $was, WPCPM_Spoken_Languages::added(), App::fields_of( App::application( $id ) )['languages'], $cell( page( array( ONE => (string) $id ) ) ), array_slice( App::events( $id ), -1 )[0]['note'] );
+}
+ck( 'a name typed in one case: the forms have it with a capital, the application as it was typed and no longer marked, and the history names what the forms got', $shouted, array(
+	'ICELANDIC' => array( 'English, ICELANDIC Not on the list Add to the list ICELANDIC', array( 'Icelandic' ), array( 'English', 'ICELANDIC' ), 'English, ICELANDIC', 'Icelandic' ),
+	'icelandic' => array( 'English, icelandic Not on the list Add to the list icelandic', array( 'Icelandic' ), array( 'English', 'icelandic' ), 'English, icelandic', 'Icelandic' ),
+) );
+$id = $named( 'new', array( 'English', 'Icelandic', 'Faroese' ) );
+ck( 'two of them, which a language taken off the list again can leave: each on a line of its own', $cell( page( array( ONE => (string) $id ) ) ), 'English Icelandic Not on the list Add to the list Icelandic Faroese Not on the list Add to the list Faroese' );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor application: two languages the list lacks, each on its line', page( array( ONE => (string) $id ) ), 'administrator/mentor-applications' );
+	wpcpm_layout_keep( 'Mentor application: a language the list lacks, as long as one can be', page( array( ONE => (string) $named( 'new', array( 'English', 'Modern Standard Arabic', 'Exampleish-Northern (Exampleish-Coastal)' ) ) ) ), 'administrator/mentor-applications' );
+}
+
 echo "\n=== The card on Overview ===\n";
 
 $ids  = several();

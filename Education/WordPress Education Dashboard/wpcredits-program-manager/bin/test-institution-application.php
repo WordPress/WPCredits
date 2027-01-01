@@ -180,7 +180,7 @@ function apply_filters( $hook, $value ) {
 	}
 	return $value;
 }
-function wp_check_comment_disallowed_list( $author, $email, $url, $comment, $ip, $agent ) { return (bool) $GLOBALS['disallowed']; }
+function wp_check_comment_disallowed_list( $author, $email, $url, $comment, $ip, $agent ) { return is_string( $GLOBALS['disallowed'] ) ? false !== strpos( $comment, $GLOBALS['disallowed'] ) : (bool) $GLOBALS['disallowed']; }
 function wp_style_is( $h, $l = 'enqueued' ) { return false; }
 function wp_script_is( $h, $l = 'enqueued' ) { return false; }
 function wp_register_style( $h, $s, $d = array(), $v = false ) {}
@@ -924,6 +924,7 @@ ck( 'the languages: how the program works, required, the mentor form\'s list dra
 	'type'     => 'choices',
 	'required' => true,
 	'choices'  => $languages,
+	'another'  => true,
 	'columns'  => true,
 	'help'     => 'Tick every language your students study in.',
 	'site'     => true,
@@ -1075,7 +1076,7 @@ ck( 'and cut to its 120 characters', mb_strlen( (string) WPCPM_Institution_Appli
 ck( 'and so are a signer\'s name and title', array( mb_strlen( (string) WPCPM_Institution_Application::clean( 'signer_name', str_repeat( 'a', 300 ) )['value'] ), mb_strlen( (string) WPCPM_Institution_Application::clean( 'signer_title', str_repeat( 'a', 300 ) )['value'] ) ), array( 120, 120 ) );
 
 $clean = WPCPM_Institution_Application::clean( 'student_languages', array( 'Spanish', 'Klingon', 'English', 'Spanish', array( 'Polish' ) ) );
-ck( 'a language not on the list is dropped, and the rest kept once each, as ticked', array( $clean['ok'], $clean['value'] ), array( true, array( 'Spanish', 'English' ) ) );
+ck( 'a language not on the list is dropped, and the rest kept once each, in the list\'s order', array( $clean['ok'], $clean['value'] ), array( true, array( 'English', 'Spanish' ) ) );
 ck( 'and a list with nothing on it the form offers is left empty, for requiredness to refuse', WPCPM_Institution_Application::clean( 'student_languages', array( 'Klingon' ) )['value'], array() );
 ck( 'every language the mentor form offers is one the institution form takes', WPCPM_Institution_Application::clean( 'student_languages', $languages )['value'], $languages );
 
@@ -1258,10 +1259,11 @@ ck( 'the page is a text box that takes an address, as Website is, of 200 charact
 // The languages, drawn as the mentor form draws its own: a group of boxes the heading names and
 // the hint describes, in columns, every box posting under the question's name as a list, in a closed
 // fold whose line says what is ticked. The fold is the browser's own, so it opens with no script.
-preg_match( '#<div class="wpcpm-field wpcpm-field--choices wpcpm-field--columns" id="' . $speaks_id . '"><span class="wpcpm-field__label" id="' . $speaks_id . '-label">In which languages do your students study\? <span class="wpcpm-field__required">Required</span></span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line" aria-labelledby="' . $speaks_id . '-label ' . $speaks_id . '-ticks"><span class="wpcpm-ui-ticks__words" id="' . $speaks_id . '-ticks" data-wpcpm-ticks-words>Choose at least one</span>.*?</summary><div class="wpcpm-ui-ticks__boxes"><span class="wpcpm-field__choices" role="group" aria-labelledby="' . $speaks_id . '-label" aria-describedby="' . $speaks_id . '-help">(.*?)</span></div></details><span class="wpcpm-field__hint" id="' . $speaks_id . '-help">Tick every language your students study in\.</span></div>#', $form, $speaks );
+preg_match( '#<div class="wpcpm-field wpcpm-field--choices wpcpm-field--columns" id="' . $speaks_id . '"><span class="wpcpm-field__label" id="' . $speaks_id . '-label">In which languages do your students study\? <span class="wpcpm-field__required">Required</span></span><details class="wpcpm-ui-ticks" data-wpcpm-ticks="Choose at least one"><summary class="wpcpm-ui-ticks__line" aria-labelledby="' . $speaks_id . '-label ' . $speaks_id . '-ticks"><span class="wpcpm-ui-ticks__words" id="' . $speaks_id . '-ticks" data-wpcpm-ticks-words>Choose at least one</span>.*?</summary><div class="wpcpm-ui-ticks__boxes"><span class="wpcpm-field__choices" role="group" aria-labelledby="' . $speaks_id . '-label" aria-describedby="' . $speaks_id . '-help">(.*?)</span><p class="wpcpm-field wpcpm-field--another"[^>]*>.*?</p></div></details><span class="wpcpm-field__hint" id="' . $speaks_id . '-help">Tick every language your students study in\.</span></div>#', $form, $speaks );
 preg_match_all( '#<label class="wpcpm-field__check"><input type="checkbox" name="wpcpm_application\[' . WPCPM_Institution_Application::form_key( 'student_languages' ) . '\]\[\]" value="([^"]*)" /> <span>([^<]*)</span></label>#', $speaks[1] ?? '', $boxes );
 ck( 'the languages are a group of boxes in columns, in a closed fold, under a heading with the mark, the hint describing them', isset( $speaks[1] ), true );
 ck( 'one box for each language the mentor form offers, in its order, each named as it is valued', array( $boxes[1], $boxes[2] ), array( $languages, $languages ) );
+ck( 'after them the box Another language, and under the boxes its field, drawn as the mentor form draws them', false !== strpos( $form, '<label class="wpcpm-field__check"><input type="checkbox" name="wpcpm_application[' . WPCPM_Institution_Application::form_key( 'student_languages' ) . '][another]" value="1" data-wpcpm-another /> <span>Another language</span></label></span><p class="wpcpm-field wpcpm-field--another" data-wpcpm-another-name><label for="' . $speaks_id . '-name">Which language?</label><input type="text" id="' . $speaks_id . '-name" name="wpcpm_application[' . WPCPM_Institution_Application::form_key( 'student_languages' ) . '][name]" value="" maxlength="40" /></p></div></details>' ), true );
 ck( 'and no box carries the attribute, none of them being the whole answer', preg_match( '#name="wpcpm_application\[' . WPCPM_Institution_Application::form_key( 'student_languages' ) . '\]\[\]"[^>]*required="required"#', $form ), 0 );
 ck( 'the internship boxes are not drawn in columns', false !== strpos( $form, '<div class="wpcpm-field wpcpm-field--choices"><span class="wpcpm-field__label" id="wpcpm-application-' . WPCPM_Institution_Application::form_key( 'How do your internships or practices typically work?' ) . '-label">' ), true );
 
@@ -1502,7 +1504,7 @@ $site = get_post_meta( $row->ID, SITE_META, true );
 
 ck( 'the five answers kept on the site are stored under their own key, cleaned, in form order', $site, array(
 	'contact_role'      => 'Internship coordinator',
-	'student_languages' => array( 'Spanish', 'English' ),
+	'student_languages' => array( 'English', 'Spanish' ),
 	'signer_name'       => 'Signer Example',
 	'signer_title'      => 'Dean of the Faculty of Engineering',
 	'credits_page'      => 'https://example.edu/credits',
@@ -2063,7 +2065,7 @@ $row = only_row();
 ck( 'no signer, no title and no page is an application all the same', $row instanceof WP_Post, true );
 ck( 'with the three kept empty on the site, and the role and the languages as given', $row ? get_post_meta( $row->ID, SITE_META, true ) : null, array(
 	'contact_role'      => 'Internship coordinator',
-	'student_languages' => array( 'Spanish', 'English' ),
+	'student_languages' => array( 'English', 'Spanish' ),
 	'signer_name'       => '',
 	'signer_title'      => '',
 	'credits_page'      => '',
@@ -2095,6 +2097,37 @@ reset_world();
 submit( answers( array( $speaks_key => array( 'Klingon', 'Polish' ) ) ) );
 
 ck( 'and one known language beside an unknown one is stored alone', only_row() ? get_post_meta( only_row()->ID, SITE_META, true )[ $speaks_key ] ?? null : null, array( 'Polish' ) );
+
+// A language the list lacks, named by the applicant.
+reset_world();
+submit( answers( array( $speaks_key => array( 'Spanish', 'English', 'another' => '1', 'name' => 'Icelandic' ) ) ) );
+ck( 'a language that is not on the list is kept, after the ticked ones', only_row() ? get_post_meta( only_row()->ID, SITE_META, true )[ $speaks_key ] : null, array( 'English', 'Spanish', 'Icelandic' ) );
+reset_world();
+submit( answers( array( $speaks_key => array( 'name' => 'Icelandic' ) ) ) );
+ck( 'its name counts with the box not ticked, and is an answer by itself', only_row() ? get_post_meta( only_row()->ID, SITE_META, true )[ $speaks_key ] : null, array( 'Icelandic' ) );
+
+reset_world();
+$unnamed = submit( answers( array( $speaks_key => array( 'Spanish', 'another' => '1', 'name' => '' ) ) ) );
+ck( 'the box ticked with no name is refused, and nothing is stored', array( $unnamed['outcome'], $unnamed['stash']['problems'] ?? null, count( stored() ) ), array( 'again', array( $speaks_key => 'language_missing' ), 0 ) );
+follow( $unnamed['url'] );
+$again = WPCPM_Institution_Application::render();
+ck( 'and the form handed back says so at the field, in the open fold, with the ticks kept and the summary leading to it', array(
+	false !== strpos( $again, 'value="" maxlength="40" aria-invalid="true" aria-describedby="' . $speaks_id . '-name-problem" /><span class="wpcpm-field__problem" id="' . $speaks_id . '-name-problem">Name the language, or untick Another language.</span></p>' ),
+	false !== strpos( $again, '<div class="wpcpm-field wpcpm-field--choices wpcpm-field--columns" id="' . $speaks_id . '">' ),
+	1 === preg_match( '#data-wpcpm-ticks="Choose at least one" open><summary [^>]*><span [^>]*>Spanish, Another language</span>#', $again ),
+	false !== strpos( $again, '[another]" value="1" data-wpcpm-another checked="checked" />' ),
+	false !== strpos( $again, '<a href="#' . $speaks_id . '-name">In which languages do your students study?</a>' ),
+	false !== strpos( $again, 'id="' . $speaks_id . '-problem"' ),
+), array( true, true, true, true, true, false ) );
+reset_world();
+$odd = submit( answers( array( $speaks_key => array( 'Spanish', 'another' => '1', 'name' => 'English & "more"' ) ) ) );
+follow( $odd['url'] );
+$again = WPCPM_Institution_Application::render();
+ck( 'what is no name of a language is refused too, and is back in its field as it was typed', array( $odd['stash']['problems'] ?? null, false !== strpos( $again, '[name]" value="English &amp; &quot;more&quot;" maxlength="40" aria-invalid="true"' ) ), array( array( $speaks_key => 'language_letters' ), true ) );
+reset_world();
+$GLOBALS['disallowed'] = 'Icelandic';
+submit( answers( array( $speaks_key => array( 'Spanish', 'another' => '1', 'name' => 'Icelandic' ) ) ) );
+ck( 'the site\'s disallowed list is asked about a typed name, as about every typed answer', get_post_meta( only_row()->ID, WPCPM_Institution_Application::META_SIGNALS, true ), array( 'disallowed' ) );
 
 reset_world();
 $script  = submit( answers( array( 'credits_page' => 'javascript:alert(1)' ) ) );

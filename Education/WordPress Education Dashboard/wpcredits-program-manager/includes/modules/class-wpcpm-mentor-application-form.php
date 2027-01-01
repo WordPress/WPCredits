@@ -19,6 +19,7 @@ if ( ! class_exists( 'WPCPM_Icons', false ) ) {
 	require_once dirname( __DIR__ ) . '/class-wpcpm-icons.php';
 }
 require_once dirname( __DIR__ ) . '/class-wpcpm-ui.php';
+require_once dirname( __DIR__ ) . '/class-wpcpm-spoken-languages.php';
 
 /**
  * The form at /become-a-mentor/, and everything that guards it (design of 16 October 2026, section 4).
@@ -320,55 +321,12 @@ final class WPCPM_Mentor_Application_Form {
 	 */
 
 	/**
-	 * The languages a mentor can mentor in: a fixed list, since the site holds none of its own. The
-	 * names the program's Airtable Languages table held on 16 October 2026, each once, and Greek since
-	 * 1.123.117 (its row is in that table), so the Airtable write finds its link by name. A name added
-	 * here needs its row there too: the mentor's row leaves out a name the table does not hold.
+	 * The languages a mentor can mentor in: the forms' one list (`WPCPM_Spoken_Languages`), A to Z, each once.
 	 *
 	 * @return string[]
 	 */
 	public static function languages() {
-		return array(
-			'Bengali',
-			'Catalan',
-			'Croatian',
-			'Egyptian Arabic',
-			'English',
-			'Finnish',
-			'French',
-			'German',
-			'Greek',
-			'Gujarati',
-			'Hausa',
-			'Hindi',
-			'Indonesian',
-			'Iranian Persian',
-			'Italian',
-			'Japanese',
-			'Javanese',
-			'Korean',
-			'Levantine Arabic',
-			'Mandarin Chinese',
-			'Marathi',
-			'Modern Standard Arabic',
-			'Nepali',
-			'Nigerian Pidgin',
-			'Polish',
-			'Portuguese',
-			'Russian',
-			'Spanish',
-			'Swahili',
-			'Tagalog (Filipino)',
-			'Tamil',
-			'Telugu',
-			'Thai',
-			'Turkish',
-			'Urdu',
-			'Vietnamese',
-			'Western Punjabi',
-			'Wu Chinese (Shanghainese)',
-			'Yue Chinese (Cantonese)',
-		);
+		return WPCPM_Spoken_Languages::names();
 	}
 
 	/**
@@ -582,8 +540,12 @@ final class WPCPM_Mentor_Application_Form {
 			return self::accept( WPCPM_Form_Guard::consented( $raw ) );
 		}
 
-		if ( in_array( $type, array( 'languages', 'teams' ), true ) ) {
-			return self::accept( self::picked( $raw, 'languages' === $type ? self::languages() : self::teams() ) );
+		if ( 'languages' === $type ) {
+			return WPCPM_Spoken_Languages::clean( $raw );
+		}
+
+		if ( 'teams' === $type ) {
+			return self::accept( self::picked( $raw, self::teams() ) );
 		}
 
 		if ( 'profile' === $type ) {
@@ -804,6 +766,11 @@ final class WPCPM_Mentor_Application_Form {
 			if ( empty( $clean['ok'] ) ) {
 				$problems[ $key ] = $clean['problem'];
 
+				// The languages ticked come back beside the name that was refused.
+				if ( 'languages' === $spec['type'] ) {
+					$typed[ $key ] = WPCPM_Spoken_Languages::kept( $raw );
+				}
+
 				// An array only a crafted post sends, and text that is not valid UTF-8, are no typing
 				// worth handing back.
 				if ( self::hands_back_typing( $spec ) && is_scalar( $raw ) && mb_check_encoding( (string) $raw, 'UTF-8' ) ) {
@@ -867,6 +834,10 @@ final class WPCPM_Mentor_Application_Form {
 		$typed = array();
 
 		foreach ( self::fields() as $key => $spec ) {
+			if ( 'languages' === $spec['type'] && isset( $posted[ $key ] ) ) {
+				$typed[ $key ] = WPCPM_Spoken_Languages::kept( $posted[ $key ] );
+			}
+
 			if ( self::hands_back_typing( $spec ) && isset( $posted[ $key ] ) && is_string( $posted[ $key ] ) && '' !== $posted[ $key ] && mb_check_encoding( $posted[ $key ], 'UTF-8' ) ) {
 				$typed[ $key ] = $posted[ $key ];
 			}
@@ -1061,8 +1032,8 @@ final class WPCPM_Mentor_Application_Form {
 	}
 
 	/**
-	 * The answers a redrawn form shows: the cleaned ones, and, for a free text or a profile that was
-	 * refused and so has none, what was typed, which the draw escapes as it escapes every value.
+	 * The answers a redrawn form shows: the cleaned ones, and, for a free text, a profile or the
+	 * languages that were refused and so have none, what was typed, which the draw escapes as it escapes every value.
 	 *
 	 * @param array $stash What the handler left behind.
 	 * @return array Answers keyed by question key.
@@ -1073,7 +1044,11 @@ final class WPCPM_Mentor_Application_Form {
 
 		if ( isset( $stash['typed'] ) && is_array( $stash['typed'] ) ) {
 			foreach ( $stash['typed'] as $key => $typed ) {
-				if ( isset( $fields[ $key ] ) && self::hands_back_typing( $fields[ $key ] ) && ! isset( $values[ $key ] ) && is_string( $typed ) ) {
+				if ( ! isset( $fields[ $key ] ) || isset( $values[ $key ] ) ) {
+					continue;
+				}
+
+				if ( 'languages' === $fields[ $key ]['type'] ? is_array( $typed ) : self::hands_back_typing( $fields[ $key ] ) && is_string( $typed ) ) {
 					$values[ $key ] = $typed;
 				}
 			}
@@ -1297,13 +1272,15 @@ final class WPCPM_Mentor_Application_Form {
 		$sentences = array();
 
 		foreach ( self::fields() as $key => $spec ) {
+			$problem        = isset( $problems[ $key ] ) ? (string) $problems[ $key ] : '';
 			$fields[ $key ] = array(
-				'id'    => self::field_id( $key ),
+				// A name that was refused is put right in the field it was typed in.
+				'id'    => self::field_id( $key ) . ( '' !== WPCPM_Spoken_Languages::problem_text( $problem ) ? '-name' : '' ),
 				'label' => (string) $spec['label'],
 			);
 
-			if ( isset( $problems[ $key ] ) ) {
-				$sentences[ $key ] = self::problem_text( (string) $problems[ $key ] );
+			if ( '' !== $problem ) {
+				$sentences[ $key ] = self::problem_text( $problem );
 			}
 		}
 
@@ -1336,6 +1313,10 @@ final class WPCPM_Mentor_Application_Form {
 		$mark     = ! empty( $spec['required'] ) ? esc_html__( 'Required', 'wpcredits-program-manager' ) : '';
 		$says     = array();
 		$multiple = in_array( $type, array( 'languages', 'teams', 'yesno' ), true );
+
+		// A language that was typed and refused is said at its own field, which the fold is drawn open on.
+		$unnamed = '' !== WPCPM_Spoken_Languages::problem_text( $problem ) ? $problem : '';
+		$problem = '' !== $unnamed ? '' : $problem;
 
 		if ( ! empty( $spec['help'] ) ) {
 			$says[] = $id . '-help';
@@ -1394,10 +1375,11 @@ final class WPCPM_Mentor_Application_Form {
 					'No'  => __( 'No', 'wpcredits-program-manager' ),
 				)
 				: array_combine( 'languages' === $type ? self::languages() : self::teams(), 'languages' === $type ? self::languages() : self::teams() );
-			$picked  = (array) $value;
+			$another = 'languages' === $type ? WPCPM_Spoken_Languages::drawn( $value ) : array();
+			$picked  = array_map( 'strval', array() !== $another ? $another['names'] : (array) $value );
 
 			if ( $fold ) {
-				echo $said . WPCPM_UI::ticks_open( array_intersect( $choices, array_map( 'strval', $picked ) ), '' !== $problem, $id, empty( $spec['required'] ) ? __( 'None ticked', 'wpcredits-program-manager' ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and by the shared part.
+				echo $said . WPCPM_UI::ticks_open( array() !== $another ? WPCPM_Spoken_Languages::words( $another ) : array_intersect( $choices, $picked ), '' !== $problem . $unnamed, $id, empty( $spec['required'] ) ? __( 'None ticked', 'wpcredits-program-manager' ) : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above and by the shared part.
 			}
 
 			// The group carries the question's id, so the summary's link to it lands on its boxes, but in the fold.
@@ -1409,12 +1391,16 @@ final class WPCPM_Mentor_Application_Form {
 					'yesno' === $type ? 'radio' : 'checkbox',
 					esc_attr( 'yesno' === $type ? $name : $name . '[]' ),
 					esc_attr( (string) $choice ),
-					checked( in_array( (string) $choice, array_map( 'strval', $picked ), true ), true, false ),
+					checked( in_array( (string) $choice, $picked, true ), true, false ),
 					esc_html( $label )
 				);
 			}
 
-			echo '</span>' . ( $fold ? WPCPM_UI::ticks_close() : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static closing markup.
+			if ( array() !== $another ) {
+				echo WPCPM_Spoken_Languages::box( $name, $another ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in box().
+			}
+
+			echo '</span>' . ( array() !== $another ? WPCPM_Spoken_Languages::field( $id, $name, $another, $unnamed ) : '' ) . ( $fold ? WPCPM_UI::ticks_close() : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in field(), and static closing markup.
 		} elseif ( $combo ) {
 			$schools = 'institution' === $type;
 			WPCPM_Dashboards::render_combo(
@@ -1528,6 +1514,12 @@ final class WPCPM_Mentor_Application_Form {
 	 * @return string
 	 */
 	private static function problem_text( $problem ) {
+		$language = WPCPM_Spoken_Languages::problem_text( $problem );
+
+		if ( '' !== $language ) {
+			return $language;
+		}
+
 		// The free text is refused for anything the cleaner would take out of it, a "<" that opens a
 		// tag and a "%" followed by two hexadecimal digits alike, and the plugin's one sentence for
 		// that names both and says how to type them (`WPCPM_Typed_Text::loss_message()`).
@@ -1763,8 +1755,9 @@ final class WPCPM_Mentor_Application_Form {
 	 * @return string[]
 	 */
 	private static function score( array $values ) {
+		// The prose is what was typed: the free text, and a language the list lacks.
 		$signals = array();
-		$prose   = isset( $values['anything'] ) ? (string) $values['anything'] : '';
+		$prose   = trim( implode( "\n", array_merge( array( isset( $values['anything'] ) ? (string) $values['anything'] : '' ), WPCPM_Spoken_Languages::unlisted( isset( $values['languages'] ) ? (array) $values['languages'] : array() ) ) ) );
 		$name    = isset( $values['name'] ) ? (string) $values['name'] : '';
 		$email   = isset( $values['email'] ) ? (string) $values['email'] : '';
 

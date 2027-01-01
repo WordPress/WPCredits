@@ -78,6 +78,7 @@ function wp_date( $format, $time = null, $zone = null ) {
 	$date = new DateTimeImmutable( '@' . ( null === $time ? time() : $time ) );
 	return $date->setTimezone( $zone ? $zone : wp_timezone() )->format( $format );
 }
+function date_i18n( $format, $time = null ) { return gmdate( $format, null === $time ? time() : $time ); }
 function get_option( $key, $default = false ) {
 	$options = array( 'date_format' => 'F j, Y', 'time_format' => 'H:i', 'start_of_week' => 1 );
 	return $options[ $key ] ?? $default;
@@ -173,7 +174,9 @@ class WPCPM_Mentor_Calls {
 	public static function capacity( $id ) { return isset( self::$facts[ $id ]['capacity'] ) ? self::$facts[ $id ]['capacity'] : 1; }
 	public static function attendees( $id ) { return isset( self::$facts[ $id ]['attendees'] ) ? self::$facts[ $id ]['attendees'] : array(); }
 	public static function mentor_for_student( $id ) { return self::$mentor; }
-	public static function why_not_bookable( $id, $mentor ) { return self::$reason; }
+	/** Why nothing at all can be joined, which for a student with a mentor is that they have finished. */
+	public static $finished = '';
+	public static function why_not_bookable( $id, $mentor, $private = true ) { return $private && '' !== self::$reason ? self::$reason : self::$finished; }
 	public static function taken_spans( $id, $from, $to ) { return array(); }
 	public static function overlaps( $start, $end, $spans ) { return self::$taken; }
 	public static $status = '';
@@ -209,7 +212,9 @@ require_once dirname( __DIR__ ) . '/includes/class-wpcpm-form-errors.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-ui.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-dashboard-card.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-request.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-dates.php';
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentor-availability.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentor-days-away.php';
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-group-sessions.php';
 require_once dirname( __DIR__ ) . '/includes/class-wpcpm-report-card-frame.php';
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-call-calendar.php';
@@ -289,6 +294,10 @@ $calls = drawing( 'render_mentor_calls', $mentor );
 function without_zone_list( $html ) {
 	return (string) preg_replace( '#<option value="[A-Za-z_]+/[^"]*">[^<]*</option>\s*#', '', (string) $html );
 }
+/** And without the days away card, which names today; its own checks are at the end. */
+function without_days_away( $html ) {
+	return (string) preg_replace( '#<section class="wpcpm-days-away".*?</section>#s', '', without_zone_list( $html ) );
+}
 
 ck( 'the calls piece on the old branch stays byte for byte', md5( $calls ), '7ae4491f76a2408d22132ae76c201fea' );
 ck( 'the calls piece has its section and frame class', strpos( $calls, '<section class="wpcpm-calls wpcpm-calls--mentor wpcpm-calls--frame" id="wpcpm-calls">' ), 0 );
@@ -352,7 +361,7 @@ $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
 $GLOBALS['styles'] = array();
 $GLOBALS['scripts'] = array();
 $availability = drawing( 'render_mentor_availability', $mentor );
-ck( 'the availability view on the old branch stays byte for byte', md5( without_zone_list( $availability ) ), 'e175a1fdb3f01354f32a62f779224717' );
+ck( 'the availability view on the old branch stays byte for byte', md5( without_days_away( $availability ) ), '0cdd368c31a5889d25e8db91ca61d36d' );
 ck( 'off the parts the copy row keeps its legacy labels, name-less selects and secondary button', array(
 	false !== strpos( $availability, '<div class="wpcpm-availability__copy" data-wpcpm-copy data-wpcpm-windows="2"' ),
 	false !== strpos( $availability, '<label class="wpcpm-availability__copy-label" for="wpcpm-av-copy-from">Copy hours from</label><select id="wpcpm-av-copy-from" data-wpcpm-copy-from>' ),
@@ -370,14 +379,14 @@ $card_of = static function ( $html ) {
 ck( 'the hours card is drawn once, whole', substr_count( $availability, 'class="wpcpm-hourscard"' ), 1 );
 $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();
 $none_own = drawing( 'render_mentor_availability', $mentor );
-ck( 'unpublished availability on the old branch stays byte for byte', md5( without_zone_list( $none_own ) ), '2ab79c462ac131c2ff4e0cb89161eca8' );
+ck( 'unpublished availability on the old branch stays byte for byte', md5( without_days_away( $none_own ) ), '54668f76a0eb02f09cc63732d7e5210b' );
 ck( 'with no hours published the card says so, to the mentor', array( false !== strpos( $none_own, '<p class="wpcpm-hourscard__sentence">Your hours are not published yet, so students cannot book a call.</p>' ), false !== strpos( $none_own, 'Your hours for calls' ) ), array( true, true ) );
 $GLOBALS['uid'] = 1;
 $none_admin = drawing( 'render_mentor_availability', $mentor );
 ck( 'with no hours published the card says so in the third person to an Administrator', array( false !== strpos( $none_admin, '<p class="wpcpm-hourscard__sentence">The mentor&#039;s hours are not published yet, so students cannot book a call.</p>' ), false !== strpos( $none_admin, '<h3 class="wpcpm-hourscard__title">Their hours for calls</h3>' ), preg_match( '/\\b(you|your)\\b/i', $card_of( $none_admin ) ) ), array( true, true, 0 ) );
 $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
 $admin_set = drawing( 'render_mentor_availability', $mentor );
-ck( 'Administrator availability on the old branch stays byte for byte', md5( without_zone_list( $admin_set ) ), 'd87cffa69a5dd2a6d078e61a8d0b1413' );
+ck( 'Administrator availability on the old branch stays byte for byte', md5( without_days_away( $admin_set ) ), '91f022260c51da6baf83d328d35a3ed4' );
 ck( 'an Administrator reads the saved hours in the third person', array( false !== strpos( $admin_set, '<h3 class="wpcpm-hourscard__title">Their hours for calls</h3>' ), false !== strpos( $admin_set, '30-minute calls on Monday from 09:00 to 12:00, UTC.' ), preg_match( '/\\b(you|your)\\b/i', $card_of( $admin_set ) ) ), array( true, true, 0 ) );
 $GLOBALS['uid'] = 7;
 
@@ -521,13 +530,13 @@ WPCPM_Mentor_Calls::$calls = array( new WP_Post( 1 ), new WP_Post( 2 ) );
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 WPCPM_UI::enter( 'report-cards' );
 ck( 'entering report-cards while it is off keeps Calls byte for byte', md5( drawing( 'render_mentor_calls', $mentor ) ), '7ae4491f76a2408d22132ae76c201fea' );
-ck( 'entering report-cards while it is off keeps Availability byte for byte', md5( without_zone_list( drawing( 'render_mentor_availability', $mentor ) ) ), 'e175a1fdb3f01354f32a62f779224717' );
+ck( 'entering report-cards while it is off keeps Availability byte for byte', md5( without_days_away( drawing( 'render_mentor_availability', $mentor ) ) ), '0cdd368c31a5889d25e8db91ca61d36d' );
 WPCPM_UI::leave();
 
 // Another live surface (institution) never triggers the report-cards parts branch.
 WPCPM_UI::enter( 'institution' );
 ck( 'another live surface still draws Calls on the old branch', md5( drawing( 'render_mentor_calls', $mentor ) ), '7ae4491f76a2408d22132ae76c201fea' );
-ck( 'another live surface still draws Availability on the old branch', md5( without_zone_list( drawing( 'render_mentor_availability', $mentor ) ) ), 'e175a1fdb3f01354f32a62f779224717' );
+ck( 'another live surface still draws Availability on the old branch', md5( without_days_away( drawing( 'render_mentor_availability', $mentor ) ) ), '0cdd368c31a5889d25e8db91ca61d36d' );
 WPCPM_UI::leave();
 
 // With report-cards live and active, both views draw on the shared parts.
@@ -687,13 +696,11 @@ $refused_editor = static function () use ( $mentor ) {
 			'lead_hours'         => '',
 			'horizon'            => '30',
 			'per_student'        => '3',
-			'blocked'            => "2026-12-24\n24 December",
 			'meeting_url'        => 'skype:example',
 			'note'               => 'Typed <note>',
 		),
 		'problems' => array(
 			'wpcpm-av-3-1-end' => 'The end time has to be after the start time.',
-			'wpcpm-av-blocked' => '24 December cannot be read as a date. Write it as 2026-12-24.',
 			'wpcpm-av-meeting' => 'This link cannot be used. Paste one that starts with https://.',
 		),
 	);
@@ -713,11 +720,11 @@ foreach ( array( 'old' => false, 'parts' => true ) as $which => $on ) {
 	$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
 	$back = $refused_editor();
 	$held = array();
-	foreach ( array( '1-0-start', '1-0-end', '2-0-start', '2-0-end', '3-1-start', '3-1-end', 'timezone', 'duration', 'lead', 'horizon', 'per-student', 'blocked', 'meeting', 'note' ) as $box ) { $held[ $box ] = $box_holds( $back, 'wpcpm-av-' . $box ); }
-	ck( $which . ': a refused save shows every box as it was typed, an emptied day empty', $held, array( '1-0-start' => '', '1-0-end' => '', '2-0-start' => '10:00', '2-0-end' => '11:00', '3-1-start' => '17:00', '3-1-end' => '09:00', 'timezone' => 'Asia/Kathmandu', 'duration' => '45', 'lead' => '', 'horizon' => '30', 'per-student' => '3', 'blocked' => "2026-12-24\n24 December", 'meeting' => 'skype:example', 'note' => 'Typed &lt;note&gt;' ) );
+	foreach ( array( '1-0-start', '1-0-end', '2-0-start', '2-0-end', '3-1-start', '3-1-end', 'timezone', 'duration', 'lead', 'horizon', 'per-student', 'meeting', 'note' ) as $box ) { $held[ $box ] = $box_holds( $back, 'wpcpm-av-' . $box ); }
+	ck( $which . ': a refused save shows every box as it was typed, an emptied day empty', $held, array( '1-0-start' => '', '1-0-end' => '', '2-0-start' => '10:00', '2-0-end' => '11:00', '3-1-start' => '17:00', '3-1-end' => '09:00', 'timezone' => 'Asia/Kathmandu', 'duration' => '45', 'lead' => '', 'horizon' => '30', 'per-student' => '3', 'meeting' => 'skype:example', 'note' => 'Typed &lt;note&gt;' ) );
 	ck( $which . ': the top says that nothing was saved and leads to each box, before the open form', array(
-		false !== strpos( $back, '<h3 class="wpcpm-errors__title">Nothing was saved. Three answers need a change.</h3>' ),
-		false !== strpos( $back, '<li><a href="#wpcpm-av-3-1-end">Wednesday</a>: The end time has to be after the start time.</li><li><a href="#wpcpm-av-blocked">Days off</a>: 24 December cannot be read as a date. Write it as 2026-12-24.</li>' ),
+		false !== strpos( $back, '<h3 class="wpcpm-errors__title">Nothing was saved. Two answers need a change.</h3>' ),
+		false !== strpos( $back, '<li><a href="#wpcpm-av-3-1-end">Wednesday</a>: The end time has to be after the start time.</li><li><a href="#wpcpm-av-meeting">' ),
 		1 === preg_match( '/<details class="[^"]*wpcpm-availability__disclosure" open>/', $back ),
 		strpos( $back, 'wpcpm-errors' ) < strpos( $back, 'wpcpm-availability__disclosure' ),
 		false === strpos( $back, 'Availability saved.' ),
@@ -725,13 +732,11 @@ foreach ( array( 'old' => false, 'parts' => true ) as $which => $on ) {
 	ck( $which . ': beside the day it says what is wrong, and the box names the sentence', array(
 		1 === preg_match( '/id="wpcpm-av-3-1-end"[^>]* aria-invalid="true" aria-describedby="wpcpm-av-3-1-end-problem"/', $back ),
 		1 === preg_match( '#id="wpcpm-av-3-1-end"[^>]*></span><p class="wpcpm-field__problem" id="wpcpm-av-3-1-end-problem">The end time has to be after the start time.</p>#', $back ),
-		1 === preg_match( '/id="wpcpm-av-blocked"[^>]* aria-invalid="true"/', $back ),
-		substr_count( $back, 'id="wpcpm-av-blocked-problem"' ),
 		substr_count( $back, 'aria-invalid' ),
 		1 === preg_match( '/id="wpcpm-av-meeting"[^>]* aria-invalid="true"/', $back ),
 		substr_count( $back, 'id="wpcpm-av-meeting-problem"' ),
 		substr_count( $back, '<a href="#wpcpm-av-meeting">Where we meet</a>: This link cannot be used.' ),
-	), array( true, true, true, 1, 3, true, 1, 1 ) );
+	), array( true, true, 2, true, 1, 1 ) );
 	if ( function_exists( 'wpcpm_layout_keep' ) && $on ) { wpcpm_layout_keep( 'Mentor availability: refused, shared parts', $back, 'mentor' ); }
 	if ( ! $on ) { WPCPM_UI::enter( 'report-cards' ); }
 }
@@ -768,6 +773,7 @@ ck( 'parts copy row CSS aligns bottoms, separates the two fields by 14px and put
 ) );
 ck( 'parts Availability form keeps the hidden action, mentor id and nonce action', form_contracts( $parts_avail ), array(
 	array( 'action' => WPCPM_Mentor_Availability::ACTION_SAVE, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Availability::ACTION_SAVE . '_7', 'mentor' => '7' ),
+	array( 'action' => WPCPM_Mentor_Days_Away::ACTION_ADD, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Days_Away::ACTION_ADD . '_7', 'mentor' => '7' ),
 ) );
 ck( 'parts Availability form posts the exact field names of the old branch', form_field_names( $parts_avail ), form_field_names( $availability ) );
 ck( 'parts Availability reads Weekly hours once in its legend with no screen-reader caption', array( substr_count( $parts_avail, 'Weekly hours' ), false !== strpos( $parts_avail, '<legend class="wpcpm-ui-h">Weekly hours</legend>' ), false === strpos( $parts_avail, '<caption' ) ), array( 1, true, true ) );
@@ -801,7 +807,7 @@ foreach ( array( 'no mentor', 'booking refused', 'no slots', 'open slots' ) as $
 	WPCPM_Mentor_Calls::$mentor = 'no mentor' === $path ? null : $mentor;
 	WPCPM_Mentor_Calls::$reason = 'booking refused' === $path ? 'Example booking reason.' : '';
 	WPCPM_Mentor_Calls::$taken = 'open slots' !== $path;
-	if ( 'open slots' === $path ) { $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule; }
+	if ( in_array( $path, array( 'no slots', 'open slots' ), true ) ) { $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule; }
 	// No slots makes a deterministic byte pin, independent of the current date.
 	$old = drawing( 'render_student', $student, false, '', false );
 	if ( 'open slots' !== $path ) { ck( $path . ': student legacy md5', md5( without_zone_list( $old ) ), array( 'no mentor' => '059253af2181f75e21dd4417fbbeadba', 'booking refused' => 'f4b617b6b72ea5d4a3ef308856555460', 'no slots' => 'a7bf1d0757ad3367d0b9ea5152b8c1c9' )[ $path ] ); }
@@ -935,6 +941,315 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 }
 WPCPM_UI::leave();
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+
+/*
+ * A mentor's days away (design 3 of "New things"): the card on Availability, the calls booked on those days, and what a
+ * student reads.
+ */
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$away_zone  = new DateTimeZone( 'Europe/Riga' );
+$away_today = new DateTimeImmutable( 'today', $away_zone );
+$away_on    = static function ( $days ) use ( $away_today ) { return $away_today->modify( sprintf( '%+d days', $days ) )->format( 'Y-m-d' ); };
+$away_from  = static function ( $first, $last ) use ( $away_on ) { return array_map( $away_on, range( $first, $last ) ); };
+$away_says  = static function ( $days ) use ( $away_today ) { return $away_today->modify( sprintf( '%+d days', $days ) )->format( 'F j, Y' ); };
+$away_at    = static function ( $days, $time ) use ( $away_today ) { return $away_today->modify( sprintf( '%+d days', $days ) )->modify( $time )->getTimestamp(); };
+$away_every = array_fill( 1, 7, array( array( 'start' => '09:00', 'end' => '12:00' ) ) );
+/** The mentor's schedule as stored, with these days away; `$more` over it. */
+$away_set = static function ( array $dates, array $more = array() ) use ( $away_every ) {
+	$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $more + array( 'timezone' => 'Europe/Riga', 'weekly' => $away_every, 'blocked' => $dates );
+};
+/** The days away card alone, as the reader is shown it. */
+$away_card = static function () use ( $mentor ) {
+	return 1 === preg_match( '#<section class="wpcpm-days-away".*?</section>#s', drawing( 'render_mentor_availability', $mentor ), $card ) ? $card[0] : '';
+};
+/** The rows of the card's own list: each entry's days, and what is said under them. */
+$away_rows = static function ( $html ) {
+	preg_match_all( '#<h4 class="wpcpm-ui-list__name">([^<]*)</h4><span class="wpcpm-ui-list__facts">(.*?)</span></span>#s', $html, $rows, PREG_SET_ORDER );
+	return array_map( static function ( $row ) { return array( html_entity_decode( $row[1], ENT_QUOTES ), html_entity_decode( strip_tags( $row[2] ), ENT_QUOTES ) ); }, $rows );
+};
+$GLOBALS['uid']             = 7;
+WPCPM_Mentor_Calls::$calls  = array();
+WPCPM_Mentor_Calls::$facts  = array();
+WPCPM_Mentor_Calls::$reason = '';
+
+$away_set( array() );
+$card = $away_card();
+ck( 'days away: a first and a last day with Add days away, in place of the lines of dates', array(
+	false !== strpos( $card, '<h3 class="wpcpm-ui-h">Days away</h3>' ),
+	1 === preg_match( '#<label[^>]*for="wpcpm-da-first">First day.*?<input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="wpcpm-da-first" name="first_day" required min="' . $away_on( 0 ) . '"#s', $card ),
+	1 === preg_match( '#<label[^>]*for="wpcpm-da-last">Last day.*?<input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="wpcpm-da-last" name="last_day" min="' . $away_on( 0 ) . '"#s', $card ),
+	false !== strpos( $card, 'Leave it empty for one day alone.' ),
+	false !== strpos( $card, '>Add days away</button>' ),
+	strpos( drawing( 'render_mentor_availability', $mentor ), 'Days off' ),
+	strpos( drawing( 'render_mentor_availability', $mentor ), 'availability[blocked]' ),
+), array( true, true, true, true, true, false, false ) );
+ck( 'days away: with none it says so, and posts its own action, nonce and mentor', array( false !== strpos( $card, '<p class="wpcpm-ui-list__empty">No days away are planned.</p>' ), form_contracts( $card ) ), array( true, array( array( 'action' => 'wpcpm_add_days_away', '_wpnonce' => 'nonce_wpcpm_add_days_away_7', 'mentor' => '7' ) ) ) );
+ck( 'days away: the days are the mentor\'s own, and the card names their zone', substr_count( $card, 'Students cannot book a call on these days. The days are in your time zone, Europe / Riga.' ), 1 );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();
+ck( 'days away: a mentor who never saved their hours has the site\'s zone, and it says so', substr_count( $away_card(), 'The days are in the site&#039;s time zone, UTC.' ), 1 );
+
+// What was typed before there was a first and a last day, out of order and with past days among it.
+$away_set( array_merge( $away_from( 6, 8 ), array( $away_on( -30 ), $away_on( 20 ) ), $away_from( -1, 2 ) ) );
+$card = $away_card();
+ck( 'days away: dates that follow each other are one entry, past ones are gone, one that runs keeps its first day', $away_rows( $card ), array(
+	array( $away_says( -1 ) . ' to ' . $away_says( 2 ), 'On these days students read: Your mentor is away until ' . $away_says( 2 ) . '.' ),
+	array( $away_says( 6 ) . ' to ' . $away_says( 8 ), 'On these days students read: Your mentor is away until ' . $away_says( 8 ) . '.' ),
+	array( $away_says( 20 ), 'On this day students read: Your mentor is away until ' . $away_says( 20 ) . '.' ),
+) );
+preg_match_all( '#name="action" value="wpcpm_remove_days_away" /><input type="hidden" name="mentor" value="7" /><input type="hidden" name="first_day" value="([^"]+)" /><input type="hidden" name="last_day" value="([^"]+)" /><button[^>]*>Remove<span class="screen-reader-text">([^<]*)</span>#', $card, $removes, PREG_SET_ORDER );
+ck( 'days away: each entry has its Remove, which posts that entry and names it to a screen reader', array_map( static function ( $one ) { return array( $one[1], $one[2], trim( $one[3], ' :' ) ); }, $removes ), array(
+	array( $away_on( -1 ), $away_on( 2 ), $away_says( -1 ) . ' to ' . $away_says( 2 ) ),
+	array( $away_on( 6 ), $away_on( 8 ), $away_says( 6 ) . ' to ' . $away_says( 8 ) ),
+	array( $away_on( 20 ), $away_on( 20 ), $away_says( 20 ) ),
+) );
+ck( 'days away: with no call on them the card names none', strpos( $card, 'booked on' ), false );
+
+// What each press says.
+foreach ( array( 'added' => array( 'success', 'Days away added.' ), 'there' => array( 'info', 'These days are already in the list.' ), 'removed' => array( 'success', 'Days away removed.' ), 'gone' => array( 'info', 'Those days are not in the list any more.' ) ) as $code => $want ) {
+	WPCPM_Flash::$status['days-away'] = $code;
+	ck( 'days away: after the press, ' . $code, 1 === preg_match( '#<p class="wpcpm-dashboard__message wpcpm-dashboard__message--' . $want[0] . '[^>]*>' . preg_quote( $want[1], '#' ) . '</p>#', $away_card() ), true );
+}
+
+// Refused: at the box, with what was typed.
+$refused = array( 'values' => array( 'first' => $away_on( 5 ), 'last' => $away_on( 4 ) ), 'problems' => array( 'wpcpm-da-last' => 'The last day cannot be before the first day.' ) );
+WPCPM_Flash::$kept['days-away:7'] = $refused;
+$card = $away_card();
+ck( 'days away: a refused day is named at the top and at its box, and both boxes keep what was typed', array(
+	false !== strpos( $card, '<h4 class="wpcpm-errors__title">Nothing was saved. One answer needs a change.</h4>' ),
+	false !== strpos( $card, '<li><a href="#wpcpm-da-last">Last day</a>: The last day cannot be before the first day.</li>' ),
+	1 === preg_match( '/id="wpcpm-da-last"[^>]* aria-invalid="true"/', $card ),
+	false !== strpos( $card, '<p class="wpcpm-field__problem" id="wpcpm-da-last-problem">The last day cannot be before the first day.</p>' ),
+	$box_holds( $card, 'wpcpm-da-first' ),
+	$box_holds( $card, 'wpcpm-da-last' ),
+), array( true, true, true, true, $away_on( 5 ), $away_on( 4 ) ) );
+WPCPM_Flash::$kept['days-away:7'] = $refused;
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Mentor availability: days away refused', drawing( 'render_mentor_availability', $mentor ), 'mentor/availability' ); }
+WPCPM_Flash::$kept = array();
+
+// The calls and sessions on those days. The second is on the day before by the site's clock and on the first day away by the mentor's.
+$away_call = static function ( $days, $time, array $more = array() ) use ( $away_at ) {
+	return $more + array( 'start' => $away_at( $days, $time ), 'end' => $away_at( $days, $time ) + 30 * MINUTE_IN_SECONDS, 'name' => 'Sam Example', 'topic' => '' );
+};
+$away_booked = static function ( array $facts ) {
+	WPCPM_Mentor_Calls::$facts = $facts;
+	WPCPM_Mentor_Calls::$calls = array_map( static function ( $id ) { return new WP_Post( $id ); }, array_keys( $facts ) );
+};
+$away_list = static function ( $html ) {
+	$text = html_entity_decode( strip_tags( str_replace( array( '</p>', '</h4>', '</time>', '</span>', '</button>' ), '|', $html ) ), ENT_QUOTES );
+	return array_values( array_filter( array_map( 'trim', explode( '|', $text ) ) ) );
+};
+$away_set( $away_from( 6, 8 ) );
+$away_booked( array( 1 => $away_call( 5, '23:30' ), 2 => $away_call( 6, '00:15' ), 3 => $away_call( 9, '00:00' ) ) );
+$card = $away_card();
+$when = $away_today->modify( '+6 days' )->format( 'D, F j, Y' ) . ', 00:15';
+ck( 'days away: a call booked on them is listed at once with its day, its time and who, on the mentor\'s calendar; the day before and after are not', array(
+	substr_count( $card, '<p class="wpcpm-ui-intro"><strong>1 call is booked on these days.</strong> It stays until you cancel it.</p>' ),
+	preg_match_all( '#<time datetime="' . preg_quote( gmdate( 'c', $away_at( 6, '00:15' ) ), '#' ) . '">' . preg_quote( $when, '#' ) . '</time>#', $card ),
+	substr_count( $card, '<time ' ),
+	1 === preg_match( '#</time></span><span class="wpcpm-ui-list__facts">.*?Sam Example#s', $card ),
+), array( 1, 1, 1, true ) );
+ck( 'days away: the call has its own way to cancel, which asks first, says who gets an email and promises no slot', array(
+	array_values( array_filter( form_contracts( $card ), static function ( $form ) { return 'wpcpm_cancel_call' === $form['action']; } ) ),
+	1 === preg_match( '#data-wpcpm-confirm="Cancel this call\?"[^>]*>Cancel the call<span class="screen-reader-text">[^<]*Sam Example, ' . preg_quote( $when, '#' ) . '</span></button>#', $card ),
+	substr_count( $card, 'Who gets an email for 2.' ),
+	substr_count( $card, 'The slot goes back' ),
+), array( array( array( 'action' => 'wpcpm_cancel_call', '_wpnonce' => 'nonce_wpcpm_cancel_call_2', 'call' => '2' ) ), true, 1, 0 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Mentor availability: days away with a call on them', drawing( 'render_mentor_availability', $mentor ), 'mentor/availability' ); }
+ck( 'days away: on the Calls view too that call\'s Cancel promises no slot, and the others\' does', array( substr_count( drawing( 'render_mentor_calls', $mentor ), 'data-wpcpm-confirm="Cancel this call?"' ), substr_count( drawing( 'render_mentor_calls', $mentor ), 'data-wpcpm-confirm="Cancel this call? The slot goes back on the calendar."' ) ), array( 1, 2 ) );
+$away_group = array( 'is_group' => true, 'capacity' => 6, 'attendees' => array( 12, 13 ), 'topic' => 'Example walkthrough' );
+foreach ( array(
+	'two calls'                 => array( $away_from( 6, 8 ), array( 1 => $away_call( 6, '10:00' ), 2 => $away_call( 7, '10:00' ) ), '2 calls are booked on these days. They stay until you cancel them.' ),
+	'one session'               => array( $away_from( 6, 8 ), array( 1 => $away_call( 6, '10:00', $away_group ) ), '1 group session is booked on these days. It stays until you cancel it.' ),
+	'a call and two sessions'   => array( $away_from( 6, 8 ), array( 1 => $away_call( 6, '10:00', $away_group ), 2 => $away_call( 7, '10:00' ), 3 => $away_call( 8, '10:00', $away_group ) ), '1 call and 2 group sessions are booked on these days. They stay until you cancel them.' ),
+	'one call on one day'       => array( $away_from( 6, 6 ), array( 1 => $away_call( 6, '10:00' ) ), '1 call is booked on this day. It stays until you cancel it.' ),
+	'two sessions on one day'   => array( $away_from( 6, 6 ), array( 1 => $away_call( 6, '10:00', $away_group ), 2 => $away_call( 6, '12:00', $away_group ) ), '2 group sessions are booked on this day. They stay until you cancel them.' ),
+	'one of each on one day'    => array( $away_from( 6, 6 ), array( 1 => $away_call( 6, '10:00', $away_group ), 2 => $away_call( 6, '12:00' ) ), '1 call and 1 group session are booked on this day. They stay until you cancel them.' ),
+) as $case => $one ) {
+	$away_set( $one[0] );
+	$away_booked( $one[1] );
+	$card = $away_card();
+	ck( 'days away: how many, with ' . $case, array( 1 === preg_match( '#<p class="wpcpm-ui-intro">(<strong>.*?)</p>#', $card, $said ) ? strip_tags( $said[1] ) : '', substr_count( $card, '<time ' ) ), array( $one[2], count( $one[1] ) ) );
+}
+$away_booked( array( 1 => $away_call( 6, '10:00', $away_group ) ) );
+$card = $away_card();
+ck( 'days away: a session is named by its topic with its places, and its Cancel is for everybody on it', array( false !== strpos( $card, 'Example walkthrough' ), false !== strpos( $card, '2 of 6 places taken' ), 1 === preg_match( '#data-wpcpm-confirm="Cancel this session for everybody on it\?"[^>]*>Cancel the session<#', $card ) ), array( true, true, true ) );
+$away_set( array_merge( $away_from( 6, 8 ), array( $away_on( 20 ) ) ) );
+$away_booked( array( 1 => $away_call( 6, '10:00' ), 2 => $away_call( 7, '10:00', $away_group ) ) );
+WPCPM_Flash::$status['days-away'] = 'added';
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Mentor availability: days away with a call and a session on them', drawing( 'render_mentor_availability', $mentor ), 'mentor/availability' ); }
+$away_set( $away_from( 0, 2 ) );
+$away_booked( array( 1 => array( 'start' => time() - 50 * MINUTE_IN_SECONDS, 'end' => time() - 20 * MINUTE_IN_SECONDS, 'name' => 'Sam Example', 'topic' => '' ) ) );
+ck( 'days away: a call that is over is not among them', strpos( $away_card(), 'Sam Example' ), false );
+WPCPM_Mentor_Calls::$can_cancel = false;
+$away_booked( array( 1 => $away_call( 1, '10:00' ) ) );
+ck( 'days away: no way to cancel for somebody who may not', array( false !== strpos( $away_card(), 'Sam Example' ), strpos( $away_card(), 'wpcpm_cancel_call' ) ), array( true, false ) );
+WPCPM_Mentor_Calls::$can_cancel = true;
+WPCPM_Mentor_Calls::$status     = 'cancelled-away';
+WPCPM_Mentor_Calls::$message    = array( 'success', 'Example outcome of a cancel.' );
+ck( 'days away: a call canceled from the list is answered on this card', substr_count( $away_card(), 'Example outcome of a cancel.' ), 1 );
+WPCPM_Mentor_Calls::$status = '';
+
+// An Administrator reads the same card about the mentor.
+$GLOBALS['uid'] = 1;
+$away_booked( array( 1 => $away_call( 1, '10:00' ), 2 => $away_call( 1, '11:00' ) ) );
+$card = $away_card();
+ck( 'days away: an Administrator reads them about the mentor', array(
+	false !== strpos( $card, 'The days are in the mentor&#039;s time zone, Europe / Riga.' ),
+	false !== strpos( $card, '<strong>2 calls are booked on these days.</strong> They stay until somebody cancels them.' ),
+	preg_match( '/\b(you|your)\b/i', str_replace( 'students read: Your mentor is away until', '', strip_tags( $card ) ) ),
+), array( true, true, 0 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Mentor availability: days away, an Administrator', drawing( 'render_mentor_availability', $mentor ), 'mentor/availability' ); }
+$away_booked( array( 1 => $away_call( 1, '10:00' ) ) );
+ck( 'days away: and of one call', substr_count( $away_card(), '<strong>1 call is booked on these days.</strong> It stays until somebody cancels it.' ), 1 );
+$GLOBALS['uid'] = 30;
+$GLOBALS['users'][30] = new WP_User( 30, 'Robin Example' );
+ck( 'days away: nobody else is shown the card', $away_card(), '' );
+unset( $GLOBALS['users'][30] );
+$GLOBALS['uid'] = 7;
+$away_parts = $away_card();
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+ck( 'days away: off the parts the card is the same one', $away_card(), $away_parts );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+
+/** What the student is told of the mentor's being away, a slash between its lines, and every quiet line the card says instead of times. */
+$away_read = static function ( $manage = false ) use ( $student ) {
+	$html = drawing( 'render_student', $student, $manage, '', false );
+	preg_match_all( '#<p class="wpcpm-ui-list__empty">(.*?)</p>#', $html, $lines );
+	return array(
+		1 === preg_match( '#<div class="wpcpm-callout"><p class="wpcpm-calls__away">(.*?)</p></div>#', $html, $said ) ? html_entity_decode( str_replace( '</p><p class="wpcpm-calls__away">', ' / ', $said[1] ), ENT_QUOTES ) : '',
+		array_values( array_diff( $lines[1], array( 'Nothing booked yet.' ) ) ),
+		false !== strpos( $html, 'name="start"' ),
+	);
+};
+$GLOBALS['uid'] = 12;
+$away_booked( array() );
+WPCPM_Mentor_Calls::$student_calls = array();
+WPCPM_Mentor_Calls::$taken         = false;
+$GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] = 'Asia/Kathmandu';
+$away_set( $away_from( -1, 3 ) );
+$next = ( new DateTimeImmutable( '@' . $away_at( 4, '09:00' ) ) )->setTimezone( new DateTimeZone( 'Asia/Kathmandu' ) )->format( 'D, F j, Y, H:i' );
+ck( 'away now: the student reads until when, and the next free time on their own clock, above the calendar', $away_read(), array( 'Your mentor is away until ' . $away_says( 3 ) . '. The next free time is ' . $next . '.', array(), true ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: the mentor is away now', drawing( 'render_student', $student, false, '', false ), 'student/mentor' ); }
+$GLOBALS['uid'] = 1;
+ck( 'away now: an Administrator reads it about the mentor', $away_read( true )[0], 'The mentor is away until ' . $away_says( 3 ) . '. The next free time is ' . $next . '.' );
+$GLOBALS['uid'] = 12;
+WPCPM_Mentor_Calls::$reason = 'Example booking reason.';
+ck( 'away now: a student who cannot book another call is not promised a time', $away_read(), array( 'Your mentor is away until ' . $away_says( 3 ) . '.', array( 'Example booking reason.' ), false ) );
+WPCPM_Mentor_Calls::$finished = 'Example booking reason.';
+ck( 'away now: a student who has finished is told nothing of it', $away_read(), array( '', array( 'Example booking reason.' ), false ) );
+WPCPM_Mentor_Calls::$reason   = '';
+WPCPM_Mentor_Calls::$finished = '';
+$every_taken = 'Your mentor has availability set but nothing is open at the moment: every slot in the current window is taken. Check back in a few days.';
+WPCPM_Mentor_Calls::$taken = true;
+ck( 'away now, and the times after it are taken: until when, and that no other time is open, never that every one is taken', $away_read(), array( 'Your mentor is away until ' . $away_says( 3 ) . '.', array( 'No other time is open yet.' ), false ) );
+$away_set( $away_from( -1, 27 ) );
+ck( 'the same with one day left after it', $away_read(), array( 'Your mentor is away until ' . $away_says( 27 ) . '.', array( 'No other time is open yet.' ), false ) );
+$away_set( $away_from( 3, 60 ) );
+ck( 'away from the third day on, and the times before it are taken: from when until when, never that every one is taken', $away_read(), array( '', array( 'Your mentor is away from ' . $away_says( 3 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet.' ), false ) );
+$GLOBALS['uid'] = 1;
+ck( 'and an Administrator reads that about the mentor', $away_read( true ), array( '', array( 'The mentor is away from ' . $away_says( 3 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet.' ), false ) );
+$GLOBALS['uid'] = 12;
+$away_set( $away_from( 29, 60 ) );
+ck( 'the times are taken, and the mentor is away only after the days that can be booked: that they are taken', $away_read(), array( '', array( $every_taken ), false ) );
+$away_set( array() );
+ck( 'the times are taken and nobody is away: as it says today', $away_read(), array( '', array( $every_taken ), false ) );
+WPCPM_Mentor_Calls::$taken = false;
+$away_set( $away_from( -1, 60 ) );
+ck( 'away now over every day that could be booked: until when, and never that the times are taken', $away_read(), array( 'Your mentor is away until ' . $away_says( 60 ) . '.', array(), false ) );
+$away_set( $away_from( 1, 60 ) );
+ck( 'away from tomorrow over every day that could be booked: from when until when', $away_read(), array( '', array( 'Your mentor is away from ' . $away_says( 1 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet.' ), false ) );
+$GLOBALS['uid'] = 1;
+ck( 'and an Administrator reads it about the mentor', $away_read( true )[1], array( 'The mentor is away from ' . $away_says( 1 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet.' ) );
+$GLOBALS['uid'] = 12;
+$weekday   = (int) $away_today->format( 'N' );
+$away_once = array( 'weekly' => array( $weekday => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ) );
+$away_set( array( $away_on( 7 ) ), $away_once + array( 'horizon' => 7 ) );
+ck( 'away on the one day that could be booked', $away_read(), array( '', array( 'Your mentor is away on ' . $away_says( 7 ) . '. No other time is open yet.' ), false ) );
+$away_set( array_map( $away_on, array( 7, 14, 21, 28 ) ), $away_once );
+ck( 'away on several days apart, and no other could be booked: each of them', $away_read(), array( '', array( 'Your mentor is away on these days: ' . implode( '; ', array_map( $away_says, array( 7, 14, 21, 28 ) ) ) . '. No other time is open yet.' ), false ) );
+$away_set( array_merge( $away_from( 6, 8 ), $away_from( 20, 22 ), array( $away_on( 28 ) ) ), $away_once );
+WPCPM_Mentor_Calls::$taken = true;
+ck( 'the same with the times between them taken, and days that follow each other as one', $away_read(), array( '', array( 'Your mentor is away on these days: ' . $away_says( 6 ) . ' to ' . $away_says( 8 ) . '; ' . $away_says( 20 ) . ' to ' . $away_says( 22 ) . '; ' . $away_says( 28 ) . '. No other time is open yet.' ), false ) );
+$GLOBALS['uid'] = 1;
+ck( 'and an Administrator reads those about the mentor', 0 === strpos( $away_read( true )[1][0], 'The mentor is away on these days: ' . $away_says( 6 ) . ' to ' ), true );
+$GLOBALS['uid']            = 12;
+WPCPM_Mentor_Calls::$taken = false;
+$away_set( array_map( $away_on, array( 0, 7, 14, 21, 28 ) ), $away_once );
+ck( 'away today and on the later days that could be booked: until when, and then the later days', $away_read(), array( 'Your mentor is away until ' . $away_says( 0 ) . '.', array( 'Your mentor is away on these days: ' . implode( '; ', array_map( $away_says, array( 7, 14, 21, 28 ) ) ) . '. No other time is open yet.' ), false ) );
+$away_set( array_merge( $away_from( -1, 2 ), $away_from( 9, 60 ) ) );
+WPCPM_Mentor_Calls::$taken = true;
+ck( 'away now and again later, and the times between are taken: both', $away_read(), array( 'Your mentor is away until ' . $away_says( 2 ) . '.', array( 'Your mentor is away from ' . $away_says( 9 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet.' ), false ) );
+WPCPM_Mentor_Calls::$taken = false;
+$away_set( array(), array( 'weekly' => array( $weekday % 7 + 1 => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ), 'horizon' => 1, 'lead_hours' => 48 ) );
+ck( 'no time in the days that can be booked, none taken and nobody away: it does not say they are taken', $away_read(), array( '', array( 'Your mentor has availability set but nothing is open at the moment. Check back in a few days.' ), false ) );
+$away_set( array( wp_date( 'Y-m-d', time(), new DateTimeZone( 'Pacific/Pago_Pago' ) ) ), array( 'timezone' => 'Pacific/Pago_Pago', 'horizon' => 1 ) );
+$GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] = 'Pacific/Kiritimati';
+WPCPM_Mentor_Calls::$taken = true;
+ck( 'a student whose next day has begun is not told of a day already past', $away_read()[0], 'Your mentor is away until ' . wp_date( 'F j, Y', time(), new DateTimeZone( 'Pacific/Kiritimati' ) ) . '.' );
+WPCPM_Mentor_Calls::$taken = false;
+
+// The next free time by the student's clock on the last day the mentor is away, or before it: the one sentence would speak against the other.
+$GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] = 'America/Los_Angeles';
+$away_tokyo = new DateTimeImmutable( 'today', new DateTimeZone( 'Asia/Tokyo' ) );
+$away_set( array_map( static function ( $days ) use ( $away_tokyo ) { return $away_tokyo->modify( '+' . $days . ' days' )->format( 'Y-m-d' ); }, range( 0, 2 ) ), array( 'timezone' => 'Asia/Tokyo' ) );
+$next = $away_tokyo->modify( '+3 days 09:00' )->setTimezone( new DateTimeZone( 'America/Los_Angeles' ) );
+ck( 'a student west of the mentor, whose next free time is on the last day away by their own clock: that time and no other day', array( $next->format( 'Y-m-d' ), $away_read() ), array( $away_tokyo->modify( '+2 days' )->format( 'Y-m-d' ), array( 'The next free time is ' . $next->format( 'D, F j, Y, H:i' ) . '.', array(), true ) ) );
+$away_booked( array( 5 => $away_call( 1, '10:00' ) ) );
+WPCPM_Mentor_Calls::$student_calls = array( new WP_Post( 5 ) );
+ck( 'and with no word of the absence there is none of a call on it', $away_read()[0], 'The next free time is ' . $next->format( 'D, F j, Y, H:i' ) . '.' );
+WPCPM_Mentor_Calls::$student_calls = array();
+WPCPM_Mentor_Calls::$taken = true;
+ck( 'with no free time there is nothing it speaks against, and they read until when', $away_read(), array( 'Your mentor is away until ' . $away_tokyo->modify( '+2 days' )->format( 'F j, Y' ) . '.', array( 'No other time is open yet.' ), false ) );
+WPCPM_Mentor_Calls::$taken = false;
+unset( $GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] );
+
+// A call the student has booked on a day away: nothing is canceled by itself, so it is still booked, and they read so. Their clock is behind the mentor's.
+$GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] = 'America/New_York';
+$away_mine  = static function ( array $facts ) {
+	WPCPM_Mentor_Calls::$facts         = $facts;
+	WPCPM_Mentor_Calls::$student_calls = array_map( static function ( $id ) { return new WP_Post( $id ); }, array_keys( $facts ) );
+};
+$away_moment = static function ( $days, $time ) use ( $away_at ) { return wp_date( 'D, F j, Y, H:i', $away_at( $days, $time ), new DateTimeZone( 'America/New_York' ) ); };
+$away_until  = 'Your mentor is away until ' . $away_says( 3 ) . '.';
+$away_next   = $away_until . ' The next free time is ' . $away_moment( 4, '09:00' ) . '.';
+$away_set( $away_from( -1, 3 ) );
+$away_mine( array( 5 => $away_call( 2, '10:00' ) ) );
+ck( 'away now with a call on one of the days: under the sentence, that it is still booked, with its day on the student\'s clock', $away_read(), array( $away_next . ' / Your call on ' . $away_moment( 2, '10:00' ) . ' is still booked.', array(), true ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: the mentor is away now, with a call booked', drawing( 'render_student', $student, false, '', false ), 'student/mentor' ); }
+$GLOBALS['uid'] = 1;
+ck( 'an Administrator reads it about the student', $away_read( true )[0], 'The mentor is away until ' . $away_says( 3 ) . '. The next free time is ' . $away_moment( 4, '09:00' ) . '. / The student\'s call on ' . $away_moment( 2, '10:00' ) . ' is still booked.' );
+$GLOBALS['uid'] = 12;
+WPCPM_Mentor_Calls::$reason = 'Example booking reason.';
+ck( 'the same when they hold as many calls as they may', $away_read(), array( $away_until . ' / Your call on ' . $away_moment( 2, '10:00' ) . ' is still booked.', array( 'Example booking reason.' ), false ) );
+WPCPM_Mentor_Calls::$reason = '';
+$away_mine( array( 5 => $away_call( 1, '10:00' ), 6 => $away_call( 3, '23:00' ) ) );
+ck( 'two calls on them: each', $away_read()[0], $away_next . ' / Your call on ' . $away_moment( 1, '10:00' ) . ' is still booked. Your call on ' . $away_moment( 3, '23:00' ) . ' is still booked.' );
+$away_mine( array( 5 => $away_call( 4, '00:00' ), 6 => $away_call( 2, '10:00', array( 'mentor_id' => 8 ) ), 7 => array( 'start' => time() - 50 * MINUTE_IN_SECONDS, 'end' => time() - 20 * MINUTE_IN_SECONDS ) ) );
+ck( 'nothing of a call on the day after by the mentor\'s clock, of one with another mentor, nor of one that is over', $away_read()[0], $away_next );
+$away_set( $away_from( 3, 60 ) );
+WPCPM_Mentor_Calls::$taken = true;
+$away_mine( array( 5 => $away_call( 1, '10:00' ), 6 => $away_call( 5, '10:00' ) ) );
+ck( 'away later: after the sentence that names the days, and only the call on them', $away_read(), array( '', array( 'Your mentor is away from ' . $away_says( 3 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet. Your call on ' . $away_moment( 5, '10:00' ) . ' is still booked.' ), false ) );
+$away_set( array_merge( $away_from( -1, 2 ), $away_from( 9, 60 ) ) );
+$away_mine( array( 5 => $away_call( 1, '10:00' ), 6 => $away_call( 9, '10:00' ) ) );
+ck( 'away now and again later: each call with the days it is on, and once', $away_read(), array( 'Your mentor is away until ' . $away_says( 2 ) . '. / Your call on ' . $away_moment( 1, '10:00' ) . ' is still booked.', array( 'Your mentor is away from ' . $away_says( 9 ) . ' to ' . $away_says( 60 ) . '. No other time is open yet. Your call on ' . $away_moment( 9, '10:00' ) . ' is still booked.' ), false ) );
+WPCPM_Mentor_Calls::$taken = false;
+$away_mine( array() );
+unset( $GLOBALS['umeta'][12][ WPCPM_Mentor_Availability::META_TIMEZONE ] );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$away_set( $away_from( -1, 60 ) );
+$old = drawing( 'render_student', $student, false, '', false );
+ck( 'off the parts the student reads the same', array( substr_count( $old, 'Your mentor is away until ' . $away_says( 60 ) . '.' ), substr_count( $old, 'is taken' ) ), array( 1, 0 ) );
+$away_mine( array( 5 => $away_call( 2, '10:00' ) ) );
+ck( 'and that their call is still booked', substr_count( drawing( 'render_student', $student, false, '', false ), '</p><p class="wpcpm-calls__away">Your call on ' ), 1 );
+$away_set( $away_from( 1, 60 ) );
+ck( 'there too when the mentor is away later', substr_count( drawing( 'render_student', $student, false, '', false ), ' No other time is open yet. Your call on ' ), 1 );
+$away_mine( array() );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
 
 echo $fail ? "$fail of $total checks failed\n" : "all passed ($total checks)\n";
 exit( $fail ? 1 : 0 );

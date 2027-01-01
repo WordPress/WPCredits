@@ -16,6 +16,8 @@ You get the email "New mentor application". An application the spam checks hold 
 1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
 
+Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
+
 | Button | What happens |
 |---|---|
 | **Select for the course** | You approve the applicant, who gets the course link |

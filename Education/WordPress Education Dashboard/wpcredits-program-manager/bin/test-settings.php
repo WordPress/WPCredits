@@ -257,6 +257,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 // tab draws the text inputs and textareas it always had, which the checks below read back.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-choices.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 // The guide index, as the plugin loads it, over the SQLite stand-in of the database: the tool's screen
 // reads what it holds.

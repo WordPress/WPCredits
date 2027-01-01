@@ -106,7 +106,8 @@ You get the email "New institution application from {school}" or "{school} is as
 
 1. On **Overview**, press **Review** on **Institution applications**. The one that has waited longest is open. For another, press its name.
 2. Read **Before you decide**. It says if the email address is confirmed and if the school is already on the site.
-3. Open **Read the application**, then press the button that fits:
+3. Open **Read the application**. Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
+4. Press the button that fits:
 
 | Button | What happens |
 |---|---|
@@ -255,7 +256,7 @@ The school is not emailed.
 ### Correct a school's details and its tracks
 
 1. Open the school's page and choose **Your institution**.
-2. Press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them.
+2. Press **Correct these**, make the change and press **Save the details**. The list of languages opens when you press the line that names them. If a language is not in the list, tick **Another language** and name it.
 3. For the tracks, press **Change the tracks**, tick the ones the school offers and press **Save tracks**.
 
 The school is not emailed.
@@ -529,6 +530,8 @@ You get the email "New mentor application". An application the spam checks hold 
 
 1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
+
+Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
 
 | Button | What happens |
 |---|---|
@@ -817,6 +820,13 @@ Nobody is emailed.
 3. Press **Save**. The form on the site changes at once.
 
 **If it goes wrong:** The form still says it is closed? Open it while you are signed in. Administrators see the reason there.
+
+### Take an added language off the forms
+
+1. On the Administrator Dashboard, choose **Settings**. It opens on **Public forms**.
+2. Under **Added languages**, press **Take off the list** beside the language, and confirm.
+
+A record that has the language keeps it.
 
 ### Choose who is emailed
 
@@ -1277,6 +1287,8 @@ Below is only what the screen does not tell you. The column *Starts as* is the v
 | **Institution application is open** | Not ticked |
 | **Sponsor application is open** | Not ticked |
 | **Institutions a student can choose** | **Confirmed** |
+
+**Added languages** shows once an Administrator has added a language from an application.
 
 Step by step: [Open or close a public form](#open-or-close-a-public-form).
 

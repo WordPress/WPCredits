@@ -59,6 +59,9 @@ class WPCPM_Institution_Details {
 	/** The details an Administrator checks first. */
 	const GROUP_CHECKED = 'checked';
 
+	/** What follows a detail's key in the name of the field Another language is named in, and of its problem. */
+	const NAME = '_name';
+
 	/** The kind of the history row a write leaves. */
 	const LOG_SAVED = 'details_saved';
 
@@ -254,9 +257,26 @@ class WPCPM_Institution_Details {
 	 */
 	public static function choices( $key, ?array $current = null ) {
 		$questions = WPCPM_Institution_Application::fields();
-		$offered   = (array) $questions[ self::question( $key ) ]['choices'];
 
-		return array_merge( $offered, array_values( array_diff( self::tidy( 'choices', isset( $current[ $key ] ) ? $current[ $key ] : array() ), $offered ) ) );
+		return array_merge( (array) $questions[ self::question( $key ) ]['choices'], self::held( $key, $current ) );
+	}
+
+	/**
+	 * The names on record that the list of a ticked detail lacks: an older name, or a language somebody typed. A language
+	 * the list has in another spelling is none of them: the form ticks the one on the list, and a save writes that.
+	 *
+	 * @param string     $key     The detail's key.
+	 * @param array|null $current What is on record, from `current()`.
+	 * @return string[]
+	 */
+	public static function held( $key, ?array $current = null ) {
+		$questions = WPCPM_Institution_Application::fields();
+		$question  = $questions[ self::question( $key ) ];
+		$names     = self::tidy( 'choices', isset( $current[ $key ] ) ? $current[ $key ] : array() );
+
+		return empty( $question['another'] )
+			? array_values( array_diff( $names, (array) $question['choices'] ) )
+			: WPCPM_Spoken_Languages::unlisted( $names );
 	}
 
 	/**
@@ -278,7 +298,8 @@ class WPCPM_Institution_Details {
 	 * @param array|null $current What is on record, from `current()`; null asks for every required answer.
 	 * @return array{values:array,problems:array} Both keyed by key; `values` holds the cleaned answer
 	 *                                           of every key that was accepted, `problems` the sentence
-	 *                                           for every key that was not. Both are empty for a group
+	 *                                           for every key that was not, under the key and `NAME` for
+	 *                                           a typed language. Both are empty for a group
 	 *                                           nobody has.
 	 */
 	public static function clean( $group, array $raw, ?array $current = null ) {
@@ -294,18 +315,16 @@ class WPCPM_Institution_Details {
 
 			$asked[ $key ] = $row['question'];
 			$type          = $questions[ $row['question'] ]['type'];
-			$clean         = WPCPM_Institution_Application::clean( $row['question'], isset( $raw[ $key ] ) ? $raw[ $key ] : ( 'choices' === $type ? array() : '' ) );
+			$given         = isset( $raw[ $key ] ) ? $raw[ $key ] : ( 'choices' === $type ? array() : '' );
+			// A name on record that the list lacks has its box on the form (`choices()`): while it is ticked, it stays.
+			$clean = empty( $questions[ $row['question'] ]['another'] )
+				? WPCPM_Institution_Application::clean( $row['question'], $given )
+				: WPCPM_Spoken_Languages::clean( $given, self::held( $key, $current ) );
 
 			if ( empty( $clean['ok'] ) ) {
 				$problems[ $row['question'] ] = $clean['problem'];
 
 				continue;
-			}
-
-			// A name on record that the list lacks has its box on the form (`choices()`): while it is ticked, it stays.
-			if ( 'choices' === $type ) {
-				$held           = array_diff( self::choices( $key, $current ), (array) $questions[ $row['question'] ]['choices'] );
-				$clean['value'] = array_merge( $clean['value'], array_values( array_intersect( $held, self::tidy( $type, isset( $raw[ $key ] ) ? $raw[ $key ] : array() ) ) ) );
 			}
 
 			$values[ $row['question'] ] = $clean['value'];
@@ -326,7 +345,10 @@ class WPCPM_Institution_Details {
 					continue;
 				}
 
-				$out['problems'][ $key ] = $missing && 'choices' === $type
+				// A language that was typed and refused is said at the field that names it.
+				$at = $key . ( '' !== WPCPM_Spoken_Languages::problem_text( $problems[ $question ] ) ? self::NAME : '' );
+
+				$out['problems'][ $at ] = $missing && 'choices' === $type
 					? __( 'Tick at least one language.', 'wpcredits-program-manager' )
 					: WPCPM_Institution_Application::problem_text( $problems[ $question ], $questions[ $question ] );
 
@@ -679,7 +701,23 @@ class WPCPM_Institution_Details {
 				return new WP_Error( 'wpcpm_details_value', __( 'A detail was not text, so nothing was changed.', 'wpcredits-program-manager' ) );
 			}
 
-			$clean = WPCPM_Institution_Application::clean( $table[ $key ]['question'], self::tidy( $spec['type'], $to ) );
+			$to = self::tidy( $spec['type'], $to );
+
+			// A name the list lacks is written when the record holds it, in any spelling, or when it is the name of a language.
+			if ( empty( $questions[ $table[ $key ]['question'] ]['another'] ) ) {
+				$clean = WPCPM_Institution_Application::clean( $table[ $key ]['question'], $to );
+			} else {
+				$from  = self::tidy( $spec['type'], isset( $changes[ $key ]['from'] ) ? $changes[ $key ]['from'] : array() );
+				$clean = WPCPM_Spoken_Languages::clean(
+					$to,
+					array_filter(
+						$to,
+						static function ( $name ) use ( $from ) {
+							return in_array( $name, $from, true ) || WPCPM_Spoken_Languages::name_of( $name )['ok'];
+						}
+					)
+				);
+			}
 
 			if ( empty( $clean['ok'] ) ) {
 				return new WP_Error(

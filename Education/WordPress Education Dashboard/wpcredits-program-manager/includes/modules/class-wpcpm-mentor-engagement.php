@@ -272,7 +272,8 @@ final class WPCPM_Mentor_Engagement {
 				'students_past'  => self::int( get_user_meta( $id, WPCPM_Mentors_Sync::META_PAST_COUNT, true ) ),
 				'last_sign_in'   => self::int( get_user_meta( $id, WPCPM_Sign_Ins::META_SIGN_IN, true ) ),
 				'last_visit'     => self::int( get_user_meta( $id, WPCPM_Sign_Ins::META_VISIT, true ) ),
-				'schedule_saved' => is_array( $stored ),
+				// Days away alone are no saved schedule: an Administrator can have added them for a mentor who never saved one.
+				'schedule_saved' => is_array( $stored ) && array() !== array_diff_key( $stored, array( 'blocked' => true ) ),
 				'weekly_hours'   => WPCPM_Mentor_Availability::is_published( $id ),
 				'meeting_link'   => '' !== (string) $schedule['meeting_url'],
 			);

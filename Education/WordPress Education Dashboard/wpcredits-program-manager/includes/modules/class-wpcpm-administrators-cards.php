@@ -3349,10 +3349,19 @@ final class WPCPM_Administrators_Cards {
 			);
 		}
 
-		echo WPCPM_UI::inner_open( array( 'title' => __( 'Read the application', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
+		// Said on the closed fold: an Administrator who does not open it would miss the mark and its press.
+		$languages = WPCPM_Institution_Application::site_answers( (int) $post->ID )['student_languages'] ?? array();
+		$others    = count( WPCPM_Spoken_Languages::unlisted( is_array( $languages ) ? $languages : array() ) );
+
+		$fold = array(
+			'title'  => __( 'Read the application', 'wpcredits-program-manager' ),
+			'second' => $others > 0 ? _n( 'Has a language that is not on the list', 'Has languages that are not on the list', $others, 'wpcredits-program-manager' ) : '',
+		);
+
+		echo WPCPM_UI::inner_open( $fold ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
 
 		if ( is_object( $module ) && method_exists( $module, 'render_application_answers' ) ) {
-			$module->render_application_answers( $post );
+			$module->render_application_answers( $post, WPCPM_Return::DASHBOARD );
 		}
 
 		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.

@@ -452,6 +452,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // loads it before its modules.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 // The sentences that refuse a question or a reason the cleaner would take words from are worded
 // there, and the screen's map of outcomes holds them.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';

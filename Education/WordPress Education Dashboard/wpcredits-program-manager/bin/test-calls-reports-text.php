@@ -240,6 +240,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-capture.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-availability.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-days-away.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-calls.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-semester-report-screen.php';
 
@@ -517,7 +518,7 @@ function emails_of( array $case ) {
 	WPCPM_Administrators_Dashboard::$url = $published( 'administrators' ) ? 'https://example.test/administrator-dashboard/' : '';
 	WPCPM_Institutions_Index::$rows      = array( 'recSEED000000016' => array( 'name' => $case['institution'] ?? 'Example University & "Partners"' ) );
 
-	$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = array( 'meeting_url' => $case['link'] ? 'https://meet.example.test/ben-lindqvist?pwd=EXAMPLE-NOT-A-REAL-CODE' : '' );
+	$GLOBALS['umeta'][20][ WPCPM_Mentor_Availability::META ] = array( 'meeting_url' => $case['link'] ? 'https://meet.example.test/ben-lindqvist?pwd=EXAMPLE-NOT-A-REAL-CODE' : '' ) + ( isset( $case['away'] ) ? array( 'blocked' => $case['away'], 'timezone' => 'Asia/Tokyo' ) : array() );
 
 	foreach ( $case['calls'] as $id => $call ) {
 		$post               = new WP_Post();
@@ -555,7 +556,7 @@ function emails_of( array $case ) {
 			WPCPM_Mentor_Calls::notify_session_moved( $first->ID, $args[0], $args[1] );
 			break;
 		case 'cancelled':
-			reach( 'WPCPM_Mentor_Calls', 'notify_cancelled' )->invoke( null, $first, WPCPM_Mentor_Calls::details( $first ), $args ? $args[0] : null );
+			reach( 'WPCPM_Mentor_Calls', 'notify_cancelled' )->invoke( null, $first, WPCPM_Mentor_Calls::details( $first ), $args ? $args[0] : null, ! empty( $case['moved'] ) );
 			break;
 		case 'left':
 			WPCPM_Mentor_Calls::notify_left( $first->ID, $args[0], $args[1], $args[2] );
@@ -1076,6 +1077,62 @@ ck(
 	array( wpcpm_mail_since_1_123_24( wpcpm_mail_since_311( $recorded['cases']['booked-call'] )[0]['body'] ?? '' ), WPCPM_Mail_Catalog::TYPE_MENTOR )
 );
 $GLOBALS['users'][20]->roles = array( WPCPM_Roles::ROLE_MENTOR );
+
+// A call on a day the mentor is away: its slot is not open again when the call is canceled, so the mentor's email has a
+// second version without that sentence, as the confirmations have one for a mentor with no meeting link. The day is on the
+// mentor's own calendar: the call at 16:30 UTC on July 15 is on July 16 in Tokyo. The student's email and a session's never say it.
+$slot_line  = "The slot is free again and open for booking.\n\n";
+$away_shape = static function ( $case, array $more ) use ( $cases, $slot_line ) {
+	$usual = emails_of( array_merge( $cases[ $case ], array_diff_key( $more, array( 'away' => 1 ) ) ) );
+	$away  = emails_of( array_merge( $cases[ $case ], $more ) );
+
+	foreach ( $usual as $n => $mail ) {
+		if ( 'call-cancelled-mentor' === $mail['context'] && 'call-cancelled-mentor-away' === ( $away[ $n ]['context'] ?? '' ) ) {
+			$usual[ $n ]['context'] = 'call-cancelled-mentor-away';
+			$usual[ $n ]['body']    = str_replace( $slot_line, '', $mail['body'] );
+		}
+	}
+
+	return array( array_column( $away, 'context' ), $away === $usual, substr_count( implode( '', array_column( $away, 'body' ) ), trim( $slot_line ) ) );
+};
+ck(
+	'a call canceled on a day the mentor is away: the mentor\'s email is the same but for the sentence about the slot, by whoever it was canceled, and the student\'s is the same whole',
+	array(
+		$away_shape( 'cancelled-call-by-the-student', array( 'away' => array( '2036-07-16' ) ) ),
+		$away_shape( 'cancelled-call-by-the-student', array( 'away' => array( '2036-07-15' ) ) ),
+		$away_shape( 'cancelled-call-on-another-day-for-the-mentor', array( 'away' => array( '2036-07-15' ) ) ),
+		$away_shape( 'cancelled-call-on-another-day-for-the-mentor', array( 'away' => array( '2036-07-16' ) ) ),
+		$away_shape( 'cancelled-call-on-another-day-for-the-mentor', array( 'away' => array( '2036-07-16' ), 'moved' => true ) ),
+		$away_shape( 'cancelled-call-by-the-mentor', array( 'away' => array( '2036-07-15', '2036-07-16' ) ) ),
+	),
+	array(
+		array( array( 'call-cancelled-mentor' ), true, 1 ),
+		array( array( 'call-cancelled-mentor-away' ), true, 0 ),
+		array( array( 'call-cancelled-mentor', 'call-cancelled-student' ), true, 1 ),
+		array( array( 'call-cancelled-mentor-away', 'call-cancelled-student' ), true, 0 ),
+		array( array( 'call-cancelled-mentor-away', 'call-cancelled-student' ), true, 0 ),
+		array( array( 'call-cancelled-student' ), true, 0 ),
+	)
+);
+ck(
+	'and a session canceled or moved on such a day is written about as on any other: its emails say nothing about a slot',
+	array(
+		$away_shape( 'cancelled-session-on-another-day-for-the-mentor', array( 'away' => array( '2036-07-15', '2036-07-16' ) ) ),
+		$away_shape( 'moved-by-an-administrator', array( 'away' => array( '2036-07-15', '2036-07-16' ) ) ),
+	),
+	array(
+		array( array_fill( 0, 4, 'session-cancelled' ), true, 0 ),
+		array( array( 'session-moved-student', 'session-moved-student', 'session-moved-mentor' ), true, 0 ),
+	)
+);
+ck(
+	'each of the two says in its name and in when it is sent which of them it is',
+	array_map( static function ( $id ) { $mail = WPCPM_Mail_Templates::get( $id ); return array( $mail['label'] ?? null, $mail['trigger'] ?? null ); }, array( 'call-cancelled-mentor', 'call-cancelled-mentor-away' ) ),
+	array(
+		array( 'Call canceled, to the mentor', 'When the student or an Administrator cancels a one-to-one call, or the student moves to another mentor, and the mentor is not away on the day of the call.' ),
+		array( 'Call canceled, to a mentor who is away that day', 'When the student or an Administrator cancels a one-to-one call, or the student moves to another mentor, and the mentor is away on the day of the call.' ),
+	)
+);
 
 // Each email is built in its recipient's language, its values too, in one request: a mentor whose
 // account reads Polish is sent the session's reminder in Polish, the count of students coming

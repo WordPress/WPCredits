@@ -88,6 +88,7 @@ function sanitize_html_class( $s ) { return preg_replace( '/[^A-Za-z0-9_\-]/', '
 function sanitize_email( $s ) { return trim( (string) $s ); }
 function is_email( $s ) { return false !== filter_var( (string) $s, FILTER_VALIDATE_EMAIL ) ? $s : false; }
 function wp_strip_all_tags( $s ) { return trim( strip_tags( (string) $s ) ); }
+function remove_accents( $s ) { return (string) $s; }
 function wp_kses( $s, $allowed = array() ) { return strip_tags( (string) $s, '<code>' ); }
 function wp_unslash( $v ) { return $v; }
 function wp_slash( $v ) { return $v; }
@@ -104,10 +105,11 @@ function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function is_admin() { return $GLOBALS['admin_side']; }
 function checked( $a, $b = true, $display = true ) { $s = (string) $a === (string) $b ? ' checked=\'checked\'' : ''; if ( $display ) { echo $s; } return $s; }
 function selected( $a, $b = true, $display = true ) { $s = (string) $a === (string) $b ? ' selected=\'selected\'' : ''; if ( $display ) { echo $s; } return $s; }
-function wp_create_nonce( $a = -1 ) { return 'nonce'; }
-function wp_nonce_field( $a = -1, $n = '_wpnonce', $r = true, $e = true ) { printf( '<input type="hidden" name="%s" value="nonce" />', $n ); }
+function wp_create_nonce( $a = -1 ) { return 'nonce-' . $a; }
+function wp_nonce_field( $a = -1, $n = '_wpnonce', $r = true, $e = true ) { printf( '<input type="hidden" name="%s" value="%s" />', $n, esc_attr( wp_create_nonce( $a ) ) ); }
 function wp_referer_field( $e = true ) { return ''; }
-function check_admin_referer( $a = -1, $q = '_wpnonce' ) { return true; }
+/** Core's: a press without the nonce of its own action stops here. */
+function check_admin_referer( $a = -1, $q = '_wpnonce' ) { if ( wp_create_nonce( $a ) !== ( $_POST[ $q ] ?? '' ) ) { throw new Exception( 'The link you followed has expired.' ); } return 1; }
 function wp_style_is( $h, $l = 'enqueued' ) { return in_array( $h, $GLOBALS['styles'], true ); }
 function wp_script_is( $h, $l = 'enqueued' ) { return in_array( $h, $GLOBALS['scripts'], true ); }
 function wp_register_style( $h, ...$more ) { return true; }
@@ -206,6 +208,7 @@ foreach ( array(
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-spoken-languages.php';
 require_once __DIR__ . '/stubs/help-quiet.php';
 
 /** The reminders of the mentors' course: the card prints their sentence, and bin/test-mentor-reminders.php checks it. */
@@ -501,7 +504,7 @@ $card = card( page_of( 'mentor-applications' ), 'mentor-applications' );
 ck( 'an answer that cannot be saved is there to correct, with why, and the stored one stays', array( WPCPM_Settings::get()['mentor_course_link'], preg_match( '#<input[^>]*name="mentor_course_link"[^>]*value="learn\.example\.org"#', $card ), count( said( $card ) ), 1 === substr_count( $card, 'href="#wpcpm-setting-mentor_course_link"' ) ), array( 'https://learn.example.org/invite', 1, 2, true ) );
 ck( 'and the card says first that some was not saved, what to do, and that the rest is saved', said( $card )[0] ?? array(), array( 'warning', 'Some of "Mentor applications" was not saved. Correct what is named here and save again. The rest is saved.' ) );
 
-$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => 'institutions', 'report_autodraft_grace_days' => '9' );
+$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => wp_create_nonce( WPCPM_Settings_Screen::SETTINGS_NONCE ), 'wpcpm_tab' => 'institutions', 'report_autodraft_grace_days' => '9' );
 store();
 try {
 	( new WPCPM_Settings_Screen() )->handle_settings_save();
@@ -613,7 +616,7 @@ ck( 'and an empty one names none', WPCPM_Settings::get()['mail_contact'], '' );
 // The form the Emails tool's own screen drew, on a page opened before the release.
 store( array( 'mail_contact' => 'programs@example.test' ) );
 $before = WPCPM_Settings::get();
-$_POST  = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => 'tool:emails', 'mail_contact' => 'typed@example.test' );
+$_POST  = array( WPCPM_Settings_Screen::SETTINGS_NONCE => wp_create_nonce( WPCPM_Settings_Screen::SETTINGS_NONCE ), 'wpcpm_tab' => 'tool:emails', 'mail_contact' => 'typed@example.test' );
 try {
 	( new WPCPM_Settings_Screen() )->handle_settings_save();
 	$back = 'no outcome';
@@ -692,7 +695,7 @@ press( 'mentor-check-slack', array( 'checker_slack_webhook' => 'remove' ) );
 ck( 'left blank it stays, a wrong address is refused and not drawn back, and the word remove takes it away', array( $blank, $wrong, array_column( said( $card ), 0 ), strpos( $card, 'example.org/hook' ), WPCPM_Settings::get()['checker_slack_webhook'] ), array( WEBHOOK, WEBHOOK, array( 'warning', 'error' ), false, '' ) );
 
 store();
-$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => 'tool:mentor-status-checker', 'checker_course_title' => 'Typed before the move' );
+$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => wp_create_nonce( WPCPM_Settings_Screen::SETTINGS_NONCE ), 'wpcpm_tab' => 'tool:mentor-status-checker', 'checker_course_title' => 'Typed before the move' );
 try {
 	( new WPCPM_Settings_Screen() )->handle_settings_save();
 	$back = 'no outcome';
@@ -706,7 +709,7 @@ ck( 'the form of the checker\'s old screen, pressed after the move, writes nothi
 // The old screen's address is no page any more, so WordPress refuses it before any handler of a form runs: the redirect answers.
 $answers = array();
 foreach ( preg_grep( '#^tool:#', array_keys( WPCPM_Settings_Screen::MOVED_TABS ) ) as $scope ) {
-	$_POST                  = array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'nonce', 'wpcpm_tab' => $scope, 'checker_course_title' => 'Typed before the move' );
+	$_POST                  = array( WPCPM_Settings_Screen::SETTINGS_NONCE => wp_create_nonce( WPCPM_Settings_Screen::SETTINGS_NONCE ), 'wpcpm_tab' => $scope, 'checker_course_title' => 'Typed before the move' );
 	$_GET                   = array( 'page' => 'wpcpm-tool-' . substr( $scope, 5 ) );
 	$GLOBALS['plugin_page'] = $_GET['page'];
 	try {
@@ -863,6 +866,60 @@ ck( 'the reminder of the course is the last thing on the card of the application
 ck( 'and under it how many would go in the next run, in the words of the code that sends', 1 === preg_match( '#name="mentor_course_reminders".*<p class="wpcpm-settings__page">If this were on, 12 people would get an email in the next daily run, on January 2, 2027\.</p>#s', $reminds ), true );
 ck( 'a mentor can be given more students than the number says', substr_count( card( page( 'mentors' ), 'mentors-on-program' ), 'The cohort timeline counts this many places for each active mentor. You can still assign more.' ), 1 );
 ck( 'the first card of Institutions is about their accounts', WPCPM_Settings_Cards::titles()['school-accounts'], 'Institution accounts' );
+
+echo "=== The languages an Administrator added ===\n";
+/** The added languages as the card draws them: each row's words. */
+function added_rows( $card ) {
+	preg_match_all( '#<li class="wpcpm-ui-list__row">(.*?)</li>#s', (string) strstr( $card, '>Added languages</h4>' ), $found );
+
+	return array_map( static function ( $row ) { return trim( preg_replace( '/\s+/', ' ', html_entity_decode( strip_tags( str_replace( '<', ' <', $row ) ), ENT_QUOTES ) ) ); }, $found[1] );
+}
+/** Press Take off the list at one of them, as the card draws it, with some answers changed. */
+function take_off( $card, $name, array $changes = array() ) {
+	$form = '';
+	foreach ( explode( '<form', $card ) as $one ) {
+		$form = false !== strpos( $one, 'name="wpcpm_language" value="' . esc_attr( $name ) . '"' ) ? '<form' . strstr( $one, '</form>', true ) : $form;
+	}
+	$_POST = array_merge( browser_post( $form ), $changes );
+	try {
+		( new WPCPM_Settings_Screen() )->handle_language_off();
+	} catch ( Exception $e ) {
+		$_POST = array();
+		return $e->getMessage();
+	}
+	return 'no outcome';
+}
+store();
+$GLOBALS['opts'][ WPCPM_Spoken_Languages::OPTION ] = array();
+ck( 'with none added the card says nothing about them', substr_count( card( page( 'forms' ), 'public-forms' ), 'Added languages' ), 0 );
+WPCPM_Spoken_Languages::add( 'Icelandic' );
+WPCPM_Spoken_Languages::add( "K'iche'" );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	WPCPM_Spoken_Languages::add( 'Exampleish-Northern (Exampleish-Coastal)' );
+	wpcpm_layout_keep( 'Settings, Public forms: the added languages, one as long as it can be', page( 'forms' ), 'administrator/settings' );
+	WPCPM_Spoken_Languages::remove( 'Exampleish-Northern (Exampleish-Coastal)' );
+}
+$card = card( page( 'forms' ), 'public-forms' );
+ck( 'the added ones alone stand under the public forms, A to Z, each with its press', added_rows( $card ), array( 'Icelandic Take off the list Icelandic', "K'iche' Take off the list K'iche'" ) );
+ck( 'under what says where they come from, after the card\'s own form', array( substr_count( $card, 'An Administrator added these from an application. The forms for mentors and institutions offer them too.' ), strpos( $card, '</form>' ) < strpos( $card, 'Added languages' ) ), array( 1, true ) );
+ck( 'the press asks first, and says what stays', substr_count( $card, esc_attr( "Take K'iche' off the list? The forms for mentors and institutions stop offering it. A record that has it keeps it." ) ), 1 );
+ck( 'the card\'s own Save leaves them', array( press( 'public-forms' ), WPCPM_Spoken_Languages::added() ), array( SUBPAGE . '#' . WPCPM_Settings_Cards::anchor( 'public-forms' ), array( 'Icelandic', "K'iche'" ) ) );
+ck( 'one press takes one off every form and comes back to the card', array( take_off( $card, "K'iche'" ), WPCPM_Spoken_Languages::added(), in_array( "K'iche'", WPCPM_Spoken_Languages::names(), true ) ), array( SUBPAGE . '#' . WPCPM_Settings_Cards::anchor( 'public-forms' ), array( 'Icelandic' ), false ) );
+page( 'mentors' );
+$GLOBALS['umeta'][1] = $GLOBALS['umeta'][1] ?? array();
+$back = card( page( 'forms' ), 'public-forms' );
+ck( 'which says so, once, and has the other still', array( array_slice( said( $back ), -1 ), added_rows( $back ), substr_count( card( page( 'forms' ), 'public-forms' ), 'is off the list' ) ), array( array( array( 'success', "K'iche' is off the list. The forms for mentors and institutions no longer offer it. A record that has it keeps it." ) ), array( 'Icelandic Take off the list Icelandic' ), 0 ) );
+take_off( $card, "K'iche'" );
+ck( 'the press of a page that is no longer true changes nothing, and says so', array( said( card( page( 'forms' ), 'public-forms' ) ), WPCPM_Spoken_Languages::added() ), array( array( array( 'warning', 'That language is not among the added ones, so nothing was changed.' ) ), array( 'Icelandic' ) ) );
+take_off( $card, 'Icelandic', array( 'wpcpm_language' => 'Polish' ) );
+ck( 'the plugin\'s own cannot be taken off', array( said( card( page( 'forms' ), 'public-forms' ) )[0][0], in_array( 'Polish', WPCPM_Spoken_Languages::names(), true ) ), array( 'warning', true ) );
+ck( 'a press without the nonce of this press, or with another\'s, takes nothing off', array( take_off( $card, 'Icelandic', array( '_wpnonce' => '' ) ), take_off( $card, 'Icelandic', array( '_wpnonce' => wp_create_nonce( WPCPM_Settings_Screen::REFRESH_ACTION ) ) ), WPCPM_Spoken_Languages::added() ), array( 'The link you followed has expired.', 'The link you followed has expired.', array( 'Icelandic' ) ) );
+$GLOBALS['caps'] = false;
+ck( 'only who manages the program can press it', array( take_off( $card, 'Icelandic' ), WPCPM_Spoken_Languages::added() ), array( 'wp_die: You do not have permission to manage the program.', array( 'Icelandic' ) ) );
+$GLOBALS['caps'] = true;
+take_off( $card, 'Icelandic' );
+ck( 'with the last one gone, the place is gone and nothing is kept', array( substr_count( card( page( 'forms' ), 'public-forms' ), 'Added languages' ), array_key_exists( WPCPM_Spoken_Languages::OPTION, $GLOBALS['opts'] ) ), array( 0, false ) );
+ck( 'the press has its hook', count( $GLOBALS['hooked']['admin_post_wpcpm_language_off'] ?? array() ) > 0, true );
 
 echo "=== Nothing leads to a tab that moved ===\n";
 // Every string of the plugin, never a comment: the addresses it writes, and the words that name a tab or a row the

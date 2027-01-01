@@ -1698,7 +1698,14 @@ function new_request() {
 
 /** The one form of a drawing that posts to `$action`, from its opening tag to its closing one; '' when there is none. */
 function form_of( $html, $action ) {
-	return 1 === preg_match( '#<form [^>]*>(?:(?!</form>).)*?name="action" value="' . preg_quote( $action, '#' ) . '" />.*?</form>#s', $html, $m ) ? $m[0] : '';
+	// Form by form: one pattern over the whole card runs out of room once a form holds as many boxes as the languages do.
+	foreach ( array_slice( explode( '<form ', (string) $html ), 1 ) as $form ) {
+		if ( false !== strpos( $form, '</form>' ) && false !== strpos( strstr( $form, '</form>', true ), 'name="action" value="' . $action . '" />' ) ) {
+			return '<form ' . strstr( $form, '</form>', true ) . '</form>';
+		}
+	}
+
+	return '';
 }
 
 /** What the form posts when nothing is touched: each box's value as the browser sends it, read from the drawing. */
@@ -1910,8 +1917,8 @@ ck( 'the form posts to admin-post with the once and busy marks, the nonce keyed 
 $drawn = drawn_post( $site_now );
 ck( 'drawn for the first mentor: Romania selected, English and Română checked, Core and Polyglots checked, hours 4, sponsored ticked, sponsor spoSITE0000000001 selected, the list not ticked', array( $drawn['country'], $drawn['languages'], $drawn['expertise'], $drawn['hours'], $drawn['sponsored'] ?? null, $drawn['sponsor'], $drawn['sponsor_list'] ?? null ), array( 'Romania', array( 'English', 'Română' ), array( 'Core', 'Polyglots' ), '4', '1', 'spoSITE0000000001', null ) );
 $langs = checked_names( $site_now, 'languages' );
-// The site's list holds 39 languages since 1.123.117 (Greek), so 40 with the record's own name.
-ck( 'the languages: the list of the site, and the name the record holds that the list lacks, last and checked; Docs is offered and not checked', array( count( $langs ), end( $langs ), ticked( $site_now, 'expertise' ), in_array( array( 'Docs', false ), checked_names( $site_now, 'expertise' ), true ) ), array( 40, array( 'Română', true ), array( 'Core', 'Polyglots' ), true ) );
+// The site's list holds 43 languages, so 44 with the record's own name.
+ck( 'the languages: the list of the site, and the name the record holds that the list lacks, last and checked; Docs is offered and not checked', array( count( $langs ), end( $langs ), ticked( $site_now, 'expertise' ), in_array( array( 'Docs', false ), checked_names( $site_now, 'expertise' ), true ) ), array( 44, array( 'Română', true ), array( 'Core', 'Polyglots' ), true ) );
 ck( 'the legends and the columns of the two groups, the hours field and the two lone boxes', array( substr_count( $site_now, 'wpcpm-ui-choices--columns' ), false !== strpos( $site_now, '<legend class="wpcpm-ui-choices__legend">Languages</legend>' ), false !== strpos( $site_now, '<legend class="wpcpm-ui-choices__legend">Expertise</legend>' ), 1 === preg_match( '#<input[^>]*type="number"[^>]*id="wpcpm-mrec-hours-' . $m1 . '"[^>]*min="1"[^>]*max="40"[^>]*step="1"|<input[^>]*id="wpcpm-mrec-hours-' . $m1 . '"[^>]*type="number"[^>]*min="1"[^>]*max="40"[^>]*step="1"|<input[^>]*type="number"[^>]*max="40"[^>]*min="1"[^>]*id="wpcpm-mrec-hours-' . $m1 . '"#', $site_now ), false !== strpos( $site_now, 'Available hours per week' ), false !== strpos( $site_now, '>Sponsored</span>' ), false !== strpos( $site_now, 'List this mentor as looking for a sponsor' ) ), array( 2, true, true, true, true, true, true ) );
 // --- the two long lists stand in closed folds, as the languages do on the forms (1.123.168)
 ck( 'the languages and the expertise each stand in a closed fold whose line names what is ticked', array(
@@ -2214,6 +2221,26 @@ $r        = submit( form_post( $m1, array( 'hours' => '7', 'key' => $long_key ) 
 $meta     = $GLOBALS['umeta'][7][ WPCPM_Flash::META ] ?? array();
 ck( 'a key of more than 64 characters keeps nothing under its name', array_values( array_filter( array_keys( $meta ), static function ( $c ) { return false !== strpos( (string) $c, 'xxxxxxxx' ) && 0 === strpos( (string) $c, WPCPM_Flash::KEPT_CHANNEL ); } ) ), array() );
 freeze_off();
+draw( $m1 );
+put_back_m1();
+
+// --- a language the record has in another spelling than the list
+$GLOBALS['pmeta'][ $p1 ][ WPCPM_Mentor_Records::FIELDS['languages'] ] = array( array( 'English', 'FAROESE', 'ICELANDIC' ) );
+$old = form_post( $m1, array( 'hours' => '6' ) );
+WPCPM_Spoken_Languages::add( 'ICELANDIC' );
+$d  = draw( $m1 );
+$h0 = history_of( $m1 );
+ck( 'added to the list, the record keeps its own spelling, and its form ticks the one on the list, once', array( stored( $p1, 'languages' ), ticked( $d, 'languages' ), in_array( 'ICELANDIC', array_column( checked_names( $d, 'languages' ), 0 ), true ) ), array( array( 'English', 'FAROESE', 'ICELANDIC' ), array( 'English', 'Icelandic', 'FAROESE' ), false ) );
+$r = submit( form_post( $m1, array( 'hours' => '5' ) ), $m1 );
+ck( 'a save of the details writes it as the list has it, the one that is not on the list as it was typed, and says so in the history', array( stored( $p1, 'languages' ), stored( $p1, 'hours' ), rows_since( $h0, $m1 ), outcome_of( draw( $m1 ) ) ), array( array( 'English', 'Icelandic', 'FAROESE' ), '5', array( 'Languages changed. Available hours per week changed.' ), 'The details are saved.' ) );
+$was = world();
+submit( form_post( $m1 ), $m1 );
+ck( 'and the next save of the same writes nothing', world(), $was );
+put_back_m1();
+$GLOBALS['pmeta'][ $p1 ][ WPCPM_Mentor_Records::FIELDS['languages'] ] = array( array( 'English', 'FAROESE', 'ICELANDIC' ) );
+submit( $old, $m1 );
+ck( 'a form that was open before the language was on the list saves it the same way', array( stored( $p1, 'languages' ), stored( $p1, 'hours' ) ), array( array( 'English', 'Icelandic', 'FAROESE' ), '6' ) );
+WPCPM_Spoken_Languages::remove( 'Icelandic' );
 draw( $m1 );
 put_back_m1();
 
@@ -3089,8 +3116,8 @@ for ( $n = 1; $n <= 36; $n++ ) {
 	$GLOBALS['team_options'][ sprintf( 'recTEA%09d', $n ) ] = sprintf( 'Zespół %02d', $n );
 }
 $layout['the change fold open with the languages and the expertise at their longest'] = $open_change( draw( $m1 ) );
-// 40 languages: the site's 39 (Greek since 1.123.117) and the record's own name.
-ck( 'the long lists: 36 invented teams and the languages\' own list, each in a column group', array( count( checked_names( $layout['the change fold open with the languages and the expertise at their longest'], 'expertise' ) ), count( checked_names( $layout['the change fold open with the languages and the expertise at their longest'], 'languages' ) ) ), array( 38, 40 ) );
+// 44 languages: the site's 43 and the record's own name.
+ck( 'the long lists: 36 invented teams and the languages\' own list, each in a column group', array( count( checked_names( $layout['the change fold open with the languages and the expertise at their longest'], 'expertise' ) ), count( checked_names( $layout['the change fold open with the languages and the expertise at their longest'], 'languages' ) ) ), array( 38, 44 ) );
 // The decisions and the notes: the Make inactive panel open after a refused note, the inactive mentor with Make active, and
 // the Notes fold open with three notes (an imported one and two an Administrator wrote).
 $GLOBALS['umeta'] = array();
