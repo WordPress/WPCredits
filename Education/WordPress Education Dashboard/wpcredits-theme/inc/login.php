@@ -148,8 +148,34 @@ function wpcredits_login_footer() {
 				array( 'b' => array() )
 			)
 		);
+
+		wpcredits_login_ways();
 	}
 
 	printf( '<p class="wpc-login__poetry">%s</p>', esc_html__( 'Code is poetry.', 'wpcredits-theme' ) );
 }
 add_action( 'login_footer', 'wpcredits_login_footer' );
+
+/**
+ * The ways into the program, for somebody who came to log in and has no account: the student, mentor and
+ * institution rows of the Get involved menu, by the menu's own names and addresses. The student row is among
+ * them only while registration is open (`wpcredits_involve_rows()`).
+ */
+function wpcredits_login_ways() {
+	$rows  = array_column( wpcredits_involve_rows(), null, 'key' );
+	$items = '';
+
+	foreach ( array( 'student', 'mentor', 'institution' ) as $key ) {
+		if ( isset( $rows[ $key ] ) ) {
+			$items .= sprintf( '<li><a href="%1$s">%2$s</a></li>', esc_url( $rows[ $key ]['url'] ), esc_html( $rows[ $key ]['title'] ) );
+		}
+	}
+
+	if ( '' !== $items ) {
+		printf(
+			'<div class="wpc-login__note wpc-login__ways"><p id="wpc-login-ways">%1$s</p><ul aria-labelledby="wpc-login-ways">%2$s</ul></div>',
+			esc_html__( 'No account yet?', 'wpcredits-theme' ),
+			$items // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it is put together above.
+		);
+	}
+}

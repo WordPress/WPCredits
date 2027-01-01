@@ -523,6 +523,25 @@ body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc
 	font-weight: 500;
 }
 
+/* The ways in for somebody without an account: a row each, 24px high, so a finger hits the one it means. */
+.wpc-login__ways p {
+	font: inherit;
+	font-weight: 500;
+	margin: 0;
+}
+
+.wpc-login__ways ul {
+	list-style: none;
+	margin: 4px 0 0;
+	padding: 0;
+}
+
+.wpc-login__ways a {
+	color: var( --wpc-brand );
+	display: block;
+	line-height: 24px;
+}
+
 .wpc-login__poetry {
 	background: var( --wpc-surface );
 	border: 1px solid var( --wpc-line );
@@ -544,24 +563,36 @@ body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc
 .login .message,
 .login .success,
 .login #login_error {
-	background: var( --wpc-surface );
+	background: var( --wpc-brand-tint );
 	border: 1px solid var( --wpc-line );
-	border-bottom: 0;
-	border-left: 4px solid var( --wpc-brand );
+	border-bottom-color: var( --wpc-brand-border );
 	border-radius: 0;
-	border-top: 0;
+	border-top-color: var( --wpc-brand-border );
 	box-shadow: none;
+	color: var( --wpc-ink );
 	font: 13px/20px var( --wpc-font );
 	margin: 0;
-	padding: 12px 16px 12px 28px;
+	padding: 12px 32px;
+}
+
+/* A band under the heading needs the same air over it as inside it. */
+.wpc-login__intro:has( + .message ),
+.wpc-login__intro:has( + .success ),
+.wpc-login__intro:has( + #login_error ) {
+	padding-bottom: 16px;
 }
 
 .login #login_error {
-	border-left-color: #cc1818;
+	background: #fff6f5;
+	border-bottom-color: #daa39b;
+	border-top-color: #daa39b;
 }
 
+.login .success,
 .login .wpc-login__signed-in {
-	border-left-color: #008030;
+	background: #ebffed;
+	border-bottom-color: #8ac894;
+	border-top-color: #8ac894;
 }
 
 @media ( max-width: 480px ) {
@@ -577,7 +608,10 @@ body:has( #user_pass:focus, #pass1:focus, #pass1-text:focus, #pass2:focus ) .wpc
 	#login form,
 	#login #nav,
 	#login .privacy-policy-page-link,
-	#login #backtoblog {
+	#login #backtoblog,
+	.login .message,
+	.login .success,
+	.login #login_error {
 		padding-left: 20px;
 		padding-right: 20px;
 	}

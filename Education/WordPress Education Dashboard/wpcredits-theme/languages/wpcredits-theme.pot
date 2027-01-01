@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-31T19:51:43+00:00\n"
-"Project-Id-Version: WPCredits 1.32.46\n"
+"POT-Creation-Date: 2026-12-31T23:58:31+00:00\n"
+"Project-Id-Version: WPCredits 1.32.47\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1337,8 +1337,12 @@ msgstr ""
 msgid "Lost your password?"
 msgstr ""
 
-#: inc/login.php:153
+#: inc/login.php:155
 msgid "Code is poetry."
+msgstr ""
+
+#: inc/login.php:177
+msgid "No account yet?"
 msgstr ""
 
 #: inc/mentor-impact.php:192

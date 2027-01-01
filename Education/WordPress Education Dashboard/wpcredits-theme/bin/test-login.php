@@ -25,6 +25,10 @@ require_once __DIR__ . '/stubs/hub-wp.php';
 
 function wp_unslash( $value ) { return $value; }
 
+// The Get involved menu's rows, as each check sets them (inc/get-involved.php has its own test).
+$GLOBALS['involve'] = array();
+function wpcredits_involve_rows() { return $GLOBALS['involve']; }
+
 require_once WPCREDITS_THEME_DIR . 'inc/template-tags.php';
 require_once WPCREDITS_THEME_DIR . 'inc/login-owl.php';
 require_once WPCREDITS_THEME_DIR . 'inc/login.php';
@@ -168,6 +172,37 @@ $foot = static function ( $small ) {
 	return false !== strpos( ob_get_clean(), 'wpc-login__note' );
 };
 ck( 'the note on a first password is on the login screen, and not in the small window, which has no such link', array( $foot( false ), $foot( true ) ), array( true, false ) );
+
+// Somebody without an account reads the ways in under the note, by the names and addresses of the Get involved menu.
+$way  = static function ( $key, $title ) { return array( 'key' => $key, 'icon' => 'x', 'title' => $title, 'line' => 'A line', 'url' => 'https://site.example/' . $key . '/?a=1&b=2' ); };
+$ways = static function ( array $rows, $small = false ) {
+	$GLOBALS['involve']       = $rows;
+	$GLOBALS['interim_login'] = $small;
+	ob_start();
+	wpcredits_login_footer();
+	$html = ob_get_clean();
+	return preg_match( '~<div class="wpc-login__note wpc-login__ways">.*?</div>~s', $html, $found ) ? $found[0] : '';
+};
+$all  = array( $way( 'mentor', 'Mentor students' ), $way( 'institution', 'Partner as an institution' ), $way( 'sponsor', 'Become a sponsor' ), $way( 'student', 'Register as a student' ), $way( 'slack', 'Join us on Slack' ) );
+$link = static function ( $key, $title ) { return '<li><a href="https://site.example/' . $key . '/?a=1&#038;b=2">' . $title . '</a></li>'; };
+ck( 'no account yet: students first, then mentors and institutions; no sponsor and no Slack', str_replace( '&amp;', '&#038;', $ways( $all ) ), '<div class="wpc-login__note wpc-login__ways"><p id="wpc-login-ways">No account yet?</p><ul aria-labelledby="wpc-login-ways">' . $link( 'student', 'Register as a student' ) . $link( 'mentor', 'Mentor students' ) . $link( 'institution', 'Partner as an institution' ) . '</ul></div>' );
+ck( 'while registration is closed the other two stand alone', substr_count( $ways( array_slice( $all, 0, 3 ) ), '<li>' ), 2 );
+ck( 'nothing to offer, or the small window: no heading over an empty list', array( $ways( array() ), $ways( $all, true ) ), array( '', '' ) );
+$_REQUEST['action'] = 'lostpassword';
+ck( 'and not on the page that resets a password', $ways( $all ), '' );
+unset( $_REQUEST['action'] );
+$tall = array_values( array_filter( $rules, function ( $rule ) { return '.wpc-login__ways a' === $rule['selector'] && ! $rule['at']; } ) );
+ck( 'each link is a row a finger can hit: 12px words, 24px high', $tall ? array( false !== strpos( $tall[0]['body'], 'display: block;' ), false !== strpos( $tall[0]['body'], 'line-height: 24px;' ), false !== strpos( $tall[0]['body'], 'color: var( --wpc-brand );' ) ) : array(), array( true, true, true ) );
+
+// A message is a band across the card in its own tone, with its words in line with the heading and the fields.
+$band = static function ( $selector, $phone = false ) use ( $rules ) {
+	$out = '';
+	foreach ( $rules as $rule ) { if ( (bool) $rule['at'] === $phone && in_array( $selector, array_map( 'trim', explode( ',', $rule['selector'] ) ), true ) ) { $out .= $rule['body']; } }
+	return $out;
+};
+ck( 'no message has a colored edge', preg_match( '/border-left(-width)?:\s*[2-9]/', $band( '.login .message' ) . $band( '.login .success' ) . $band( '.login #login_error' ) ), 0 );
+ck( 'each tone has its tint and its border', array( false !== strpos( $band( '.login .message' ), 'background: var( --wpc-brand-tint );' ), false !== strpos( $band( '.login #login_error' ), 'background: #fff6f5;' ), false !== strpos( $band( '.login .success' ), 'background: #ebffed;' ), false !== strpos( $band( '.login .wpc-login__signed-in' ), 'background: #ebffed;' ) ), array( true, true, true, true ) );
+ck( 'its words begin where the fields begin, on a phone too', array( false !== strpos( $band( '.login .message' ), 'padding: 12px 32px;' ), false !== strpos( $band( '.login .message', true ), 'padding-left: 20px;' ), false !== strpos( $band( '.login #login_error', true ), 'padding-left: 20px;' ) ), array( true, true, true ) );
 
 echo "\n" . ( $fail ? "$fail of $total checks failed" : "ALL PASS ($total checks)" ) . "\n";
 exit( $fail ? 1 : 0 );
