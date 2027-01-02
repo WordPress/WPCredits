@@ -1931,16 +1931,21 @@ class WPCPM_Mentors_Dashboard {
 			self::VIEW_TOOLS        => array( WPCPM_Resources::title(), WPCPM_Resources::lede() ),
 		);
 
+		$keep  = self::keeper( self::managed_mentor( (int) $mentor->ID ) );
+		$tools = self::VIEW_TOOLS === $view ? (string) $keep( self::view_url( self::VIEW_TOOLS ) ) : '';
+
 		if ( isset( $heads[ $view ] ) ) {
-			$head = WPCPM_Report_Card_Frame::head(
-				array(
-					'frame_page' => self::FRAME_PAGE,
-					'page_title' => self::title(),
-					'title_html' => esc_html( $heads[ $view ][0] ),
-					'lede'       => $heads[ $view ][1],
-					'viewing'    => $viewing,
-				)
-			);
+			$head = self::VIEW_TOOLS === $view && '' !== WPCPM_Tools_Page::opened()
+				? WPCPM_Tools_Page::head( WPCPM_Report_Card_Frame::page_name( self::FRAME_PAGE, self::title() ), $tools, $viewing )
+				: WPCPM_Report_Card_Frame::head(
+					array(
+						'frame_page' => self::FRAME_PAGE,
+						'page_title' => self::title(),
+						'title_html' => esc_html( $heads[ $view ][0] ),
+						'lede'       => $heads[ $view ][1],
+						'viewing'    => $viewing,
+					)
+				);
 
 			echo $head; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the frame, which escapes what it interpolates.
 		}
@@ -1968,17 +1973,17 @@ class WPCPM_Mentors_Dashboard {
 
 			case self::VIEW_TOOLS:
 				// The sponsors' offers and the codes are the mentor's own: never drawn on a manager's view (spec 6.5).
-				$offers = static function ( string $level ) use ( $viewer, $mentor ): string {
+				$offers = static function () use ( $viewer, $mentor ): string {
 					ob_start();
 
 					if ( class_exists( 'WPCPM_Sponsor_Tools' ) && $viewer->ID === $mentor->ID ) {
-						WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, $viewer, $level );
+						WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, $viewer );
 					}
 
 					return (string) ob_get_clean();
 				};
 
-				echo WPCPM_Resources::page( 'mentor', $viewer, (int) $viewer->ID === (int) $mentor->ID, self::keeper( self::managed_mentor( (int) $mentor->ID ) ), $offers ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class, and by the offers' own drawing.
+				echo WPCPM_Resources::page( 'mentor', $viewer, (int) $viewer->ID === (int) $mentor->ID, $keep, $offers, '', $tools ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class, and by the offers' own drawing.
 				break;
 		}
 

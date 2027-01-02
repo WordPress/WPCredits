@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class WPCPM_Resources {
 
-	/** The groups of the page, in its order. */
+	/** The groups of the links. */
 	const GROUP_SLACK  = 'slack';
 	const GROUP_GUIDES = 'guides';
 	const GROUP_TOOLS  = 'tools';
@@ -32,7 +32,7 @@ final class WPCPM_Resources {
 	/** The roles, as the guides, the updates and the frames name them. */
 	const ROLES = array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' );
 
-	/** The address of the sponsors' offers on the page: on the heading they stand under, so a link to it shows the heading. */
+	/** The address of the sponsors' offers on the page: on the heading over them, so a link to it shows the heading. */
 	const OFFERS = 'wpcpm-tools';
 
 	/**
@@ -50,7 +50,7 @@ final class WPCPM_Resources {
 	 * @return string
 	 */
 	public static function lede(): string {
-		return __( 'Where to ask, what to read and what you can use.', 'wpcredits-program-manager' );
+		return __( 'Pick a tool and start making something.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -65,43 +65,51 @@ final class WPCPM_Resources {
 	}
 
 	/**
-	 * The page under its head: each group's name over its rows, a row being a link and what it is for.
+	 * The page under its head: the tools as a store to pick from (`WPCPM_Tools_Page::store()`), then Slack and the guides
+	 * side by side, a row of theirs being a link and what it is for. While a tool's own page is asked, that page stands in
+	 * place of all of it.
 	 *
 	 * @param string        $role   The dashboard's role.
 	 * @param WP_User       $reader Who reads it.
 	 * @param bool          $own    As `groups()` takes it.
 	 * @param callable|null $keep   As `groups()` takes it.
-	 * @param callable|null $offers Draws the sponsors' offers and the reader's codes (`WPCPM_Sponsor_Tools::render()`): the
-	 *                              end of the Tools group, which is there for them alone too. It is handed the level of a
-	 *                              heading inside them, one step under theirs, and answers escaped markup or ''.
+	 * @param callable|null $offers Draws the sponsors' offers with the reader's codes (`WPCPM_Sponsor_Tools::render()`):
+	 *                              escaped markup or ''.
 	 * @param string        $school As `groups()` takes it.
+	 * @param string        $here   The page's own address on that dashboard, not escaped: a tool's page is asked on it.
 	 * @return string Escaped markup.
 	 */
-	public static function page( string $role, WP_User $reader, bool $own, ?callable $keep = null, ?callable $offers = null, string $school = '' ): string {
-		$groups = self::groups( $role, $reader, $own, $keep, $school );
-		$out    = '';
-
-		foreach ( self::group_names() as $group => $name ) {
-			$rows  = $groups[ $group ] ?? array();
-			$alone = array() === $rows;
-			$last  = self::GROUP_TOOLS === $group && null !== $offers ? trim( (string) $offers( $alone ? 'h4' : 'h5' ) ) : '';
-
-			if ( $alone && '' === $last ) {
-				continue;
-			}
-
-			$out .= '<section class="wpcpm-ui-block">' . WPCPM_UI::heading( $name, 'h3', $alone ? self::OFFERS : '' );
-
-			if ( ! $alone ) {
-				$out .= WPCPM_UI::list_open( array( 'facts' => 'under' ) ) . implode( '', array_map( array( __CLASS__, 'row_html' ), $rows ) ) . WPCPM_UI::list_close();
-				// Under rows the offers take a heading of their own; alone they stand under the group's.
-				$out .= '' !== $last ? WPCPM_UI::heading( __( 'Tools from our sponsors', 'wpcredits-program-manager' ), 'h4', self::OFFERS ) : '';
-			}
-
-			$out .= $last . '</section>';
+	public static function page( string $role, WP_User $reader, bool $own, ?callable $keep = null, ?callable $offers = null, string $school = '', string $here = '' ): string {
+		if ( '' !== WPCPM_Tools_Page::opened() ) {
+			return WPCPM_Playground_Page::body();
 		}
 
+		$groups = self::groups( $role, $reader, $own, $keep, $school );
+		$out    = WPCPM_Tools_Page::store( $groups[ self::GROUP_TOOLS ] ?? array(), null !== $offers ? trim( (string) $offers() ) : '', $here );
+		$lists  = '';
+
+		unset( $groups[ self::GROUP_TOOLS ] );
+
+		foreach ( array_intersect_key( self::group_names(), $groups ) as $group => $name ) {
+			$lists .= '<section class="wpcpm-ui-block">' . WPCPM_UI::heading( $name, 'h3' ) . WPCPM_UI::list_open( array( 'facts' => 'under' ) )
+				. implode( '', array_map( array( __CLASS__, 'row_html' ), $groups[ $group ] ) ) . WPCPM_UI::list_close() . '</section>';
+		}
+
+		$out .= '' !== $lists ? '<div class="wpcpm-shelf-two">' . $lists . '</div>' : '';
+
 		return '' !== $out ? $out : '<p class="wpcpm-overview__quiet">' . esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) . '</p>';
+	}
+
+	/**
+	 * A link and what it is for, as the page's rows are, for a tool's own page.
+	 *
+	 * @param string $label Its name.
+	 * @param string $url   Where it leads.
+	 * @param string $about What it is for.
+	 * @return string Escaped markup.
+	 */
+	public static function link( string $label, string $url, string $about ): string {
+		return self::row_html( self::row( self::GROUP_TOOLS, $label, $url, $about ) );
 	}
 
 	/**
@@ -125,7 +133,7 @@ final class WPCPM_Resources {
 	}
 
 	/**
-	 * The groups' names, in the page's order.
+	 * The groups' names, in the order of **All links** and of the Help Center; the page itself opens with the tools.
 	 *
 	 * @return array<string, string>
 	 */
@@ -437,17 +445,26 @@ final class WPCPM_Resources {
 	}
 
 	/**
-	 * What a role uses: the Team Matcher, for students. The sponsors' offers are no rows; the Report Cards draw them.
+	 * What a role uses: the tools everybody has, and the Team Matcher for students. The sponsors' offers are no rows; the
+	 * Report Cards draw them.
 	 *
 	 * @param string $role The role.
 	 * @return array<string, array>
 	 */
 	private static function tool_rows( string $role ): array {
-		$url = 'student' === $role && class_exists( 'WPCPM_Start_Pages' ) ? (string) WPCPM_Start_Pages::matcher_url() : '';
+		$rows = array();
 
-		return '' === $url ? array() : array(
-			'team-matcher' => self::row( self::GROUP_TOOLS, __( 'Team Matcher', 'wpcredits-program-manager' ), $url, __( 'Not sure which contribution team to join? Answer a few short questions and the Team Matcher suggests teams that fit you. You can change your mind later.', 'wpcredits-program-manager' ) ),
-		);
+		foreach ( in_array( $role, self::ROLES, true ) ? WPCPM_Tools_Page::known() : array() as $id => list( $label, $url, $about ) ) {
+			$rows[ $id ] = self::row( self::GROUP_TOOLS, $label, $url, $about );
+		}
+
+		$matcher = 'student' === $role && class_exists( 'WPCPM_Start_Pages' ) ? (string) WPCPM_Start_Pages::matcher_url() : '';
+
+		if ( '' !== $matcher ) {
+			$rows['team-matcher'] = self::row( self::GROUP_TOOLS, __( 'Team Matcher', 'wpcredits-program-manager' ), $matcher, __( 'Not sure which contribution team to join? Answer a few short questions and the Team Matcher suggests teams that fit you. You can change your mind later.', 'wpcredits-program-manager' ) );
+		}
+
+		return $rows;
 	}
 
 	/**

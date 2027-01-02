@@ -1320,15 +1320,19 @@ class WPCPM_Students_Dashboard {
 		// The tabs under the title say which events are there.
 		$lede = self::VIEW_EVENTS === $view && self::shows_community( $student, $viewer, $can_manage ) ? '' : $lede;
 
-		$markup = WPCPM_Report_Card_Frame::head(
-			array(
-				'frame_page' => self::FRAME_PAGE,
-				'page_title' => self::title(),
-				'title_html' => esc_html( self::VIEW_TOOLS === $view ? WPCPM_Resources::title() : ( $names[ $view ][0] ?? '' ) ),
-				'lede'       => $lede,
-				'viewing'    => $viewing,
-			)
-		);
+		$keep   = self::keeper( self::managed_student( (int) $student->ID ) );
+		$tools  = self::VIEW_TOOLS === $view ? (string) $keep( self::view_url( self::VIEW_TOOLS ) ) : '';
+		$markup = self::VIEW_TOOLS === $view && '' !== WPCPM_Tools_Page::opened()
+			? WPCPM_Tools_Page::head( WPCPM_Report_Card_Frame::page_name( self::FRAME_PAGE, self::title() ), $tools, $viewing )
+			: WPCPM_Report_Card_Frame::head(
+				array(
+					'frame_page' => self::FRAME_PAGE,
+					'page_title' => self::title(),
+					'title_html' => esc_html( self::VIEW_TOOLS === $view ? WPCPM_Resources::title() : ( $names[ $view ][0] ?? '' ) ),
+					'lede'       => $lede,
+					'viewing'    => $viewing,
+				)
+			);
 		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the frame's own drawing.
 
 		// While the record is frozen for the move, one line says that everything can be read and until when saving
@@ -1382,14 +1386,14 @@ class WPCPM_Students_Dashboard {
 
 			case self::VIEW_TOOLS:
 				// The sponsors' offers and the codes are the student's own, so on somebody else's card the module is empty.
-				$offers = static function ( string $level ) use ( $program, $student, $viewer, $can_manage ): string {
+				$offers = static function () use ( $program, $student, $viewer, $can_manage ): string {
 					ob_start();
-					self::render_modules( array( self::MODULE_TOOLS ), $program, $student, $viewer, $can_manage, true, $level );
+					self::render_modules( array( self::MODULE_TOOLS ), $program, $student, $viewer, $can_manage );
 
 					return (string) ob_get_clean();
 				};
 
-				echo WPCPM_Resources::page( 'student', $viewer, (int) $viewer->ID === (int) $student->ID, self::keeper( self::managed_student( (int) $student->ID ) ), $offers ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class; the module escapes what it interpolates.
+				echo WPCPM_Resources::page( 'student', $viewer, (int) $viewer->ID === (int) $student->ID, $keep, $offers, '', $tools ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class; the module escapes what it interpolates.
 				break;
 		}
 	}
@@ -1948,12 +1952,11 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User  $viewer     The reader.
 	 * @param bool     $can_manage Whether the reader is a program manager.
 	 * @param bool     $events     Whether the calls module draws the sponsor events list.
-	 * @param string   $level      The level of the heading Your codes in the tools module.
 	 */
-	private static function render_modules( array $keys, array $program, WP_User $student, WP_User $viewer, bool $can_manage, bool $events = true, string $level = 'h4' ): void {
+	private static function render_modules( array $keys, array $program, WP_User $student, WP_User $viewer, bool $can_manage, bool $events = true ): void {
 		foreach ( $keys as $key ) {
 			ob_start();
-			self::render_module_body( $key, $program, $student, $viewer, $can_manage, $events, $level );
+			self::render_module_body( $key, $program, $student, $viewer, $can_manage, $events );
 			$body = trim( (string) ob_get_clean() );
 
 			if ( '' !== $body ) {
@@ -2117,9 +2120,8 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User $viewer     The reader.
 	 * @param bool    $can_manage Whether the reader is a program manager.
 	 * @param bool    $events     Whether the calls module draws the sponsor events list.
-	 * @param string  $level      The level of the heading Your codes in the tools module.
 	 */
-	private static function render_module_body( $key, array $program, WP_User $student, WP_User $viewer, $can_manage, bool $events = true, string $level = 'h4' ): void {
+	private static function render_module_body( $key, array $program, WP_User $student, WP_User $viewer, $can_manage, bool $events = true ): void {
 		switch ( $key ) {
 			case self::MODULE_START:
 				// The first-week checklist: only for a new student while its switch is on, else nothing
@@ -2164,7 +2166,7 @@ class WPCPM_Students_Dashboard {
 				// an Administrator on somebody else's card is never drawn an offer or a code. Guarded so this page
 				// renders without the module - and then the module is not printed at all.
 				if ( class_exists( 'WPCPM_Sponsor_Tools' ) && $viewer->ID === $student->ID ) {
-					WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer, $level );
+					WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer );
 				}
 				break;
 

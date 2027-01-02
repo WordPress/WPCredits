@@ -95,6 +95,16 @@ final class WPCPM_Resources_View {
 			return;
 		}
 
+		$here = (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW );
+
+		if ( self::ALL !== self::asked( self::ARG_SHOW ) && '' !== WPCPM_Tools_Page::opened() ) {
+			echo WPCPM_Tools_Page::head( (string) $frame['page_name'], $here ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Tools_Page::head().
+			self::render_said( $frame );
+			echo WPCPM_Resources::page( 'administrator', wp_get_current_user(), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Resources::page().
+
+			return;
+		}
+
 		self::render_head( (string) $frame['page_name'], WPCPM_Resources::title(), esc_html( WPCPM_Resources::lede() ) );
 		self::render_said( $frame, '' !== $id ? 'gone' : '' );
 		self::render_pages();
@@ -102,7 +112,7 @@ final class WPCPM_Resources_View {
 		if ( self::ALL === self::asked( self::ARG_SHOW ) ) {
 			self::render_all();
 		} else {
-			echo WPCPM_Resources::page( 'administrator', wp_get_current_user(), true ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Resources::page().
+			echo WPCPM_Resources::page( 'administrator', wp_get_current_user(), true, null, null, '', $here ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Resources::page().
 		}
 	}
 
@@ -371,12 +381,9 @@ final class WPCPM_Resources_View {
 		echo WPCPM_UI::chosen( array( $field ), $clear, self::url() );
 		echo WPCPM_UI::list_head( $words, '', __( 'Press the name of a link you added to change or remove it. A link made for everybody is in every audience\'s list. Built-in links can be hidden, not changed or moved.', 'wpcredits-program-manager' ), $add );
 
-		if ( array() === $page['rows'] ) {
-			echo WPCPM_UI::list_empty( __( 'No links to show.', 'wpcredits-program-manager' ) );
-		} else {
-			echo self::table( $rows, $page['rows'] );
-			echo '' !== self::url() ? WPCPM_List_State::paging( __( 'All links, pages', 'wpcredits-program-manager' ), $state, $page, $address ) : '';
-		}
+		// Never empty: everybody has the tools the plugin knows.
+		echo self::table( $rows, $page['rows'] );
+		echo '' !== self::url() ? WPCPM_List_State::paging( __( 'All links, pages', 'wpcredits-program-manager' ), $state, $page, $address ) : '';
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 

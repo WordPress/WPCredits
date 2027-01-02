@@ -20,7 +20,7 @@ The program makes your account and sends you an email, **Your sponsor account is
 | **Your company** | Change your details and logo, and see who has an account |
 | **Agreement** | Upload the signed agreement |
 | **Program updates** | Read the program's news |
-| **Tools and resources** | Find the program's Slack channel, this guide and other links |
+| **Tools and resources** | Find free WordPress tools, the program's Slack channel and this guide |
 
 An Administrator checks new offers, posts and events before anybody else sees them.
 
@@ -134,7 +134,7 @@ If your language is not in the list, or a sentence could be better, help us tran
 
 ### Find a link or a guide
 
-Open **Tools and resources**. Under **Slack** you find how to join and the channel where you can ask the program. Under **Guides and answers** you find this guide, the frequently asked questions and the program's news.
+Open **Tools and resources**. First come WordPress Playground and other free tools from WordPress.org. Under **Slack** you find how to join and the channel where you can ask the program. Under **Guides and answers** you find this guide, the frequently asked questions and the program's news.
 
 A link with a small arrow opens another site in a new tab.
 

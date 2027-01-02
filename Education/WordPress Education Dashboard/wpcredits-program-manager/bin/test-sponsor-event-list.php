@@ -582,6 +582,8 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-members.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-policy.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tiers.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-report.php';
+require_once __DIR__ . '/../includes/class-wpcpm-tools-page.php';
+require_once __DIR__ . '/../includes/class-wpcpm-playground-page.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-event.php';
@@ -2785,14 +2787,14 @@ ck(
 
 // The part extended (rule 5): row() takes `more`. Without it the row prints the base's bytes, pinned by digests taken at
 // 68d6c986 with the Administrator Dashboard's out-of-force agreement row, its sponsor-notes row and a row with every
-// other argument; with it, the markup under the note and over the form, the row marked.
+// other argument (the third taken anew at ea4e5408 without `media`, which the row had until 1.123.190); with it, the markup under the note and over the form, the row marked.
 ck(
 	'row() without `more` prints the base\'s bytes; with it, the caller\'s markup under the note, over the form, the row marked `--more`',
 	static function () {
 		$sets = array(
 			array( 'id' => 'wpcpm-sponsor-agreement-41', 'name' => 'Partner <b>Example</b> & Co', 'tag' => array( 'words' => 'Revoked', 'tone' => '' ), 'facts' => array( 'Revoked on <span>x</span>', array( 'html' => '<span class="wpcpm-ui-whole">May 1, 2026</span>' ) ), 'actions' => array( '<form method="post"><button>Reinstate</button></form>' ) ),
 			array( 'name' => 'Champion Example', 'href' => 'https://example.test/sponsor/', 'facts' => array( '2 days ago' ), 'note' => "Line one & <i>two</i>\nline three" ),
-			array( 'name' => 'Ana', 'note' => 'You are on it.', 'form' => '<form></form>', 'form_id' => 'f-1', 'media' => '<img alt="">', 'level' => 'h4' ),
+			array( 'name' => 'Ana', 'note' => 'You are on it.', 'form' => '<form></form>', 'form_id' => 'f-1', 'level' => 'h4' ),
 		);
 		$out  = array_map( static function ( $args ) { return md5( WPCPM_UI::row( $args ) ); }, $sets );
 		$out[] = WPCPM_UI::row( $sets[2] ) === WPCPM_UI::row( array_merge( $sets[2], array( 'more' => '' ) ) );
@@ -2802,7 +2804,7 @@ ck(
 	array(
 		'd1dc9381b56ae9c5e2aedbc2cb41f5bd',
 		'c817cecd347dfb90cf5ec046d6ba51b2',
-		'e2370619cd1a4110c9671409be20d0b2',
+		'59623b20595294abdb9701aaa5f58f3e',
 		true,
 		'<li class="wpcpm-ui-list__row wpcpm-ui-list__row--note wpcpm-ui-list__row--more"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">E</span><span class="wpcpm-ui-list__facts"></span></div><p class="wpcpm-ui-list__note">N</p><div class="wpcpm-ui-list__more"><p class="wpcpm-ui-note">D</p></div><div class="wpcpm-ui-list__form" id="f"><form></form></div></li>',
 	)

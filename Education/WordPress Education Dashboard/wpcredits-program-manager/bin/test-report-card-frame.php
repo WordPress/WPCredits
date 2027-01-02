@@ -300,16 +300,8 @@ ck( 'in the two Report Cards a tag gives an inner head back its 44px: the end gr
 	false !== strpos( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/parts.css' ), 'margin-block: -1px' ),
 ), array( true, 'margin-block: -1px;', 1, false ) );
 
-// Gate B, 18 Dec (fix round 3): in Tools a row's action holds the claim form, whose old margin (dashboard.css, 0.25em
-// above: 3.5px) made the row's action line 43.5px and stretched More information beside it to 43.5px. In a row's
-// action on the two Report Cards the form keeps no margin of its own: both buttons are 40px.
-$form_sel = ".wpcpm-frame--mentor .wpcpm-ui-list__act > .wpcpm-tools__form,\n.wpcpm-frame--student .wpcpm-ui-list__act > .wpcpm-tools__form {";
-$form_at  = strpos( $css, $form_sel );
-ck( 'in Tools a row\'s claim form keeps no margin of its own, so its button and More information are both 40px', array(
-	false !== $form_at,
-	false === $form_at ? '' : trim( substr( $css, $form_at + strlen( $form_sel ), strpos( $css, '}', $form_at ) - $form_at - strlen( $form_sel ) ) ),
-	false !== $form_at && $form_at < (int) strrpos( $css, '@media print' ),
-), array( true, 'margin: 0;', true ) );
+// The sponsors' offers have rows of their own in the store (1.123.190): there the claim form keeps no margin either.
+ck( 'in the store a row\'s claim form keeps no margin of its own', 1 === preg_match( '/^\.wpcpm-shelf__act \.wpcpm-tools__form \{[^}]*margin: 0;/m', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/tools.css' ) ) );
 
 // Gate B, 18 Dec (fix round 3): Waiting for you heads its quiet line 8px over it, as an in-card heading heads its block
 // (design 2.11): the theme prints administrator.css on every frame page, whose 12px above the quiet line goes there.

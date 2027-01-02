@@ -293,6 +293,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 // The real helper and not a stand-in: it is where the empty-page wording lives now, and a
 // copy of the sentence here would let the page ship one wording while the suite pinned

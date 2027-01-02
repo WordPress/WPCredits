@@ -58,6 +58,8 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-list-state.php'
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-slack.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-resources-store.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-resources.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-tools-page.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-playground-page.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-wporg-profile.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-program.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-icons.php';

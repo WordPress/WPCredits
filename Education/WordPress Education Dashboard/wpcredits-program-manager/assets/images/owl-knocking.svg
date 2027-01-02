@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+	<!-- The body of owl.svg for the picture where The Owl knocks on a screen: without the wing that knocks, which the page draws, and the head, which is owl-head.svg. -->
+	<path d="M17 36q15-13 30 0z" fill="#eff2ff" stroke="#1e1e1e" stroke-width="2.4" stroke-linejoin="round"/>
+	<path d="M16 34c-3 14 4 23 16 23s19-9 16-23z" fill="#eff2ff"/>
+	<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M16 34c-3 14 4 23 16 23s19-9 16-23"/>
+	<path fill="none" stroke="#1e1e1e" stroke-linecap="round" stroke-linejoin="round" d="M25 44l2 2 2-2M35 44l2 2 2-2M30 50l2 2 2-2" stroke-width="1.6"/>
+	<path d="M16 35c-5 5-5.5 13-1.5 18 4-3 6-9 5-16c-.3-2.4-1.8-3-3.5-2z" fill="#fff"/>
+	<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M16 35c-5 5-5.5 13-1.5 18 4-3 6-9 5-16c-.3-2.4-1.8-3-3.5-2"/>
+	<path d="M23.5 61q0-4 2.5-4t2.5 4zM35.5 61q0-4 2.5-4t2.5 4z" fill="#f0b849" stroke="#1e1e1e" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

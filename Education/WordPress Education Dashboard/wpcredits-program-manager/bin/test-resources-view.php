@@ -69,7 +69,7 @@ class WPCPM_Administrators_Dashboard {
 	public static function show_arg( $view ) { return 'tools' === $view ? WPCPM_Resources_View::ARG_SHOW : ''; }
 }
 
-foreach ( array( 'lock', 'roles', 'request', 'flash', 'field-value', 'typed-text', 'form-errors', 'dates', 'icons', 'dashboards', 'ui', 'dashboard-frame', 'dashboard-card', 'list-state', 'return', 'resources-store', 'resources' ) as $file ) {
+foreach ( array( 'lock', 'roles', 'request', 'flash', 'field-value', 'typed-text', 'form-errors', 'dates', 'icons', 'dashboards', 'ui', 'dashboard-frame', 'dashboard-card', 'list-state', 'return', 'resources-store', 'resources', 'tools-page', 'playground-page' ) as $file ) {
 	require_once dirname( __DIR__ ) . '/includes/class-wpcpm-' . $file . '.php';
 }
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-resources-view.php';
@@ -218,9 +218,9 @@ echo "=== The page Administrators have ===\n";
 
 here();
 $own = page();
-ck( 'the title and its sentence are the page\'s on every dashboard, then what the page has to say', array( title_in( $own ), ledes_in( $own ), has( $own, '<p>the page says</p>' ) ), array( 'Tools and resources', array( 'Where to ask, what to read and what you can use.' ), true ) );
+ck( 'the title and its sentence are the page\'s on every dashboard, then what the page has to say', array( title_in( $own ), ledes_in( $own ), has( $own, '<p>the page says</p>' ) ), array( 'Tools and resources', array( 'Pick a tool and start making something.' ), true ) );
 ck( 'two pages under it, the Administrators\' own first', pages_in( $own ), array( array( 'For Administrators', HERE, true ), array( 'All links', list_url(), false ) ) );
-ck( 'it holds an Administrator\'s rows, as WPCPM_Resources draws them', has( $own, WPCPM_Resources::page( 'administrator', $GLOBALS['users'][9], true ) ), true );
+ck( 'it holds an Administrator\'s rows, as WPCPM_Resources draws them', has( $own, WPCPM_Resources::page( 'administrator', $GLOBALS['users'][9], true, null, null, '', HERE ) ), true );
 ck( 'and nothing to change', array( has( $own, '<form' ), has( $own, '<table' ) ), array( false, false ) );
 
 echo "\n=== All links ===\n";
@@ -238,13 +238,20 @@ ck( 'every built-in row that is there, by group', array_map( static function ( $
 	array( 'Institution guide Built in', 'Guides and answers', 'Institutions', 'Shown' ),
 	array( 'Sponsor guide Built in', 'Guides and answers', 'Sponsors', 'Shown' ),
 	array( 'WordPress Credits handbook Built in', 'Guides and answers', 'Administrators', 'Shown' ),
+	array( 'WordPress Playground Built in', 'Tools', 'Everybody', 'Shown' ),
+	array( 'Block Pattern Directory Built in', 'Tools', 'Everybody', 'Shown' ),
+	array( 'WordPress Photo Directory Built in', 'Tools', 'Everybody', 'Shown' ),
+	array( 'Openverse Built in', 'Tools', 'Everybody', 'Shown' ),
+	array( 'Translate WordPress Built in', 'Tools', 'Everybody', 'Shown' ),
+	array( 'Create Block Theme Built in', 'Tools', 'Everybody', 'Shown' ),
+	array( 'Plugin Check Built in', 'Tools', 'Everybody', 'Shown' ),
 ) );
 ck( 'a built-in row can be hidden, and nothing else', array( buttons_of( $list, 'Student guide' ), has( row_with( $list, 'Student guide' ), '<a ' ) ), array( array( 'Hide' ), false ) );
 ck( 'the state is the plugin\'s own tag', array( has( row_with( $list, 'Student guide' ), WPCPM_UI::tag( 'Shown', 'green' ) ) ), array( true ) );
 ck( 'over it Who, always in view, and Add a link', array( preg_match( '#<select [^>]*name="' . WHO . '"#', $list ), has( $list, 'href="' . esc_url( list_url( '&' . ROW . '=new' ) ) . '"' ) ), array( 1, true ) );
 preg_match( '#<select [^>]*name="' . WHO . '".*?</select>#s', $list, $who );
 ck( 'Who holds All and the five roles', plain( $who[0] ), 'All Students Mentors Institutions Sponsors Administrators' );
-ck( 'how many links there are, and what can be done with one', array( has( plain( $list ), '9 links' ), has( plain( $list ), 'Press the name of a link you added to change or remove it. A link made for everybody is in every audience\'s list. Built-in links can be hidden, not changed or moved.' ) ), array( true, true ) );
+ck( 'how many links there are, and what can be done with one', array( has( plain( $list ), '16 links' ), has( plain( $list ), 'Press the name of a link you added to change or remove it. A link made for everybody is in every audience\'s list. Built-in links can be hidden, not changed or moved.' ) ), array( true, true ) );
 ck( 'with nothing more than one page holds, no paging steps', has( $list, 'rel="next"' ), false );
 
 $a = added( 'First example' );
@@ -253,8 +260,8 @@ $c = added( 'Third example', 'guides', array( 'mentor' ) );
 $t = added( 'Example tool', 'tools', array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ), false );
 $list = all_rows();
 kept( 'All links', $list );
-ck( 'an added row stands after the built-in ones of its group, in the order they were added', array_slice( names( $list ), 8 ), array( 'WordPress Credits handbook Built in', 'First example', 'Second example', 'Third example', 'Example tool' ) );
-ck( 'a hidden one says so', array_slice( rows_in( $list )[12], 0, 4 ), array( 'Example tool', 'Tools', 'Everybody', 'Hidden' ) );
+ck( 'an added row stands after the built-in ones of its group, in the order they were added', array_slice( names( $list ), 8 ), array( 'WordPress Credits handbook Built in', 'First example', 'Second example', 'Third example', 'WordPress Playground Built in', 'Block Pattern Directory Built in', 'WordPress Photo Directory Built in', 'Openverse Built in', 'Translate WordPress Built in', 'Create Block Theme Built in', 'Plugin Check Built in', 'Example tool' ) );
+ck( 'a hidden one says so', array_slice( rows_in( $list )[19], 0, 4 ), array( 'Example tool', 'Tools', 'Everybody', 'Hidden' ) );
 ck( 'its name opens its own page, with the way back to this list', has( row_with( $list, 'First example' ), 'href="' . esc_url( list_url( '&' . ROW . '=' . $a ) ) . '"' ), true );
 ck( 'the first of a group goes down, the last up, one between both ways, and one alone nowhere', array( buttons_of( $list, 'First example' ), buttons_of( $list, 'Second example' ), buttons_of( $list, 'Third example' ), buttons_of( $list, 'Example tool' ) ), array( array( 'Move down', 'Hide' ), array( 'Move up', 'Move down', 'Hide' ), array( 'Move up', 'Hide' ), array( 'Show again' ) ) );
 preg_match_all( '#<button [^>]*>\s*Show\s*(?:<span[^>]*>[^<]*</span>)?\s*</button>#', $list, $narrows );
@@ -265,7 +272,7 @@ ck( 'a screen reader hears which row a button is of', has( plain( row_with( $lis
 echo "\n=== Who ===\n";
 
 $mentors = all_rows( array( WHO => 'mentor' ) );
-ck( 'it narrows the list to what one role has, the hidden rows too', names( $mentors ), array( 'Join the WordPress Slack Built in', 'Ask in the mentors Slack channel Built in', 'Frequently asked questions Built in', 'Mentor guide Built in', 'Second example', 'Third example', 'Example tool' ) );
+ck( 'it narrows the list to what one role has, the hidden rows too', names( $mentors ), array( 'Join the WordPress Slack Built in', 'Ask in the mentors Slack channel Built in', 'Frequently asked questions Built in', 'Mentor guide Built in', 'Second example', 'Third example', 'WordPress Playground Built in', 'Block Pattern Directory Built in', 'WordPress Photo Directory Built in', 'Openverse Built in', 'Translate WordPress Built in', 'Create Block Theme Built in', 'Plugin Check Built in', 'Example tool' ) );
 ck( 'and says so, with the way to take it off', array( has( $mentors, 'wpcpm-ui-chosen' ), has( $mentors, 'aria-label="Remove Who: Mentors"' ), has( all_rows(), 'wpcpm-ui-chosen' ) ), array( true, true, false ) );
 ck( 'Institutions has the links made for everybody too, as the line over the list says', array_intersect( array( 'Example tool', 'Frequently asked questions Built in', 'Second example' ), names( all_rows( array( WHO => 'institution' ) ) ) ), array( 'Example tool', 'Frequently asked questions Built in' ) );
 ck( 'a role there is none of is everybody', names( all_rows( array( WHO => 'manager' ) ) ), names( all_rows() ) );
@@ -411,8 +418,8 @@ here();
 for ( $i = 1; $i <= 15; $i++ ) { added( sprintf( 'Example %02d', $i ), 'tools' ); }
 $one = all_rows();
 $two = all_rows( array( 'wpcpm_resources_page' => '2' ) );
-ck( 'twenty rows a page', array( count( names( $one ) ), names( $two ) ), array( 20, array( 'Example 12', 'Example 13', 'Example 14', 'Example 15' ) ) );
-ck( 'a row at the top of a page still moves up', buttons_of( $two, 'Example 12' ), array( 'Move up', 'Move down', 'Hide' ) );
+ck( 'twenty rows a page', array( count( names( $one ) ), names( $two ) ), array( 20, array_map( static function ( $n ) { return sprintf( 'Example %02d', $n ); }, range( 5, 15 ) ) ) );
+ck( 'a row at the top of a page still moves up', buttons_of( $two, 'Example 05' ), array( 'Move up', 'Move down', 'Hide' ) );
 $went = sent( press_of( $two, 'Example 14', 'Hide' ) );
 ck( 'and a press comes back to its page', $went, 'redirect:' . list_url( '&wpcpm_resources_page=2&wpcpm_resources_rows=20' ) );
 
@@ -471,23 +478,22 @@ $alone = page( array( SHOW => 'all', ROW => 'new' ) );
 ck( 'where the page has no address either: no button and no link without one, and the list is still there', array( has( $bare, 'Add a link' ), has( $alone, 'Back to All links' ), has( $bare . $alone, 'href=""' ), pages_in( $bare ), in_array( 'Example without an address', names( $bare ), true ) ), array( false, false, false, array(), true ) );
 unset( $GLOBALS['no_page'] );
 
-echo "\n=== A list that is empty ===\n";
+echo "\n=== A site without guides or answers ===\n";
 
 here();
 $GLOBALS['no_guides'] = true;
 $GLOBALS['no_faq']    = true;
 added( 'For students alone', 'tools' );
-$none = all_rows( array( WHO => 'sponsor' ) );
-kept( 'All links, nothing to show', $none );
-ck( 'a filter that finds nothing says so, and draws no table', array( has( $none, '<p class="wpcpm-ui-list__empty">No links to show.</p>' ), has( $none, '<table' ), has( plain( $none ), '0 links' ), has( $none, 'aria-label="Remove Who: Sponsors"' ) ), array( true, false, true, true ) );
-ck( 'and one that finds a link draws the table', array( has( all_rows(), 'No links to show.' ), names( all_rows() ) ), array( false, array( 'For students alone' ) ) );
+$found = array();
+foreach ( array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ) as $who ) { $found[ $who ] = count( names( all_rows( array( WHO => $who ) ) ) ); }
+ck( 'every audience still has the tools the plugin knows, so no choice under Who leaves an empty list', $found, array( 'student' => 8, 'mentor' => 7, 'institution' => 7, 'sponsor' => 7, 'administrator' => 7 ) );
 unset( $GLOBALS['no_guides'], $GLOBALS['no_faq'] );
 
 echo "\n=== The store cannot be read ===\n";
 
 here();
 $GLOBALS['opts'][ Store::OPTION ] = 'broken';
-ck( 'All links holds the built-in ones, each shown', array( count( rows_in( all_rows() ) ), array_unique( array_column( rows_in( all_rows() ), 3 ) ) ), array( 9, array( 'Shown' ) ) );
+ck( 'All links holds the built-in ones, each shown', array( count( rows_in( all_rows() ) ), array_unique( array_column( rows_in( all_rows() ), 3 ) ) ), array( 16, array( 'Shown' ) ) );
 $x = added( 'We &lt;3 our team &gt;' );
 $edit = page( array( SHOW => 'all', ROW => $x ) );
 sent( form_of( $edit, array( 'wpcpm_group' => 'guides', 'wpcpm_roles' => array( 'student' ) ) + array_intersect_key( held_in( $edit ), array( 'wpcpm_name' => 1, 'wpcpm_about' => 1, 'wpcpm_url' => 1 ) ) ) );

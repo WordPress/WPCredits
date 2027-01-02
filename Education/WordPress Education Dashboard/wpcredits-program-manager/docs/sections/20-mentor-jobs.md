@@ -12,7 +12,7 @@ The program makes your account and sends you an email, **Your mentor account is 
 | **Availability** | Choose the hours when students can book you, add your days away and say how many students you can take |
 | **Events** | Join an event, when there is one |
 | **Program updates** | Read the program's news |
-| **Tools and resources** | Find the mentors' Slack channel, the guide and the offers from sponsors |
+| **Tools and resources** | Find free tools, offers from sponsors, the mentors' Slack channel and the guide |
 
 ## Your tasks
 
@@ -104,13 +104,11 @@ If a student wants to stop or take a break, tell the Administrators. You cannot 
 
 ### Find a link, a guide or an offer
 
-Open **Tools and resources**. It has up to three groups:
+Open **Tools and resources**. It has:
 
-- **Slack**: how to join, and the mentors' own channel.
-- **Guides and answers**: this guide, the frequently asked questions and the program's news.
-- **Tools**: offers from sponsors, when there are some for mentors.
-
-A link with a small arrow opens another site in a new tab.
+- **WordPress Playground** and **Free tools from WordPress.org**, which your students have too.
+- **From our sponsors**: offers for mentors, when there are some.
+- **Slack**, with the mentors' own channel, and **Guides and answers**.
 
 ### Get help
 

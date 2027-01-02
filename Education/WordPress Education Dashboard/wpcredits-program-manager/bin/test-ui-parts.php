@@ -367,10 +367,10 @@ ck( 'inner_open: today\'s arguments print today\'s bytes (digests)', array_map( 
 }, array( array( 'title' => 'Consent' ), array( 'title' => 'Consent', 'second' => 'Given <b>' ), array( 'title' => 'A & <b>', 'open' => true, 'id' => 'c-1' ), array( 'title' => 'Plan', 'open' => false, 'second' => '' ), array(), array( 'title' => 'Consent', 'portrait' => '', 'initials' => '', 'title_html' => '', 'second_html' => '', 'tag' => '' ) ) ), array( '3ad3688cd97615e1d78df62711d2ae4e', '22c515601aa2e9aa285e82c0b184b2a3', '9eb7711d2670b25d01e6a72e988500d0', 'd553de71b89063f965e8f344df9559df', '0d5a384c9ed3d09f9ac1b92cb671e821', '3ad3688cd97615e1d78df62711d2ae4e' ) );
 // Fix round 2: row() takes its name as markup the caller escaped (name_html); without it, today's bytes (digests taken at
 // cb3efde4). The initials are the name's first character as a reader sees it, a letter and its combining mark kept.
-$row_all = array( 'name' => 'Ada', 'href' => 'https://example.test/?a=1&b=2', 'mark' => '<i>m</i>', 'tag' => array( 'words' => 'Waits', 'tone' => 'red' ), 'facts' => array( 'one', array( 'html' => '<a href="x">two</a>' ) ), 'actions' => array( '<button>Go</button>' ), 'note' => 'A note', 'form' => '<form></form>', 'form_id' => 'f-1', 'media' => '<img alt="">', 'level' => 'h4', 'id' => 'r-1' );
+$row_all = array( 'name' => 'Ada', 'href' => 'https://example.test/?a=1&b=2', 'mark' => '<i>m</i>', 'tag' => array( 'words' => 'Waits', 'tone' => 'red' ), 'facts' => array( 'one', array( 'html' => '<a href="x">two</a>' ) ), 'actions' => array( '<button>Go</button>' ), 'note' => 'A note', 'form' => '<form></form>', 'form_id' => 'f-1', 'level' => 'h4', 'id' => 'r-1' );
 ck( 'row: today\'s arguments print today\'s bytes (digests), and an empty name_html changes nothing', array_map( static function ( $a ) {
 	return md5( WPCPM_UI::row( $a ) );
-}, array( array( 'name' => 'Ada <b> & Co' ), $row_all, array(), array( 'name' => 'Bo', 'level' => 'h5' ), array( 'name' => 'Ada <b> & Co', 'name_html' => '' ) ) ), array( 'a3c41aea7eae7273743193d8d7ed1b35', '9fb1046c6f7124ff97ed782b749ce509', 'b9f1d46fc2156383521ddb3e85a22b2e', '0762bf1edee0083b39f8542dc08110bd', 'a3c41aea7eae7273743193d8d7ed1b35' ) );
+}, array( array( 'name' => 'Ada <b> & Co' ), $row_all, array(), array( 'name' => 'Bo', 'level' => 'h5' ), array( 'name' => 'Ada <b> & Co', 'name_html' => '' ) ) ), array( 'a3c41aea7eae7273743193d8d7ed1b35', 'f450fb3f4123021362673be4770d5824', 'b9f1d46fc2156383521ddb3e85a22b2e', '0762bf1edee0083b39f8542dc08110bd', 'a3c41aea7eae7273743193d8d7ed1b35' ) );
 ck( 'row: name_html is printed as given in place of the name, inside the link when there is one', array(
 	WPCPM_UI::row( array( 'name' => 'ignored', 'name_html' => 'Abc<wbr>def' ) ),
 	false !== strpos( WPCPM_UI::row( array( 'name_html' => 'A<wbr>b', 'href' => 'https://example.test/' ) ), '<span class="wpcpm-ui-list__name"><a href="https://example.test/">A<wbr>b</a></span>' ),
@@ -896,22 +896,7 @@ ck( 'cell: header "row" is a row header with the row header\'s class, still scop
 	'<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">School</th>',
 	'<th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--empty">x</th>',
 ) );
-$media = '<img class="wpcpm-ui-list__media-img" src="https://example.org/logo.png" alt="">';
-ck( 'a row with media: the box first in the row, before the line, the markup as given, and the row marked; with a note the note modifier first', array(
-	WPCPM_UI::row( array( 'name' => 'Example Co', 'media' => $media ) ),
-	WPCPM_UI::row( array( 'name' => 'A', 'note' => 'Hello.', 'media' => '<span class="wpcpm-ui-list__media-initials" aria-hidden="true">A</span>' ) ),
-), array(
-	'<li class="wpcpm-ui-list__row wpcpm-ui-list__row--media"><span class="wpcpm-ui-list__media">' . $media . '</span><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">Example Co</span><span class="wpcpm-ui-list__facts"></span></div></li>',
-	'<li class="wpcpm-ui-list__row wpcpm-ui-list__row--note wpcpm-ui-list__row--media"><span class="wpcpm-ui-list__media"><span class="wpcpm-ui-list__media-initials" aria-hidden="true">A</span></span><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">A</span><span class="wpcpm-ui-list__facts"></span></div><p class="wpcpm-ui-list__note">Hello.</p></li>',
-) );
-// A row with media is a grid of the 40px box and the text: everything a row prints under its line stands in the
-// text's column or spans the row, so nothing it holds falls into the box's column (a claimed offer's line did, 40px
-// wide, from 800px of main area up).
 $parts_css = (string) file_get_contents( __DIR__ . '/../assets/css/parts.css' );
-ck( 'a row with media places its note and its more in the text column and its form across the row', array(
-	(bool) preg_match( '/\.wpcpm-ui-list__row--media > \.wpcpm-ui-list__note,\s*\.wpcpm-ui-list__row--media > \.wpcpm-ui-list__more\s*\{\s*grid-column: 2;/', $parts_css ),
-	(bool) preg_match( '/\.wpcpm-ui-list__row--media > \.wpcpm-ui-list__form\s*\{\s*grid-column: 1 \/ -1;/', $parts_css ),
-), array( true, true ) );
 ck( 'a row without media, or with empty media, prints byte for byte what it printed before', array(
 	WPCPM_UI::row( array( 'name' => 'Example Co', 'tag' => array( 'words' => 'Signed', 'tone' => 'green' ), 'facts' => array( '2026', array( 'html' => '<b>x</b>' ) ), 'actions' => array( $act ), 'media' => '' ) ),
 	WPCPM_UI::row( array( 'name' => 'A', 'note' => 'Page two is missing.', 'form' => '<form></form>', 'form_id' => 'n-1' ) ),
@@ -1032,9 +1017,12 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( dirname
 ksort( $by_hand );
 ck( 'the part classes written by hand outside the helpers are only those no helper prints', $by_hand, array(
 	// Tools and resources: the section around a group's heading and list, as a card's (1.123.149).
+	'includes/class-wpcpm-playground-page.php' => array( 'wpcpm-ui-block' ),
 	'includes/class-wpcpm-resources.php' => array( 'wpcpm-ui-block' ),
 	// The line of a language the forms do not offer, on both applications, with its mark and its press (1.123.169).
 	'includes/class-wpcpm-spoken-languages.php' => array( 'wpcpm-ui-unlisted' ),
+	// The store of tools: its shelves, each a block with a heading (1.123.190).
+	'includes/class-wpcpm-tools-page.php' => array( 'wpcpm-ui-block' ),
 	'includes/modules/class-wpcpm-administrators-dashboard.php' => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold--row', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__head', 'wpcpm-ui-fold__help', 'wpcpm-ui-group__note' ),
 	// Task V1: an agreement's review is a block of its item (ruling 12); a code in a cell (ruling 8). The Tools section draws
 	// today's offers on the parts (ruling 5), so it builds no row media by hand any more.
@@ -1085,7 +1073,6 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-sponsor-offers-view.php'      => array( 'wpcpm-ui-bar' ),
 	// One company's page (1.123.143): the rows of its forms' fields, as the roster's filter bar prints its own.
 	'includes/modules/class-wpcpm-sponsor-record-view.php'      => array( 'wpcpm-ui-fields' ),
-	'includes/modules/class-wpcpm-sponsor-tools.php'            => array( 'wpcpm-ui-block', 'wpcpm-ui-list__media-img', 'wpcpm-ui-list__media-initials' ),
 	// People release 2: the Students view's bar is the one div the filter and the search sit in, as the Mentors view's (the part prints neither).
 	// The checklist is a view block; no helper prints that shell.
 	'includes/modules/class-wpcpm-sponsors-view.php'            => array( 'wpcpm-ui-bar' ),
@@ -1169,7 +1156,7 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 // students' names in Emails and codes to check.
 ck( 'breakable: called by the Email log (its names, subjects and errors), one email\'s page (its name), what is read before an application is decided (the applicant\'s address), the Accounts view, the Agreements view, the Semester reports view, the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Partnership card, the Partnerships view and its review of a change to several schools, the Students view and its review of a change to several students, the Mentors view (its names and addresses) and its review of a change to several mentors, the Students gone quiet view (its names), the Mentor applications view (an applicant\'s name) and its page to check, the Mentor Status Checker\'s page (an applicant\'s name and username), the mentor card (a student\'s name), Mentor activity (a mentor\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, the Calls agenda, the line that says which institution a department is part of, Offers and codes (an offer, its company and whoever claimed), All links of Tools and resources (a link an Administrator named), the Sponsors view (its companies and people) and its page to check, and one sponsor\'s page (the names and addresses of its accounts) with its report editor (a mentor\'s name), and the Track Builder (a track\'s name, and the students who wait for its certificate code)', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
-}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-email-log-view.php', 'class-wpcpm-email-page-view.php', 'class-wpcpm-emails-codes-card.php', 'class-wpcpm-enrollment-card.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-accounts-view.php', 'class-wpcpm-institution-agreements-view.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-reports-view.php', 'class-wpcpm-institution-talks-bulk-view.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-institutions.php', 'class-wpcpm-mentor-activity-view.php', 'class-wpcpm-mentor-applications-bulk-view.php', 'class-wpcpm-mentor-applications-view.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-checker-view.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-bulk-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-quiet-students-view.php', 'class-wpcpm-resources-view.php', 'class-wpcpm-sponsor-offers-view.php', 'class-wpcpm-sponsor-record-view.php', 'class-wpcpm-sponsor-report-screen.php', 'class-wpcpm-sponsors-bulk-view.php', 'class-wpcpm-sponsors-view.php', 'class-wpcpm-student-registrations-view.php', 'class-wpcpm-students-bulk-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php', 'class-wpcpm-track-certificate-view.php', 'class-wpcpm-tracks-view.php' ) );
+}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-tools-page.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-email-log-view.php', 'class-wpcpm-email-page-view.php', 'class-wpcpm-emails-codes-card.php', 'class-wpcpm-enrollment-card.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-accounts-view.php', 'class-wpcpm-institution-agreements-view.php', 'class-wpcpm-institution-groups.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-reports-view.php', 'class-wpcpm-institution-talks-bulk-view.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-institutions.php', 'class-wpcpm-mentor-activity-view.php', 'class-wpcpm-mentor-applications-bulk-view.php', 'class-wpcpm-mentor-applications-view.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-checker-view.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-bulk-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-quiet-students-view.php', 'class-wpcpm-resources-view.php', 'class-wpcpm-sponsor-offers-view.php', 'class-wpcpm-sponsor-record-view.php', 'class-wpcpm-sponsor-report-screen.php', 'class-wpcpm-sponsors-bulk-view.php', 'class-wpcpm-sponsors-view.php', 'class-wpcpm-student-registrations-view.php', 'class-wpcpm-students-bulk-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php', 'class-wpcpm-track-certificate-view.php', 'class-wpcpm-tracks-view.php' ) );
 
 // Institution Dashboard, Task 18 fix round 2: note() may print a quotation (a student's released words) and intro() may
 // carry a class of the caller's (a line the print sheet hides). Without the new argument each prints the bytes it printed

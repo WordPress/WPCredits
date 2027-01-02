@@ -435,6 +435,7 @@ class WPCPM_Flash {
 }
 class WPCPM_Request {
 	public static function text( $n, $f = '' ) { return isset( $GLOBALS['get'][ $n ] ) ? trim( (string) $GLOBALS['get'][ $n ] ) : $f; }
+	public static function key( $n, $f = '' ) { return isset( $GLOBALS['get'][ $n ] ) ? sanitize_key( (string) $GLOBALS['get'][ $n ] ) : $f; }
 	public static function posted_text( $n, $f = '' ) { return isset( $GLOBALS['post'][ $n ] ) ? trim( (string) $GLOBALS['post'][ $n ] ) : $f; }
 	// The readers a card's Save reads its form with, as the real class reads them, for the checks that press one (`--loss-child`).
 	public static function posted_lines( $n, $f = '' ) { return isset( $GLOBALS['post'][ $n ] ) && is_scalar( $GLOBALS['post'][ $n ] ) ? trim( sanitize_textarea_field( (string) $GLOBALS['post'][ $n ] ) ) : $f; }
@@ -504,6 +505,8 @@ require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
 require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-frame.php';
 require_once __DIR__ . '/../includes/class-wpcpm-resources.php';
+require_once __DIR__ . '/../includes/class-wpcpm-tools-page.php';
+require_once __DIR__ . '/../includes/class-wpcpm-playground-page.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once __DIR__ . '/stubs/sponsor-card-url.php';
 function wp_json_encode( $data, $options = 0, $depth = 512 ) { return json_encode( $data, $options, $depth ); }
@@ -2818,10 +2821,10 @@ $resources_of = static function ( $html ) {
 	$menu = menu_items( $html );
 	return array( view_head( $html ), $menu['Tools and resources']['url'] ?? null, $menu['Tools and resources']['current'] ?? null, array_slice( array_keys( $menu ), 7, 2 ), $groups[1], array_map( 'html_entity_decode', $rows[1] ) );
 };
-$tools_head   = array( 'title' => 'Tools and resources', 'lede' => 'Where to ask, what to read and what you can use.' );
-ck( 'a sponsor\'s Tools and resources: the item after Program updates, the head, and the sponsors\' rows', $resources_of( $tools_member ), array( $tools_head, $page . '?wpcpm_view=tools', true, array( 'Program updates', 'Tools and resources' ), array( 'Slack', 'Guides and answers' ), array( 'https://example.test/faq/#join-slack', 'https://example.test/slack/program', 'https://example.test/sponsor-guide/', 'https://example.test/faq/', 'https://example.test/a-word-for-sponsors/' ) ) );
+$tools_head   = array( 'title' => 'Tools and resources', 'lede' => 'Pick a tool and start making something.' );
+ck( 'a sponsor\'s Tools and resources: the item after Program updates, the head, and the sponsors\' rows', $resources_of( $tools_member ), array( $tools_head, $page . '?wpcpm_view=tools', true, array( 'Program updates', 'Tools and resources' ), array( 'Free tools from WordPress.org', 'Slack', 'Guides and answers' ), array( 'https://example.test/faq/#join-slack', 'https://example.test/slack/program', 'https://example.test/sponsor-guide/', 'https://example.test/faq/', 'https://example.test/a-word-for-sponsors/' ) ) );
 // The guide's own page is not published here, so its address is the handbook's stand-in and carries no sponsor.
-ck( 'an Administrator looking at a sponsor has the same rows, the update and the item keeping the sponsor', $resources_of( $tools_admin ), array( $tools_head, $page . '?wpcpm_view=tools&wpcpm_sponsor_view=' . $A, true, array( 'Program updates', 'Tools and resources' ), array( 'Slack', 'Guides and answers' ), array( 'https://example.test/faq/#join-slack', 'https://example.test/slack/program', 'https://example.test/sponsor-guide/', 'https://example.test/faq/', 'https://example.test/a-word-for-sponsors/?wpcpm_sponsor_view=' . $A ) ) );
+ck( 'an Administrator looking at a sponsor has the same rows, the update and the item keeping the sponsor', $resources_of( $tools_admin ), array( $tools_head, $page . '?wpcpm_view=tools&wpcpm_sponsor_view=' . $A, true, array( 'Program updates', 'Tools and resources' ), array( 'Free tools from WordPress.org', 'Slack', 'Guides and answers' ), array( 'https://example.test/faq/#join-slack', 'https://example.test/slack/program', 'https://example.test/sponsor-guide/', 'https://example.test/faq/', 'https://example.test/a-word-for-sponsors/?wpcpm_sponsor_view=' . $A ) ) );
 unset( $GLOBALS['settings']['sponsor_tiers_live'] );
 
 // Sponsor records live on the site, so the page has nothing to say about where it was read from: no

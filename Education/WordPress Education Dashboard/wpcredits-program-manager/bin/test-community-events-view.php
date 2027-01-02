@@ -612,13 +612,55 @@ $rule = static function ( string $selector, string $media = '' ) use ( $css ): s
 	preg_match_all( '~(?:^|,)\s*' . preg_quote( $selector, '~' ) . '\s*(?:,[^{}]*)?\{([^}]*)\}~m', $from, $all );
 	return (string) preg_replace( '/\s+/', ' ', implode( ' ', $all[1] ) );
 };
-ck( 'the top stands in the two columns of the tickets, so the picture begins where the second ticket does, and stays small', array( false !== strpos( $rule( '.wpcpm-next' ), 'gap: 16px; grid-template-columns: repeat( 2, minmax( 0, 1fr ) );' ), false !== strpos( $rule( '.wpcpm-community .wpcpm-tickets' ), 'gap: 16px; grid-template-columns: repeat( 2, minmax( 0, 1fr ) );' ), false !== strpos( $rule( '.wpcpm-next__picture' ), 'max-width: 400px;' ) ), array( true, true, true ) );
+ck( 'the top stands in the two columns of the tickets, so the picture begins where the second ticket does, and fills its column up to 640px', array( false !== strpos( $rule( '.wpcpm-next' ), 'gap: 16px; grid-template-columns: repeat( 2, minmax( 0, 1fr ) );' ), false !== strpos( $rule( '.wpcpm-community .wpcpm-tickets' ), 'gap: 16px; grid-template-columns: repeat( 2, minmax( 0, 1fr ) );' ), false !== strpos( $rule( '.wpcpm-next__picture' ), 'max-width: 640px;' ) ), array( true, true, true ) );
+ck( 'nothing pushes the picture to the far edge', preg_match( '/margin|justify-self|float/', $rule( '.wpcpm-next__picture' ) ), 0 );
 $narrow = 1 === preg_match( '~^@container wpcpm-main \( max-width: 559\.98px \) \{(.*?)^\}~ms', $css, $m ) ? (string) preg_replace( '/\s+/', ' ', $m[1] ) : '';
 ck( 'how long it is until then stands beside the title, and on a phone under it', array( false !== strpos( $rule( '.wpcpm-next__title br' ), 'display: none;' ), false !== strpos( $narrow, '.wpcpm-next__title br { display: inline; }' ), false !== strpos( page(), 'WordPress. <br><span class="wpcpm-next__stroke"><span>Say hi.</span></span>' ) ), array( true, true, true ) );
 ck( 'a date of two lines has a stroke behind each line, so no letter stands white on white at a round corner', array( strpos( $rule( '.wpcpm-next__stroke' ), 'background' ), false !== strpos( $rule( '.wpcpm-next__stroke span' ), 'background: url(' ), false !== strpos( $rule( '.wpcpm-next__stroke span' ), ' -webkit-box-decoration-break: clone;' ), false !== strpos( $rule( '.wpcpm-next__stroke span' ), ' box-decoration-break: clone;' ) ), array( false, true, true, true ) );
 ck( 'a picture is never turned round: its words read from left to right on every page', false !== strpos( $rule( '.wpcpm-scene' ), 'direction: ltr;' ) );
 $still = (string) preg_replace( '~@media \( prefers-reduced-motion: no-preference \) \{.*?^\}~ms', '', $css );
-ck( 'nothing moves for whoever asked for less movement', array( substr_count( $css, 'animation:' ), preg_match( '/\b(animation|transition)\b/', $still ) ), array( 4, 0 ) );
+ck( 'nothing moves for whoever asked for less movement', array( substr_count( $css, 'animation:' ), preg_match( '/\b(animation|transition)\b/', $still ) ), array( 12, 0 ) );
+// The online picture: one round of time for all of it, each movement shorter than five seconds and one after the other.
+$moves = static function ( string $name ) use ( $css ): array {
+	$flat   = (string) preg_replace( '/\s+/', ' ', $css );
+	$frames = 1 === preg_match( '/@keyframes wpcpm-scene-' . $name . ' \{((?: [^{}]+\{[^{}]*\})+) \}/', $flat, $m ) ? $m[1] : '';
+	preg_match_all( '/([\d.%, ]+)\{ ([^{}]*) \}/', $frames, $steps );
+	$rest = (string) end( $steps[2] );
+	$at   = array();
+	foreach ( $steps[1] as $i => $when ) {
+		foreach ( array_map( 'floatval', explode( ',', $when ) ) as $percent ) { $at[ (string) $percent ] = $steps[2][ $i ] === $rest; }
+	}
+	ksort( $at, SORT_NUMERIC );
+	$moving = array_keys( array_filter( $at, static function ( $still ) { return ! $still; } ) );
+	$before = array_filter( array_keys( $at ), static function ( $p ) use ( $moving ) { return $moving && (float) $p < (float) $moving[0]; } );
+	$after  = array_filter( array_keys( $at ), static function ( $p ) use ( $moving ) { return $moving && (float) $p > (float) end( $moving ); } );
+	$round  = 1 === preg_match( '/animation: wpcpm-scene-' . $name . ' (\d+)s [a-z-]+ infinite;/', $flat, $m ) ? (int) $m[1] : 0;
+	// From when to when it moves, in seconds, the round, and when it is away from rest.
+	return array( $before ? (float) max( $before ) * $round / 100 : 0.0, $after ? (float) min( $after ) * $round / 100 : 0.0, $round, array_map( static function ( $p ) use ( $round ) { return (float) $p * $round / 100; }, $moving ) );
+};
+$parts = array_combine( array( 'lift', 'tap', 'behind', 'before', 'knock', 'shake', 'head' ), array_map( $moves, array( 'lift', 'tap', 'behind', 'before', 'knock', 'shake', 'head' ) ) );
+ck( 'the knocking, the shaking and the turn of the head have one round of sixteen seconds', array_values( array_unique( array_column( $parts, 2 ) ) ), array( 16 ) );
+ck( '  each moves for less than five seconds of it', array_filter( $parts, static function ( $m ) { return $m[1] <= $m[0] || $m[1] - $m[0] >= 5; } ), array() );
+$turn = $parts['head'];
+ck( '  first the knocking, then the turn, and four seconds of rest at least after each', array( $turn[0] - max( $parts['lift'][1], $parts['shake'][1] ) >= 4, 16 - $turn[1] + $parts['lift'][0] >= 4 ), array( true, true ) );
+// What moves all the time moves by transform and opacity alone: the graphics chip does that, and the page stays idle.
+preg_match_all( '/animation: (wpcpm-scene-[a-z]+) \d+s [a-z-]+ infinite;/', $css, $loops );
+$costly = array();
+foreach ( array_unique( $loops[1] ) as $loop ) {
+	$body = 1 === preg_match( '/@keyframes ' . $loop . ' \{(.*?)^\}/ms', $css, $m ) ? $m[1] : 'missing: 1';
+	preg_match_all( '/([a-z-]+): /', $body, $props );
+	if ( array_diff( $props[1], array( 'transform', 'opacity' ) ) ) { $costly[] = $loop; }
+}
+ck( 'a loop moves by transform and opacity alone', array( count( $loops[1] ), $costly ), array( 8, array() ) );
+$steam = 1 === preg_match( '/@keyframes wpcpm-scene-steam \{(.*?)^\}/ms', $css, $m ) ? $m[1] : '';
+ck( 'the steam rises all the time and slowly: a wisp takes seven seconds, and the three do not go in step', array( substr_count( $css, 'animation: wpcpm-scene-steam 7s linear infinite;' ), false !== strpos( $css, ".wpcpm-scene__steam:nth-child( 2 ) {\n\t\tanimation-delay: -4.67s;" ), false !== strpos( $css, ".wpcpm-scene__steam:nth-child( 3 ) {\n\t\tanimation-delay: -2.33s;" ), false === strpos( $steam, 'scale' ) ), array( 1, true, true, true ) );
+ck( '  her window shakes three times, each just after the wing hit the glass', array( count( $parts['tap'][3] ), array_map( static function ( $hit ) use ( $parts ) { $after = array_filter( $parts['shake'][3], static function ( $at ) use ( $hit ) { return $at > $hit && $at < $hit + 0.3; } ); return count( $after ) >= 3 && min( $after ) - $hit < 0.1; }, $parts['tap'][3] ) ), array( 3, array( true, true, true ) ) );
+// Her head goes over until it is upside down, stays so for a moment, and goes on round.
+$head = 1 === preg_match( '/@keyframes wpcpm-scene-head \{(.*?)^\}/ms', $css, $m ) ? (string) preg_replace( '/\s+/', ' ', $m[1] ) : '';
+preg_match( '/([\d.]+)%, ([\d.]+)% \{ transform: rotate\( 180deg \); \}/', $head, $over );
+ck( '  her head goes over, stands upside down for half a second at least, and goes on all the way round', array( isset( $over[2] ) && ( $over[2] - $over[1] ) * 16 / 100 >= 0.5, substr_count( $head, 'rotate( 360deg )' ), substr_count( $head, 'scale' ) ), array( true, 1, 0 ) );
+ck( '  around the middle of the head', false !== strpos( $rule( '.wpcpm-scene__head' ), 'transform-origin: 32px 23px;' ) );
+ck( '  at rest the lifted wing and the marks of the knock are not there', array( false !== strpos( $rule( '.wpcpm-scene__behind' ), 'opacity: 0;' ), false !== strpos( $rule( '.wpcpm-scene__knock' ), 'opacity: 0;' ) ), array( true, true ) );
 ck( 'a group\'s ticket has no stub: neither the paper nor the cut of one', array( $rule( '.wpcpm-ticket--group::before' ), $rule( '.wpcpm-ticket--group::after' ) ), array( ' content: none; ', ' content: none; ' ) );
 ck( 'the title, the line with the time and the one with the place break a long word', array_map( static function ( $part ) use ( $rule ) { return false !== strpos( $rule( '.wpcpm-community .wpcpm-next__' . $part ), 'overflow-wrap: break-word;' ); }, array( 'title', 'when', 'where' ) ), array( true, true, true ) );
 ck( 'a button on a phone is 44px high, and a ticket in focus has its ring', array( false !== strpos( $rule( '.wpcpm-community .wpcpm-btn', '( max-width: 782px )' ), 'min-height: 44px;' ), false !== strpos( $rule( '.wpcpm-ticket__link:focus-visible::after' ), 'outline: 2px solid' ) ), array( true, true ) );

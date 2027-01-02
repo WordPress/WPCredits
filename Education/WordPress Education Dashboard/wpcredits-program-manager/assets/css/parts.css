@@ -3624,60 +3624,6 @@ blockquote.wpcpm-ui-note {
 	grid-column: 3 / -1;
 }
 
-/* A row with media: a 40px box at its start, the line, the note after it 12px on; the row's form spans the row. A list
-   passes media for every row or for none, so its names line up. On a phone the box stays beside the name. */
-.wpcpm-ui-list__row--media {
-	align-items: start;
-	column-gap: var( --wpcpm-f-gap );
-	display: grid;
-	grid-template-columns: 40px minmax( 0, 1fr );
-}
-
-.wpcpm-ui-list__row--media > .wpcpm-ui-list__line {
-	grid-column: 2;
-}
-
-.wpcpm-ui-list__row--media > .wpcpm-ui-list__note,
-.wpcpm-ui-list__row--media > .wpcpm-ui-list__more {
-	grid-column: 2;
-}
-
-.wpcpm-ui-list__row--media > .wpcpm-ui-list__form {
-	grid-column: 1 / -1;
-}
-
-/* The box: 40px square, a 1px line, 2px corners, a white ground, centered on the 56px line; what it holds is contained,
-   never cropped or stretched. */
-.wpcpm-ui-list__media {
-	align-items: center;
-	background: var( --wpcpm-f-surface );
-	border: 1px solid var( --wpcpm-f-line );
-	border-radius: 2px;
-	box-sizing: border-box;
-	display: flex;
-	grid-column: 1;
-	grid-row: 1;
-	height: 40px;
-	justify-content: center;
-	margin-top: 8px;
-	overflow: hidden;
-	width: 40px;
-}
-
-.wpcpm-ui-list__media-img {
-	display: block;
-	height: auto;
-	max-height: 100%;
-	max-width: 100%;
-	object-fit: contain;
-	width: auto;
-}
-
-.wpcpm-ui-list__media-initials {
-	color: var( --wpcpm-f-ink-2 );
-	font: 600 14px/20px var( --wpcpm-f-sans );
-}
-
 /* A row's note, on a line of its own under the row's line: its left edge on the name's, its line breaks kept. */
 .wpcpm-ui-list__row--note > .wpcpm-ui-list__line {
 	padding-bottom: 0;
@@ -6240,10 +6186,6 @@ blockquote.wpcpm-ui-note {
 	.wpcpm-frame.wpcpm-frame .wpcpm-offer__actions,
 	.wpcpm-frame.wpcpm-frame .wpcpm-offer__body {
 		row-gap: 18px;
-	}
-
-	.wpcpm-ui-list__line:has( .wpcpm-tools__code ) {
-		row-gap: 12px;
 	}
 
 	.wpcpm-ui-unlisted + .wpcpm-ui-unlisted {

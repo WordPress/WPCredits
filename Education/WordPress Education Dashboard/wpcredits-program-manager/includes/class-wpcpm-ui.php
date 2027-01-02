@@ -66,6 +66,7 @@ final class WPCPM_UI {
 		'wpcpm-call-calendar',
 		'wpcpm-report-form',
 		'wpcpm-community-events',
+		'wpcpm-tools-page',
 		'wpcpm-mentor-application',
 		'wpcpm-institution-application',
 		'wpcpm-sponsor-application',
@@ -2510,10 +2511,7 @@ final class WPCPM_UI {
 	 *                    name), tag (words, tone), facts (as item_header()), actions (button() markup, or a form
 	 *                    holding one: the cell is a div; a row with none prints no cell, so on a phone no empty cell
 	 *                    takes a line of the grid), note (plain text on a line of its own under the row's line, '' for
-	 *                    none), form (markup), form_id, media (markup built and escaped by the caller, as a fact's
-	 *                    `html` is: an image or initials, drawn in a 40px box at the row's start, before the name;
-	 *                    '' for none, and the row prints as it did without it). A list passes media for every row or
-	 *                    for none, so its names line up; level (h4 or h5: the name printed inside that heading,
+	 *                    none), form (markup), form_id, level (h4 or h5: the name printed inside that heading,
 	 *                    with the same look, so a screen reader moves from row to row by heading; anything else, or
 	 *                    none, keeps the name a span, as it was); id (the row's own id, an anchor a link lands on; ''
 	 *                    or none prints none, as before); name_html (the name as markup the caller escaped, printed
@@ -2530,16 +2528,14 @@ final class WPCPM_UI {
 		$form  = (string) ( $args['form'] ?? '' );
 		$more  = (string) ( $args['more'] ?? '' );
 		$note  = (string) ( $args['note'] ?? '' );
-		$media = (string) ( $args['media'] ?? '' );
 		$pick  = (string) ( $args['pick'] ?? '' );
 		$name  = '' !== (string) ( $args['name_html'] ?? '' ) ? (string) $args['name_html'] : esc_html( (string) ( $args['name'] ?? '' ) );
 		$href  = (string) ( $args['href'] ?? '' );
 		$tag   = isset( $args['level'] ) && in_array( $args['level'], array( 'h4', 'h5' ), true ) ? (string) $args['level'] : 'span';
 		$act   = implode( '', ( isset( $args['actions'] ) && is_array( $args['actions'] ) ? $args['actions'] : array() ) );
 		$id    = (string) ( $args['id'] ?? '' );
-		$out   = '<li class="wpcpm-ui-list__row' . ( '' !== $note ? ' wpcpm-ui-list__row--note' : '' ) . ( '' !== $more ? ' wpcpm-ui-list__row--more' : '' ) . ( '' !== $media ? ' wpcpm-ui-list__row--media' : '' ) . ( '' !== $pick ? ' wpcpm-ui-list__row--pick' : '' ) . '"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>'
+		$out   = '<li class="wpcpm-ui-list__row' . ( '' !== $note ? ' wpcpm-ui-list__row--note' : '' ) . ( '' !== $more ? ' wpcpm-ui-list__row--more' : '' ) . ( '' !== $pick ? ' wpcpm-ui-list__row--pick' : '' ) . '"' . ( '' !== $id ? ' id="' . esc_attr( $id ) . '"' : '' ) . '>'
 			. $pick
-			. ( '' !== $media ? '<span class="wpcpm-ui-list__media">' . $media . '</span>' : '' )
 			. '<div class="wpcpm-ui-list__line"><' . $tag . ' class="wpcpm-ui-list__name">'
 			. ( '' !== $href ? '<a href="' . esc_url( $href ) . '">' . $name . '</a>' : $name ) . (string) ( $args['mark'] ?? '' ) . '</' . $tag . '>'
 			. self::tag_from( $args['tag'] ?? null )

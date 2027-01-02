@@ -1,0 +1,671 @@
+/**
+ * Tools and resources of every dashboard (handle wpcpm-tools-page, loaded by `WPCPM_Tools_Page` and nowhere else): the
+ * store of tools, and the page of a tool that has one.
+ *
+ * The buttons, the tags, the headings and the lists of links are the shared parts', in parts.css. This sheet holds the
+ * featured tool, the shelves, and WordPress Playground's page.
+ */
+
+/* ---------- The featured tool, across the page. ---------- */
+
+.wpcpm-star {
+	background: var( --wpcpm-f-brand-tint );
+	border: 1px solid var( --wpcpm-f-brand-border );
+	border-radius: 2px;
+	display: grid;
+	grid-template-columns: minmax( 0, 1fr ) minmax( 0, 1.15fr );
+	margin: 0 0 24px;
+	min-height: 300px;
+	overflow: hidden;
+}
+
+/* These two lay their blocks out with a gap of their own. */
+.wpcpm-administrator > .wpcpm-star,
+.wpcpm-sponsor > .wpcpm-star {
+	margin-bottom: 0;
+}
+
+.wpcpm-star__words {
+	align-self: center;
+	padding-block: 28px;
+	padding-inline-start: 28px;
+}
+
+.wpcpm-star__id {
+	align-items: center;
+	display: flex;
+	gap: 16px;
+}
+
+/* The theme sets every word of two dashboards in its sans face, this name too: here that face is the serif. */
+.wpcpm-frame .wpcpm-star .wpcpm-star__name {
+	--wpc-hub-sans: var( --wpcpm-f-serif );
+
+	color: var( --wpcpm-f-ink );
+	font: 500 30px/1.1 var( --wpcpm-f-serif );
+	letter-spacing: 0;
+	margin: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-star__name a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.wpcpm-star__name a:hover {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration: underline;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 4px;
+}
+
+.wpcpm-star .wpcpm-star__about {
+	color: var( --wpcpm-f-ink );
+	font-size: 16px;
+	line-height: 24px;
+	margin: 16px 0;
+	max-width: 44ch;
+}
+
+.wpcpm-star__act {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+/* Three sites it can open, one over the other, the lowest cut by the edge. */
+.wpcpm-star__show {
+	min-height: 300px;
+	position: relative;
+}
+
+.wpcpm-star__show img {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-brand-border );
+	border-radius: 2px;
+	display: block;
+	height: auto;
+	position: absolute;
+}
+
+.wpcpm-star__show img:nth-child( 1 ) {
+	inset-inline-start: 15%;
+	top: 22px;
+	width: 56%;
+}
+
+/* The second goes on behind the edge: it is as high as a whole one of 60%, and shows what 52% have room for. */
+.wpcpm-star__show img:nth-child( 2 ) {
+	aspect-ratio: 780 / 472;
+	border-inline-end: 0;
+	border-end-end-radius: 0;
+	border-start-end-radius: 0;
+	inset-inline-end: 0;
+	object-fit: cover;
+	object-position: left top;
+	top: 64px;
+	width: 52%;
+}
+
+[dir="rtl"] .wpcpm-star__show img:nth-child( 2 ) {
+	object-position: right top;
+}
+
+.wpcpm-star__show img:nth-child( 3 ) {
+	inset-inline-start: 7%;
+	top: 108px;
+	width: 70%;
+}
+
+/* ---------- A shelf: one row a tool, with its picture, its words and its button. ---------- */
+
+.wpcpm-shelf {
+	border-top: 1px solid var( --wpcpm-f-line );
+	column-gap: 32px;
+	display: grid;
+	grid-template-columns: repeat( auto-fill, minmax( min( 100%, 420px ), 1fr ) );
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-shelf__tool {
+	align-items: center;
+	border-bottom: 1px solid var( --wpcpm-f-line-soft );
+	display: grid;
+	gap: 14px;
+	grid-template-columns: 56px minmax( 0, 1fr ) auto;
+	margin: 0;
+	padding: 16px 0;
+}
+
+.wpcpm-shelf__tool--offer {
+	align-items: start;
+}
+
+.wpcpm-shelf__media {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-line-card );
+	border-radius: 2px;
+	box-sizing: border-box;
+	display: grid;
+	flex: none;
+	height: 56px;
+	overflow: hidden;
+	place-items: center;
+	width: 56px;
+}
+
+.wpcpm-shelf__media img {
+	display: block;
+	height: 100%;
+	object-fit: cover;
+	width: 100%;
+}
+
+.wpcpm-shelf__media--icon {
+	background: var( --wpcpm-f-brand-tint );
+	border-color: var( --wpcpm-f-brand-border );
+}
+
+.wpcpm-frame .wpcpm-shelf__media--icon .wpcpm-icon {
+	color: var( --wpcpm-f-brand );
+}
+
+.wpcpm-shelf__media--logo {
+	color: var( --wpcpm-f-ink );
+	font-weight: 600;
+}
+
+.wpcpm-shelf__media--logo img {
+	box-sizing: border-box;
+	object-fit: contain;
+	padding: 4px;
+}
+
+.wpcpm-shelf__media--large {
+	border-color: var( --wpcpm-f-brand-border );
+	height: 72px;
+	width: 72px;
+}
+
+.wpcpm-shelf__media--huge {
+	height: 104px;
+	width: 104px;
+}
+
+.wpcpm-shelf__name {
+	color: var( --wpcpm-f-ink );
+	display: block;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-shelf__maker {
+	color: var( --wpcpm-f-muted );
+	display: block;
+	font-size: 13px;
+	line-height: 18px;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-shelf__maker a {
+	color: inherit;
+	text-decoration-thickness: 1px;
+	text-underline-offset: 3px;
+}
+
+.wpcpm-shelf__maker a:hover {
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-shelf__words p,
+.wpcpm-shelf__words .wpcpm-ui-note {
+	color: var( --wpcpm-f-ink );
+	font-size: 14px;
+	line-height: 20px;
+	margin: 4px 0 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-shelf__words .wpcpm-shelf__day {
+	color: var( --wpcpm-f-muted );
+}
+
+.wpcpm-shelf__words .wpcpm-tools__form {
+	margin: 0;
+}
+
+.wpcpm-shelf__act .wpcpm-tools__form {
+	display: block;
+	margin: 0;
+}
+
+/* A claimed code with its Copy button, in the offer's own row. */
+.wpcpm-shelf__words .wpcpm-shelf__code {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-top: 8px;
+}
+
+.wpcpm-shelf__words .wpcpm-shelf__code .wpcpm-tools__code {
+	margin: 0;
+	min-width: 0;
+}
+
+/* A quiet button among the words begins where the words do. */
+.wpcpm-shelf__words .wpcpm-btn--quiet {
+	padding-inline: 0;
+}
+
+.wpcpm-shelf__how {
+	font-size: 14px;
+	line-height: 20px;
+	margin-top: 4px;
+}
+
+.wpcpm-shelf__how summary {
+	color: var( --wpcpm-f-brand );
+	cursor: pointer;
+	font-weight: 600;
+	list-style: none;
+	padding: 4px 0;
+	width: fit-content;
+}
+
+.wpcpm-shelf__how summary::-webkit-details-marker {
+	display: none;
+}
+
+.wpcpm-shelf__how summary::after {
+	border: solid currentColor;
+	border-width: 0 1.5px 1.5px 0;
+	content: "";
+	display: inline-block;
+	height: 6px;
+	margin-inline-start: 8px;
+	transform: translateY( -3px ) rotate( 45deg );
+	width: 6px;
+}
+
+.wpcpm-shelf__how[open] summary::after {
+	transform: rotate( 225deg );
+}
+
+.wpcpm-shelf__how summary:hover {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.wpcpm-shelf__how summary:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-shelf__posts {
+	font-size: 14px;
+	line-height: 20px;
+	margin: 0;
+	padding-inline-start: 18px;
+}
+
+/* Two blocks side by side, in the columns of a shelf of two. */
+.wpcpm-shelf-two {
+	column-gap: 32px;
+	display: grid;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+}
+
+.wpcpm-shelf-two > .wpcpm-ui-block {
+	margin-top: 0;
+}
+
+/* ---------- The head of a tool's page. ---------- */
+
+/* The copy's rows stand 10px apart; the way back has the same room under it, and the facts stand 20px under the row. */
+.wpcpm-tool-head .wpcpm-ui-back {
+	margin: 0 0 2px;
+}
+
+.wpcpm-tool-head .wpcpm-ui-head-row > .wpcpm-ui-back {
+	flex: 1 1 auto;
+	margin: 0;
+}
+
+.wpcpm-tool-head .wpcpm-ui-head-row {
+	margin-bottom: 2px;
+}
+
+.wpcpm-tool-head__row {
+	align-items: center;
+	display: flex;
+	gap: 20px;
+}
+
+.wpcpm-tool-head__words {
+	display: grid;
+	flex: 1 1 0;
+	gap: 8px;
+	min-width: 0;
+}
+
+.wpcpm-tool-facts {
+	border-block: 1px solid var( --wpcpm-f-line );
+	display: flex;
+	flex-wrap: wrap;
+	margin: 10px 0 0;
+}
+
+.wpcpm-tool-facts > div {
+	border-inline-start: 1px solid var( --wpcpm-f-line-soft );
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: break-word;
+	padding: 12px 16px;
+}
+
+.wpcpm-tool-facts > div:first-child {
+	border-inline-start: 0;
+	padding-inline-start: 0;
+}
+
+.wpcpm-tool-facts dt {
+	color: var( --wpcpm-f-muted );
+	font-size: 13px;
+	font-weight: 400;
+	line-height: 18px;
+	margin: 0;
+}
+
+.wpcpm-tool-facts dd {
+	color: var( --wpcpm-f-ink );
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+	margin: 2px 0 0;
+}
+
+/* ---------- WordPress Playground. ---------- */
+
+.wpcpm-play__head {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	justify-content: space-between;
+}
+
+.wpcpm-play__head > .wpcpm-ui-h {
+	margin: 0;
+}
+
+.wpcpm-play__head + .wpcpm-ui-intro {
+	margin: 4px 0 14px;
+}
+
+.wpcpm-play__head > a {
+	font-size: 14px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.wpcpm-play__head svg,
+.wpcpm-play__blueprint svg {
+	color: var( --wpcpm-f-icon );
+	height: 14px;
+	margin-inline-start: 6px;
+	vertical-align: -2px;
+	width: 14px;
+}
+
+.wpcpm-play__blueprints {
+	display: grid;
+	gap: 22px 20px;
+	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-play__blueprint {
+	margin: 0;
+}
+
+.wpcpm-play__blueprint a {
+	color: var( --wpcpm-f-brand );
+	text-decoration: none;
+}
+
+.wpcpm-play__blueprint img {
+	border: 1px solid var( --wpcpm-f-line-card );
+	border-radius: 2px;
+	box-sizing: border-box;
+	display: block;
+	height: auto;
+	margin-bottom: 10px;
+	width: 100%;
+}
+
+.wpcpm-play__blueprint a:hover img {
+	border-color: var( --wpcpm-f-brand );
+}
+
+.wpcpm-play__name {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.wpcpm-play__blueprint a:hover .wpcpm-play__name {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration-thickness: 2px;
+}
+
+.wpcpm-play__blueprint p {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	line-height: 20px;
+	margin: 2px 0 0;
+}
+
+.wpcpm-play__starts > .wpcpm-ui-list {
+	column-gap: 32px;
+	display: grid;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+}
+
+.wpcpm-play__keep {
+	font-size: 14px;
+	line-height: 20px;
+	margin: 0;
+	padding-inline-start: 18px;
+}
+
+.wpcpm-play__keep li {
+	margin: 0 0 8px;
+}
+
+.wpcpm-star a:focus-visible,
+.wpcpm-shelf__words a:focus-visible,
+.wpcpm-play__head a:focus-visible,
+.wpcpm-play__blueprint a:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+/* ---------- A wide page: the three sites stand side by side, in the middle of it and not at its edge. ---------- */
+
+@container wpcpm-main ( min-width: 1500px ) {
+	.wpcpm-play__blueprints {
+		grid-template-columns: repeat( 6, minmax( 0, 1fr ) );
+	}
+
+	.wpcpm-star {
+		grid-template-columns: minmax( 0, 1fr ) minmax( 0, 2.4fr );
+	}
+
+	.wpcpm-star__show {
+		align-items: start;
+		display: grid;
+		gap: 20px;
+		grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+		max-height: 300px;
+		padding-block: 36px 0;
+		padding-inline-end: 28px;
+	}
+
+	.wpcpm-star__show img:nth-child( n ) {
+		aspect-ratio: 900 / 472;
+		border: 1px solid var( --wpcpm-f-brand-border );
+		border-radius: 2px;
+		inset: auto;
+		position: static;
+		width: 100%;
+	}
+
+	.wpcpm-star__show img:nth-child( 3 ) {
+		order: -1;
+	}
+}
+
+/* ---------- A phone, and any main area as narrow. ---------- */
+
+@container wpcpm-main ( max-width: 699.98px ) {
+	.wpcpm-star {
+		grid-template-columns: minmax( 0, 1fr );
+		min-height: 0;
+	}
+
+	.wpcpm-star__words {
+		padding: 18px;
+	}
+
+	.wpcpm-frame .wpcpm-star .wpcpm-star__name {
+		font-size: 24px;
+	}
+
+	.wpcpm-star .wpcpm-shelf__media--large {
+		height: 56px;
+		width: 56px;
+	}
+
+	.wpcpm-star__act .wpcpm-btn {
+		flex: 1 1 auto;
+		justify-content: center;
+	}
+
+	/* What a finger presses is 44px high. */
+	.wpcpm-star .wpcpm-btn,
+	.wpcpm-tool-head .wpcpm-btn,
+	.wpcpm-shelf .wpcpm-btn {
+		min-height: 44px;
+	}
+
+	.wpcpm-shelf__how summary {
+		padding: 12px 0;
+	}
+
+	/* A code answers over more than its box, so what comes under it stands further down. */
+	.wpcpm-shelf__code + .wpcpm-shelf__how {
+		margin-top: 10px;
+	}
+
+	.wpcpm-star__show {
+		aspect-ratio: 2.1;
+		max-height: 260px;
+		min-height: 0;
+	}
+
+	.wpcpm-star__show img:nth-child( 1 ) {
+		top: 6px;
+	}
+
+	.wpcpm-star__show img:nth-child( 2 ) {
+		top: 22px;
+	}
+
+	.wpcpm-star__show img:nth-child( 3 ) {
+		top: 42px;
+	}
+
+	.wpcpm-shelf__tool {
+		align-items: start;
+		column-gap: 12px;
+	}
+
+	/* A sponsor's button has more words, so it stands under the offer's. */
+	.wpcpm-shelf__tool--offer {
+		grid-template-columns: 56px minmax( 0, 1fr );
+	}
+
+	.wpcpm-shelf__tool--offer > .wpcpm-shelf__act {
+		grid-column: 2;
+	}
+
+	/* The code itself says that it is theirs. */
+	.wpcpm-shelf__act:has( > .wpcpm-status ) {
+		display: none;
+	}
+
+	.wpcpm-shelf-two,
+	.wpcpm-play__starts > .wpcpm-ui-list {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-tool-head__row {
+		flex-wrap: wrap;
+		gap: 14px;
+	}
+
+	.wpcpm-tool-head .wpcpm-shelf__media--huge {
+		height: 64px;
+		width: 64px;
+	}
+
+	.wpcpm-tool-head__words {
+		flex: 1 1 200px;
+	}
+
+	.wpcpm-tool-head__act {
+		flex: 1 0 100%;
+	}
+
+	.wpcpm-tool-head__act .wpcpm-btn {
+		box-sizing: border-box;
+		justify-content: center;
+		width: 100%;
+	}
+
+	.wpcpm-tool-facts {
+		border-bottom: 0;
+		display: grid;
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+
+	.wpcpm-tool-facts > div {
+		border-bottom: 1px solid var( --wpcpm-f-line-soft );
+		border-inline-start: 0;
+		padding: 10px 0;
+	}
+
+	.wpcpm-tool-facts > div:last-child {
+		grid-column: 1 / -1;
+	}
+
+	.wpcpm-play__blueprints {
+		gap: 18px 12px;
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+
+	.wpcpm-play__blueprint p {
+		font-size: 13px;
+	}
+}

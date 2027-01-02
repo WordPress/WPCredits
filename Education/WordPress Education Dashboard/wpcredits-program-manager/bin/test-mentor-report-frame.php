@@ -328,6 +328,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+if ( ! class_exists( 'WPCPM_Resources_Store' ) ) {
+	final class WPCPM_Resources_Store { public static function hidden() { return array(); } public static function rows_for( $audience ) { return array(); } }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-contribution-teams.php';
@@ -620,7 +625,7 @@ ck( 'Events draws the events and its head', array( has( $events_page, 'id="wpcpm
 keep( 'Mentor Report Card in the frame: Events', $events_page );
 
 $tools = page( 100, array( 'wpcpm_view' => 'tools' ) );
-ck( 'Tools and resources, at the address the Tools view had, draws its head, the mentor\'s rows and the offers under Tools', array( has( $tools, '<h2 class="wpcpm-head__title">Tools and resources</h2>' ), has( $tools, 'Where to ask, what to read and what you can use.' ), has( $tools, '>Slack</h3>' ), has( $tools, '>Guides and answers</h3>' ), 1 === preg_match( '#>Tools</h3><section[^>]*id="wpcpm-tools"#', $tools ) ), array( true, true, true, true, true ) );
+ck( 'Tools and resources, at the address the Tools view had, draws its head, the free tools, the offers and the mentor\'s links', array( has( $tools, '<h2 class="wpcpm-head__title">Tools and resources</h2>' ), has( $tools, 'Pick a tool and start making something.' ), has( $tools, '>Slack</h3>' ), has( $tools, '>Guides and answers</h3>' ), has( $tools, '>Free tools from WordPress.org</h3>' ), 1 === preg_match( '#id="wpcpm-tools"[^>]*>From our sponsors</h3><#', $tools ) ), array( true, true, true, true, true, true ) );
 keep( 'Mentor Report Card in the frame: Tools and resources', $tools );
 
 $unknown = page( 100, array( 'wpcpm_view' => 'nonsense' ) );
@@ -670,6 +675,8 @@ $theirs = page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'availabilit
 ck( 'an Administrator\'s Availability speaks of the mentor\'s days away, and never of theirs', array( has( $theirs, '>The hours students can pick for a call, and the mentor&#039;s days away.<' ), has( $theirs, 'your days away' ) ), array( true, false ) );
 $tools = page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'tools' ) );
 ck( 'an Administrator gets the mentor\'s rows of Tools and resources, the update keeping the mentor, with no offer and no code', array( has( $tools, 'wpcpm-mentor--tools' ), 2 === substr_count( $tools, 'https://example.test/mentor-guide/' ), 2 === substr_count( $tools, 'https://example.test/updates/newest/?wpcpm_mentor=100' ), has( $tools, 'id="wpcpm-tools"' ) ), array( true, true, true, false ) );
+$tool_of = page( 60, array( 'wpcpm_mentor' => '100', 'wpcpm_view' => 'tools', 'wpcpm_tool' => 'playground' ) );
+ck( 'the link to a tool\'s page and its way back keep the mentor too', array( 1 === preg_match( '#<h3[^>]*><a href="[^"]*wpcpm_mentor=100[^"]*wpcpm_tool=playground|<h3[^>]*><a href="[^"]*wpcpm_tool=playground[^"]*wpcpm_mentor=100#', $tools ), 1 === preg_match( '#<p class="wpcpm-ui-back"><a href="[^"]*wpcpm_mentor=100[^"]*"#', $tool_of ) ), array( true, true ) );
 // This site publishes the Mentor guide, which draws in the card's frame: its link keeps whose card it is, as the updates' does.
 $GLOBALS['site_pages']['mentor-guide']      = new WP_Post();
 $GLOBALS['site_pages']['mentor-guide']->url = 'https://example.test/mentor-guide/';

@@ -1309,6 +1309,8 @@ WPCPM_UI::set_live( array() );
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-resources-view.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 if ( ! function_exists( 'get_theme_support' ) ) {
@@ -7172,9 +7174,9 @@ ck( 'Tools and resources follows Program updates, a view of the page, with its h
 	$tools_menu['Tools and resources']['url'] ?? null,
 	$tools_menu['Tools and resources']['current'] ?? null,
 	WPCPM_Administrators_Dashboard::is_view( 'tools' ),
-	false !== strpos( $tools_main, '<p class="wpcpm-head__title">Tools and resources</p><p class="wpcpm-head__lede">Where to ask, what to read and what you can use.</p>' ),
+	false !== strpos( $tools_main, '<p class="wpcpm-head__title">Tools and resources</p><p class="wpcpm-head__lede">Pick a tool and start making something.</p>' ),
 	$tools_groups[1],
-), array( 'Program updates', $admin_page_url . '?wpcpm_view=tools', true, true, true, array( 'Slack', 'Guides and answers' ) ) );
+), array( 'Program updates', $admin_page_url . '?wpcpm_view=tools', true, true, true, array( 'Free tools from WordPress.org', 'Slack', 'Guides and answers' ) ) );
 unset( $GLOBALS['updates_posts'], $GLOBALS['updates_asked'] );
 // The guide and an update are pages of their own: the address of the page being read is not the dashboard's.
 $tools_labels = static function ( string $view ): array {

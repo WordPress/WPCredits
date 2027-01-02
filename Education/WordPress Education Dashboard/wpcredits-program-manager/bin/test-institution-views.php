@@ -522,6 +522,8 @@ class WPCPM_Handbook_Assistant {
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 
 /** `menu_args( $view )` as one reader, with one address's arguments; anything printed kept apart. */
 function menu_of( $view, $user, $manage, array $get = array() ) {

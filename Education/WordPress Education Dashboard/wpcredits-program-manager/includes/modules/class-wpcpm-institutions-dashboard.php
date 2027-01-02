@@ -2663,8 +2663,15 @@ class WPCPM_Institutions_Dashboard {
 	private static function render_view( string $view, string $record, array $context, WP_User $viewer, string $name ): void {
 		if ( self::VIEW_TOOLS === $view ) {
 			$managed = ! empty( $context['can_manage'] ) ? $record : '';
+			$here    = self::keep_institution( self::view_url( self::VIEW_TOOLS ), $managed );
 
-			self::render_head( esc_html( WPCPM_Resources::title() ), WPCPM_Resources::lede() );
+			if ( '' !== WPCPM_Tools_Page::opened() ) {
+				echo WPCPM_Tools_Page::head( self::page_name(), $here, self::$viewing ) . self::$presence; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Tools_Page::head(), by the caller and in WPCPM_Presence::line().
+				self::$viewing  = '';
+				self::$presence = '';
+			} else {
+				self::render_head( esc_html( WPCPM_Resources::title() ), WPCPM_Resources::lede() );
+			}
 
 			$rows = WPCPM_Resources::page(
 				'institution',
@@ -2674,7 +2681,8 @@ class WPCPM_Institutions_Dashboard {
 					return self::keep_institution( $url, $managed );
 				},
 				null,
-				$record
+				$record,
+				$here
 			);
 
 			echo $rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class.

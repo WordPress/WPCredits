@@ -878,7 +878,13 @@ final class WPCPM_Sponsors_Dashboard {
 		if ( self::VIEW_TOOLS === $view ) {
 			$managed = ! empty( $context['can_manage'] ) ? $record : '';
 
-			self::render_head( $row, WPCPM_Resources::title(), WPCPM_Resources::lede() );
+			$here = (string) self::keep_sponsor( self::view_url( self::VIEW_TOOLS ), $managed );
+
+			if ( '' !== WPCPM_Tools_Page::opened() ) {
+				echo WPCPM_Tools_Page::head( self::page_name(), $here ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Tools_Page::head() and page_name().
+			} else {
+				self::render_head( $row, WPCPM_Resources::title(), WPCPM_Resources::lede() );
+			}
 
 			$rows = WPCPM_Resources::page(
 				'sponsor',
@@ -886,7 +892,10 @@ final class WPCPM_Sponsors_Dashboard {
 				(string) WPCPM_Sponsor_Members::sponsor_of( $context['viewer'] ) === (string) $record,
 				static function ( string $url ) use ( $managed ): string {
 					return self::keep_sponsor( $url, $managed );
-				}
+				},
+				null,
+				'',
+				$here
 			);
 
 			echo $rows; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the class.

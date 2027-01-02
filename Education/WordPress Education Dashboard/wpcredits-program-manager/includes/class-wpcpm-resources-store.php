@@ -42,7 +42,7 @@ final class WPCPM_Resources_Store {
 	const ROLES  = array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' );
 
 	/** The built-in rows, by the names `WPCPM_Resources` gives them: each can be hidden and shown again. */
-	const BUILT_IN = array( 'join-slack', 'channel', 'channel-mentors', 'guide-student', 'guide-mentor', 'guide-institution', 'guide-sponsor', 'guide-administrator', 'handbook', 'start-here', 'faq', 'updates', 'team-matcher' );
+	const BUILT_IN = array( 'join-slack', 'channel', 'channel-mentors', 'guide-student', 'guide-mentor', 'guide-institution', 'guide-sponsor', 'guide-administrator', 'handbook', 'start-here', 'faq', 'updates', 'playground', 'patterns', 'photos', 'openverse', 'translate', 'create-block-theme', 'plugin-check', 'team-matcher' );
 
 	/** What a write answers. */
 	const SAVED     = 'saved';

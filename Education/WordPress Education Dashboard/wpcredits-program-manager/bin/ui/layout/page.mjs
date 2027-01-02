@@ -55,6 +55,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 //   sheet, WPCPM_Students_Dashboard::register_assets()), so dashboard.css prints first; then open()
 //   dashboard-frame.css; My mentor adds calendar.css, My program and My report report-form.css, the AI Mentor's tutor.css.
 //   Both list report-print.css as the Institution Dashboard does, in the same place.
+// - Tools and resources of every dashboard: WPCPM_Tools_Page enqueues tools.css, whose place is after report-form.css.
 const WORDPRESS = [['fixture', 'block-library.css'], ['fixture', 'global-styles.css'], ['theme', 'style.css']];
 const THEME_TAIL = [['theme', 'assets/css/dashboard.css'], ['theme', 'assets/css/faces.css']];
 // The typefaces' sheet of a theme folder, or the one that held them before theme 1.32.52.
@@ -63,23 +64,23 @@ const plugin = (...f) => f.map(x => ['plugin', x + '.css']);
 export const SURFACES = {
 	institution: {
 		label: 'Institution Dashboard', page: 'institution', live: true, view: '',
-		sheets: [...plugin('parts', 'dashboard', 'institution', 'dashboard-frame', 'report-print', 'report-form'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'institution', 'dashboard-frame', 'report-print', 'report-form', 'tools'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	administrator: {
 		label: 'Administrator Dashboard', page: 'administrator', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'administrator', 'dashboard-frame', 'cohort-timeline'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'administrator', 'dashboard-frame', 'cohort-timeline', 'tools'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	mentor: {
 		label: 'Mentor Report Card', page: 'mentor', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'dashboard-frame', 'administrator-guide', 'report-print', 'triage', 'calendar', 'report-form'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'dashboard-frame', 'administrator-guide', 'report-print', 'triage', 'calendar', 'report-form', 'tools'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	student: {
 		label: 'Student Report Card', page: 'student', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'student', 'dashboard-frame', 'administrator-guide', 'report-print', 'calendar', 'report-form', 'tutor'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'student', 'dashboard-frame', 'administrator-guide', 'report-print', 'calendar', 'report-form', 'tools', 'tutor'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	sponsor: {
 		label: 'Sponsor Dashboard', page: 'sponsor', live: false, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'sponsor', 'dashboard-frame'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'sponsor', 'dashboard-frame', 'tools'), ...WORDPRESS, ...THEME_TAIL],
 	},
 };
 // What a case drawn without a surface is drawn on, when it is handed to page() directly. dump.php names a surface

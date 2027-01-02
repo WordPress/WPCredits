@@ -297,6 +297,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 WPCPM_UI::set_live( array() );
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrator-guide-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrator-updates-view.php';
 

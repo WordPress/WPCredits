@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.189
+Stable tag: 1.123.190
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -215,6 +215,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.190 =
+
+**Tools and resources** is a store to pick a tool from, on every dashboard.
+
+* WordPress Playground stands first: a whole WordPress site in the browser, with no account. It has a page of its own with six Blueprints to start from, six things to open right away, how to keep the work, and how to make a Blueprint.
+* The free tools of WordPress.org follow, each with its picture and a button: the Block Pattern Directory, the WordPress Photo Directory, Openverse, Translate WordPress, Create Block Theme and Plugin Check.
+* Offers from sponsors are in the store too. Once a student or a mentor has a code, it stands in the offer's own row with its **Copy** button, and **How to use it** holds the instructions. The separate list **Your codes** is gone from the two Report Cards.
+* The links an Administrator adds to the group **Tools** stand under **From the program**. Every built-in tool can be hidden under **All links**.
+* Slack and the guides come last, side by side.
+* **Copy** beside a sponsor's code copies the code. It said "Copied." and copied nothing, unless the code was a link.
+* The pictures on the **Events** page are larger again. Under **Online** the cup is larger and steams, and now and then The Owl knocks on her screen or turns her head upside down. Nothing moves for anyone who asked their device for less motion.
 
 = 1.123.189 =
 

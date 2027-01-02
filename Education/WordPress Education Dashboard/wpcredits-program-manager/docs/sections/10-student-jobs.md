@@ -13,7 +13,7 @@ The program makes your account and sends you an email, **Welcome to the WordPres
 | **AI Mentor** | Ask a chat, if the program offers it to you |
 | **Events** | Join an event of the program, or find one of the WordPress community |
 | **Program updates** | Read the program's news |
-| **Tools and resources** | Find the Slack channel, the guides, the tools and the offers from sponsors |
+| **Tools and resources** | Try WordPress Playground, and find free tools, offers from sponsors, the Slack channel and the guides |
 
 ## Your tasks
 
@@ -72,13 +72,17 @@ No mentor yet? Press **Ask in the WordPress Credits Slack channel** under **Help
 
 ### Find a link, a guide or a tool
 
-Open **Tools and resources**. It has up to three groups:
+Open **Tools and resources**. First come WordPress Playground, the free tools from WordPress.org, and the offers from sponsors when there are some. After them come **Slack**, with the channel where you can ask the program, and **Guides and answers**.
 
-- **Slack**: how to join, and the channel where you can ask the program.
-- **Guides and answers**: this guide, the frequently asked questions and the program's news.
-- **Tools**: tools for your work on the program, and offers from sponsors.
+### Make something in WordPress Playground
 
-A link with a small arrow opens another site in a new tab.
+Playground is a whole WordPress site in your browser. You need no account, and you cannot break a real site.
+
+1. Open **Tools and resources** and press **Open Playground**, or press **Start from a Blueprint** and pick an example to change.
+2. To keep the site, press **Autosaved** in Playground, then **Save**.
+3. For a copy on your computer, press **Export**, then **Download as .zip**.
+
+Playground keeps your work only in the browser you used.
 
 ### Get help
 
@@ -152,7 +156,7 @@ Tell your mentor. If you leave and want to come back, reply to the email about l
 
 ### Take an offer or join an event
 
-- Open **Tools and resources** and press **Get my code** or **Show me the code**. The code, its instructions and a **Copy** button are under **Your codes**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
+- Open **Tools and resources**. Under **From our sponsors**, press **Get my code** or **Show me the code**. The code stands there from then on, with a **Copy** button. Press **How to use it** for the instructions. If the code does not work, press **Report a problem with this code** in the same place. The program gets an email and can reply to you.
 - Open **Events** and press **Join**. You get an email with a file for your calendar.
 
 ### Find a WordPress event and sign up

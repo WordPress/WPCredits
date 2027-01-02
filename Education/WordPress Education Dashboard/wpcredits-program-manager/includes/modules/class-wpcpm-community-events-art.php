@@ -63,6 +63,13 @@ final class WPCPM_Community_Events_Art {
 	/** The map The Owl holds where nothing is near, in the owl's own measures, and its eyes that look down at it. */
 	const MAP = '<g fill="#eff2ff"><circle cx="23" cy="23.5" r="3.9"/><circle cx="41" cy="23.5" r="3.9"/></g><g fill="#1e1e1e"><circle cx="24" cy="26" r="3"/><circle cx="42" cy="26" r="3"/></g><g stroke="#1e1e1e" stroke-linecap="round" stroke-linejoin="round"><path fill="#fff" stroke-width="2.4" d="M0 41l20-4 24 4 20-4v17l-20 4-24-4-20 4z"/><path fill="none" stroke-width="1.4" d="M20 37v17M44 41v17"/><path fill="none" stroke="#3858e9" stroke-width="1.8" stroke-dasharray=".1 3.4" d="M6 52c6-8 12-2 18-5s10 6 16 1"/><path fill="none" stroke="#3858e9" stroke-width="2" d="M47.5 46l5 5M52.5 46l-5 5"/><path fill="#fff" stroke-width="2.2" d="M-2.5 46c4-2.5 8-.5 8 2.5s-4 4.5-8 2.5c-2-1-2-4 0-5zM66.5 42c-4-2.5-8-.5-8 2.5s4 4.5 8 2.5c2-1 2-4 0-5z"/></g>';
 
+	/** The wing The Owl knocks on the glass with, in the owl's own measures, and the marks of a knock. */
+	const WING  = '<path fill="#fff" d="M48 35c5 5 5.5 13 1.5 18-4-3-6-9-5-16c.3-2.4 1.8-3 3.5-2z"/><path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M48 35c5 5 5.5 13 1.5 18-4-3-6-9-5-16c.3-2.4 1.8-3 3.5-2"/>';
+	const KNOCK = 'M55.6 19.2l-1.3-3.2M58.8 18.2l.1-3.5M61.4 19.6l1-1.9';
+
+	/** The steam over the cup, in three wisps. */
+	const STEAM = array( 'M475 181c-8-8 8-16 0-24', 'M495 181c-8-8 8-16 0-24', 'M515 181c-8-8 8-16 0-24' );
+
 	/** The badge The Owl wears on the stage, in the owl's own measures, the light it stands in, and the microphone. */
 	const BADGE = '<path fill="none" stroke="#3858e9" stroke-width="2" d="M24 39l8 10 8-10"/><path fill="#fff" stroke="#1e1e1e" stroke-width="1.6" d="M27 48h10v8H27z"/>';
 	const LIGHT = '<path fill="#eff2ff" d="M238-4h84l102 207H136z"/><ellipse cx="280" cy="203" rx="144" ry="13" fill="#fff" stroke="#c7d1ff"/>';
@@ -211,25 +218,35 @@ final class WPCPM_Community_Events_Art {
 	}
 
 	/**
-	 * Online: a call on a laptop, with The Owl, Wapuu and the reader on it.
+	 * Online: a call on a laptop, with The Owl, Wapuu and the reader on it, and a cup beside it. The cup steams, and now and
+	 * then The Owl knocks on the glass, which shakes her window, or turns her head upside down and all the way round:
+	 * assets/css/events.css moves them.
 	 *
 	 * @param string $you Who the reader is.
 	 * @return string
 	 */
 	private static function laptop( string $you ): string {
 		$tiles = '<defs><clipPath id="wpcpm-scene-a"><rect x="118" y="42" width="184" height="152" rx="5"/></clipPath><clipPath id="wpcpm-scene-b"><rect x="310" y="42" width="72" height="72" rx="5"/></clipPath><clipPath id="wpcpm-scene-c"><circle cx="346" cy="149" r="17"/></clipPath></defs>'
-			. '<g clip-path="url(#wpcpm-scene-a)"><path fill="#eff2ff" d="M118 42h184v152H118z"/><circle cx="210" cy="132" r="68" fill="#dfe6ff"/>' . self::owl( 118, 64, 2.9 ) . '</g>'
-			. self::name( 124, 48, _x( 'The Owl', 'word in a picture', 'wpcredits-program-manager' ) )
+			. '<g class="wpcpm-scene__shakes"><g clip-path="url(#wpcpm-scene-a)"><path fill="#eff2ff" d="M118 42h184v152H118z"/><circle cx="210" cy="132" r="68" fill="#dfe6ff"/>' . self::knocking( 118, 64, 2.9 ) . '</g>'
+			. self::name( 124, 48, _x( 'The Owl', 'word in a picture', 'wpcredits-program-manager' ) ) . '</g>'
 			. '<g clip-path="url(#wpcpm-scene-b)"><path fill="#eff2ff" d="M310 42h72v72h-72z"/>' . self::wapuu( 284, 24.5, 0.158 ) . '</g>'
 			. '<rect x="310" y="122" width="72" height="72" rx="5" fill="#eff2ff"/><circle cx="346" cy="149" r="17" fill="#c7d1ff"/>'
 			. '<g clip-path="url(#wpcpm-scene-c)"><g fill="#3858e9" transform="translate(346 145) scale(.5)"><circle r="13"/><path d="M-27 50V43a27 27 0 0 1 54 0V50z"/></g></g>'
 			. ( '' === $you ? '' : '<text x="346" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="#1e1e1e">' . esc_html( $you ) . '</text>' );
 
+		$steam = '<g>';
+
+		foreach ( self::STEAM as $wisp ) {
+			$steam .= '<path class="wpcpm-scene__steam" d="' . $wisp . '"/>';
+		}
+
+		$steam .= '</g>';
+
 		return self::picture(
 			array(
 				'body'  => 'M0 274H560V310H0Z',
 				'sky'   => self::SKY,
-				'extra' => self::image( 'laptop', 0, 0, self::WIDE, 310 ) . $tiles . self::tag( 422, 92, _x( 'No shoes needed', 'word in a picture', 'wpcredits-program-manager' ) ),
+				'extra' => self::image( 'laptop', 0, 0, self::WIDE, 310 ) . $steam . $tiles . self::tag( 422, 92, _x( 'No shoes needed', 'word in a picture', 'wpcredits-program-manager' ) ),
 			)
 		);
 	}
@@ -410,6 +427,24 @@ final class WPCPM_Community_Events_Art {
 
 		return '<svg x="' . self::number( $x ) . '" y="' . self::number( $y ) . '" width="' . $size . '" height="' . $size . '" viewBox="0 0 64 64">' . self::image( 'owl', 0, 0, 128, 64 ) . '</svg>'
 			. ( '' === $with ? '' : '<g transform="translate(' . self::number( $x ) . ' ' . self::number( $y ) . ') scale(' . self::number( $scale ) . ')">' . $with . '</g>' );
+	}
+
+	/**
+	 * The Owl on a screen, with the wing that knocks on the glass, behind the body while it is up and before it at rest,
+	 * and the head, which turns round.
+	 *
+	 * @param float $x     Where its box of 64 begins.
+	 * @param float $y     Where its box of 64 begins.
+	 * @param float $scale How large.
+	 * @return string
+	 */
+	private static function knocking( float $x, float $y, float $scale ): string {
+		$size = self::number( 64 * $scale );
+		$wing = '<g class="wpcpm-scene__lift"><g class="wpcpm-scene__tap">' . self::WING . '</g></g>';
+
+		return '<svg x="' . self::number( $x ) . '" y="' . self::number( $y ) . '" width="' . $size . '" height="' . $size . '" viewBox="0 0 64 64" overflow="visible">'
+			. '<g class="wpcpm-scene__behind">' . $wing . '</g>' . self::image( 'owl-knocking', 0, 0, 64, 64 ) . '<g class="wpcpm-scene__before">' . $wing . '</g><g class="wpcpm-scene__head">' . self::image( 'owl-head', 0, 0, 64, 64 ) . '</g>'
+			. '<path class="wpcpm-scene__knock" d="' . self::KNOCK . '"/></svg>';
 	}
 
 	/**

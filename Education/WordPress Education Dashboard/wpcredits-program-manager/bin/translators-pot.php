@@ -73,6 +73,8 @@ function wpcpm_translators_files() {
 		'includes/modules/class-wpcpm-group-sessions.php',
 		'includes/modules/class-wpcpm-sponsor-tools.php',
 		'includes/class-wpcpm-resources.php',
+		'includes/class-wpcpm-tools-page.php',
+		'includes/class-wpcpm-playground-page.php',
 		'includes/class-wpcpm-dashboard-frame.php',
 		'includes/class-wpcpm-report-card-frame.php',
 		'includes/class-wpcpm-ui.php',

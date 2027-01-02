@@ -919,7 +919,7 @@ It shows under **Program updates** on those people's page.
 
 ### Find a link or a guide
 
-Open **Tools and resources**. **For Administrators** has the program's Slack channel, this guide, the handbook, the frequently asked questions and the program's news. **All links** has the links of everybody: students, mentors, institutions, sponsors and Administrators.
+Open **Tools and resources**. **For Administrators** has WordPress Playground and the other free tools from WordPress.org, then the program's Slack channel, this guide, the handbook, the frequently asked questions and the program's news. **All links** has the links of everybody: students, mentors, institutions, sponsors and Administrators.
 
 ### Add a link to Tools and resources
 
@@ -928,7 +928,7 @@ Everybody has this page in the menu of their dashboard.
 1. On the Administrator Dashboard, open **Tools and resources**, then **All links**.
 2. Press **Add a link**.
 3. Type the name, one sentence on what it is for, and the address. The address starts with https, or is a page of this site.
-4. Choose the group and who sees it, and press **Add the link**.
+4. Choose the group and who sees it, and press **Add the link**. A link in the group **Tools** stands under **From the program**.
 
 They see it at once, on the page and under **More resources** in the Help Center. A school gets it once its agreement is accepted.
 

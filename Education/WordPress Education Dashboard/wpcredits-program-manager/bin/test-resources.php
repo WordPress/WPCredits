@@ -84,6 +84,9 @@ function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function wp_get_current_user() { return $GLOBALS['users'][ $GLOBALS['uid'] ] ?? new WP_User(); }
 function user_can( $user, $cap ) { return in_array( $user instanceof WP_User ? $user->ID : (int) $user, $GLOBALS['managers'], true ); }
 function current_user_can( $cap ) { return user_can( get_current_user_id(), $cap ); }
+function wp_style_is( $handle, $list = 'enqueued' ) { return in_array( $handle, $GLOBALS['styles'] ?? array(), true ); }
+function wp_register_style( $handle, $src = '', $deps = array(), $ver = false ) { $GLOBALS['styles'][] = $handle; $GLOBALS['sheets'][ $handle ] = $src; }
+function wp_enqueue_style( $handle ) { $GLOBALS['queued'][ $handle ] = true; }
 function get_page_by_path( $path ) { return $GLOBALS['pages'][ $path ] ?? null; }
 function home_url( $path = '' ) { return 'https://example.org/' . ltrim( (string) $path, '/' ); }
 function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
@@ -98,6 +101,12 @@ function add_query_arg( $args, $url ) {
 }
 
 /* ---- The plugin's classes the rows ask ---- */
+
+class WPCPM_Request {
+	public static function key( $name ) {
+		return sanitize_key( $GLOBALS['asked'][ $name ] ?? '' );
+	}
+}
 
 class WPCPM_Roles {
 	const ROLE_STUDENT     = 'wpcpm_student';
@@ -234,6 +243,8 @@ require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-notices.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources-store.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-content.php';
 
 /* ---- The world ---- */
@@ -337,8 +348,24 @@ function bare() {
 	$GLOBALS['matcher_url'] = '';
 }
 
-/** The page's rows as "group: name > address", an arrow out of the site marked with (out). */
+/** The tools every role has, in their order. */
+const TOOLS = array(
+	'tools: WordPress Playground > https://playground.wordpress.net/ (out)',
+	'tools: Block Pattern Directory > https://wordpress.org/patterns/ (out)',
+	'tools: WordPress Photo Directory > https://wordpress.org/photos/ (out)',
+	'tools: Openverse > https://openverse.org/ (out)',
+	'tools: Translate WordPress > https://translate.wordpress.org/ (out)',
+	'tools: Create Block Theme > https://wordpress.org/plugins/create-block-theme/ (out)',
+	'tools: Plugin Check > https://wordpress.org/plugins/plugin-check/ (out)',
+);
+
+/** The page's rows without the tools every role has, which the lists below would only repeat. */
 function page_rows( $role, $id, $own = true, $keep = null, $school = null ) {
+	return array_values( array_diff( all_rows( $role, $id, $own, $keep, $school ), TOOLS ) );
+}
+
+/** The page's rows as "group: name > address", an arrow out of the site marked with (out). */
+function all_rows( $role, $id, $own = true, $keep = null, $school = null ) {
 	$out = array();
 
 	foreach ( WPCPM_Resources::groups( $role, $GLOBALS['users'][ $id ], $own, $keep, $school ?? ( $GLOBALS['schools'][ $id ] ?? '' ) ) as $group => $rows ) {
@@ -401,6 +428,9 @@ ck( 'an Administrator: how to join, the program\'s channel; the Administrator gu
 	'guides: Program updates > https://example.org/news-for-administrators/',
 ) );
 
+ck( 'every role has the same seven tools, WordPress Playground first, and a student\'s Team Matcher stands after them', array_map( function ( $role, $id ) { return array_values( preg_grep( '/^tools: /', all_rows( $role, $id ) ) ); }, array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ), array( 1, 3, 4, 5, 6 ) ), array( array_merge( TOOLS, array( 'tools: Team Matcher > https://example.org/team-matcher/' ) ), TOOLS, TOOLS, TOOLS, TOOLS ) );
+ck( 'a school without an accepted agreement has them too', array_values( preg_grep( '/^tools: /', all_rows( 'institution', 11 ) ) ), TOOLS );
+
 echo "\n=== And with nothing of it there ===\n";
 
 bare();
@@ -435,7 +465,7 @@ ck( 'and only while it is published', gone( 'mentor', 3, function () { $GLOBALS[
 ck( 'the Administrator guide only while it is published', gone( 'administrator', 6, function () { $GLOBALS['pages']['administrator-guide'] = new WP_Post( 805, 'draft' ); } ), array( 'Administrator guide' ) );
 
 $GLOBALS['matcher_url'] = '';
-ck( 'a group without a row is not there', array_keys( WPCPM_Resources::groups( 'student', $GLOBALS['users'][1], true ) ), array( 'slack', 'guides' ) );
+ck( 'a group without a row is not there', array( array_keys( WPCPM_Resources::groups( 'student', $GLOBALS['users'][1], true ) ), ( static function () { changed( array( 'faq', 'guide-sponsor', 'updates' ) ); return array_keys( WPCPM_Resources::groups( 'sponsor', $GLOBALS['users'][5], true ) ); } )() ), array( array( 'slack', 'guides', 'tools' ), array( 'slack', 'tools' ) ) );
 world();
 
 echo "\n=== Every row says what it is for ===\n";
@@ -448,7 +478,7 @@ foreach ( array( 'student' => 1, 'mentor' => 3, 'institution' => 4, 'sponsor' =>
 		}
 	}
 }
-ck( 'a row for each thing, by a name of its own', array_keys( $sentences ), array( 'join-slack', 'channel', 'guide-student', 'start-here', 'faq', 'updates', 'team-matcher', 'channel-mentors', 'guide-mentor', 'guide-institution', 'guide-sponsor', 'guide-administrator', 'handbook' ) );
+ck( 'a row for each thing, by a name of its own', array_keys( $sentences ), array( 'join-slack', 'channel', 'guide-student', 'start-here', 'faq', 'updates', 'playground', 'patterns', 'photos', 'openverse', 'translate', 'create-block-theme', 'plugin-check', 'team-matcher', 'channel-mentors', 'guide-mentor', 'guide-institution', 'guide-sponsor', 'guide-administrator', 'handbook' ) );
 ck( 'each with a sentence that ends as one, in plain hyphens', array_filter( $sentences, function ( $s ) { return '' === $s || '.' !== substr( $s, -1 ) || preg_match( '/[\x{2013}\x{2014}]/u', $s ); } ), array() );
 
 ck( 'Program updates says what is there and not where it stands, since on a phone nothing stands beside it', $sentences['updates'], 'The latest news from the program, and the earlier posts.' );
@@ -474,7 +504,7 @@ ck( 'and on the Student Report Card the student\'s rows first, with the student\
 	'guides: Program updates > https://example.org/news-for-students/',
 	'guides: Mentor guide > https://example.org/mentor-guide/',
 ) );
-ck( 'an Administrator who mentors: the Administrator\'s rows, then the mentor\'s', array_column( array_merge( ...array_values( WPCPM_Resources::groups( 'administrator', $GLOBALS['users'][9], true ) ) ), 'label' ), array( 'Join the WordPress Slack', 'Ask in the WordPress Credits Slack channel', 'Ask in the mentors Slack channel', 'Administrator guide', 'WordPress Credits handbook', 'Frequently asked questions', 'Program updates', 'Mentor guide' ) );
+ck( 'an Administrator who mentors: the Administrator\'s rows, then the mentor\'s', array_column( array_merge( ...array_values( WPCPM_Resources::groups( 'administrator', $GLOBALS['users'][9], true ) ) ), 'label' ), array( 'Join the WordPress Slack', 'Ask in the WordPress Credits Slack channel', 'Ask in the mentors Slack channel', 'Administrator guide', 'WordPress Credits handbook', 'Frequently asked questions', 'Program updates', 'Mentor guide', 'WordPress Playground', 'Block Pattern Directory', 'WordPress Photo Directory', 'Openverse', 'Translate WordPress', 'Create Block Theme', 'Plugin Check' ) );
 ck( 'an Administrator on somebody else\'s dashboard gets that dashboard\'s rows alone', array( page_rows( 'student', 9, false ), page_rows( 'mentor', 9, false ) ), array( page_rows( 'student', 1 ), page_rows( 'mentor', 3 ) ) );
 
 $keep = static function ( $url ) { return add_query_arg( array( 'wpcpm_student' => 12 ), $url ); };
@@ -609,7 +639,7 @@ foreach ( $people as $role => $id ) {
 	}
 }
 
-ck( 'every built-in row of every role, hidden, is gone from all three places and takes nothing with it', array( $held, $wrong ), array( 28, array() ) );
+ck( 'every built-in row of every role, hidden, is gone from all three places and takes nothing with it', array( $held, $wrong ), array( 63, array() ) );
 
 $wrong = array();
 foreach ( $people as $role => $id ) {
@@ -646,9 +676,7 @@ $GLOBALS['opts'][ WPCPM_Resources_Store::OPTION ] = 'broken';
 ck( 'an option that cannot be read leaves the built-in rows, on the page, in More resources and in the menu', array( page_rows( 'student', 1 ), places( 'student', 1 ) ), array( ( static function () { world(); return page_rows( 'student', 1 ); } )(), places( 'student', 1 ) ) );
 world();
 changed( array(), array( 'row-00000001' => array( 'name' => 'Notes & "tips"' ) + added( 'x', 'tools', array( 'sponsor' ), 'https://example.net/?a=1&b=2' ) ) );
-ck( 'an added row is drawn as any other, escaped, and the Tools group is there for it alone', array_slice( outline( WPCPM_Resources::page( 'sponsor', $GLOBALS['users'][5], true ) ), -2 ), array( 'h3: Tools', 'Notes & "tips" > https://example.net/?a=1&b=2' ) );
-ck( 'its name and sentence are escaped', array( has( WPCPM_Resources::page( 'sponsor', $GLOBALS['users'][5], true ), '>Notes &amp; &quot;tips&quot;<' ), has( WPCPM_Resources::page( 'sponsor', $GLOBALS['users'][5], true ), 'What x is for.' ) ), array( true, true ) );
-ck( 'the rows an Administrator can hide are read without what is hidden', array( ( static function () { changed( array( 'faq', 'channel' ) ); return array_keys( WPCPM_Resources::known( 'sponsor', $GLOBALS['users'][5] ) ); } )(), array_keys( WPCPM_Resources::built_in( 'sponsor', $GLOBALS['users'][5] ) ) ), array( array( 'join-slack', 'channel', 'guide-sponsor', 'faq', 'updates' ), array( 'join-slack', 'guide-sponsor', 'updates' ) ) );
+ck( 'the rows an Administrator can hide are read without what is hidden', array( ( static function () { changed( array( 'faq', 'channel' ) ); return array_keys( WPCPM_Resources::known( 'sponsor', $GLOBALS['users'][5] ) ); } )(), array_keys( WPCPM_Resources::built_in( 'sponsor', $GLOBALS['users'][5] ) ) ), array( array( 'join-slack', 'channel', 'guide-sponsor', 'faq', 'updates', 'playground', 'patterns', 'photos', 'openverse', 'translate', 'create-block-theme', 'plugin-check' ), array( 'join-slack', 'guide-sponsor', 'updates', 'playground', 'patterns', 'photos', 'openverse', 'translate', 'create-block-theme', 'plugin-check' ) ) );
 ck( 'the store and the list name the same groups, roles and built-in rows', array( WPCPM_Resources_Store::GROUPS, WPCPM_Resources_Store::ROLES, count( WPCPM_Resources_Store::BUILT_IN ), array_diff( array_keys( $sentences ), WPCPM_Resources_Store::BUILT_IN ) ), array( array_keys( WPCPM_Resources::group_names() ), WPCPM_Resources::ROLES, count( $sentences ), array() ) );
 world();
 
@@ -707,16 +735,21 @@ ck( 'the Help Center\'s guide of a role the person does not have, there because 
 	array( 'Student guide > https://example.org/student-guide/', $m_faq ),
 ) );
 
-echo "\n=== The page ===\n";
+echo "\n=== The page: a store of tools, then Slack and the guides ===\n";
 
-/** The page's parts in order: its headings by level, its links with their sentence, and where the offers stand. */
+const HERE = 'https://example.org/card/?wpcpm_view=tools&wpcpm_student=12';
+
+/** The page's parts in order: headings, each tool of a shelf with where its button leads, each link, and the offers. */
 function outline( $html ) {
-	preg_match_all( '#<(h3|h4) class="wpcpm-ui-h"(?: id="wpcpm-tools")?>(.*?)</\1>|<li class="wpcpm-ui-list__row">.*?</li>|\[offers\]|<p class="wpcpm-overview__quiet">.*?</p>#s', $html, $found, PREG_SET_ORDER );
+	preg_match_all( '#<(h3|h4) class="(?:wpcpm-ui-h|wpcpm-star__name)"[^>]*>(.*?)</\1>|<li class="wpcpm-shelf__tool[^"]*">.*?</li>|<li class="wpcpm-ui-list__row">.*?</li>|\[offers\]|<p class="wpcpm-overview__quiet">.*?</p>#s', $html, $found, PREG_SET_ORDER );
 
 	return array_map(
 		function ( $part ) {
 			if ( ! empty( $part[1] ) ) {
-				return $part[1] . ': ' . html_entity_decode( $part[2], ENT_QUOTES );
+				return $part[1] . ': ' . html_entity_decode( strip_tags( $part[2] ), ENT_QUOTES );
+			}
+			if ( preg_match( '#<span class="wpcpm-shelf__name">(.*?)</span>.*<a class="wpcpm-btn wpcpm-btn--secondary" href="([^"]*)"#s', $part[0], $tool ) ) {
+				return html_entity_decode( $tool[1], ENT_QUOTES ) . ' > ' . str_replace( '&#038;', '&', $tool[2] );
 			}
 			if ( preg_match( '#<span class="wpcpm-ui-list__name"><a href="([^"]*)"#', $part[0], $link ) && preg_match( '#<a [^>]*>([^<]*)#', $part[0], $name ) ) {
 				return html_entity_decode( $name[1], ENT_QUOTES ) . ' > ' . str_replace( '&#038;', '&', $link[1] );
@@ -727,21 +760,35 @@ function outline( $html ) {
 	);
 }
 
-/** One person's page; an outline of it. The offers' drawing notes the level it is handed for a heading of its own. */
-function drawn( $role, $id, $offers = '', $own = true, $keep = null ) {
-	$GLOBALS['levels'] = array();
+/** One person's page. The offers' drawing is asked once, and says what it is given. */
+function drawn( $role, $id, $offers = '', $here = HERE, $own = true ) {
+	$GLOBALS['drawings'] = 0;
 
-	return WPCPM_Resources::page( $role, $GLOBALS['users'][ $id ], $own, $keep, static function ( $level ) use ( $offers ) {
-		$GLOBALS['levels'][] = $level;
+	return WPCPM_Resources::page( $role, $GLOBALS['users'][ $id ], $own, null, static function () use ( $offers ) {
+		++$GLOBALS['drawings'];
 
 		return $offers;
-	} );
+	}, $GLOBALS['schools'][ $id ] ?? '', $here );
 }
 
-ck( 'the title and the sentence under it', array( WPCPM_Resources::title(), WPCPM_Resources::lede() ), array( 'Tools and resources', 'Where to ask, what to read and what you can use.' ) );
+ck( 'the title and the sentence under it', array( WPCPM_Resources::title(), WPCPM_Resources::lede() ), array( 'Tools and resources', 'Pick a tool and start making something.' ) );
 
-$page = drawn( 'student', 1, '[offers]' );
-ck( 'a student\'s: three groups, and the sponsors\' offers at the end of the last under a heading of their own', outline( $page ), array(
+$page  = drawn( 'student', 1, '[offers]' );
+$shelf = array(
+	'h3: WordPress Playground',
+	'h3: Free tools from WordPress.org',
+	'Block Pattern Directory > https://wordpress.org/patterns/',
+	'WordPress Photo Directory > https://wordpress.org/photos/',
+	'Openverse > https://openverse.org/',
+	'Translate WordPress > https://translate.wordpress.org/',
+	'Create Block Theme > https://wordpress.org/plugins/create-block-theme/',
+	'Plugin Check > https://wordpress.org/plugins/plugin-check/',
+);
+ck( 'a student\'s: WordPress Playground, the free tools, the program\'s own, the sponsors\' offers, then Slack and the guides', outline( $page ), array_merge( $shelf, array(
+	'h3: From the program',
+	'Team Matcher > https://example.org/team-matcher/',
+	'h3: From our sponsors',
+	'[offers]',
 	'h3: Slack',
 	'Join the WordPress Slack > https://example.org/faq/#join-slack',
 	'Ask in the WordPress Credits Slack channel > ' . $program,
@@ -750,27 +797,91 @@ ck( 'a student\'s: three groups, and the sponsors\' offers at the end of the las
 	'Start here > https://example.org/start-here/',
 	'Frequently asked questions > https://example.org/faq/',
 	'Program updates > https://example.org/news-for-students/',
-	'h3: Tools',
-	'Team Matcher > https://example.org/team-matcher/',
-	'h4: Tools from our sponsors',
-	'[offers]',
-) );
-ck( 'a heading inside the offers is one step under theirs, and the address of the offers, #wpcpm-tools, is on that heading, once', array( $GLOBALS['levels'], substr_count( $page, 'id="wpcpm-tools"' ), has( $page, '<h4 class="wpcpm-ui-h" id="wpcpm-tools">Tools from our sponsors</h4>' ) ), array( array( 'h5' ), 1, true ) );
-ck( 'a mentor\'s, whose Tools are the offers alone: they stand under the group\'s own heading', array_slice( outline( drawn( 'mentor', 3, '[offers]' ) ), -2 ), array( 'h3: Tools', '[offers]' ) );
-ck( 'and the group\'s heading has the address then, a heading inside them one step under it', array( $GLOBALS['levels'], substr_count( drawn( 'mentor', 3, '[offers]' ), '<h3 class="wpcpm-ui-h" id="wpcpm-tools">Tools</h3>' ) ), array( array( 'h4' ), 1 ) );
-ck( 'with no offer nothing has it', array( substr_count( drawn( 'student', 1 ), 'wpcpm-tools' ), substr_count( WPCPM_Resources::page( 'student', $GLOBALS['users'][1], true ), 'wpcpm-tools' ) ), array( 0, 0 ) );
-ck( 'and with no offer the group is not drawn', array( has( drawn( 'mentor', 3 ), '>Tools</h3>' ), has( drawn( 'mentor', 3, " \n" ), '>Tools</h3>' ) ), array( false, false ) );
-ck( 'the rows are the shared list with the sentence under the name, one list a group, one block a group', array( substr_count( $page, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ), substr_count( $page, '<section class="wpcpm-ui-block">' ), substr_count( $page, '<span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">How to do each of your tasks on this site.</span></span>' ) ), array( 3, 3, 1 ) );
+) ) );
+ck( 'the offers are drawn once, under a heading that has their address, #wpcpm-tools, once', array( $GLOBALS['drawings'], substr_count( $page, 'id="wpcpm-tools"' ), has( $page, '<h3 class="wpcpm-ui-h" id="wpcpm-tools">From our sponsors</h3>' ) ), array( 1, 1, true ) );
+ck( 'with no offer, and with one that draws nothing, that heading and its address are not there', array( has( drawn( 'mentor', 3 ), 'wpcpm-tools"' ), has( drawn( 'mentor', 3, " \n" ), 'From our sponsors' ), has( WPCPM_Resources::page( 'mentor', $GLOBALS['users'][3], true ), 'From our sponsors' ) ), array( false, false, false ) );
+ck( 'a role without a tool of the program\'s own has no such shelf', array_slice( outline( drawn( 'mentor', 3 ) ), 0, 9 ), array_merge( $shelf, array( 'h3: Slack' ) ) );
+ck( 'the sheet is the page\'s own, asked for where it is drawn', array( $GLOBALS['sheets']['wpcpm-tools-page'] ?? '', isset( $GLOBALS['queued']['wpcpm-tools-page'] ) ), array( WPCPM_PLUGIN_URL . 'assets/css/tools.css', true ) );
+
+preg_match( '#<section class="wpcpm-star".*?</section>#s', $page, $star );
+ck( 'the featured tool: its name leads to its page, one filled button opens it, the other leads to its Blueprints', array(
+	has( $star[0], '<a href="https://example.org/card/?wpcpm_view=tools&#038;wpcpm_student=12&#038;wpcpm_tool=playground">WordPress Playground</a>' ),
+	preg_match_all( '#<a class="wpcpm-btn" href="https://playground\.wordpress\.net/"[^>]*>Open Playground<span class="screen-reader-text"> \(opens in a new tab\)</span></a>#', $star[0] ),
+	has( $star[0], '<a class="wpcpm-btn wpcpm-btn--secondary" href="https://example.org/card/?wpcpm_view=tools&#038;wpcpm_student=12&#038;wpcpm_tool=playground#wpcpm-blueprints">Start from a Blueprint</a>' ),
+	substr_count( $page, 'class="wpcpm-btn"' ),
+), array( true, 1, true, 1 ) );
+ck( 'its pictures are for the eye alone, and every one is a file of the plugin', array( has( $star[0], '<div class="wpcpm-star__show" aria-hidden="true">' ), preg_match_all( '#<img [^>]*src="' . preg_quote( WPCPM_PLUGIN_URL, '#' ) . '(assets/images/tools/[a-z-]+\.(?:jpg|png|svg))\?ver=9\.9\.9"[^>]* alt=""#', $page, $files ), substr_count( $page, '<img ' ), array_filter( $files[1], function ( $file ) { return ! is_file( WPCPM_PLUGIN_DIR . $file ); } ) ), array( true, 6, 6, array() ) );
+preg_match( '#<li class="wpcpm-shelf__tool[^"]*">(?:(?!</li>).)*Openverse.*?</li>#s', $page, $tool );
+ck( 'a tool\'s button says which tool it opens and that it leaves the site', array( has( $tool[0], ' rel="noopener" target="_blank">Open<span class="screen-reader-text"> Openverse (opens in a new tab)</span></a>' ), has( $tool[0], '<p class="wpcpm-shelf__about">A search engine for openly licensed media.</p>' ), 1 === preg_match( '#<span class="wpcpm-shelf__media wpcpm-shelf__media--icon"><svg [^>]*aria-hidden="true"#', $tool[0] ) ), array( true, true, true ) );
+preg_match( '#<li class="wpcpm-shelf__tool[^"]*">(?:(?!</li>).)*Team Matcher.*?</li>#s', $page, $own_tool );
+ck( 'one of this site opens in its place', array( has( $own_tool[0], 'target=' ), has( $own_tool[0], '>Open<span class="screen-reader-text"> Team Matcher</span></a>' ) ), array( false, true ) );
+ck( 'without an address of the page the featured tool has its name and the button that opens it', array( has( drawn( 'student', 1, '', '' ), 'wpcpm_tool' ), has( drawn( 'student', 1, '', '' ), '>Open Playground<' ), has( drawn( 'student', 1, '', '' ), 'Start from a Blueprint' ) ), array( false, true, false ) );
+
+changed( array( 'playground', 'openverse' ) );
+ck( 'a tool an Administrator hid is not there, the featured one too', array( has( drawn( 'student', 1 ), 'Playground' ), has( drawn( 'student', 1 ), 'Openverse' ), has( drawn( 'student', 1 ), 'Plugin Check' ) ), array( false, false, true ) );
+changed( array( 'playground', 'patterns', 'photos', 'openverse', 'translate', 'create-block-theme', 'plugin-check' ) );
+ck( 'with all of them hidden the page begins with what is left', outline( drawn( 'mentor', 3 ) )[0], 'h3: Slack' );
+world();
+changed( array(), array( 'row-00000001' => array( 'name' => 'Notes & "tips"' ) + added( 'x', 'tools', array( 'sponsor' ), 'https://example.net/?a=1&b=2' ) ) );
+$page = drawn( 'sponsor', 5 );
+ck( 'a tool an Administrator added stands on the program\'s shelf, its name and sentence escaped', array( array_slice( outline( $page ), 8, 2 ), has( $page, '<span class="wpcpm-shelf__name">Notes &amp; &quot;tips&quot;</span>' ), has( $page, 'What x is for.' ) ), array( array( 'h3: From the program', 'Notes & "tips" > https://example.net/?a=1&b=2' ), true, true ) );
+world();
+
+$page = drawn( 'student', 1 );
+ck( 'Slack and the guides: the shared list with the sentence under the name, side by side', array( substr_count( $page, '<div class="wpcpm-shelf-two"><section class="wpcpm-ui-block">' ), substr_count( $page, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ), substr_count( $page, '<span class="wpcpm-ui-list__facts"><span class="wpcpm-ui-item__fact">How to do each of your tasks on this site.</span></span>' ) ), array( 1, 2, 1 ) );
 preg_match( '#<li class="wpcpm-ui-list__row">(?:(?!</li>).)*Slack channel.*?</li>#s', $page, $out_row );
 preg_match( '#<li class="wpcpm-ui-list__row">(?:(?!</li>).)*Student guide.*?</li>#s', $page, $in_row );
 ck( 'a link that leaves the site says so to everybody: the mark, the words for a screen reader, a tab of its own', array( has( $out_row[0], ' target="_blank" rel="noopener"' ), has( $out_row[0], '<span class="screen-reader-text"> (opens in a new tab)</span></a>' ), has( $out_row[0], 'wpcpm-icon--external' ) ), array( true, true, true ) );
 ck( 'and one of this site carries none of it', array( has( $in_row[0], 'target=' ), has( $in_row[0], 'opens in a new tab' ), has( $in_row[0], '<svg' ) ), array( false, false, false ) );
-ck( 'no icon beside a name, no card, no line above a heading', array( preg_match_all( '#wpcpm-icon--(?!external)#', $page ), has( $page, 'wpcpm-ui-card' ), has( $page, 'eyebrow' ) ), array( 0, false, false ) );
+changed( array( 'playground', 'patterns', 'photos', 'openverse', 'translate', 'create-block-theme', 'plugin-check' ) );
 $GLOBALS['no_guides']  = true;
 $GLOBALS['faq_closed'] = true;
 $GLOBALS['updates']    = array();
 ck( 'with nothing at all to show, one line says so', outline( drawn( 'sponsor', 5 ) ), array( 'Nothing to show here yet.' ) );
 world();
+
+echo "\n=== The page of WordPress Playground ===\n";
+
+ck( 'no tool is open until one is asked', WPCPM_Tools_Page::opened(), '' );
+$GLOBALS['asked'] = array( 'wpcpm_tool' => 'somethingelse' );
+ck( 'a tool without a page of its own opens none', WPCPM_Tools_Page::opened(), '' );
+$GLOBALS['asked'] = array( 'wpcpm_tool' => 'playground' );
+ck( 'WordPress Playground has one', WPCPM_Tools_Page::opened(), 'playground' );
+changed( array( 'playground' ) );
+ck( 'and not while an Administrator hides it: the store is shown', array( WPCPM_Tools_Page::opened(), outline( drawn( 'student', 1 ) )[0] ), array( '', 'h3: Free tools from WordPress.org' ) );
+world();
+
+$page = drawn( 'mentor', 3, '[offers]' );
+ck( 'asked, it stands in place of the store: no shelf, no offer, no Slack', array( outline( $page ), $GLOBALS['drawings'], has( $page, 'wpcpm-star"' ), has( $page, 'Slack' ) ), array( array(
+	'h3: Start from a Blueprint',
+	'h3: Or start with one thing',
+	'Write a post > https://playground.wordpress.net/?url=%2Fwp-admin%2Fpost-new.php',
+	'Change a whole site > https://playground.wordpress.net/?url=%2Fwp-admin%2Fsite-editor.php',
+	'Try a theme > https://playground.wordpress.net/?url=%2Fwp-admin%2Ftheme-install.php%3Fbrowse%3Dpopular',
+	'Try a plugin > https://playground.wordpress.net/?url=%2Fwp-admin%2Fplugin-install.php',
+	'Use WordPress in your language > https://playground.wordpress.net/?language=browser&url=%2Fwp-admin%2F',
+	'Test a change before its release > https://playground.wordpress.net/gutenberg.html',
+	'h3: Keep your work',
+	'h3: Make your own Blueprint',
+	'Playground Builder > https://playground.wordpress.net/?blueprint-url=https%3A%2F%2Fraw.githubusercontent.com%2FWordPress%2Fblueprints%2Ftrunk%2Fblueprints%2Fplayground-builder%2Fblueprint.json',
+	'Getting started with Blueprints > https://developer.wordpress.org/playground/blueprints/getting-started/',
+), 0, false, false ) );
+preg_match_all( '#<li class="wpcpm-play__blueprint"><a href="([^"]*)" target="_blank" rel="noopener"><img src="([^"]*)" alt="" width="900" height="472" loading="lazy" decoding="async" /><span class="wpcpm-play__name">([^<]*)</span><span class="screen-reader-text"> \(opens in a new tab\)</span><svg [^>]*>.*?</svg></a><p>([^<]*)</p></li>#s', $page, $prints, PREG_SET_ORDER );
+ck( 'six Blueprints, each a link with its picture and a sentence', array_map( function ( $b ) { return $b[3] . ' > ' . preg_replace( '#^.*%2Fblueprints%2F([a-z-]+)%2Fblueprint\.json$#', '$1', $b[1] ); }, $prints ), array( 'Student CV > student-cv-swiss', 'Personal Blog > personal-substrata', 'Photography Portfolio > portfolio-grammer', 'Slide Deck Studio > slide-deck', 'Session Planner for WordCamps > session-planner-for-wordcamps', 'Learn WordPress > learn-app' ) );
+ck( 'every picture is there, and nothing is loaded from another site', array( array_filter( $prints, function ( $b ) { return ! is_file( WPCPM_PLUGIN_DIR . strtok( substr( $b[2], strlen( WPCPM_PLUGIN_URL ) ), '?' ) ); } ), preg_match( '#<(?:img|iframe|script|link)[^>]+(?:src|href)="(?!' . preg_quote( WPCPM_PLUGIN_URL, '#' ) . ')#', $page ) ), array( array(), 0 ) );
+ck( 'the heading of the Blueprints has the address the store leads to, and all of them are one press away', array( substr_count( $page, 'id="wpcpm-blueprints"' ), has( $page, '<a href="https://wordpress.github.io/blueprints/" target="_blank" rel="noopener">All Blueprints<span class="screen-reader-text"> (opens in a new tab)</span><svg' ) ), array( 1, true ) );
+ck( 'Keep your work names Playground\'s own buttons', array_map( function ( $w ) use ( $page ) { return has( $page, '<strong>' . $w . '</strong>' ); }, array( 'Autosaved', 'Save', 'Export', 'Download as .zip', 'New', 'Import .zip' ) ), array_fill( 0, 6, true ) );
+
+$head = WPCPM_Tools_Page::head( '<h1 class="wpcpm-head__eyebrow">Example page</h1>', HERE );
+ck( 'its head: the page\'s name, the way back to the store, its icon, name and sentence, and the one filled button', array(
+	has( $head, '<h1 class="wpcpm-head__eyebrow">Example page</h1><p class="wpcpm-ui-back"><a href="https://example.org/card/?wpcpm_view=tools&#038;wpcpm_student=12" aria-label="Back to Tools and resources">' ),
+	has( $head, '<h2 class="wpcpm-head__title">WordPress Playground</h2><p class="wpcpm-head__lede">' ),
+	substr_count( $head, 'class="wpcpm-btn"' ),
+	has( $head, 'assets/images/tools/playground.png' ),
+	array_map( 'html_entity_decode', preg_match_all( '#<dt>([^<]*)</dt><dd>([^<]*)</dd>#', $head, $facts ) ? array_map( function ( $a, $b ) { return "$a: $b"; }, $facts[1], $facts[2] ) : array() ),
+), array( true, true, 1, true, array( 'Price: Free', 'Account: None needed', 'To install: Nothing', 'Ready in: About 10 seconds', 'Made by: WordPress.org' ) ) );
+ck( 'an Administrator\'s Viewing as control stands beside the way back', has( WPCPM_Tools_Page::head( '', HERE, '<form>viewing</form>' ), '<div class="wpcpm-ui-head-row"><p class="wpcpm-ui-back">' ) && has( WPCPM_Tools_Page::head( '', HERE, '<form>viewing</form>' ), '</p><form>viewing</form></div>' ), true );
+unset( $GLOBALS['asked'] );
 
 /** The item of the menu, as WPCPM_Dashboard_Frame draws it. */
 $item = WPCPM_Resources::item( 'https://example.org/card/?wpcpm_view=tools', true );

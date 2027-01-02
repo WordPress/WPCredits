@@ -30,7 +30,7 @@ If your language is not in the list, or a sentence could be better, help us tran
 
 ### Find a link or a guide
 
-Open **Tools and resources**. Under **Slack** you find how to join and the channel where you can ask the program. Under **Guides and answers** you find this guide, the frequently asked questions and the program's news.
+Open **Tools and resources**. First come WordPress Playground and other free tools from WordPress.org. Under **Slack** you find how to join and the channel where you can ask the program. Under **Guides and answers** you find this guide, the frequently asked questions and the program's news.
 
 A link with a small arrow opens another site in a new tab.
 

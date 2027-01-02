@@ -2016,7 +2016,7 @@ class WPCPM_Sponsor_Posts {
 
 	/**
 	 * The guides `render_tools()` lists, as data: a sponsor's published posts the viewer's level admits, newest
-	 * first, at most TOOLS_LIMIT. The Tools section on the shared parts draws them as an offer's facts.
+	 * first, at most TOOLS_LIMIT. The store on a Report Card lists them under the sponsor's first offer.
 	 *
 	 * @param string  $record Sponsor key.
 	 * @param WP_User $viewer Who is reading.

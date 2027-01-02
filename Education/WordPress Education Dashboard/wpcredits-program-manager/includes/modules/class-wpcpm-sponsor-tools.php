@@ -308,7 +308,7 @@ final class WPCPM_Sponsor_Tools {
 		// A Partner's track: its students see the partners' offers alone (the sponsor tiers design,
 		// section 9). exclusive_records_of() is the gate, and may_claim_reason() asks the same one,
 		// so a form drawn before the rule applied is refused when it is posted. A code already
-		// claimed from anybody else's offer stays in "Your codes", which reads claims_of() and not
+		// claimed from anybody else's offer keeps its place on the page, which reads claims_of() and not
 		// this list.
 		$exclusive = self::exclusive_records_of( $user );
 
@@ -413,15 +413,13 @@ final class WPCPM_Sponsor_Tools {
 	 * open to them, no claim of theirs, no flash. While the audience's switch is off no offer is listed,
 	 * and the codes they already claimed stay (1.123.149). On a
 	 * surface that is on it draws today's offers under its view's group title, its buttons the button part.
-	 * The Report Cards also draw the offers and codes as shared rows while their surface is on, and the section's address
-	 * (`ANCHOR`) is then on the heading over it, which `WPCPM_Resources::page()` draws.
+	 * The Report Cards draw the offers as a shelf of the page's store while their surface is on, each code in its offer's
+	 * row, and the section's address (`ANCHOR`) is then on the heading over it, which `WPCPM_Tools_Page::store()` draws.
 	 *
 	 * @param string           $audience One of the AUDIENCE_* constants: whose card this is.
 	 * @param int|WP_User|null $viewer   The person whose card it is.
-	 * @param string           $level    The level of the heading Your codes on the Report Cards, one step under the heading
-	 *                                   over the section.
 	 */
-	public static function render( $audience, $viewer, $level = 'h4' ) {
+	public static function render( $audience, $viewer ) {
 		$viewer = WPCPM_Roles::resolve_user( $viewer );
 
 		if ( ! $viewer instanceof WP_User || ! $viewer->exists() ) {
@@ -437,7 +435,7 @@ final class WPCPM_Sponsor_Tools {
 		}
 
 		if ( class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface() ) {
-			self::render_card_parts( $offers, $claims, $flash, $viewer, (string) $level );
+			self::render_card_parts( $offers, $claims, $flash, $viewer );
 			return;
 		}
 
@@ -506,162 +504,133 @@ final class WPCPM_Sponsor_Tools {
 	}
 
 	/**
-	 * Tools on a Report Card: offers and codes as shared rows, with today's forms and words.
+	 * The sponsors' offers on a Report Card, as a shelf of the page's store (1.123.190): each offer one row, with the code
+	 * in it once the person has one. A code from an offer that is paused, past its last day or ended has its row after the
+	 * others: a code once given is theirs, and this is the one place it is shown.
 	 *
 	 * @param array   $offers Offers open to this person.
 	 * @param array   $claims Their claims, including ended offers.
 	 * @param mixed   $flash  The outcome taken for this person.
 	 * @param WP_User $viewer The person looking.
-	 * @param string  $level  As `render()` takes it.
 	 */
-	private static function render_card_parts( array $offers, array $claims, $flash, WP_User $viewer, string $level ) {
-		echo '<section class="wpcpm-ui-block">';
+	private static function render_card_parts( array $offers, array $claims, $flash, WP_User $viewer ) {
 		self::render_message( $flash );
+
 		if ( empty( $offers ) ) {
 			echo WPCPM_UI::note( __( 'No offer is open to you right now. What you already claimed is below.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
-		} else {
-			echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-			$shown = array();
-			foreach ( $offers as $offer ) {
-				self::render_card_offer( $offer, $viewer, ! isset( $shown[ $offer['sponsor'] ] ) );
-				$shown[ $offer['sponsor'] ] = true;
-			}
-			echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 		}
-		if ( ! empty( $claims ) ) {
-			echo WPCPM_UI::heading( __( 'Your codes', 'wpcredits-program-manager' ), $level ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
-			// How to select a code, once and right over the codes, while one of them is a button and not a link.
-			foreach ( array_keys( $claims ) as $offer_id ) {
-				$code = WPCPM_Sponsor_Claims::code_for( $viewer->ID, array( 'id' => (int) $offer_id ) );
-				if ( '' !== $code && ! preg_match( '#^https?://#i', $code ) ) {
-					echo WPCPM_UI::intro( __( 'Press a code, or press Enter or Space on it, to select the whole code.', 'wpcredits-program-manager' ), 'muted', self::HINT_ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the part.
-					break;
-				}
-			}
-			echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-			foreach ( $claims as $offer_id => $claim ) {
-				$offer = WPCPM_Sponsor_Offers::read( (int) $offer_id );
-				if ( null === $offer ) {
-					continue;
-				}
-				ob_start();
-				self::render_problem_form( $offer, true, 'quiet' );
-				$form  = (string) ob_get_clean();
-				$facts = array(
-					array( 'html' => self::code_markup( WPCPM_Sponsor_Claims::code_for( $viewer->ID, $offer ), $offer, true, 'quiet' ) ),
-					array( 'html' => WPCPM_UI::whole( wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) ),
-				);
-				$more  = '';
-				if ( WPCPM_Sponsor_Offers::is_live( $offer ) ) {
-					$more = self::offer_notes( $offer );
-					// Among the facts, which wrap on a phone; a row's actions stand on one line.
-					if ( '' !== (string) $offer['url'] ) {
-						$facts[] = array( 'html' => self::more_link( $offer ) );
-					}
-				}
-				// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Values escaped by the parts and form renderer.
-				echo WPCPM_UI::row(
-					array(
-						'name'    => self::sponsor_name( $offer['sponsor'] ) . ': ' . $offer['title'],
-						'facts'   => $facts,
-						'more'    => $more,
-						'actions' => array( $form ),
-					)
-				);
-				// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
-			}
-			echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+
+		$rows  = '';
+		$shown = array();
+		$press = false;
+
+		foreach ( $offers as $offer ) {
+			$rows                      .= self::card_offer( $offer, $viewer, $claims[ $offer['id'] ] ?? null, ! isset( $shown[ $offer['sponsor'] ] ) );
+			$shown[ $offer['sponsor'] ] = true;
 		}
-		echo '</section>';
+
+		foreach ( $claims as $offer_id => $claim ) {
+			$offer = WPCPM_Sponsor_Offers::read( (int) $offer_id );
+
+			if ( null === $offer ) {
+				continue;
+			}
+
+			$code  = WPCPM_Sponsor_Claims::code_for( $viewer->ID, $offer );
+			$press = $press || ( '' !== $code && ! preg_match( '#^https?://#i', $code ) );
+
+			if ( ! in_array( (int) $offer_id, array_map( 'intval', array_column( $offers, 'id' ) ), true ) ) {
+				$rows .= self::card_offer( $offer, $viewer, $claim, false );
+			}
+		}
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in card_offer().
+		echo '' !== $rows ? '<ul class="wpcpm-shelf">' . $rows . '</ul>' : '';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		// What pressing a code does, once, for a screen reader: a code is a button while it is not a link.
+		if ( $press ) {
+			printf( '<p class="screen-reader-text" id="%1$s">%2$s</p>', esc_attr( self::HINT_ID ), esc_html__( 'Press a code, or press Enter or Space on it, to select the whole code.', 'wpcredits-program-manager' ) );
+		}
 	}
 
 	/**
-	 * One offer on the shared list. Guides appear under the sponsor's first offer only.
+	 * One offer of the shelf. Before it is claimed: what it says, its link and the button that gets the code. Claimed: the
+	 * code with its Copy button, and under **How to use it** the sponsor's instructions, the link, the day, and the button
+	 * to report a problem with the code. The sponsor's own words stand there while the offer is live; after that the code,
+	 * the day and the button stay.
 	 *
-	 * @param array   $offer      The offer.
-	 * @param WP_User $viewer     The person looking.
-	 * @param bool    $with_posts Whether to include the sponsor's guides.
+	 * @param array      $offer      The offer.
+	 * @param WP_User    $viewer     The person looking.
+	 * @param array|null $claim      Their claim of it, or null.
+	 * @param bool       $with_posts Whether to include the sponsor's guides, which stand under its first offer only.
+	 * @return string Escaped markup.
 	 */
-	private static function render_card_offer( array $offer, WP_User $viewer, $with_posts ) {
-		$row       = WPCPM_Sponsors_Index::row( $offer['sponsor'] );
-		$name      = trim( (string) ( $row['name'] ?? '' ) );
-		$name      = '' !== $name ? $name : __( 'A sponsor', 'wpcredits-program-manager' );
-		$site      = WPCPM_Field_Value::clean_url( (string) ( $row['website'] ?? '' ) );
-		$facts     = array( '' !== $site ? array( 'html' => '<a href="' . esc_url( $site ) . '" rel="external noopener">' . esc_html( $name ) . '</a>' ) : $name );
-		$logo      = WPCPM_Sponsors_Index::display_logo( $offer['sponsor'] );
-		$media     = is_array( $logo ) && ! empty( $logo['url'] )
-			? '<img class="wpcpm-ui-list__media-img" src="' . esc_url( $logo['url'] ) . '" alt="" loading="lazy" decoding="async" />'
-			: '<span class="wpcpm-ui-list__media-initials" aria-hidden="true">' . esc_html( mb_substr( $name, 0, 1 ) ) . '</span>';
-		$claimed   = WPCPM_Sponsor_Claims::has_claimed( $viewer->ID, $offer['id'] );
-		$claimable = ! $claimed && self::may_claim( $viewer, $offer );
-		$actions   = array();
-		$more      = '';
-		$note      = '';
-		if ( ! $claimed ) {
-			$more .= self::offer_notes( $offer );
-			if ( '' !== (string) $offer['url'] ) {
-				$actions[] = WPCPM_UI::button(
-					array(
-						'label' => __( 'More information', 'wpcredits-program-manager' ),
-						'kind'  => 'quiet',
-						'href'  => $offer['url'],
-						'rel'   => 'external noopener',
-					)
-				);
-			}
-			if ( $claimable ) {
-				ob_start();
-				self::render_claim_form( $offer, true, 'quiet' );
-				$actions[] = (string) ob_get_clean();
-			}
-		}
-		if ( $with_posts && class_exists( 'WPCPM_Sponsor_Posts' ) ) {
-			$posts = WPCPM_Sponsor_Posts::tools_posts( $offer['sponsor'], $viewer );
-			if ( ! empty( $posts ) ) {
-				/* translators: %s: the company name. */
-				$facts[] = sprintf( __( 'Guides from %s', 'wpcredits-program-manager' ), $name );
-			}
-			foreach ( $posts as $post ) {
-				$facts[] = array( 'html' => '<a href="' . esc_url( $post['url'] ) . '">' . esc_html( $post['title'] ) . '</a> ' . WPCPM_UI::whole( $post['date'] ) );
-			}
-		}
-		if ( $claimed ) {
-			$claim = WPCPM_Sponsor_Claims::claims_of( $viewer->ID )[ $offer['id'] ];
+	private static function card_offer( array $offer, WP_User $viewer, ?array $claim, bool $with_posts ): string {
+		$row   = WPCPM_Sponsors_Index::row( $offer['sponsor'] );
+		$name  = self::sponsor_name( $offer['sponsor'] );
+		$name  = '' !== $name ? $name : __( 'A sponsor', 'wpcredits-program-manager' );
+		$site  = WPCPM_Field_Value::clean_url( (string) ( $row['website'] ?? '' ) );
+		$logo  = WPCPM_Sponsors_Index::display_logo( $offer['sponsor'] );
+		$live  = null === $claim || WPCPM_Sponsor_Offers::is_live( $offer );
+		$steps = $live && '' !== trim( (string) $offer['instructions'] ) ? '<p class="wpcpm-shelf__steps">' . nl2br( esc_html( trim( (string) $offer['instructions'] ) ) ) . '</p>' : '';
+		$link  = $live && '' !== (string) $offer['url'] ? '<p class="wpcpm-shelf__link">' . self::more_link( $offer ) . '</p>' : '';
+		$act   = '';
+
+		if ( null !== $claim ) {
+			ob_start();
+			self::render_problem_form( $offer, true, 'quiet' );
+			$form = (string) ob_get_clean();
 			/* translators: %s: the day the offer was claimed, as 2026-09-25. */
-			$more .= WPCPM_UI::intro( '', '', '', sprintf( esc_html__( 'Claimed %s. Your code is below, under Your codes.', 'wpcredits-program-manager' ), WPCPM_UI::whole( wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) ) );
-		} elseif ( ! $claimable && WPCPM_Sponsor_Offers::KIND_CODES === $offer['kind'] && WPCPM_Sponsor_Codes::counts( $offer['id'] )['available'] < 1 ) {
-			$note = __( 'No codes left. The sponsor has been told.', 'wpcredits-program-manager' );
+			$day  = '<p class="wpcpm-shelf__day">' . sprintf( esc_html__( 'Claimed %s.', 'wpcredits-program-manager' ), WPCPM_UI::whole( wp_date( (string) get_option( 'date_format', 'F j, Y' ), (int) $claim['at'] ) ) ) . '</p>';
+			$more = '<p class="wpcpm-shelf__code">' . self::code_markup( WPCPM_Sponsor_Claims::code_for( $viewer->ID, $offer ), $offer, true, 'quiet' ) . '</p>' . self::how_to( $steps . $link . $day . $form );
+			$act  = WPCPM_UI::tag( __( 'Yours', 'wpcredits-program-manager' ), 'green' );
+		} else {
+			$more = $link . ( '' !== $steps ? self::how_to( $steps ) : '' );
+
+			if ( self::may_claim( $viewer, $offer ) ) {
+				ob_start();
+				self::render_claim_form( $offer, true, 'secondary' );
+				$act = (string) ob_get_clean();
+			}
 		}
-		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Values escaped by the parts and form renderer.
-		echo WPCPM_UI::row(
+
+		$posts = $with_posts && class_exists( 'WPCPM_Sponsor_Posts' ) ? WPCPM_Sponsor_Posts::tools_posts( $offer['sponsor'], $viewer ) : array();
+
+		if ( ! empty( $posts ) ) {
+			/* translators: %s: the company name. */
+			$more .= '<p class="wpcpm-shelf__guides">' . esc_html( sprintf( __( 'Guides from %s', 'wpcredits-program-manager' ), $name ) ) . '</p><ul class="wpcpm-shelf__posts">';
+
+			foreach ( $posts as $post ) {
+				$more .= '<li><a href="' . esc_url( $post['url'] ) . '">' . esc_html( $post['title'] ) . '</a> ' . WPCPM_UI::whole( $post['date'] ) . '</li>';
+			}
+
+			$more .= '</ul>';
+		}
+
+		return WPCPM_Tools_Page::tool(
 			array(
-				'media'   => $media,
-				'name'    => $offer['title'],
-				'facts'   => $facts,
-				'note'    => $note,
-				'more'    => $more,
-				'actions' => $actions,
+				'kind'  => 'offer',
+				'name'  => $offer['title'],
+				'media' => is_array( $logo ) && ! empty( $logo['url'] )
+					? WPCPM_Tools_Page::frame( '<img src="' . esc_url( $logo['url'] ) . '" alt="" loading="lazy" decoding="async" />', 'logo' )
+					: WPCPM_Tools_Page::frame( '<span aria-hidden="true">' . esc_html( mb_substr( $name, 0, 1 ) ) . '</span>', 'logo' ),
+				'maker' => '' !== $site ? '<a href="' . esc_url( $site ) . '" rel="external noopener">' . esc_html( $name ) . '</a>' : esc_html( $name ),
+				'about' => $live ? (string) $offer['text'] : '',
+				'more'  => $more,
+				'act'   => $act,
 			)
 		);
-		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**
-	 * What an offer says, on the shared parts: its text, then its instructions, each a note.
+	 * How an offer is used, closed until it is asked for.
 	 *
-	 * @param array $offer The offer.
-	 * @return string Escaped markup, '' for an offer that says nothing.
+	 * @param string $inside What it holds, escaped markup.
+	 * @return string Escaped markup.
 	 */
-	private static function offer_notes( array $offer ): string {
-		$notes = '';
-
-		foreach ( array( 'text', 'instructions' ) as $key ) {
-			if ( '' !== trim( (string) $offer[ $key ] ) ) {
-				$notes .= WPCPM_UI::note( (string) $offer[ $key ] );
-			}
-		}
-
-		return $notes;
+	private static function how_to( string $inside ): string {
+		return '<details class="wpcpm-shelf__how"><summary>' . esc_html__( 'How to use it', 'wpcredits-program-manager' ) . '</summary>' . $inside . '</details>';
 	}
 
 	/**
@@ -868,10 +837,9 @@ final class WPCPM_Sponsor_Tools {
 	}
 
 	/**
-	 * The form that reports a problem with a code already claimed, printed beside that code
-	 * under Your codes. On the shared parts its button is the button part, the secondary as today's, and its nonce prints
-	 * no id; it posts the same fields. On the Report Cards it is a Your codes row's action, so the quiet button there (the
-	 * parts' design 2.1, the row action rule; Gate B, 18 December).
+	 * The form that reports a problem with a code already claimed, printed beside that code under Your codes, and on the
+	 * Report Cards under How to use it in the offer's row, where its button is the quiet one. On the shared parts its button
+	 * is the button part and its nonce prints no id; it posts the same fields.
 	 *
 	 * @param array  $offer The offer.
 	 * @param bool   $parts Whether the surface drawing it is on the shared parts.

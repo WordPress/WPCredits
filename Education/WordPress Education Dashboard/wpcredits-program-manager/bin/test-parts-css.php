@@ -1089,28 +1089,21 @@ ck( 'Task 13d: the choice and logo rules name only wpcpm-ui- classes: no element
 	return ! in_array( $sel, $finger, true ) && ( false !== strpos( $sel, 'wpcpm-ui-choice' ) || false !== strpos( $sel, 'wpcpm-ui-logo' ) ) && ( false !== strpos( $sel, ':has(' ) || 1 === preg_match( '/(^|[\s>+~])(input|label|img|figure|figcaption|fieldset|legend)\b/', $sel ) );
 } ) ), array() );
 
-// UI shared parts, Task 16 fix round 1: a cell's second line (design 2.7) and a list row's media box (design 2.8).
+// UI shared parts, Task 16 fix round 1: a cell's second line (design 2.7).
 foreach ( array(
 	'.wpcpm-ui-cell__sub'                                       => array( 'color: var( --wpcpm-f-muted )', 'display: block', 'font: 400 14px/20px var( --wpcpm-f-sans )', 'margin-top: 2px', 'white-space: normal' ),
-	'.wpcpm-ui-list__row--media'                                => array( 'align-items: start', 'column-gap: var( --wpcpm-f-gap )', 'display: grid', 'grid-template-columns: 40px minmax( 0, 1fr )' ),
-	'.wpcpm-ui-list__row--media > .wpcpm-ui-list__line'         => array( 'grid-column: 2' ),
-	'.wpcpm-ui-list__row--media > .wpcpm-ui-list__note'         => array( 'grid-column: 2' ),
-	'.wpcpm-ui-list__row--media > .wpcpm-ui-list__form'         => array( 'grid-column: 1 / -1' ),
-	'.wpcpm-ui-list__media'                                     => array( 'align-items: center', 'background: var( --wpcpm-f-surface )', 'border: 1px solid var( --wpcpm-f-line )', 'border-radius: 2px', 'box-sizing: border-box', 'display: flex', 'grid-column: 1', 'grid-row: 1', 'height: 40px', 'justify-content: center', 'margin-top: 8px', 'overflow: hidden', 'width: 40px' ),
-	'.wpcpm-ui-list__media-img'                                 => array( 'display: block', 'height: auto', 'max-height: 100%', 'max-width: 100%', 'object-fit: contain', 'width: auto' ),
-	'.wpcpm-ui-list__media-initials'                            => array( 'color: var( --wpcpm-f-ink-2 )', 'font: 600 14px/20px var( --wpcpm-f-sans )' ),
 	'.wpcpm-ui-list__name'                                      => array( 'margin: 0', 'font: 600 14px/20px var( --wpcpm-f-sans )', 'color: var( --wpcpm-f-ink )' ),
 ) as $sel => $decls ) {
 	foreach ( $decls as $d ) {
 		ck( "Task 16: $sel { $d }", $has( $sel, $d ), true );
 	}
 }
-ck( 'Task 16: the second line and the media rules name only wpcpm-ui- classes: no element, no :has(), no !important; no phone rule moves the media box', array(
+ck( 'Task 16: the second line names only wpcpm-ui- classes: no element, no :has(), no !important; no phone rule touches it', array(
 	array_values( array_filter( $parts, static function ( $r ) {
-		return false === strpos( $r[0], ':not( .wpcpm-ui-table--keyvalue )' ) && ( false !== strpos( $r[0], 'wpcpm-ui-cell__sub' ) || false !== strpos( $r[0], 'wpcpm-ui-list__media' ) || false !== strpos( $r[0], 'wpcpm-ui-list__row--media' ) )
+		return false === strpos( $r[0], ':not( .wpcpm-ui-table--keyvalue )' ) && ( false !== strpos( $r[0], 'wpcpm-ui-cell__sub' ) )
 			&& ( false !== strpos( $r[0], ':has(' ) || 1 === preg_match( '/(^|[\s>+~])(img|span|td|th|li|div)\b/', $r[0] ) || false !== strpos( implode( ';', $r[1] ), '!important' ) );
 	} ) ),
-	array_values( array_filter( array_merge( $media( '(max-width: 600px)' ), $media( '(max-width: 782px)' ) ), static function ( $r ) { return false !== strpos( $r[0], 'media' ) || false !== strpos( $r[0], 'cell__sub' ); } ) ),
+	array_values( array_filter( array_merge( $media( '(max-width: 600px)' ), $media( '(max-width: 782px)' ) ), static function ( $r ) { return false !== strpos( $r[0], 'cell__sub' ); } ) ),
 ), array( array(), array() ) );
 
 // Task 17b, ruling 1: a note a person typed (`WPCPM_UI::note()`) shares one declaration block with a row's note: the

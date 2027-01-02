@@ -1065,6 +1065,8 @@ require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-offers.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-claims.php';
+require_once __DIR__ . '/../includes/class-wpcpm-tools-page.php';
+require_once __DIR__ . '/../includes/class-wpcpm-playground-page.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-interests.php';
 // Add and Edit offer the choices three real classes already hold (the interests card's support

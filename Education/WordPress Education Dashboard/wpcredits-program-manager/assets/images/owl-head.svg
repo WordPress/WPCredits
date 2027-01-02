@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+	<!-- The head of owl.svg, in its place in the same box: on a screen the page turns it round. -->
+	<path d="M14 6l8 4.5a24 24 0 0 1 20 0L50 6c1 6 1.5 11 1.5 17C51.5 34 43 40 32 40S12.5 34 12.5 23C12.5 17 13 12 14 6z" fill="#fff"/>
+	<path fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M14 6l8 4.5a24 24 0 0 1 20 0L50 6c1 6 1.5 11 1.5 17C51.5 34 43 40 32 40S12.5 34 12.5 23C12.5 17 13 12 14 6z"/>
+	<circle cx="23" cy="23" r="7.6" fill="#eff2ff" stroke="#3858e9" stroke-width="2.6"/>
+	<circle cx="41" cy="23" r="7.6" fill="#eff2ff" stroke="#3858e9" stroke-width="2.6"/>
+	<path d="M30.6 22q1.4-1.4 2.8 0" fill="none" stroke="#3858e9" stroke-width="2.6" stroke-linecap="round"/>
+	<path d="M32 28.5l3 3.2-3 3.8-3-3.8z" fill="#f0b849" stroke="#1e1e1e" stroke-width="1.6" stroke-linejoin="round"/>
+	<circle cx="23" cy="23.5" r="3" fill="#1e1e1e"/>
+	<circle cx="41" cy="23.5" r="3" fill="#1e1e1e"/>
+</svg>

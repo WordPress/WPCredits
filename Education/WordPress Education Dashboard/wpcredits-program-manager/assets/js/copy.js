@@ -9,8 +9,10 @@
 ( function () {
 	'use strict';
 
+	// What a field holds is its value. A button has a value too, an empty one, and a sponsor's code is drawn as a button:
+	// its text is the code.
 	function textOf( target ) {
-		return 'string' === typeof target.value ? target.value : target.textContent || '';
+		return /^(input|textarea)$/i.test( target.nodeName ) ? target.value : target.textContent || '';
 	}
 
 	function select( target ) {

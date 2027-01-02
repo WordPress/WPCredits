@@ -547,6 +547,8 @@ class WPCPM_Updates {
 
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-text.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-content.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center-routes.php';
 require WPCPM_PLUGIN_DIR . 'includes/help-center/class-wpcpm-help-center.php';

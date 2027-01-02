@@ -72,6 +72,12 @@ class WPCPM_Icons {
 			'external'     => '<path d="M14 4.5h5.5V10M19.5 4.5 11 13M17.5 14v5.5h-13v-13H10"/>',
 			'collapse'     => '<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M9 4.5v15M15.5 9.5 13 12l2.5 2.5"/>',
 			'chevron-down' => '<path d="m7 10 5 5 5-5"/>',
+			// The tools of Tools and resources that have no picture of their own (WPCPM_Tools_Page): page sections, a camera,
+			// a picture under a glass, and two scripts.
+			'pattern'      => '<rect x="3.5" y="4" width="17" height="6.5"/><rect x="3.5" y="13.5" width="7" height="6.5"/><rect x="13.5" y="13.5" width="7" height="6.5"/>',
+			'camera'       => '<rect x="3" y="6" width="18" height="13.5"/><path d="M8 6l1.5-2.5h5L16 6"/><circle cx="12" cy="12.7" r="3.6"/>',
+			'media'        => '<path d="M11 15.5H3.5v-12h12V11"/><path d="M3.5 12.5 7 9l4 4"/><circle cx="15.5" cy="15.5" r="4"/><path d="m18.5 18.5 2.5 2.5"/>',
+			'translate'    => '<path d="M3.5 5h9M8 3v2M10.5 5c-.6 4-3 6.7-6.5 8M5.5 8c1 2.3 3 4 5.5 5M12.5 20.5l4-10 4 10M14 17h5"/>',
 			'menu'         => '<path d="M4 7h16M4 12h16M4 17h16"/>',
 			'close'        => '<path d="M6 6l12 12M18 6 6 18"/>',
 			'search'       => '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',

@@ -504,6 +504,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
@@ -4244,7 +4246,7 @@ function resources_of( $html ) {
 $GLOBALS['opts'][ 'wpcpm_agreement_' . $rec ]  = array( 'v' => 1, 'settled' => true, 'site_state' => WPCPM_Institution_Agreement::SUMMARY_ACCEPTED, 'airtable_status' => 'Accepted' );
 $GLOBALS['opts'][ 'wpcpm_agreement_' . $rec2 ] = array( 'v' => 1, 'settled' => false, 'site_state' => '', 'airtable_status' => '' );
 $tr_rows = array( 'https://example.test/faq/#join-slack', 'https://wordpress.slack.com/archives/C0959D2M3T8', 'https://make.wordpress.org/community/handbook/education/credits/institutions/', 'https://example.test/faq/' );
-$tr_page = array( true, array( 'Tools and resources', 'Where to ask, what to read and what you can use.' ), array( 'Slack', 'Guides and answers' ), $tr_rows );
+$tr_page = array( true, array( 'Tools and resources', 'Pick a tool and start making something.' ), array( 'Free tools from WordPress.org', 'Slack', 'Guides and answers' ), $tr_rows );
 ck( 'a representative and a tutor each have the page, with the institutions\' rows', array( resources_of( page_as( $rep, array( 'wpcpm_view' => 'tools' ) ) ), resources_of( page_as( $tutor, array( 'wpcpm_view' => 'tools' ) ) ) ), array( $tr_page, $tr_page ) );
 ck( 'a school whose agreement is not settled has it too: the menu\'s Help gives it the same links today', resources_of( page_as( $locked, array( 'wpcpm_view' => 'tools' ) ) ), $tr_page );
 $tr_admin = page_as_with_update( $admin, array( 'wpcpm_view' => 'tools', 'wpcpm_institution_view' => $rec ) );

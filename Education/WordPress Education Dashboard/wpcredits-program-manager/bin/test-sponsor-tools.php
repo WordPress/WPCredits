@@ -339,6 +339,8 @@ class WPCPM_Sponsor_Posts {
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
 // The surface switch and the shared parts the Administrator Dashboard draws the section with (UI shared parts, Task 16).
 require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/../includes/class-wpcpm-tools-page.php';
+require_once __DIR__ . '/../includes/class-wpcpm-playground-page.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php';
 
 // Nobody is signed in while the fixture is written: the index stamps each write with the current user's id, read
@@ -477,7 +479,7 @@ WPCPM_Sponsor_Codes::set_shared( $b1, 'https://cirrus-example.example/checkout?c
 
 echo "\n=== The section on a student's own card ===\n";
 function has_line( $html, $line ) { return false !== strpos( (string) $html, $line ); }
-function section( $audience, $uid, $level = 'h4' ) { $GLOBALS['uid'] = $uid; ob_start(); WPCPM_Sponsor_Tools::render( $audience, $GLOBALS['users'][ $uid ], $level ); return ob_get_clean(); }
+function section( $audience, $uid ) { $GLOBALS['uid'] = $uid; ob_start(); WPCPM_Sponsor_Tools::render( $audience, $GLOBALS['users'][ $uid ] ); return ob_get_clean(); }
 /** One offer's card out of a section, found by its title: from its `<li>` to the `</div></li>` that closes it; '' when no card has that title. */
 function offer_card( $html, $title ) {
 	foreach ( array_slice( explode( '<li class="wpcpm-tools__offer">', $html ), 1 ) as $chunk ) {
@@ -785,7 +787,7 @@ $GLOBALS['track_partners']                 = array();
 
 echo "\n=== The call sites ===\n";
 $students = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php' );
-$own      = strpos( $students, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, \$viewer, \$level )" );
+$own      = strpos( $students, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, \$viewer )" );
 ck( 'the Student Report Card draws the section as a module of its own (1.95.12)', $own > strpos( $students, 'case self::MODULE_TOOLS:' ) && $own < strpos( $students, 'private static function render_switcher(' ), true );
 ck( 'on the student\'s own card only', false !== strpos( $students, '$viewer->ID === $student->ID' ), true );
 $tools = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php' );
@@ -797,7 +799,7 @@ ck( 'the Student Report Card\'s partnership line and this section read a student
 	),
 	array( 1, 1, 0 ) );
 $mentors = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php' );
-$call    = strpos( $mentors, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, \$viewer, \$level )" );
+$call    = strpos( $mentors, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, \$viewer )" );
 ck( 'the Mentor Report Card draws it on its Tools from our sponsors view, for the mentor themself', $call > strpos( $mentors, 'case self::VIEW_TOOLS:' ) && $call < strpos( $mentors, 'private static function render_students(' ) && false !== strpos( $mentors, '$viewer->ID === $mentor->ID' ), true );
 $admin = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-dashboard.php' );
 $acall = strpos( $admin, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MANAGERS, \$viewer )" );
@@ -1159,11 +1161,11 @@ ck( 'the inventory: the old classes printed inside the parts are exactly the one
 /* ---- Report Card tools on the shared parts ---- */
 
 /** Draw one person's tools with an explicit surface and switch. */
-function rc_tools_draw( $audience, $uid, $live, $surface = 'report-cards', $level = 'h4' ) {
+function rc_tools_draw( $audience, $uid, $live, $surface = 'report-cards' ) {
 	WPCPM_UI::set_live( $live ? array( 'administrator', 'institution', 'report-cards' ) : array( 'administrator', 'institution' ) );
 	WPCPM_UI::enter( $surface );
 	try {
-		return section( $audience, $uid, $level );
+		return section( $audience, $uid );
 	} finally {
 		WPCPM_UI::leave();
 		WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
@@ -1180,19 +1182,35 @@ ck( 'Report Card tools with their surface off keep the base output md5', $rc_too
 foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid ) {
 	$rc_old = $rc_tools_old[ $rc_audience ];
 	$rc_new = rc_tools_draw( $rc_audience, $rc_uid, true );
-	ck( $rc_audience . ' tools use a headless shared block and list rows only on the enabled Report Cards surface', array(
-		0 === strpos( $rc_new, '<section class="wpcpm-ui-block">' ),
-		tools_has( $rc_new, 'wpcpm-ui-list__row' ),
-		tools_has( $rc_new, 'wpcpm-tools__offer' ),
-		tools_has( $rc_new, 'wpcpm-student__heading' ),
-	), array( true, true, false, false ) );
+	ck( $rc_audience . ' tools are a shelf of the store only on the enabled Report Cards surface: no frame and no heading of their own, the page has both', array(
+		substr_count( $rc_new, '<ul class="wpcpm-shelf">' ),
+		tools_has( $rc_new, '<li class="wpcpm-shelf__tool wpcpm-shelf__tool--offer">' ),
+		tools_has( $rc_old, 'wpcpm-shelf' ),
+		preg_match( '#<section|<h[2-6]|wpcpm-tools__offer|wpcpm-ui-list|Your codes#', $rc_new ),
+		substr_count( $rc_new, 'id="' . WPCPM_Sponsor_Tools::ANCHOR . '"' ),
+	), array( 1, true, false, 0, 0 ) );
 	$GLOBALS['faithful_nonces'] = true;
-	ck( $rc_audience . ' tools post identical claim and problem forms on both branches', tools_posts( rc_tools_draw( $rc_audience, $rc_uid, true ) ), tools_posts( rc_tools_draw( $rc_audience, $rc_uid, false ) ) );
+	// The shelf prints a claimed offer's form in the offer's place, so the two orders differ and the forms do not.
+	$rc_posts = array( tools_posts( rc_tools_draw( $rc_audience, $rc_uid, true ) ), tools_posts( rc_tools_draw( $rc_audience, $rc_uid, false ) ) );
+	sort( $rc_posts[0] );
+	sort( $rc_posts[1] );
+	ck( $rc_audience . ' tools post identical claim and problem forms on both branches', $rc_posts[0], $rc_posts[1] );
 	unset( $GLOBALS['faithful_nonces'] );
 	$rc_x = tools_doc( $rc_new );
 	$rc_ids = array_map( static function ( $node ) { return $node->getAttribute( 'id' ); }, iterator_to_array( $rc_x->query( '//*[@id]' ) ) );
 	ck( $rc_audience . ' tools keep ids unique and codes described by one hint', array( count( $rc_ids ) === count( array_unique( $rc_ids ) ), $rc_x->query( '//*[@data-wpcpm-select and @aria-describedby="wpcpm-tools-code-hint"]' )->length > 0, substr_count( $rc_new, 'id="wpcpm-tools-code-hint"' ) ), array( true, tools_doc( $rc_old )->query( '//*[@data-wpcpm-select]' )->length > 0, substr_count( $rc_old, 'id="wpcpm-tools-code-hint"' ) ) );
-	ck( $rc_audience . ' tools draw Your codes with the heading part and keep the code selection button', array( tools_has( $rc_new, 'class="wpcpm-ui-h"' ), tools_has( $rc_new, 'data-wpcpm-select' ) ), array( tools_has( $rc_old, 'Your codes' ), tools_has( $rc_old, 'data-wpcpm-select' ) ) );
+	$rc_mine = array_map( static function ( $id ) use ( $rc_uid, $offer ) { return WPCPM_Sponsor_Claims::code_for( $rc_uid, $offer( $id ) ); }, array_keys( WPCPM_Sponsor_Claims::claims_of( $rc_uid ) ) );
+	$rc_shown = array();
+	foreach ( array_slice( explode( '<li class="wpcpm-shelf__tool', $rc_new ), 1 ) as $rc_row ) {
+		preg_match_all( '#class="wpcpm-tools__code"[^>]*>([^<]*)<#', $rc_row, $rc_found );
+		$rc_shown = array_merge( $rc_shown, $rc_found[1] );
+		if ( (bool) $rc_found[1] !== tools_has( $rc_row, '>Yours</span>' ) || ( $rc_found[1] && tools_has( $rc_row, '="' . WPCPM_Sponsor_Tools::ACTION_CLAIM . '"' ) ) ) {
+			$rc_shown[] = 'a row whose tag or button does not fit its code';
+		}
+	}
+	sort( $rc_mine );
+	sort( $rc_shown );
+	ck( $rc_audience . ' tools show each of their codes once, in its own offer\'s row, which is marked Yours and offers no second claim', array( $rc_shown, count( $rc_mine ) > 0 ), array( $rc_mine, 'students' === $rc_audience ) ); // The mentor claims one below.
 	WPCPM_Flash::set( WPCPM_Sponsor_Tools::FLASH, array( 'status' => 'claimed' ), $rc_uid );
 	$rc_flash = rc_tools_draw( $rc_audience, $rc_uid, true );
 	ck( $rc_audience . ' tools keep the shell outcome once', substr_count( $rc_flash, WPCPM_Dashboard_Card::message( WPCPM_Sponsor_Tools::messages()['claimed'][0], WPCPM_Sponsor_Tools::messages()['claimed'][1] ) ), 1 );
@@ -1206,53 +1224,44 @@ $rc_long_id = $mk( $A, 'Exampletoolwithaveryveryverylongnamexy', array( 'mentors
 $GLOBALS['uid'] = 30;
 WPCPM_Sponsor_Claims::claim( $rc_long_id, $GLOBALS['users'][30] );
 $rc_long_html = rc_tools_draw( 'mentors', 30, true );
-ck( 'a mentor claimed code uses a shared row with its whole date and problem form', array( tools_has( $rc_long_html, 'Examplelongcode1234567890123456789012345678901234567890' ), tools_has( $rc_long_html, 'wpcpm-ui-whole' ), tools_has( $rc_long_html, 'wpcpm-ui-list__row' ), tools_doc( $rc_long_html )->query( '//*[@data-wpcpm-select and @aria-describedby="wpcpm-tools-code-hint"]' )->length ), array( true, true, true, 1 ) );
+ck( 'a mentor\'s long code stands in its offer\'s row with its whole date and its problem form', array( tools_has( $rc_long_html, 'Examplelongcode1234567890123456789012345678901234567890' ), tools_has( $rc_long_html, 'wpcpm-ui-whole' ), tools_has( $rc_long_html, 'Report a problem with this code' ), tools_doc( $rc_long_html )->query( '//*[@data-wpcpm-select and @aria-describedby="wpcpm-tools-code-hint"]' )->length ), array( true, true, true, 1 ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Mentor Tools: long claimed code', $rc_long_html, 'mentor' );
 }
-// The page that holds the section puts the section's address on the heading over it, and says how deep Your codes stands.
+// How to select a code is said once, to a screen reader: everybody else sees the button Copy beside it.
 foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid ) {
-	$rc_held = rc_tools_draw( $rc_audience, $rc_uid, true );
-	ck( $rc_audience . ' tools leave the address to the heading over them, and Your codes is one step under that heading', array(
-		substr_count( $rc_held, 'id="' . WPCPM_Sponsor_Tools::ANCHOR . '"' ),
-		tools_has( $rc_held, '<h4 class="wpcpm-ui-h">Your codes</h4>' ),
-		tools_has( rc_tools_draw( $rc_audience, $rc_uid, true, 'report-cards', 'h5' ), '<h5 class="wpcpm-ui-h">Your codes</h5>' ),
-	), array( 0, true, true ) );
-	ck( $rc_audience . ' tools say how to select a code under Your codes, right over the codes, and not over the offers', array(
-		1 === preg_match( '#>Your codes</h4><p class="wpcpm-ui-intro wpcpm-ui-intro--muted" id="wpcpm-tools-code-hint">Press a code, or press Enter or Space on it, to select the whole code\.</p><ul #', $rc_held ),
-		tools_has( (string) strstr( $rc_held, '>Your codes<', true ), 'Press a code' ),
-	), array( true, false ) );
+	ck( $rc_audience . ' tools say once how to select a code, after the shelf, to a screen reader alone', 1 === preg_match( '#</ul><p class="screen-reader-text" id="wpcpm-tools-code-hint">Press a code, or press Enter or Space on it, to select the whole code\.</p>$#', rc_tools_draw( $rc_audience, $rc_uid, true ) ), true );
 }
 ck( 'the list of links and this section name one address', (bool) preg_match( "#const OFFERS = '" . WPCPM_Sponsor_Tools::ANCHOR . "';#", (string) file_get_contents( __DIR__ . '/../includes/class-wpcpm-resources.php' ) ), true );
-// Your codes, drawn with nonces as WordPress prints them: each row's problem form is the parts form (no core nonce id,
-// the quiet row action of the parts) and each row's claim date is whole.
+// Drawn with nonces as WordPress prints them: under How to use it, closed, the day and the parts' problem form with the
+// quiet button (no core nonce id), and every claim is the bordered button of a store's row.
 $GLOBALS['faithful_nonces'] = true;
-$rc_codes = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h4>' );
+$rc_page = rc_tools_draw( 'mentors', 30, true );
 unset( $GLOBALS['faithful_nonces'] );
-ck( 'Report Card Your codes rows post the parts problem form with the quiet row action and a whole date', array(
+$rc_codes = '';
+$rc_open  = '';
+foreach ( array_slice( explode( '<li class="wpcpm-shelf__tool', $rc_page ), 1 ) as $rc_row ) {
+	if ( tools_has( $rc_row, '>Yours</span>' ) ) { $rc_codes .= $rc_row; } else { $rc_open .= $rc_row; }
+}
+ck( 'a claimed offer holds its day and the problem form under How to use it, which is closed', array(
 	substr_count( $rc_codes, '<form ' ) > 0,
-	substr_count( $rc_codes, 'id="_wpnonce"' ),
+	substr_count( $rc_page, 'id="_wpnonce"' ),
 	substr_count( $rc_codes, '<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">Report a problem with this code</button>' ) === substr_count( $rc_codes, '<form ' ),
-	false === strpos( $rc_codes, 'wpcpm-button' ),
-	substr_count( $rc_codes, 'wpcpm-ui-whole' ) >= substr_count( $rc_codes, '<form ' ),
-), array( true, 0, true, true, true ) );
-// Gate B, 18 Dec (owner: "Make it match the rest of the UI design to match its importance"): in a list row the action
-// is the quiet button (design 2.1, the row action rule), so on the Report Cards an offer's claim is quiet beside its
-// quiet More information, and no row holds a primary or a secondary; the Administrator Dashboard keeps its drawing (below).
-$rc_offers_html = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h4>', true );
-ck( 'Report Card offers claim with the quiet row action, and their rows hold no bordered button', array(
-	1 <= preg_match_all( '#<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">(Show me the code|Get my code)</button>#', $rc_offers_html ),
-	preg_match_all( '#class="wpcpm-btn"|wpcpm-btn--secondary|wpcpm-btn--primary#', rc_tools_draw( 'mentors', 30, true ) ),
-	preg_match_all( '#class="wpcpm-btn"|wpcpm-btn--secondary|wpcpm-btn--primary#', rc_tools_draw( 'students', 20, true ) ),
-), array( true, 0, 0 ) );
-ck( 'Report Card offers retain sponsor media in the shared list', tools_has( rc_tools_draw( 'mentors', 30, true ), 'wpcpm-ui-list__media' ), true );
+	preg_match_all( '#<details class="wpcpm-shelf__how"><summary>How to use it</summary>(?:(?!</details>).)*Claimed <span class="wpcpm-ui-whole">(?:(?!</details>).)*Report a problem with this code</button></form></details>#s', $rc_codes ) === substr_count( $rc_codes, '<form ' ),
+	tools_has( $rc_page, 'wpcpm-button' ),
+	tools_has( $rc_page, '<details class="wpcpm-shelf__how" open' ),
+), array( true, 0, true, true, false, false ) );
+ck( 'an offer to claim has the bordered button at its end, and the shelf holds no filled one: Open Playground is the page\'s', array(
+	preg_match_all( '#<button type="submit" class="wpcpm-btn wpcpm-btn--secondary">(?:Show me the code|Get my code)</button>#', $rc_open ) >= 1,
+	preg_match_all( '#class="wpcpm-btn"#', $rc_page . rc_tools_draw( 'students', 20, true ) ),
+), array( true, 0 ) );
+ck( 'each offer has the sponsor\'s logo, or the first letter of its name, and the sponsor\'s name under its own', array( substr_count( $rc_page, 'wpcpm-shelf__media--logo' ) === substr_count( $rc_page, '<li class="wpcpm-shelf__tool' ), substr_count( $rc_page, '<span class="wpcpm-shelf__maker">' ) === substr_count( $rc_page, '<li class="wpcpm-shelf__tool' ), tools_has( $rc_page, '<span aria-hidden="true">M</span>' ) ), array( true, true, true ) );
 foreach ( WPCPM_Sponsor_Tools::messages() as $rc_status => $rc_message ) {
 	WPCPM_Flash::set( WPCPM_Sponsor_Tools::FLASH, array( 'status' => $rc_status ), 30 );
 	ck( 'Report Card tools outcome ' . $rc_status . ' uses the shell once', substr_count( rc_tools_draw( 'mentors', 30, true ), WPCPM_Dashboard_Card::message( $rc_message[0], $rc_message[1] ) ), 1 );
 }
 ck( 'Report Card tools retain the sponsor guides lead once across multiple offers', substr_count( rc_tools_draw( 'mentors', 30, true ), 'Guides from Mango Example' ), 1 );
 ck( 'Report Card claimed offers keep the claim date whole within the existing sentence', tools_has( rc_tools_draw( 'mentors', 30, true ), 'Claimed <span class="wpcpm-ui-whole">' ), true );
-ck( 'Report Card sponsor initials use the shared media styling', tools_has( rc_tools_draw( 'mentors', 30, true ), 'class="wpcpm-ui-list__media-initials"' ), true );
 ck( 'an enabled Administrator surface retains its existing Tools drawing', rc_tools_draw( 'students', 20, true, 'administrator' ), rc_tools_draw( 'students', 20, false, 'administrator' ) );
 $rc_sponsor_rows = WPCPM_Sponsors_Index::rows();
 $rc_blank_rows = $rc_sponsor_rows;
@@ -1271,12 +1280,12 @@ WPCPM_Sponsor_Offers::set_state( $kept_id, 'live' );
 $GLOBALS['settings']['tools_mentors'] = true;
 /** The offer's own words as they are printed in a piece of the page: its text, its instructions and its link. */
 $kept_says = static function ( $html ) {
-	preg_match_all( '#<p class="(?:wpcpm-tools__(?:text|instructions|more)|wpcpm-ui-note)">.*?</p>|<a [^>]*href="https://example\.org/how[^>]*>More information</a>#s', (string) $html, $m );
+	preg_match_all( '#<p class="(?:wpcpm-tools__(?:text|instructions|more)|wpcpm-shelf__(?:about|steps))">.*?</p>|<a [^>]*href="https://example\.org/how[^>]*>More information</a>#s', (string) $html, $m );
 	return $m[0];
 };
-/** One row of Your codes on the shared parts, found by its code. */
+/** One row of the Report Cards' shelf, found by its code. */
 $kept_row = static function ( $html, $code ) {
-	foreach ( explode( '<li class="wpcpm-ui-list__row', (string) strstr( (string) $html, 'Your codes</h4>' ) ) as $row ) {
+	foreach ( explode( '<li class="wpcpm-shelf__tool', (string) $html ) as $row ) {
 		if ( false !== strpos( $row, '>' . $code . '<' ) ) { return $row; }
 	}
 	return '';
@@ -1308,8 +1317,8 @@ $kept_parts = array();
 foreach ( array( 'students' => 20, 'mentors' => 30 ) as $kept_audience => $kept_uid ) {
 	$kept_parts[ $kept_audience ] = $kept_row( $kept_draw( $kept_audience, $kept_uid, 'report-cards' ), $kept_got[ $kept_audience ] );
 }
-$kept_notes = array( '<a href="https://example.org/how?a=1&b=2" rel="external noopener">More information</a>', '<p class="wpcpm-ui-note">Save 10% &amp; &lt;b&gt;more&lt;/b&gt;</p>', "<p class=\"wpcpm-ui-note\">Open the page.\nPaste the &lt;i&gt;code&lt;/i&gt;.</p>" );
-ck( 'on both Report Cards the row holds the link, the text and the instructions, escaped', array_map( $kept_says, $kept_parts ), array( 'students' => $kept_notes, 'mentors' => $kept_notes ) );
+$kept_notes = array( '<p class="wpcpm-shelf__about">Save 10% &amp; &lt;b&gt;more&lt;/b&gt;</p>', "<p class=\"wpcpm-shelf__steps\">Open the page.<br />\nPaste the &lt;i&gt;code&lt;/i&gt;.</p>", '<a href="https://example.org/how?a=1&b=2" rel="external noopener">More information</a>' );
+ck( 'on both Report Cards the row holds the text, the instructions and the link, escaped', array_map( $kept_says, $kept_parts ), array( 'students' => $kept_notes, 'mentors' => $kept_notes ) );
 
 // Copy, as the site's other Copy buttons are made: it names the code by its id and carries the words copy.js says in the
 // status beside it. Every code has one, a link among them, and the script is on the page.
@@ -1330,6 +1339,17 @@ $kept_want  = static function ( $uid ) use ( $kept_words, $offer ) {
 	return $out;
 };
 ck( 'each code has its own Copy button beside it, which names that code and says how it went', $kept_copy( section( 'students', 20 ) ), $kept_want( 20 ) );
+
+// The script itself, run by node on a stand-in for the page: until 1.123.190 a code drawn as a button was copied as an
+// empty text, because a button has a value too, and "Copied." was said over it.
+$copy_node = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
+if ( '' === $copy_node ) {
+	echo "skip the script was not run: node is not on the path\n";
+} else {
+	$copy_ran = json_decode( (string) shell_exec( escapeshellarg( $copy_node ) . ' ' . escapeshellarg( __DIR__ . '/js/copy.js' ) . ' ' . escapeshellarg( dirname( __DIR__ ) . '/assets/js/copy.js' ) . ' 2>&1' ), true );
+	ck( 'Copy takes the code itself, as a button and as a link, and of a field what stands in it now', $copy_ran['copied'] ?? $copy_ran, array( '#button' => 'CODE-EXAMPLE-1', '#link' => 'https://example.org/claim', '#textarea' => '<a>typed</a>', '#input' => 'typed' ) );
+	ck( '  and says so', $copy_ran['said'] ?? null, array( '#button' => 'Copied.', '#link' => 'Copied.', '#textarea' => 'Copied.', '#input' => 'Copied.' ) );
+}
 ck( 'on the Report Cards and on the Administrator Dashboard too', array( $kept_copy( $kept_draw( 'students', 20, 'report-cards' ) ), $kept_copy( $kept_draw( 'managers', 1, 'administrator' ) ) ), array( $kept_want( 20 ), $kept_want( 1 ) ) );
 ck( 'a code that is a link has one as well', $kept_copy( section( 'students', 22 ) ), array( array( 'https://cirrus-example.example/checkout?code=WPCREDITS', 1, $kept_words ) ) );
 ck( 'and the copy script is on the page, which it is not for somebody who holds no code', array( in_array( 'wpcpm-copy', $GLOBALS['enqueued'], true ), ( static function () { $GLOBALS['enqueued'] = array(); section( 'students', 21 ); return $GLOBALS['enqueued']; } )() ), array( true, array() ) );

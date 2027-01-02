@@ -2255,21 +2255,6 @@
 	white-space: normal;
 }
 
-/* In Tools a row's action holds the claim form; its old margin (dashboard.css: 0.25em above) made the row's action
-   line 43.5px and stretched More information beside it. In a row's action the form keeps no margin of its own, so both
-   buttons are the parts' 40px (Gate B, 18 Dec). */
-.wpcpm-frame--mentor .wpcpm-ui-list__act > .wpcpm-tools__form,
-.wpcpm-frame--student .wpcpm-ui-list__act > .wpcpm-tools__form {
-	margin: 0;
-}
-
-/* A claimed code stands in the row's facts with its Copy button, which is taller than a line (1.123.160). On a phone,
-   where the facts are flex items, the day and the link stand on the code's own line, not at the button's top. */
-.wpcpm-frame--mentor .wpcpm-ui-list__facts:has( > .wpcpm-ui-item__fact > .wpcpm-tools__code ),
-.wpcpm-frame--student .wpcpm-ui-list__facts:has( > .wpcpm-ui-item__fact > .wpcpm-tools__code ) {
-	align-items: baseline;
-}
-
 /* Waiting for you heads its quiet line 8px over it, as an in-card heading heads its block (design 2.11): the
    12px dashboard.css gives the quiet line above go here (Gate B, 18 Dec). */
 .wpcpm-frame--mentor .wpcpm-report-card__waiting > .wpcpm-ui-h + .wpcpm-overview__quiet,

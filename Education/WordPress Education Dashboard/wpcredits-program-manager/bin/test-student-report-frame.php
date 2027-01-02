@@ -307,6 +307,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-resources.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-tools-page.php';
+if ( ! class_exists( 'WPCPM_Resources_Store' ) ) {
+	final class WPCPM_Resources_Store { public static function hidden() { return array(); } public static function rows_for( $audience ) { return array(); } }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-playground-page.php';
 require_once __DIR__ . '/stubs/join-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
@@ -421,7 +426,7 @@ $expect = array(
 	'ai-mentor' => array( 'ids' => array( 'tutor' ), 'in' => array( '<!-- tutor -->' => true ), 'lede' => '', 'title' => 'AI Mentor' ),
 	'events'    => array( 'ids' => array(), 'in' => array( 'id="wpcpm-sevents"' => true, '<!-- calendar -->' => false ), 'lede' => 'Events the program\'s sponsors host for students.', 'title' => 'Events' ),
 	// Tools and resources (1.123.149), at the address the Tools view had: the student's rows, then the sponsors' offers.
-	'tools'     => array( 'ids' => array( 'tools' ), 'in' => array( '>Slack</h3>' => true, '>Guides and answers</h3>' => true, '>Tools</h3>' => true, 'https://example.test/team-matcher/' => true, '<!-- tools -->' => true ), 'lede' => 'Where to ask, what to read and what you can use.', 'title' => 'Tools and resources' ),
+	'tools'     => array( 'ids' => array( 'tools' ), 'in' => array( '>Slack</h3>' => true, '>Guides and answers</h3>' => true, '>WordPress Playground</a></h3>' => true, '>Free tools from WordPress.org</h3>' => true, '>From our sponsors</h3>' => true, 'https://example.test/team-matcher/' => true, '<!-- tools -->' => true ), 'lede' => 'Pick a tool and start making something.', 'title' => 'Tools and resources' ),
 );
 foreach ( $expect as $view => $want ) {
 	$html = page( 30, false, array( 'wpcpm_view' => $view ) );
@@ -510,6 +515,8 @@ $html                = page( 30, false, array( 'wpcpm_view' => 'ai-mentor' ) );
 ck( 'AI Mentor for a reader the card is not for', array( root( $html ), has( $html, '<!-- tutor -->' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false ) );
 $GLOBALS['tutor_on'] = true;
 $html                = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'tools' ) );
+$tool_of             = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'tools', 'wpcpm_tool' => 'playground' ) );
+ck( 'the link to a tool\'s page and its way back keep the student an Administrator looks at', array( 1 === preg_match( '#<h3[^>]*><a href="[^"]*wpcpm_student_view=30[^"]*wpcpm_tool=playground|<h3[^>]*><a href="[^"]*wpcpm_tool=playground[^"]*wpcpm_student_view=30#', $html ), 1 === preg_match( '#<p class="wpcpm-ui-back"><a href="[^"]*wpcpm_student_view=30[^"]*"#', $tool_of ) ), array( true, true ) );
 ck( 'an Administrator gets the student\'s rows of Tools and resources, with no offer and no code, the guide keeping the student', array( root( $html ), has( $html, '<!-- tools -->' ), module_ids( $html ), has( $html, 'https://example.test/team-matcher/' ), substr_count( $html, 'https://example.test/student-guide/?wpcpm_student_view=30' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', false, array(), true, 2 ) );
 $html = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'events' ) );
 ck( 'and Events', array( root( $html ), has( $html, 'wpcpm-sevents' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false ) );
