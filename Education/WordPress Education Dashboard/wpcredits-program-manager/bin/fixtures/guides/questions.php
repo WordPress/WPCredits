@@ -21,6 +21,9 @@ return array(
 	array( 'student', 'My institution and my dates are wrong on my card.', 'wrong institution dates card correct', array( 'student-guide/#correct-your-details', 'faq/#details-wrong' ), array( 'student-guide/', 'faq/' ), true ),
 	array( 'student', '¿Tendré un mentor?', 'will I have a mentor', array( 'faq/#mentor', 'student-guide/#ask-your-mentor' ), array( 'faq/', 'student-guide/' ), false ),
 	array( 'student', 'Who gives the academic credit for the program?', 'academic credit who gives school', array( 'faq/#academic-credit' ), array( 'faq/', 'handbook:' ), true ),
+	// A graduate's task in the guide, and the handbook's page for anybody: either answers it.
+	array( 'student', 'How can I become a mentor for the program?', 'become mentor apply call for mentors', array( 'student-guide/#become-a-mentor', 'handbook:how-to-participate/call-for-mentors/' ), array( 'student-guide/', 'handbook:how-to-participate/call-for-mentors/', 'handbook:mentor-guide/' ), true ),
+	array( 'student', 'I have graduated. Can I help new students as a mentor?', 'graduated become mentor help new students apply', array( 'student-guide/#become-a-mentor' ), array( 'student-guide/' ), true ),
 
 	// Mentor guide, asked by a mentor.
 	array( 'mentor', 'How do I set my availability so students can book calls?', 'set availability hours students book calls', array( 'mentor-guide/#set-your-availability' ), array( 'mentor-guide/' ), true ),
@@ -44,7 +47,6 @@ return array(
 	array( 'sponsor', 'How do I add a colleague to our company\'s account?', 'add colleague people company sign in', array( 'sponsor-guide/#add-or-remove-a-colleague' ), array( 'sponsor-guide/' ), false ),
 
 	// The handbook, which nobody's own guide covers.
-	array( 'student', 'How can I become a mentor for the program?', 'become mentor apply call for mentors', array( 'handbook:how-to-participate/call-for-mentors/' ), array( 'handbook:how-to-participate/call-for-mentors/', 'handbook:mentor-guide/' ), true ),
 	// Asked in its own words, the handbook's first page comes before the sponsors' page by a tenth; both are among the five.
 	array( 'student', 'How can a company sponsor WordPress Credits?', 'company partner sponsor program', array( 'handbook:how-to-participate/sponsors/' ), array( 'handbook:' ), true ),
 	// Asked in its own words, a passage of the Student guide ties with the handbook page that answers it; the page is still among the five.
@@ -58,6 +60,8 @@ return array(
 
 	// The Administrator guide, for an Administrator.
 	array( 'administrator', 'How do I approve a mentor application?', 'approve mentor application decision', array( 'administrator-guide/#review-a-mentor-application' ), array( 'administrator-guide/' ), false ),
+	array( 'administrator', 'Which students of one school have gone quiet?', 'students gone quiet one school institution', array( 'administrator-guide/#follow-up-students-who-have-gone-quiet' ), array( 'administrator-guide/' ), true ),
+	array( 'administrator', 'Is this mentor applicant a graduate of the program?', 'mentor application applicant graduate of the program', array( 'administrator-guide/#review-a-mentor-application' ), array( 'administrator-guide/' ), true ),
 	array( 'administrator', 'How does a student get their certificate?', 'student certificate graduation date approve quiz', array( 'administrator-guide/#graduate-a-student' ), array( 'administrator-guide/' ), false ),
 	array( 'administrator', 'What is needed to sign up an institution?', 'institution application approve school enroll students', array( 'administrator-guide/#review-a-school-s-application', 'administrator-guide/#open-or-close-a-public-form' ), array( 'administrator-guide/' ), false ),
 );

@@ -56,7 +56,7 @@ final class WPCPM_Quiet_Students {
 		}
 
 		$list = array( 'quiet_students' => WPCPM_Student_Flags::snapshot() );
-		$list = WPCPM_Work_Filter::narrow( $list, WPCPM_Work_Filter::asked() )['quiet_students'];
+		$list = WPCPM_Work_Filter::narrow( $list, WPCPM_Work_Filter::with_school( WPCPM_Work_Filter::asked() ) )['quiet_students'];
 		$body = WPCPM_Institution_Export::csv( self::matrix( (array) ( $list['rows'] ?? array() ) ) );
 
 		nocache_headers();
@@ -78,7 +78,7 @@ final class WPCPM_Quiet_Students {
 	 * @return string '' while none is recorded.
 	 */
 	public static function school( int $student ): string {
-		$key = trim( (string) get_user_meta( $student, WPCPM_Students_Sync::META_INSTITUTION, true ) );
+		$key = WPCPM_Student_Flags::school_of( $student );
 		$row = '' !== $key ? WPCPM_Institutions_Index::row( $key ) : null;
 
 		return is_array( $row ) ? trim( (string) ( $row['name'] ?? '' ) ) : '';

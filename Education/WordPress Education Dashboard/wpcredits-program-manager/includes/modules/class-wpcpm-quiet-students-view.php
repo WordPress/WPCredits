@@ -1,8 +1,8 @@
 <?php
 /**
  * Students gone quiet on the Administrator Dashboard, at `?wpcpm_view=students-quiet`: one list of the students nobody
- * has heard from, the longest quiet first, narrowed by the Administrator and the country of their school, with the press
- * that says somebody has been in touch.
+ * has heard from, the longest quiet first, narrowed by the Administrator and the country of their school or by the
+ * school itself, with the press that says somebody has been in touch.
  *
  * @package WPCreditsProgramManager
  */
@@ -53,7 +53,7 @@ final class WPCPM_Quiet_Students_View {
 		}
 
 		$all    = $frame['quiet_students'] ?? WPCPM_Student_Flags::snapshot();
-		$asked  = WPCPM_Work_Filter::asked();
+		$asked  = WPCPM_Work_Filter::with_school( WPCPM_Work_Filter::asked() );
 		$chosen = WPCPM_Work_Filter::chosen( $asked );
 		$rows   = array_values( (array) ( WPCPM_Work_Filter::narrow( array( 'quiet_students' => $all ), $asked )['quiet_students']['rows'] ?? array() ) );
 		$at     = (int) ( $all['at'] ?? 0 );
@@ -71,7 +71,7 @@ final class WPCPM_Quiet_Students_View {
 		}
 
 		if ( WPCPM_Work_Filter::shown() ) {
-			echo WPCPM_Work_Filter::fields( $asked, self::url(), array( WPCPM_Administrators_Dashboard::VIEW_ARG => self::VIEW ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Work_Filter::fields().
+			echo WPCPM_Work_Filter::fields( $asked, self::url(), array( WPCPM_Administrators_Dashboard::VIEW_ARG => self::VIEW ), '', self::schools( $all, $asked['school'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Work_Filter::fields().
 		}
 
 		if ( array() === $rows ) {
@@ -101,6 +101,47 @@ final class WPCPM_Quiet_Students_View {
 	 */
 	private static function url(): string {
 		return (string) WPCPM_Administrators_Dashboard::view_url( self::VIEW );
+	}
+
+	/**
+	 * The view's address narrowed to one school, as the school's own pages link to it.
+	 *
+	 * @param string $school The school's record ID.
+	 * @return string Not escaped; '' while the dashboard has no page.
+	 */
+	public static function school_url( string $school ): string {
+		$page = self::url();
+
+		return '' === $page ? '' : WPCPM_List_State::address( $page, array( WPCPM_Work_Filter::ARG_SCHOOL => $school ) );
+	}
+
+	/**
+	 * The schools to choose from: those with a quiet student, by name. The one chosen stays among them when its last
+	 * student goes off the list, so the page still says what it is narrowed to.
+	 *
+	 * @param array  $all    The whole list, as `WPCPM_Student_Flags::snapshot()` gives it.
+	 * @param string $chosen The school chosen, '' for none.
+	 * @return array<string, string> Names by record ID.
+	 */
+	private static function schools( array $all, string $chosen ): array {
+		$facts = WPCPM_Institution_Talks_View::facts();
+		$out   = array();
+
+		foreach ( array_merge( array_keys( WPCPM_Student_Flags::by_school( $all ) ), array( $chosen ) ) as $school ) {
+			if ( isset( $facts[ $school ] ) ) {
+				$name           = trim( (string) ( $facts[ $school ]['name'] ?? '' ) );
+				$out[ $school ] = '' !== $name ? $name : (string) $school;
+			}
+		}
+
+		uasort(
+			$out,
+			static function ( string $a, string $b ): int {
+				return strcasecmp( remove_accents( $a ), remove_accents( $b ) );
+			}
+		);
+
+		return $out;
 	}
 
 	/**
@@ -134,7 +175,7 @@ final class WPCPM_Quiet_Students_View {
 	 * What an empty list says.
 	 *
 	 * @param int  $at     When the list was made; 0 for not yet.
-	 * @param bool $chosen Whether an Administrator or a country is chosen.
+	 * @param bool $chosen Whether an Administrator, a country or a school is chosen.
 	 * @return string
 	 */
 	private static function nothing( int $at, bool $chosen ): string {
@@ -178,7 +219,7 @@ final class WPCPM_Quiet_Students_View {
 	 *
 	 * @param array $page  `WPCPM_List_State::slice()`.
 	 * @param array $state `WPCPM_List_State::read()`.
-	 * @param array $asked `WPCPM_Work_Filter::asked()`.
+	 * @param array $asked `WPCPM_Work_Filter::with_school()`.
 	 */
 	private static function render_list( array $page, array $state, array $asked ): void {
 		$columns = array(
@@ -201,7 +242,14 @@ final class WPCPM_Quiet_Students_View {
 
 		$cards = (string) WPCPM_Students_Dashboard::page_url();
 		$on    = WPCPM_Student_Flags::MODE_ON === WPCPM_Student_Flags::mode();
-		$out   = WPCPM_Student_Flags::talked_list_form( self::VIEW, WPCPM_List_State::args( $state, array( 'page' => (int) $page['page'] ) ) )
+		$keep  = WPCPM_List_State::args( $state, array( 'page' => (int) $page['page'] ) );
+
+		// The press brings back the Administrator and the country by itself (`WPCPM_Return`); the school goes with the list's own.
+		if ( '' !== $asked['school'] ) {
+			$keep[ WPCPM_Work_Filter::ARG_SCHOOL ] = $asked['school'];
+		}
+
+		$out = WPCPM_Student_Flags::talked_list_form( self::VIEW, $keep )
 			. WPCPM_UI::table_open(
 				array_values( $columns ),
 				array(

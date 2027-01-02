@@ -294,7 +294,7 @@ final class WPCPM_Enrollment_Card {
 	 * @param string $track The enrollment's track.
 	 * @return string
 	 */
-	private static function track_name( string $track ): string {
+	public static function track_name( string $track ): string {
 		$tracks = self::tracks();
 
 		return isset( $tracks[ $track ] ) ? $tracks[ $track ]['name'] : $track;

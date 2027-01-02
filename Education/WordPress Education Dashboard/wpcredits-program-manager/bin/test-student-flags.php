@@ -57,6 +57,7 @@ function update_option( $key, $value, $autoload = null ) { $GLOBALS['opts'][ $ke
 function delete_option( $key ) { unset( $GLOBALS['opts'][ $key ] ); return true; }
 function get_user_meta( $id, $key, $single = false ) { return isset( $GLOBALS['umeta'][ $id ][ $key ] ) ? $GLOBALS['umeta'][ $id ][ $key ] : ''; }
 function update_user_meta( $id, $key, $value ) { $GLOBALS['umeta'][ $id ][ $key ] = $value; return true; }
+function update_meta_cache( $type, $ids ) { $GLOBALS['primed'][] = array( $type, $ids ); return array(); }
 function get_userdata( $id ) { return isset( $GLOBALS['users'][ $id ] ) ? $GLOBALS['users'][ $id ] : false; }
 function get_user_by( $field, $value ) {
 	foreach ( $GLOBALS['users'] as $user ) {
@@ -826,6 +827,35 @@ update_option( 'wpcpm_people_list', array( 'built' => 0, 'enrollments' => array(
 ck( 'a candidate still goes through the follow rules: an author who holds no Student role and no program row is no row', ids_of( WPCPM_Student_Flags::rows( $T ) ), array() );
 $GLOBALS['settings']['people_on_site'] = false;
 ck( 'back off, the same stored list is not read and the role decides again', array( ids_of( WPCPM_Student_Flags::rows( $T ) ), $GLOBALS['list_reads'] ), array( array( 51, 52, 55 ), 2 ) );
+
+echo "\n=== How many of each school's students are quiet (1.123.184) ===\n";
+reset_all();
+$part_inst = 'recPARTOFREAL0001'; // A school of its own here, whichever it is part of: Partnerships draws it a row of its own.
+student( 1, 30, 'In Sensei', $real_inst );
+student( 2, 31, 'In Sensei', $real_inst );
+student( 3, 32, 'In Sensei', $test_inst );
+student( 4, 33, 'In Sensei', $part_inst );
+student( 5, 34, 'In Sensei', '' );
+student( 6, 1, 'In Sensei', $real_inst );
+WPCPM_Student_Flags::run_daily( $T );
+$GLOBALS['primed'] = array();
+$by_school = WPCPM_Student_Flags::by_school();
+ksort( $by_school );
+$want = array( $part_inst => 1, $real_inst => 2 );
+ksort( $want );
+ck( 'by_school: a school\'s own quiet students, none of a test school, of no school, or not quiet; the one that is part of another has its own number', $by_school, $want );
+ck( 'by_school: the accounts are read together, not one by one', array( count( $GLOBALS['primed'] ), $GLOBALS['primed'][0][0] ?? '', count( $GLOBALS['primed'][0][1] ?? array() ) ), array( 1, 'user', 4 ) );
+
+// A list stored by a version that kept less of each row: no school on it, and nothing on which to guess.
+$old_rows = array_map( static function ( $row ) { return array_intersect_key( $row, array_flip( array( 'user_id', 'name', 'days', 'last_at', 'last_kind', 'test' ) ) ); }, WPCPM_Student_Flags::snapshot()['rows'] );
+ck( 'by_school: a list from before counts the same, since the school is read from the account', array( array_filter( array_keys( $old_rows[0] ), static function ( $key ) { return false !== strpos( $key, 'instit' ) || false !== strpos( $key, 'school' ); } ), WPCPM_Student_Flags::by_school( array( 'at' => $T, 'rows' => $old_rows ) )[ $real_inst ] ?? 0 ), array( array(), 2 ) );
+ck( 'by_school: a list given is the one counted, and an empty one holds no school', WPCPM_Student_Flags::by_school( array( 'at' => $T, 'rows' => array() ) ), array() );
+
+WPCPM_Student_Flags::forget_student( 1 );
+ck( 'by_school: a student somebody has talked with is not counted from that moment', WPCPM_Student_Flags::by_school()[ $real_inst ] ?? 0, 1 );
+ck( 'school_of: the key the account holds, trimmed; none for an account with none', array( WPCPM_Student_Flags::school_of( 2 ), WPCPM_Student_Flags::school_of( 5 ), WPCPM_Student_Flags::school_of( 999 ) ), array( $real_inst, '', '' ) );
+$GLOBALS['settings']['student_flags_mode'] = 'off';
+ck( 'by_school: with the setting off no school has any', WPCPM_Student_Flags::by_school(), array() );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

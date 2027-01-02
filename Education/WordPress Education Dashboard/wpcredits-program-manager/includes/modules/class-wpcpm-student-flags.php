@@ -428,6 +428,53 @@ final class WPCPM_Student_Flags {
 	}
 
 	/**
+	 * The school of a student, as Students gone quiet names it: the one their account holds now. The stored list keeps
+	 * none, so a list from an older version reads the same, and a student moved during the day is under their new school.
+	 *
+	 * @param int $user_id The student's account.
+	 * @return string The school's record ID, '' for none.
+	 */
+	public static function school_of( int $user_id ): string {
+		return trim( (string) get_user_meta( $user_id, WPCPM_Students_Sync::META_INSTITUTION, true ) );
+	}
+
+	/**
+	 * How many of each school's students are on the list Students gone quiet. Every figure of a school's quiet students is
+	 * this one, so it is always the number of rows that page shows for the school: a test school's student is in no
+	 * figure, and one somebody has talked with is off the list already (`forget_student()`).
+	 *
+	 * @param array|null $snapshot `snapshot()`, where the caller has read it; null reads it.
+	 * @return array<string, int> By the school's record ID; a school with none is not there.
+	 */
+	public static function by_school( ?array $snapshot = null ): array {
+		$snapshot = null === $snapshot ? self::snapshot() : $snapshot;
+		$students = array();
+		$schools  = array();
+
+		foreach ( (array) ( $snapshot['rows'] ?? array() ) as $row ) {
+			if ( empty( $row['test'] ) && ! empty( $row['user_id'] ) ) {
+				$students[] = (int) $row['user_id'];
+			}
+		}
+
+		if ( array() === $students ) {
+			return array();
+		}
+
+		update_meta_cache( 'user', $students );
+
+		foreach ( $students as $student ) {
+			$school = self::school_of( $student );
+
+			if ( '' !== $school ) {
+				$schools[ $school ] = ( $schools[ $school ] ?? 0 ) + 1;
+			}
+		}
+
+		return $schools;
+	}
+
+	/**
 	 * The daily job: compute the quiet students and store them; then, with the switch On, mail them.
 	 * Nothing at all while the switch is off, and no mail in Preview.
 	 *

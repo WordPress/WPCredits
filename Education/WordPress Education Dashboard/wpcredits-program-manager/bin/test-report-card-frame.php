@@ -399,6 +399,9 @@ ck( 'in the narrow form the facts line takes its 16px gutter back, so the facts 
 $follows = rc_rule( $css, '.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *,' );
 ck( 'what follows the head, and each Overview block, stands 28px below, as the Institution Dashboard\'s do', array( has( $follows, 'margin-block-start: 28px' ), has( $css, '.wpcpm-frame--student .wpcpm-student > .wpcpm-head + *,' ), has( $css, '.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-report-card__known,' ), has( $css, '.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__known' ) ), array( true, true, true, true ) );
 ck( 'and 24px in a window of 782px or less', has( rc_rule( $css, '.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *,', '@media ( max-width: 782px ) {' . "\n\t.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *" ), 'margin-block-start: 24px' ), true );
+// A graduate's offer to mentor (1.123.184) is the Overview's last block. On the trial it stood on the line above it: nothing gave it the room.
+$offer = ".wpcpm-frame--student .wpcpm-student--overview > .wpcpm-ui-block {";
+ck( 'a graduate\'s offer to mentor stands as far under what is over it, in both', array( has( rc_rule( $css, $offer ), 'margin-block-start: 28px' ), has( rc_rule( $css, $offer, '@media ( max-width: 782px ) {' . "\n\t.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *" ), 'margin-block-start: 24px' ) ), array( true, true ) );
 ck( 'the enrollment link over a student\'s head starts at the top of the main area, 16px above the head', has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student > .wpcpm-student__note:first-child' ), 'margin-block: 0 16px' ), true );
 
 echo "\n=== Programs and profile blocks in their view ===\n";

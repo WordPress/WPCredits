@@ -135,6 +135,17 @@ When you have graduated, you can choose to be on the public [Student Impact page
 
 Your card appears when WordPress.org has a profile under your username, and that can take up to a week. If your username changes, tick the box again. To leave the page, untick the box and press **Save**.
 
+### Become a mentor
+
+When you have graduated, you can help new students as a mentor. Mentoring asks for at least two hours a week.
+
+1. Open **Overview** and go down to **Become a mentor**.
+2. Press **Apply to become a mentor** and fill in the form.
+3. Press **Send this application**.
+4. Open the link in the email you get. It confirms your address.
+
+The program team then writes to you. **Overview** says where your application is. If **Become a mentor** is not there, the program is not taking applications now, or you are a mentor already.
+
 ### Take a break or leave
 
 Tell your mentor. If you leave and want to come back, reply to the email about leaving.

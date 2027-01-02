@@ -87,10 +87,18 @@ final class WPCPM_Mentor_Applications_View {
 	private static $rows = null;
 
 	/**
+	 * The program's graduates by their address and by their username, null before the first time one is asked about.
+	 *
+	 * @var array[]|null
+	 */
+	private static $graduates = null;
+
+	/**
 	 * Forget what was read, so the next drawing reads the site again.
 	 */
 	public static function forget(): void {
-		self::$rows = null;
+		self::$rows      = null;
+		self::$graduates = null;
 	}
 
 	/**
@@ -321,6 +329,21 @@ final class WPCPM_Mentor_Applications_View {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * The graduate of the program an applicant is, by the address or the WordPress.org username they gave. Worked out as
+	 * the page is drawn and kept nowhere; the graduates are read once for all the applications.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return array Their newest graduated enrollment, as `WPCPM_Graduates::known()` answers it; empty for anybody else.
+	 */
+	private static function graduate( WP_Post $post ): array {
+		if ( null === self::$graduates ) {
+			self::$graduates = WPCPM_Graduates::by_contact();
+		}
+
+		return WPCPM_Graduates::known( self::$graduates, WPCPM_Mentor_Application::email_of( $post ), WPCPM_Mentor_Application::handle_of( $post ) );
 	}
 
 	/**
@@ -941,6 +964,7 @@ final class WPCPM_Mentor_Applications_View {
 
 		foreach ( $rows as $row ) {
 			$name  = '<a href="' . esc_url( WPCPM_List_State::address( self::one_url( $row['id'] ), $chosen ) ) . '">' . WPCPM_UI::breakable( $row['name'] ) . '</a>' . WPCPM_UI::cell_sub( $row['reference'] );
+			$name .= array() === self::graduate( $row['post'] ) ? '' : WPCPM_UI::cell_sub( _x( 'Graduate', 'an applicant who finished the program as a student', 'wpcredits-program-manager' ) );
 			$name  = array() === $all ? $name : WPCPM_UI::pick_cell( WPCPM_Mentor_Applications_Bulk_View::box( (string) $row['id'], $row['name'], $cans[ $row['id'] ] ?? array(), isset( $on[ $row['id'] ] ) ), $name );
 			$cells = array(
 				'applicant' => $name,
@@ -1303,9 +1327,33 @@ final class WPCPM_Mentor_Applications_View {
 			}
 		}
 
+		$graduate = self::graduate( $post );
+
+		if ( array() !== $graduate ) {
+			$facts[] = array( __( 'Graduate of the program', 'wpcredits-program-manager' ), self::graduated( $graduate ) );
+		}
+
 		$facts[] = array( __( 'Reference', 'wpcredits-program-manager' ), esc_html( $row['reference'] ) );
 
 		return $facts;
+	}
+
+	/**
+	 * What an application's page says of a graduate: their track, the day they graduated, and the way to their page.
+	 *
+	 * @param array $graduate What `graduate()` found.
+	 * @return string Escaped markup.
+	 */
+	private static function graduated( array $graduate ): string {
+		$record = WPCPM_Enrollments::get( (int) $graduate['post_id'] );
+		$day    = is_array( $record['graduation'] ?? null ) ? WPCPM_Dates::day( $record['graduation']['date'] ?? '' ) : '';
+		$page   = add_query_arg( WPCPM_Administrators_Dashboard::ARG_ENROLLMENT, rawurlencode( (string) $graduate['key'] ), WPCPM_Administrators_Dashboard::view_url( 'students' ) );
+		$track  = WPCPM_Enrollment_Card::track_name( (string) ( $graduate['track'] ?? '' ) );
+		/* translators: %s: a date. */
+		$when = '' === $day ? '' : sprintf( __( 'Graduated on %s', 'wpcredits-program-manager' ), $day );
+
+		return esc_html( $track ) . ( '' === $when ? '' : WPCPM_UI::cell_sub( $when ) )
+			. WPCPM_UI::cell_sub( '', '<a href="' . esc_url( $page ) . '">' . esc_html__( 'Open the student', 'wpcredits-program-manager' ) . '</a>' );
 	}
 
 	/**

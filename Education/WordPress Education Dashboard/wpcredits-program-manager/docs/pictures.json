@@ -56,11 +56,11 @@
     "caption": "How to build a new track"
   },
   "workflow-semester-report": {
-    "id": 11821,
-    "src": "https://wordpresseducation.org/wp-content/uploads/2026/12/workflow-semester-report.png",
+    "id": 11908,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/workflow-semester-report-2.png",
     "width": 2400,
     "height": 1568,
-    "alt": "After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email \"Semester report drafted\" and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school \"Your semester report is ready\". The school opens Semester reports and presses View or Download PDF.",
+    "alt": "After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email \"Semester report drafted\", or \"Semester reports drafted\" when there are several on one day, and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school \"Your semester report is ready\". The school opens Semester reports and presses View or Download PDF.",
     "caption": "How a semester report is made"
   },
   "emails-student": {
@@ -88,11 +88,11 @@
     "caption": "The emails a school gets"
   },
   "emails-administrators": {
-    "id": 11862,
-    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-administrators.png",
+    "id": 11909,
+    "src": "https://wordpresseducation.org/wp-content/uploads/2027/01/emails-administrators-2.png",
     "width": 2400,
     "height": 1360,
-    "alt": "At once: New student registered, to the school's own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted. On Mondays: Quiet students this week and Follow-ups due this week, to the school's own Administrator, and Applications that wait too long, one email about mentors', schools' and sponsors' applications. Where no reader is named, the email goes to the people chosen under Who is emailed.",
+    "alt": "At once: New student registered, to the school's own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted, or Semester reports drafted when there are several. On Mondays: Quiet students this week and Follow-ups due this week, to the school's own Administrator, and Applications that wait too long, one email about mentors', schools' and sponsors' applications. Where no reader is named, the email goes to the people chosen under Who is emailed.",
     "caption": "The emails Administrators get"
   }
 }

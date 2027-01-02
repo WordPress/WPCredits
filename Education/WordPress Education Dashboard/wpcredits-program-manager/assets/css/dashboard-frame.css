@@ -1623,7 +1623,7 @@
 
 /* What follows the head, at the frame's own room between its rows (28px, 24px in a window of 782px or less), as the
    Institution Dashboard's views stand under theirs: every view's first block, and the Overview's figures, its two
-   groups and the first weeks' checklist under the head and under each other. */
+   groups, the first weeks' checklist and a graduate's offer to mentor under the head and under each other. */
 .wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *,
 .wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-figures,
 .wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-report-card__waiting,
@@ -1631,7 +1631,8 @@
 .wpcpm-frame--student .wpcpm-student > .wpcpm-head + *,
 .wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__waiting,
 .wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__known,
-.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-module {
+.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-module,
+.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-ui-block {
 	margin-block-start: 28px;
 }
 
@@ -1643,7 +1644,8 @@
 	.wpcpm-frame--student .wpcpm-student > .wpcpm-head + *,
 	.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__waiting,
 	.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__known,
-	.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-module {
+	.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-module,
+	.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-ui-block {
 		margin-block-start: 24px;
 	}
 }

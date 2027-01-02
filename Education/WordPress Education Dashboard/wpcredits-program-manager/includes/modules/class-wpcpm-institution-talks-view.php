@@ -96,6 +96,14 @@ final class WPCPM_Institution_Talks_View {
 	private static $students = null;
 
 	/**
+	 * Each school's students on the list Students gone quiet, by its record, read with the first asked for (`quiet()`).
+	 * False while the site keeps no such list.
+	 *
+	 * @var array<string, int>|false|null
+	 */
+	private static $quiet = null;
+
+	/**
 	 * What is said of each school's tracks, by its record, read with the first asked for (`tracks_of()`).
 	 *
 	 * @var array<string, array>|null
@@ -164,6 +172,27 @@ final class WPCPM_Institution_Talks_View {
 		}
 
 		return self::$students[ (string) $one['key'] ] ?? null;
+	}
+
+	/**
+	 * How many of a school's students have gone quiet: as many as the page Students gone quiet shows for it, since the
+	 * count is that list's own. Every school's is read together at the first asked for.
+	 *
+	 * @param array $one `facts()`.
+	 * @return int|null Null where nobody counts them: a lead, a test school, and every school while the setting is off
+	 *                  or the first night's list is not made yet.
+	 */
+	private static function quiet( array $one ): ?int {
+		if ( null === self::$quiet ) {
+			$list        = class_exists( 'WPCPM_Quiet_Students_View' ) && WPCPM_Quiet_Students_View::shown() ? WPCPM_Student_Flags::snapshot() : array( 'at' => 0 );
+			self::$quiet = $list['at'] > 0 ? WPCPM_Student_Flags::by_school( $list ) : false;
+		}
+
+		if ( false === self::$quiet ) {
+			return null;
+		}
+
+		return self::$quiet[ (string) $one['key'] ] ?? ( null === self::students_now( $one ) || self::is_test( $one ) ? null : 0 );
 	}
 
 	/**
@@ -238,6 +267,7 @@ final class WPCPM_Institution_Talks_View {
 	public static function forget() {
 		self::$facts    = null;
 		self::$students = null;
+		self::$quiet    = null;
 		self::$tracks   = null;
 		self::$tests    = null;
 	}
@@ -520,7 +550,7 @@ final class WPCPM_Institution_Talks_View {
 	}
 
 	/**
-	 * The file's cells: the headings, then a row for each school. No contact, no next step and no note: the eleven columns
+	 * The file's cells: the headings, then a row for each school. No contact, no next step and no note: the twelve columns
 	 * below and nothing else. What is not recorded is an empty cell; a school with no name is named by its key, as in the
 	 * lists.
 	 *
@@ -538,6 +568,7 @@ final class WPCPM_Institution_Talks_View {
 				__( 'Follow up on', 'wpcredits-program-manager' ),
 				__( 'Estimated students', 'wpcredits-program-manager' ),
 				__( 'Students now', 'wpcredits-program-manager' ),
+				__( 'Quiet students', 'wpcredits-program-manager' ),
 				__( 'Privacy consent', 'wpcredits-program-manager' ),
 				__( 'Tracks offered', 'wpcredits-program-manager' ),
 				__( 'Who set the tracks', 'wpcredits-program-manager' ),
@@ -554,6 +585,7 @@ final class WPCPM_Institution_Talks_View {
 			}
 
 			$now    = self::students_now( $one );
+			$quiet  = self::quiet( $one );
 			$tracks = self::tracks_of( $one );
 			$out[]  = array(
 				self::is_test( $one ) ? WPCPM_Test_Institutions::labeled( self::name_of( $one ) ) : self::name_of( $one ),
@@ -564,6 +596,7 @@ final class WPCPM_Institution_Talks_View {
 				trim( (string) $one['follow_up'] ),
 				trim( (string) $one['estimated_students'] ),
 				null === $now ? '' : (string) $now,
+				null === $quiet ? '' : (string) $quiet,
 				WPCPM_Institution_Talks::consent_words( $one ),
 				implode( ', ', $tracks['tracks'] ),
 				$tracks['who'],
@@ -1666,6 +1699,13 @@ final class WPCPM_Institution_Talks_View {
 		if ( $now > 0 ) {
 			/* translators: %s: a number of students. */
 			$facts[] = array( 'html' => WPCPM_UI::whole( sprintf( _n( '%s student now', '%s students now', $now, 'wpcredits-program-manager' ), number_format_i18n( $now ) ) ) );
+		}
+
+		$quiet = (int) self::quiet( $one );
+
+		if ( $quiet > 0 ) {
+			/* translators: %s: how many of a school's students are on the page Students gone quiet. */
+			$facts[] = array( 'html' => WPCPM_UI::whole( sprintf( _n( '%s quiet student', '%s quiet students', $quiet, 'wpcredits-program-manager' ), number_format_i18n( $quiet ) ) ) );
 		}
 
 		if ( '' !== trim( (string) $one['next_step'] ) ) {

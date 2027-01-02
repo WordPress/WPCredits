@@ -160,7 +160,7 @@ The site cannot join two records.
 {{picture:workflow-student-gets-help}}
 
 1. On the Administrator Dashboard, choose **Students**, then **Students gone quiet**. The longest quiet are first.
-2. To see one person's students, or one country's, choose an **Administrator** or a **Country** and press **Show**. **You** is your own schools.
+2. To see one person's students, one country's or one school's, choose an **Administrator**, a **Country** or an **Institution** and press **Show**. **You** is your own schools. **Institution** lists only the schools that have a quiet student.
 3. Write to the student or ask the mentor.
 4. Then press **We've already talked** in the student's row. The student leaves the list until they go quiet again.
 

@@ -303,6 +303,17 @@ foreach ( array( WPCPM_Student_Activity::META_REPORT, WPCPM_Student_Activity::ME
 	ck( $stamp . ' starts the report', answer( 'WPCPM_Student_Checklist', 'report_started', 20 ), true );
 	ck( $stamp . ' removes the report row', titled( rows( $student, $student ), 'Start your report form' ), array() );
 }
+// Nothing comes next for a student whose work is finished or whose enrollment ended, so neither row waits for them (1.123.184).
+$GLOBALS['umeta'][20] = array();
+$was_here = array( $GLOBALS['program'], $GLOBALS['slots'], $GLOBALS['calls'], $GLOBALS['mentor'] );
+$GLOBALS['mentor'] = new WP_User( 30 );
+$GLOBALS['slots'] = array( array( 'start' => NOW + 86400 ) );
+$GLOBALS['calls'] = array();
+$asks = static function ( $status ) use ( $student ) { $GLOBALS['program']['status'] = $status; $rows = rows( $student, $student ); return array_map( static function ( $title ) use ( $rows ) { return count( titled( $rows, $title ) ); }, array( 'Start your report form', 'Book your first call' ) ); };
+ck( 'a student on a track is asked to start the report form and to book a first call', $asks( WPCPM_Program::STATUS_150H ), array( 1, 1 ) );
+ck( 'one who graduated or left the program is asked for neither', array_map( $asks, array( 'Graduate', 'Dropped out', 'Not moving forward', 'Fail' ) ), array_fill( 0, 4, array( 0, 0 ) ) );
+ck( 'one who waits for graduation with nothing saved is still asked for the report form, which the certificate code needs', $asks( WPCPM_Program::STATUS_PENDING ), array( 1, 0 ) );
+list( $GLOBALS['program'], $GLOBALS['slots'], $GLOBALS['calls'], $GLOBALS['mentor'] ) = $was_here;
 $GLOBALS['program'] = array();
 $GLOBALS['umeta'][20] = array();
 ck( 'no program has no report row', titled( rows( $student, $student ), 'Start your report form' ), array() );

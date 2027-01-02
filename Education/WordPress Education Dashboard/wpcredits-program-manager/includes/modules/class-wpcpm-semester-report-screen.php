@@ -125,6 +125,9 @@ final class WPCPM_Semester_Report_Screen {
 	/** Prefix of the `add_option()` row that holds one institution-and-cohort generation. */
 	const LOCK_PREFIX = 'wpcpm_report_gen_';
 
+	/** The mark on the list of drafts to tell of, while the email about them is sent (`tell_of_drafts()`). */
+	private const TELLING = 'telling';
+
 	/** Longer than a generation can take, after which a lock belonged to a dead request. */
 	const LOCK_TIMEOUT = 300;
 
@@ -3241,8 +3244,11 @@ final class WPCPM_Semester_Report_Screen {
 			return 0;
 		}
 
-		// First what an earlier run did not get to tell, so a server that cuts every run short keeps nobody waiting.
-		self::tell_of_drafts();
+		// First what an earlier run did not get to tell, so a server that cuts every run short keeps nobody waiting. But a
+		// run after one that stopped in that email drafts first, so an email that stops every run does not stop the drafting.
+		if ( ! self::stopped_telling() ) {
+			self::tell_of_drafts();
+		}
 
 		$drafted   = 0;
 		$attempted = 0;
@@ -3294,8 +3300,9 @@ final class WPCPM_Semester_Report_Screen {
 	/**
 	 * Tell the managers of the drafts nobody was told of yet: one by its own email, with its own address, and two or more
 	 * in one email that lists them. A report that was approved or deleted in the meantime is not told of. The list is
-	 * emptied after the email: a run that is cut short while it sends, or whose every email is refused, leaves it for the
-	 * next one, which may tell somebody twice and never nobody.
+	 * emptied after the email, so a run that is cut short while it sends, or whose every email is refused, leaves it for the
+	 * next one: somebody may be told twice, and while no email goes out at all, nobody is told. While the email is sent the
+	 * list carries a mark, which `stopped_telling()` reads.
 	 */
 	private static function tell_of_drafts(): void {
 		$untold = (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() );
@@ -3321,15 +3328,55 @@ final class WPCPM_Semester_Report_Screen {
 		$drafts = array_values( $drafts );
 		$sent   = 0;
 
+		if ( $drafts ) {
+			update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, $untold + array( self::TELLING => 1 ), false );
+		}
+
 		if ( 1 === count( $drafts ) ) {
 			$sent = WPCPM_Institutions::notify_managers( self::MAIL_DRAFTED, self::drafted_message( (string) $drafts[0]['institution'], (string) $drafts[0]['cohort'], (int) $drafts[0]['in_progress'] ), 'report_notify' );
 		} elseif ( $drafts ) {
 			$sent = WPCPM_Institutions::notify_managers( self::MAIL_DRAFTS, self::drafts_message( $drafts ), 'report_notify' );
 		}
 
+		// Another run can have added drafts while the email was sent: only what was told of comes off the list.
+		wp_cache_delete( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'options' );
+		$left = (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() );
+		unset( $left[ self::TELLING ] );
+
 		if ( $sent > 0 || ! $drafts ) {
+			$left = array_udiff(
+				$left,
+				$untold,
+				static function ( $a, $b ): int {
+					return strcmp( (string) wp_json_encode( $a ), (string) wp_json_encode( $b ) );
+				}
+			);
+		}
+
+		if ( $left ) {
+			update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array_values( $left ), false );
+		} else {
 			delete_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD );
 		}
+	}
+
+	/**
+	 * Whether the run before this one stopped in the middle of its email: the list still carries the mark of it. The mark
+	 * is taken off, so that the run after this one tells first again.
+	 *
+	 * @return bool
+	 */
+	private static function stopped_telling(): bool {
+		$untold = (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() );
+
+		if ( empty( $untold[ self::TELLING ] ) ) {
+			return false;
+		}
+
+		unset( $untold[ self::TELLING ] );
+		update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, $untold, false );
+
+		return true;
 	}
 
 	/**

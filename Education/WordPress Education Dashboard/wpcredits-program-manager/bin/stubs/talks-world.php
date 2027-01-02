@@ -301,7 +301,9 @@ class WPCPM_Test_Institutions {
 	public static function mark( $r, $classes = '' ) { return self::is_test( $r ) ? ' <span class="' . $classes . '">Test</span>' : ''; }
 }
 class WPCPM_Roster_Index {
-	public static function current_counts( array $ids ) { return array_fill_keys( $ids, 0 ); }
+	// None, but for a check that says how many: `$GLOBALS['students_now']`, a record ID => its students now.
+	public static function current_counts( array $ids ) { return array_intersect_key( ( $GLOBALS['students_now'] ?? array() ) + array_fill_keys( $ids, 0 ), array_flip( $ids ) ); }
+	public static function current_count( $id ) { return (int) ( $GLOBALS['students_now'][ (string) $id ] ?? 0 ); }
 	public static function rows( $id ) { return $GLOBALS['roster'][ (string) $id ] ?? array(); }
 }
 class WPCPM_Institution_Areas {

@@ -606,7 +606,8 @@ function wpcpm_test_date_bound( $value ) {
  * (`date`, which is `post_date` on the site's clock, `ID`, or `meta_value_num`, which reads the
  * number in the post meta `meta_key` names; an array names the direction of each field) with
  * `order` (ASC or DESC) for a string, and core's own default when none is given: the newest
- * first. A `meta_key` is an inner join, as core's is: a post without that key is not found at all.
+ * first. A `meta_key` is an inner join, as core's is: a post without that key is not found at all;
+ * a `meta_value` beside it is the value, or the values, the key must hold. `author__in` names accounts.
  * A tie falls to the ID, in the direction of the first field. Anything else it is asked, and an
  * IN clause with an empty list (what core answers to that depends on the version), is recorded in
  * `$GLOBALS['unmodeled']`, which a suite checks is empty at its end.
@@ -620,7 +621,7 @@ function get_posts( $args = array() ) {
 	if ( isset( $GLOBALS['posts_asked'] ) && is_array( $GLOBALS['posts_asked'] ) ) {
 		$GLOBALS['posts_asked'][] = (array) $args;
 	}
-	$known = array( 'post_type', 'post_status', 'numberposts', 'posts_per_page', 'offset', 'orderby', 'order', 'fields', 'meta_query', 'meta_key', 'date_query', 'suppress_filters', 'no_found_rows' );
+	$known = array( 'post_type', 'post_status', 'numberposts', 'posts_per_page', 'offset', 'orderby', 'order', 'fields', 'meta_query', 'meta_key', 'meta_value', 'meta_compare', 'author__in', 'date_query', 'suppress_filters', 'no_found_rows' );
 	foreach ( array_keys( (array) $args ) as $key ) {
 		if ( ! in_array( $key, $known, true ) ) {
 			$GLOBALS['unmodeled'][] = 'get_posts: ' . $key;
@@ -694,10 +695,17 @@ function get_posts( $args = array() ) {
 		if ( isset( $args['post_type'] ) && $post->post_type !== $args['post_type'] ) {
 			continue;
 		}
-		if ( isset( $args['post_status'] ) && 'any' !== $args['post_status'] && $post->post_status !== $args['post_status'] ) {
+		if ( isset( $args['post_status'] ) && 'any' !== $args['post_status'] && ! in_array( $post->post_status, (array) $args['post_status'], true ) ) {
+			continue;
+		}
+		if ( isset( $args['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $args['author__in'] ), true ) ) {
 			continue;
 		}
 		if ( '' !== $meta_key && ! isset( $GLOBALS['pmeta'][ (int) $post->ID ][ $meta_key ] ) ) {
+			continue;
+		}
+		// The database compares a meta value without regard to letter case.
+		if ( '' !== $meta_key && isset( $args['meta_value'] ) && ! in_array( strtolower( (string) get_post_meta( $post->ID, $meta_key, true ) ), array_map( 'strtolower', array_map( 'strval', (array) $args['meta_value'] ) ), true ) ) {
 			continue;
 		}
 		foreach ( $date_clauses as $date_clause ) {

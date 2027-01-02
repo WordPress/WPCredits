@@ -179,6 +179,73 @@ final class WPCPM_Graduates {
 	}
 
 	/**
+	 * The graduates by what somebody else would know them by: the email address and the WordPress.org username their
+	 * enrollments hold. For a list that asks about many people at once (`known()`): the list of people is read once, and
+	 * no enrollment for itself. A username that two people hold is left out, as `shared()` leaves it out of the figures:
+	 * a student types theirs, so it can be somebody else's.
+	 *
+	 * @return array[] `email` and `username`, each the list view's row of the newest graduated enrollment that holds it.
+	 */
+	public static function by_contact(): array {
+		$found = array(
+			'email'    => array(),
+			'username' => array(),
+		);
+		$accounts = array();
+		$people   = array();
+
+		foreach ( WPCPM_People::on_site() ? (array) ( WPCPM_People_Views::list_view()['enrollments'] ?? array() ) : array() as $row ) {
+			if ( ! is_array( $row ) || WPCPM_Enrollment_States::SPAM === ( $row['state'] ?? '' ) ) {
+				continue;
+			}
+
+			$holds = array(
+				'email'    => self::address( $row['email'] ?? '' ),
+				'username' => self::username( $row['username'] ?? '' ),
+			);
+
+			// An enrollment with no account is its address's; an account that has one under that address is that person.
+			if ( '' !== $holds['username'] ) {
+				$people[ $holds['username'] ][ (int) ( $row['user_id'] ?? 0 ) > 0 ? 'account:' . (int) $row['user_id'] : 'address:' . $holds['email'] ] = true;
+
+				if ( (int) ( $row['user_id'] ?? 0 ) > 0 ) {
+					$accounts[ $holds['username'] ][ 'address:' . $holds['email'] ] = true;
+				}
+			}
+
+			if ( WPCPM_Enrollment_States::GRADUATED !== ( $row['state'] ?? '' ) ) {
+				continue;
+			}
+
+			foreach ( $holds as $by => $value ) {
+				if ( '' !== $value && (int) ( $row['post_id'] ?? 0 ) > (int) ( $found[ $by ][ $value ]['post_id'] ?? 0 ) ) {
+					$found[ $by ][ $value ] = $row;
+				}
+			}
+		}
+
+		foreach ( $people as $username => $holders ) {
+			if ( 1 < count( array_diff_key( $holders, $accounts[ $username ] ?? array() ) ) ) {
+				unset( $found['username'][ $username ] );
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The graduate somebody is, by the address they gave, else by the username.
+	 *
+	 * @param array[] $graduates What `by_contact()` found.
+	 * @param mixed   $email     The address they gave.
+	 * @param mixed   $username  The WordPress.org username they gave.
+	 * @return array The list view's row of their newest graduated enrollment; empty for nobody.
+	 */
+	public static function known( array $graduates, $email, $username ): array {
+		return $graduates['email'][ self::address( $email ) ] ?? $graduates['username'][ self::username( $username ) ] ?? array();
+	}
+
+	/**
 	 * The accounts whose live enrollments hold a username.
 	 *
 	 * @param mixed $username A username, as an enrollment holds it.
@@ -468,7 +535,7 @@ final class WPCPM_Graduates {
 			return 'account:' . $record['user_id'];
 		}
 
-		$email = is_string( $record['email'] ) ? strtolower( trim( $record['email'] ) ) : '';
+		$email = self::address( $record['email'] );
 
 		return '' !== $email ? 'address:' . $email : 'key:' . $record['key'];
 	}
@@ -533,6 +600,16 @@ final class WPCPM_Graduates {
 		$typed = is_scalar( $typed ) ? strtolower( trim( (string) $typed ) ) : '';
 
 		return 1 === preg_match( '/^[a-z0-9._-]{1,60}\z/', $typed ) ? $typed : '';
+	}
+
+	/**
+	 * An email address as two of them are compared.
+	 *
+	 * @param mixed $typed What was typed.
+	 * @return string Lowercased, or '' for none.
+	 */
+	private static function address( $typed ): string {
+		return is_string( $typed ) ? strtolower( trim( $typed ) ) : '';
 	}
 
 	/**

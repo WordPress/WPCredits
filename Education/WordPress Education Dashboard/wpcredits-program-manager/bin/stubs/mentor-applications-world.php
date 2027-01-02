@@ -78,7 +78,11 @@ class WPCPM_Mentor_Checker_Slack {
 class WPCPM_People { public static function on_site(): bool { return ! empty( $GLOBALS['settings']['people_on_site'] ); } }
 class WPCPM_People_Views {
 	public static function batch( callable $work ) { ++$GLOBALS['batches']; return $work(); }
-	public static function list_view() { return array( 'mentors' => $GLOBALS['mentors'], 'enrollments' => array() ); }
+	/** Each reading of the list is counted, so that a check can tell one for a page from one for a row. */
+	public static function list_view() {
+		++$GLOBALS['list_reads'];
+		return array( 'mentors' => $GLOBALS['mentors'], 'enrollments' => $GLOBALS['enrollments'] );
+	}
 }
 class WPCPM_People_Freeze {
 	public static function holds() { return ! empty( $GLOBALS['frozen'] ); }
@@ -95,6 +99,7 @@ class WPCPM_Administrators_Dashboard {
 	const VIEWS           = array( 'mentors', 'mentor-applications', 'mentor-status-checker' );
 	const ARG_MENTOR      = 'wpcpm_mentor';
 	const ARG_INSTITUTION = 'wpcpm_institution';
+	const ARG_ENROLLMENT  = 'wpcpm_enrollment';
 	public static function page_url() { return empty( $GLOBALS['no_page'] ) ? 'https://example.test/administrator-dashboard/' : ''; }
 	public static function is_view( $view ) { return in_array( $view, self::VIEWS, true ); }
 	public static function view_url( $view ) { return '' === self::page_url() ? '' : wpcpm_test_view_address( self::page_url() . '?wpcpm_view=' . $view, (string) $view ); }
@@ -134,6 +139,8 @@ foreach ( array(
 	'class-wpcpm-bulk-screen.php',
 	'modules/class-wpcpm-mentor-application-queue.php',
 	'modules/class-wpcpm-mentor-reminders.php',
+	'modules/class-wpcpm-enrollment-states.php',
+	'modules/class-wpcpm-graduates.php',
 ) as $file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }
@@ -184,11 +191,12 @@ function as_post( array $fields ) {
 }
 /** The world as it starts: an Administrator, the course's link, the record on the site, no application. */
 function here() {
-	foreach ( array( 'posts', 'pmeta', 'umeta', 'users', 'mail', 'invited_at', 'answers', 'mentors' ) as $empty ) { $GLOBALS[ $empty ] = array(); }
+	foreach ( array( 'posts', 'pmeta', 'umeta', 'users', 'mail', 'invited_at', 'answers', 'mentors', 'enrollments' ) as $empty ) { $GLOBALS[ $empty ] = array(); }
 	$GLOBALS['opts']                     = array( 'date_format' => 'F j, Y' );
 	$GLOBALS['mail_fails']               = false;
 	$GLOBALS['frozen']                   = false;
 	$GLOBALS['batches']                  = 0;
+	$GLOBALS['list_reads']               = 0;
 	$GLOBALS['next_id']                  = 500;
 	$GLOBALS['uid']                      = 9;
 	$GLOBALS['manage']                   = array( 9, 11 );

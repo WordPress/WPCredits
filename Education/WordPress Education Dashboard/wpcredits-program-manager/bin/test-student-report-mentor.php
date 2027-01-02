@@ -162,6 +162,7 @@ class WPCPM_Dashboards {
 class WPCPM_Two_Factor { public static function prompt( $u ) {} }
 class WPCPM_Language { public static function picker( $user ) {} }
 class WPCPM_Program {
+	const STATUS_PENDING = 'Pending graduation';
 	public static function course_url( $s ) { return ''; }
 	public static function label( $s ) { return (string) $s; }
 	public static function track( $s ) { return ''; }

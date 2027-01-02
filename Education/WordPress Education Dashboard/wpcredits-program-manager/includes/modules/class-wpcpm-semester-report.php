@@ -314,7 +314,8 @@ final class WPCPM_Semester_Report {
 
 	/**
 	 * The drafts of the daily job that nobody was told of yet, each with its `institution`, `cohort` and `in_progress`.
-	 * The job's one email is sent at its end, so a run that is cut short leaves them here for the next.
+	 * The job's one email is sent at its end, so a run that is cut short leaves them here for the next. While that email is
+	 * sent the list holds a mark as well, `telling`.
 	 */
 	const OPT_DRAFTS_UNTOLD = 'wpcpm_report_drafts_untold';
 	/** The log of drafts, approvals and reopenings, newest first, capped at LOG_MAX. */

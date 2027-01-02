@@ -1062,6 +1062,8 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-institution-talks-bulk-view.php' => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-mentor-activity-view.php'     => array( 'wpcpm-ui-bar' ),
+	// A graduate's card on their own Student Report Card (1.123.184): a block of the Overview, as the first weeks' list is.
+	'includes/modules/class-wpcpm-mentor-application-form.php' => array( 'wpcpm-ui-block' ),
 	// The Mentor applications view (1.123.141): the one div its sets and its search sit in.
 	'includes/modules/class-wpcpm-mentor-applications-view.php' => array( 'wpcpm-ui-bar' ),
 	// The editor's disclosure shell and field sets are containers for shared fields.

@@ -1647,7 +1647,7 @@ if ( class_exists( 'WPCPM_Enrollment_Card' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are the four handlers, init and render, and what several students at once ask of the card (1.123.140)', $methods, array( 'after', 'decision_words', 'email_words', 'for_state', 'handle_details', 'handle_move', 'handle_note', 'handle_welcome', 'init', 'mentors', 'offers', 'perform', 'reason_words', 'reasons', 'refusal_words', 'render', 'takes_mentor', 'track_gone', 'track_ready' ) );
+	ck( 'the public methods are the four handlers, init and render, what several students at once ask of the card (1.123.140), and the track\'s name for a graduate\'s mentor application (1.123.184)', $methods, array( 'after', 'decision_words', 'email_words', 'for_state', 'handle_details', 'handle_move', 'handle_note', 'handle_welcome', 'init', 'mentors', 'offers', 'perform', 'reason_words', 'reasons', 'refusal_words', 'render', 'takes_mentor', 'track_gone', 'track_name', 'track_ready' ) );
 	$params = array();
 	foreach ( $class->getMethod( 'render' )->getParameters() as $param ) {
 		$params[] = '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );

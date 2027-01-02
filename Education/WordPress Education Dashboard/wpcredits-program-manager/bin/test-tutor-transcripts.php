@@ -188,6 +188,7 @@ require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-list-state.php';
+require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-flags.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-quiet-students.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';

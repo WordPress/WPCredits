@@ -202,6 +202,15 @@ foreach ( $real_pictures as $slug => $picture ) {
 	}
 }
 ck( 'each picture is a file of the site, has the file\'s own size, and its alt text tells the steps', $picture_faults, array() );
+// One draft and several are two emails (1.123.184): a picture's words that name the first name the second as well.
+$one_email = array();
+foreach ( $real_pictures as $slug => $picture ) {
+	if ( false !== strpos( (string) $picture['alt'], 'Semester report drafted' ) ) {
+		$one_email[ $slug ] = false !== strpos( (string) $picture['alt'], 'Semester reports drafted' );
+	}
+}
+ksort( $one_email );
+ck( 'where a picture\'s words name the email about one draft, they name the one about several', $one_email, array( 'emails-administrators' => true, 'workflow-semester-report' => true ) );
 
 $first = outputs( $root );
 build( $root );

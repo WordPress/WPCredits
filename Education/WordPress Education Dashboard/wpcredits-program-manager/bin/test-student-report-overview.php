@@ -342,6 +342,13 @@ class WPCPM_Administrators_Dashboard {
 	public static function view_url( $view ) { return 'https://example.test/administrators/?wpcpm_view=' . $view; }
 }
 
+/** The mentor application form, as far as a graduate's own page asks: bin/test-graduate-to-mentor.php has the card. */
+class WPCPM_Mentor_Application_Form {
+	public static function graduate_card( WP_User $student, WP_User $viewer ): string {
+		$GLOBALS['mentor_card_for'] = array( $student->ID, $viewer->ID );
+		return $GLOBALS['mentor_card'] ?? '';
+	}
+}
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
@@ -966,6 +973,14 @@ $GLOBALS['feedback_forms'] = array(
 	array( 'key' => 'example-second', 'title' => 'Example second feedback' ),
 	array( 'key' => 'example-final', 'title' => 'Example final feedback' ),
 );
+
+echo "\n=== A graduate is offered to mentor (1.123.184) ===\n";
+$GLOBALS['mentor_card'] = '<section class="wpcpm-ui-block" id="wpcpm-become-mentor">Mentoring</section>';
+$html                   = page( 30, false );
+ck( 'the offer is the last thing of the Overview, under what the graduate came for, once', array( substr_count( $html, 'wpcpm-become-mentor' ), strpos( $html, 'wpcpm-become-mentor' ) > strpos( $html, 'wpcpm-report-card__known' ), has( substr( $html, strpos( $html, 'wpcpm-become-mentor' ) ), '<section' ) ), array( 1, true, false ) );
+ck( 'the form is told whose page it is and who reads it', array( $GLOBALS['mentor_card_for'], page( 1, true, array( 'wpcpm_student_view' => '30' ) ) !== '' ? $GLOBALS['mentor_card_for'] : null ), array( array( 30, 30 ), array( 30, 1 ) ) );
+ck( 'and no other view has it', array( has( page( 30, false, array( 'wpcpm_view' => 'program' ) ), 'wpcpm-become-mentor' ), has( page( 30, false, array( 'wpcpm_view' => 'report' ) ), 'wpcpm-become-mentor' ) ), array( false, false ) );
+unset( $GLOBALS['mentor_card'] );
 
 echo "\n=== The drawings, for the layout harness ===\n";
 $GLOBALS['users'][40] = new WP_User( 40, 'Examplestudentwithaveryveryverylongnamex', array( 'wpcpm_student' ) );

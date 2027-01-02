@@ -103,6 +103,8 @@ You get an email on Mondays when you have follow-ups due.
 2. Open a school, read **Next step**, then open **Notes**, and get in touch.
 3. On **Partnership**, set a later date in **Follow up on** and press **Save**.
 
+When students of a school have gone quiet, its row in **Partnerships** says how many. **Partnership**, on the school's page, says it too: press **Open Students gone quiet** there to see who they are.
+
 To look up any school, type its name in **Find a school**.
 
 ### Change where a school's partnership stands

@@ -44,7 +44,7 @@ When another Administrator has the same student, mentor or school open, a line a
 2. Press **Show**. The title says how many of all decisions you see.
 3. To see everything again, press **Clear all**.
 
-Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. Under **Keep an eye on**, only the line about quiet students follows your choice. The page **Students gone quiet** has the same two fields.
+Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. Under **Keep an eye on**, only the line about quiet students follows your choice. The page **Students gone quiet** has the same two fields, and **Institution**.
 
 ### Find, sort and download a long list
 
@@ -61,7 +61,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | --- | --- |
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address, sent on or after a day |
-| **Students gone quiet** | Administrator, country |
+| **Students gone quiet** | Administrator, country, institution |
 | **Partnerships** | Administrator, country, stage, tracks offered |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
 | **Mentor applications** | Name, email address or reference |

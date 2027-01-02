@@ -52,6 +52,10 @@ function get_user_meta( $id, $key, $single = false ) { return array( 101 => 'rec
 final class WPCPM_Students_Sync {
 	const META_INSTITUTION = '_i';
 }
+/** Whose school a quiet student is of is the list's own answer (bin/test-student-flags.php). */
+final class WPCPM_Student_Flags {
+	public static function school_of( int $id ): string { return trim( (string) get_user_meta( $id, WPCPM_Students_Sync::META_INSTITUTION, true ) ); }
+}
 final class WPCPM_Test_Institutions {
 	public static function test_ids() { return array( 'recSCHOOLSIX00006' ); }
 	public static function real_application_ids( array $ids ) { return array_values( array_diff( $ids, array( 3 ) ) ); }
@@ -173,6 +177,16 @@ ck( 'an application is held by its own Administrator and country', array(
 ck( 'the address keeps the choices made, and only those', array( WPCPM_Work_Filter::args( $none ), WPCPM_Work_Filter::args( asked( '7', 'Poland' ) ) ), array( array(), array( WPCPM_Work_Filter::ARG_ADMIN => '7', WPCPM_Work_Filter::ARG_COUNTRY => 'Poland' ) ) );
 ck( 'and says whether anything is chosen', array( WPCPM_Work_Filter::chosen( $none ), WPCPM_Work_Filter::chosen( asked( null, 'none' ) ) ), array( false, true ) );
 
+/* The third choice, an institution: Students gone quiet adds it, and no other page knows it (1.123.184). */
+
+$school = static function ( $key, $with = null ) { return WPCPM_Work_Filter::with_school( $with ?? array( 'admin' => '', 'country' => '' ), null === $key ? array() : array( WPCPM_Work_Filter::ARG_SCHOOL => $key ) ); };
+ck( 'an institution in the address is a choice only to the page that asks for it', array( WPCPM_Work_Filter::asked( array( WPCPM_Work_Filter::ARG_SCHOOL => 'recSCHOOLONE00001' ) ), $school( 'recSCHOOLONE00001' ) ), array( $none, $none + array( 'school' => 'recSCHOOLONE00001' ) ) );
+ck( 'one the site has no record of is no choice, and neither is a list or nothing', array( $school( 'recGONE0000000001' )['school'], $school( array( 'recSCHOOLONE00001' ) )['school'], $school( null )['school'], $school( '' )['school'] ), array( '', '', '', '' ) );
+ck( 'an institution holds itself alone, and with the two others what all of them hold', array( held( $school( 'recSCHOOLTWO00002' ) ), held( $school( 'recSCHOOLTWO00002', asked( '11', 'Poland' ) ) ), held( $school( 'recSCHOOLTWO00002', asked( '7' ) ) ), held( $school( '' ) ) ), array( 'two', 'two', '', 'one two thr fou fiv six' ) );
+ck( 'it holds no student whose school is not recorded', array( WPCPM_Work_Filter::holds( $school( 'recSCHOOLTWO00002' ), '' ), WPCPM_Work_Filter::holds( $school( 'recSCHOOLTWO00002' ), 'recGONE0000000001' ) ), array( false, false ) );
+ck( 'the address keeps it beside the two, under a name that begins as the quiet list\'s own do, so a press brings it back', array( WPCPM_Work_Filter::args( $school( 'recSCHOOLTWO00002', asked( '11' ) ) ), WPCPM_Work_Filter::args( $school( '' ) ), 1 === preg_match( '#^wpcpm_quiet_[a-z_]+\z#', WPCPM_Work_Filter::ARG_SCHOOL ) ), array( array( WPCPM_Work_Filter::ARG_ADMIN => '11', WPCPM_Work_Filter::ARG_SCHOOL => 'recSCHOOLTWO00002' ), array(), true ) );
+ck( 'and it alone is something chosen', array( WPCPM_Work_Filter::chosen( $school( 'recSCHOOLTWO00002' ) ), WPCPM_Work_Filter::chosen( $school( '' ) ) ), array( true, false ) );
+
 /* What the Overview and Students gone quiet draw, narrowed. */
 
 $row  = static function ( $school, $more = array() ) { return array( 'institution' => $school ) + $more; };
@@ -211,6 +225,7 @@ ck( 'registrations to check: those of the choice\'s schools; one that names no s
 ck( 'interest from students: read again, each by its own country, since its institution is none of the program\'s', array( $seven['student_interests'], in_array( 'student-interests', WPCPM_Work_Filter::QUEUES, true ) ), array( array( 'open' => array( 31 ) ), true ) );
 ck( 'registrations: marked again, for the rows now drawn', $seven['enrollment_queue'], array( $row( 'recSCHOOLONE00001', array( 'marked' => true ) ) ) );
 ck( 'quiet students, by the school on their account; when the list was made stays', $seven['quiet_students'], array( 'at' => 5, 'rows' => array( array( 'user_id' => 101 ) ) ) );
+ck( 'quiet students of one institution', WPCPM_Work_Filter::narrow( array( 'quiet_students' => $data['quiet_students'] ), $school( 'recSCHOOLTWO00002' ) )['quiet_students']['rows'], array( array( 'user_id' => 102 ) ) );
 $late = $data;
 $late['agreements']['awaiting'] = WPCPM_Administrators_Cards::awaiting_rows( WPCPM_Institution_Agreement::awaiting_review( 200 ) );
 $late['requests']['open']       = WPCPM_Administrators_Cards::open_request_rows( WPCPM_Institution_Request::open_ids( 200 ) );

@@ -705,6 +705,11 @@
 	width: 100%;
 }
 
+/* How many students have gone quiet: with the school's name above it, and a field's room from the form under it. */
+.wpcpm-frame .wpcpm-institution #wpcpm-talks-quiet {
+	margin: 4px 0 16px;
+}
+
 /* The sentence under the facts on record is a block of its own. */
 .wpcpm-frame .wpcpm-institution #wpcpm-talks .wpcpm-ui-facts + .wpcpm-ui-intro {
 	margin-top: 16px;

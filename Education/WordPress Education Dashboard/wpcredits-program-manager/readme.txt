@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.183
+Stable tag: 1.123.184
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.184 =
+
+**Partnerships** says how many of a school's students have gone quiet, and a graduate's Student Report Card invites them to become a mentor.
+
+* A school's row in **Partnerships** shows how many of its students are on **Students gone quiet**. Its **Partnership** page shows it too, with a link to those students. The file has the column "Quiet students".
+* **Students gone quiet** can be narrowed to one institution.
+* A graduate finds **Become a mentor** on the **Overview** of their Student Report Card, with a button to the application form. While an application of theirs is under way, the card says where it is. A graduate who is a mentor already does not see it.
+* **Mentor applications** marks an applicant who graduated from the program. The application shows their track, the day they graduated and a link to their page.
+* A student who graduated or left the program is no longer asked under **Waiting for you** to start the report form or to book a first call. One who waits for graduation is asked for the report form alone, while nothing is saved in it.
+* If sending the email about new semester report drafts ever stops the daily job, the next day's run drafts the reports first, so they still come.
 
 = 1.123.183 =
 

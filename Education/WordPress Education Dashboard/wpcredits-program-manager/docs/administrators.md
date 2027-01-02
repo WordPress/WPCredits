@@ -50,7 +50,7 @@ When another Administrator has the same student, mentor or school open, a line a
 2. Press **Show**. The title says how many of all decisions you see.
 3. To see everything again, press **Clear all**.
 
-Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. Under **Keep an eye on**, only the line about quiet students follows your choice. The page **Students gone quiet** has the same two fields.
+Mentor applications and sponsors belong to no school, so they show only when nothing is chosen. Under **Keep an eye on**, only the line about quiet students follows your choice. The page **Students gone quiet** has the same two fields, and **Institution**.
 
 ### Find, sort and download a long list
 
@@ -67,7 +67,7 @@ Mentor applications and sponsors belong to no school, so they show only when not
 | --- | --- |
 | **All students** | Track, institution, mentor, country, Administrator, invitation, start date |
 | **Registrations** | Name or email address, sent on or after a day |
-| **Students gone quiet** | Administrator, country |
+| **Students gone quiet** | Administrator, country, institution |
 | **Partnerships** | Administrator, country, stage, tracks offered |
 | **All mentors** | Country, language, with or without current students, invitation, follow up |
 | **Mentor applications** | Name, email address or reference |
@@ -194,6 +194,8 @@ You get an email on Mondays when you have follow-ups due.
 2. Open a school, read **Next step**, then open **Notes**, and get in touch.
 3. On **Partnership**, set a later date in **Follow up on** and press **Save**.
 
+When students of a school have gone quiet, its row in **Partnerships** says how many. **Partnership**, on the school's page, says it too: press **Open Students gone quiet** there to see who they are.
+
 To look up any school, type its name in **Find a school**.
 
 ### Change where a school's partnership stands
@@ -306,7 +308,7 @@ Do not send these students to the registration form as well. That makes a second
 
 ### Make a semester report
 
-![After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email "Semester report drafted" and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school "Your semester report is ready". The school opens Semester reports and presses View or Download PDF.](images/workflow-semester-report.png)
+![After the semester, when every student has finished or 45 days have passed, the site makes a draft report from the records of the school's students. An Administrator gets the email "Semester report drafted", or "Semester reports drafted" when there are several on one day, and opens the draft. If some students have not answered yet, the Administrator presses Ask the students, and they say on their own form if the report may name them and quote them. The Administrator presses Check the students' answers again, which brings in the new answers. They write the report and press Save the report, read As it prints and press Approve this report. The site emails the school "Your semester report is ready". The school opens Semester reports and presses View or Download PDF.](images/workflow-semester-report.png)
 
 *How a semester report is made*
 
@@ -490,7 +492,7 @@ The site cannot join two records.
 *How a student gets help*
 
 1. On the Administrator Dashboard, choose **Students**, then **Students gone quiet**. The longest quiet are first.
-2. To see one person's students, or one country's, choose an **Administrator** or a **Country** and press **Show**. **You** is your own schools.
+2. To see one person's students, one country's or one school's, choose an **Administrator**, a **Country** or an **Institution** and press **Show**. **You** is your own schools. **Institution** lists only the schools that have a quiet student.
 3. Write to the student or ask the mentor.
 4. Then press **We've already talked** in the student's row. The student leaves the list until they go quiet again.
 
@@ -532,6 +534,8 @@ You get the email "New mentor application". An application the spam checks hold 
 
 1. Open the link in the email. Or choose **Mentor applications** on the Administrator Dashboard. When you see the list, press **Review** in the applicant's row. If you only want to approve them, press **Approve** there: the same page opens, with the question of **Approve** open.
 2. Read the answers, then press the button that fits. Most of them open a box for a note first: press the button under it to finish.
+
+**Graduate** in an applicant's row means that they finished the program as a student. Their application then has the line **Graduate of the program**, with the track, the date and the link **Open the student**. The site knows a graduate by the email address or the WordPress.org username. An applicant who gives new ones is not marked.
 
 Is a language marked **Not on the list**? Press **Add to the list**, and the forms for mentors and institutions offer it from then on.
 
@@ -1941,7 +1945,7 @@ The groups are the ones in **Email texts**. There, most names also end with the 
 
 *Administrators* means the people you chose in [Choose who is emailed](#choose-who-is-emailed). *Its Administrator* is the one assigned to the sponsor, or those same people when nobody is.
 
-![At once: New student registered, to the school's own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted. On Mondays: Quiet students this week and Follow-ups due this week, to the school's own Administrator, and Applications that wait too long, one email about mentors', schools' and sponsors' applications. Where no reader is named, the email goes to the people chosen under Who is emailed.](images/emails-administrators.png)
+![At once: New student registered, to the school's own Administrator; New student interest; New mentor application; New institution application, or Institution assigned to the Administrator it goes to; Agreement uploaded; Institution details corrected or a correction asked for. After the daily check: Agreements waiting for review, every day that one waits too long, and Semester report drafted, or Semester reports drafted when there are several. On Mondays: Quiet students this week and Follow-ups due this week, to the school's own Administrator, and Applications that wait too long, one email about mentors', schools' and sponsors' applications. Where no reader is named, the email goes to the people chosen under Who is emailed.](images/emails-administrators.png)
 
 *The emails Administrators get*
 

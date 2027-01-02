@@ -517,13 +517,19 @@ class WPCPM_Students_Dashboard {
 			$waits[] = $wait( 'feedback-' . $form['key'], 'feedback', 'wpcpm-feedback-' . $form['key'], $form['title'], __( 'Unlocked and not sent yet.', 'wpcredits-program-manager' ), __( 'Open the form', 'wpcredits-program-manager' ) );
 		}
 
-		if ( ! empty( $program ) && ! WPCPM_Student_Checklist::report_started( $id ) ) {
+		// These two ask for a beginning, so they are for a student who still has something ahead. One at Pending graduation
+		// has no first call to book, but still needs the report form: the last feedback form moves a student there even while
+		// nothing is saved in it, and without its answers they get no certificate code.
+		$ahead  = empty( $program ) || ! self::over( $program );
+		$report = $ahead || WPCPM_Program::STATUS_PENDING === trim( self::status_in( $program ) );
+
+		if ( $report && ! empty( $program ) && ! WPCPM_Student_Checklist::report_started( $id ) ) {
 			$waits[] = $wait( 'report-form', 'report-form', '', __( 'Start your report form', 'wpcredits-program-manager' ), __( 'Nothing is saved in it yet.', 'wpcredits-program-manager' ), __( 'Open the report form', 'wpcredits-program-manager' ) );
 		}
 
 		$mentor = WPCPM_Mentor_Calls::mentor_for_student( $id );
 
-		if ( $mentor instanceof WP_User && array() !== WPCPM_Mentor_Availability::slots( (int) $mentor->ID ) && array() === WPCPM_Mentor_Calls::for_student( $id, false ) ) {
+		if ( $ahead && $mentor instanceof WP_User && array() !== WPCPM_Mentor_Availability::slots( (int) $mentor->ID ) && array() === WPCPM_Mentor_Calls::for_student( $id, false ) ) {
 			$waits[] = $wait( 'first-call', 'module-calls', '', __( 'Book your first call', 'wpcredits-program-manager' ), __( 'Your mentor has open times on the calendar.', 'wpcredits-program-manager' ), __( 'Book a call', 'wpcredits-program-manager' ) );
 		}
 
@@ -1274,6 +1280,11 @@ class WPCPM_Students_Dashboard {
 
 			// The first weeks' checklist, while it applies: the "See the list" row points at it on this page.
 			self::render_modules( array( self::MODULE_START ), $program, $student, $viewer, $can_manage );
+
+			// Last, under what a graduate came for. class_exists(): the suites that load this card alone do not load the form.
+			if ( class_exists( 'WPCPM_Mentor_Application_Form' ) ) {
+				echo WPCPM_Mentor_Application_Form::graduate_card( $student, $viewer ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built of the shared parts, which escape every value they print.
+			}
 
 			// An old link names only an anchor on the bare page, which is now this view: the map sends it on.
 			$views = self::views_for( $student, $viewer, $can_manage );

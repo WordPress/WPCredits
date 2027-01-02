@@ -3272,9 +3272,9 @@ if ( ! function_exists( 'update_meta_cache' ) ) { function update_meta_cache( $t
 $GLOBALS['uid']         = 3;
 $GLOBALS['manage']      = array( 3, 12 );
 $GLOBALS['talks_facts'] = array(
-	'recINSTA000000001' => array( 'assigned' => 3, 'country' => 'IT', 'country_name' => 'Italy' ),
-	'recINSTB000000002' => array( 'assigned' => 12, 'country' => 'PL', 'country_name' => 'Poland' ),
-	'recINSTC000000003' => array( 'assigned' => 0, 'country' => '', 'country_name' => '' ),
+	'recINSTA000000001' => array( 'name' => 'Example Polytechnic', 'assigned' => 3, 'country' => 'IT', 'country_name' => 'Italy' ),
+	'recINSTB000000002' => array( 'name' => 'Example Academy', 'assigned' => 12, 'country' => 'PL', 'country_name' => 'Poland' ),
+	'recINSTC000000003' => array( 'name' => 'Example Conservatory', 'assigned' => 0, 'country' => '', 'country_name' => '' ),
 	'recINSTD000000004' => array( 'assigned' => 0, 'country' => 'BR', 'country_name' => 'Brazil' ),
 );
 function work_page( array $get, $view = '' ) {
@@ -3454,6 +3454,46 @@ ck( 'a choice that holds nobody says so and keeps the fields', array( $qv_names(
 $qv_far = $qv_page( $qv_rows, array( 'wpcpm_work_admin' => '12', 'wpcpm_quiet_page' => '2' ) );
 ck( 'the pages keep the choice', array( $qv_names( $qv_far ), 1 === preg_match( '#href="[^"]*wpcpm_view=students-quiet[^"]*wpcpm_work_admin=12[^"]*"[^>]*>#', (string) strstr( $qv_main( $qv_far ), 'wpcpm-ui-paging' ) ) ), array( array( 'Quiet 21', 'Quiet 22', 'Quiet 23' ), true ) );
 
+// An institution: the third choice, and the page's own (1.123.184). Partnerships' row and a school's card link to it.
+$qv_opts = static function ( $html ) use ( $qv_x, $qv_main ) {
+	$out = array();
+	foreach ( $qv_x( $qv_main( $html ) )->query( '//form[@method="get"]//select[@id="wpcpm-work-school"]/option' ) as $option ) {
+		$out[ $option->getAttribute( 'value' ) ] = trim( $option->textContent );
+	}
+	return $out;
+};
+$qv_test = array( array( 'user_id' => 7030, 'name' => 'Quiet test', 'days' => 70, 'test' => true ) + $qv_rows[0], array( 'user_id' => 7031, 'name' => 'Quiet nowhere', 'days' => 69 ) + $qv_rows[0] );
+$GLOBALS['umeta'][7030][ WPCPM_Students_Sync::META_INSTITUTION ] = 'recINSTC000000003';
+ck( 'Institution is always in view, after the two others, and holds the schools with a quiet student by name; not a test school\'s, not one with none', array(
+	$qv_opts( $qv_page( array_merge( $qv_test, $qv_rows ) ) ),
+	1 === preg_match( '#id="wpcpm-work-admin".*id="wpcpm-work-country".*id="wpcpm-work-school".*</form>.*wpcpm-ui-list-head#s', $qv_main( $qv_all ) ),
+	$qv_opts( $qv_page( array() ) ),
+), array( array( '' => 'All', 'recINSTB000000002' => 'Example Academy', 'recINSTA000000001' => 'Example Polytechnic' ), true, array( '' => 'All' ) ) );
+$qv_school = $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recINSTA000000001' ) );
+$GLOBALS['flags_mode'] = 'preview';
+$qv_number = WPCPM_Student_Flags::by_school( array( 'at' => 1, 'rows' => $qv_rows ) );
+unset( $GLOBALS['flags_mode'] );
+ck( 'one institution: its students alone, and as many as the one count of them says', array( $qv_names( $qv_school ), $qv_say( $qv_school, 'wpcpm-ui-list-head__count' ), $qv_number ), array( array( 'Quiet 24', 'Quiet 25' ), '2 of 25 students', array( 'recINSTB000000002' => 23, 'recINSTA000000001' => 2 ) ) );
+$qv_chosen = static function ( $html ) use ( $qv_x, $qv_main ) {
+	$out = array();
+	foreach ( $qv_x( $qv_main( $html ) )->query( '//div[contains(@class,"wpcpm-ui-chosen")]//a' ) as $a ) {
+		$out[ trim( $a->textContent ) ] = $a->getAttribute( 'href' );
+	}
+	return $out;
+};
+$qv_url = 'https://example.test/administrator-dashboard/?wpcpm_view=students-quiet';
+ck( 'it is named among what is chosen, each with the way to take it off alone, and Clear all takes off every one', $qv_chosen( $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recINSTA000000001', 'wpcpm_work_admin' => '3' ) ) ), array(
+	'Administrator: You'               => $qv_url . '&wpcpm_quiet_school=recINSTA000000001',
+	'Institution: Example Polytechnic' => $qv_url . '&wpcpm_work_admin=3',
+	'Clear all'                        => $qv_url,
+) );
+ck( 'with the two others it holds what all of them hold', array( $qv_names( $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recINSTA000000001', 'wpcpm_work_admin' => '3', 'wpcpm_work_country' => 'Italy' ) ) ), $qv_names( $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recINSTA000000001', 'wpcpm_work_admin' => '12' ) ) ) ), array( array( 'Quiet 24', 'Quiet 25' ), array() ) );
+$qv_gone = $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recINSTD000000004' ) );
+ck( 'an institution whose last quiet student is off the list stays chosen, so the page says why it is empty; one the site does not know is no choice', array( $qv_names( $qv_gone ), $qv_say( $qv_gone, 'wpcpm-ui-list__empty' ), array_key_exists( 'recINSTD000000004', $qv_opts( $qv_gone ) ), count( $qv_names( $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recNOBODY00000009' ) ) ) ) ), array( array(), 'No student in what you chose has been quiet that long.', true, 20 ) );
+$qv_deep = $qv_page( $qv_rows, array( 'wpcpm_quiet_school' => 'recINSTB000000002', 'wpcpm_quiet_page' => '2' ) );
+ck( 'its pages keep it, and so does the file', array( $qv_names( $qv_deep ), 1 === preg_match( '#href="[^"]*wpcpm_quiet_school=recINSTB000000002[^"]*"#', (string) strstr( $qv_main( $qv_deep ), 'wpcpm-ui-paging' ) ), 1 === preg_match( '#name="action" value="wpcpm_quiet_csv".*?name="wpcpm_quiet_school" value="recINSTB000000002"#s', $qv_deep ) ), array( array( 'Quiet 21', 'Quiet 22', 'Quiet 23' ), true, true ) );
+ck( 'the Overview has its two fields and no third, whatever its address says', array( has( work_page( array( 'wpcpm_quiet_school' => 'recINSTA000000001' ) ), 'id="wpcpm-work-admin"' ), has( work_page( array( 'wpcpm_quiet_school' => 'recINSTA000000001' ) ), 'wpcpm-work-school' ), has( work_page( array( 'wpcpm_quiet_school' => 'recINSTA000000001' ) ), 'Clear all' ) ), array( true, false, false ) );
+
 // The file.
 ck( 'the file\'s form carries the choice and its own nonce', array( 1 === preg_match( '#name="action" value="wpcpm_quiet_csv"#', $qv_mine ), 1 === preg_match( '#name="action" value="wpcpm_quiet_csv".*?name="wpcpm_work_admin" value="3"#s', $qv_mine ) ), array( true, true ) );
 ck( 'on a list of more pages than one the file\'s button says that the file holds everyone', array( has( $qv_all, 'Download all 25 as CSV' ), has( $qv_two, 'Download all 25 as CSV' ), has( $qv_mine, 'Download as CSV' ) ), array( true, true, true ) );
@@ -3466,6 +3506,29 @@ ck( 'the file: its headings, then a row a student, days as numbers and dates as 
 	array( 'Student', 'Institution', 'Administrator', 'Mentor', 'Days quiet', 'Last seen', 'What was seen', 'Reminded' ),
 	'Quiet 1', '59', wp_date( 'Y-m-d', 1800000000 - DAY_IN_SECONDS ), 'Signed in', '', 'Track started', wp_date( 'Y-m-d', 1800000000 ),
 ) );
+
+// The handler's own read: what the page narrows the file narrows, the institution too. The writer stands in and stops it.
+if ( ! class_exists( 'WPCPM_Institution_Export' ) ) {
+	class WPCPM_Institution_Export {
+		public static function csv( array $rows ) { throw new RuntimeException( json_encode( array_column( $rows, 0 ) ) ); }
+	}
+}
+if ( ! function_exists( 'check_admin_referer' ) ) { function check_admin_referer( $action ) { return 1; } }
+$qv_sent_file = static function ( array $get ) use ( $qv_rows ) {
+	$GLOBALS['flags_mode'] = 'preview';
+	$GLOBALS['opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] = array( 'at' => 1800000000, 'rows' => $qv_rows );
+	$_GET = $get;
+	try {
+		WPCPM_Quiet_Students::handle_csv();
+		$said = 'nothing was written';
+	} catch ( RuntimeException $stop ) {
+		$said = json_decode( $stop->getMessage(), true );
+	}
+	$_GET = array();
+	unset( $GLOBALS['flags_mode'], $GLOBALS['opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] );
+	return $said;
+};
+ck( 'the file holds the students of the institution chosen, and without a choice everyone', array( $qv_sent_file( array( 'wpcpm_quiet_school' => 'recINSTA000000001' ) ), count( $qv_sent_file( array() ) ) ), array( array( 'Student', 'Quiet 24', 'Quiet 25' ), 26 ) );
 
 // The press: one form for the page's presses, each to the address that carries its student's nonce, and back.
 $qv_posts = static function ( $html ) use ( $qv_x, $qv_main ) {
@@ -3500,6 +3563,13 @@ ck( 'and the press comes back to that page of that choice; a wrong choice, or an
 	'https://example.test/administrator-dashboard/?wpcpm_view=students-quiet',
 	'https://example.test/administrator-dashboard/?wpcpm_view=students-quiet&wpcpm_work_admin=12#wpcpm-quiet-students',
 ) );
+ck( 'the institution goes with the press', array_filter( $qv_posts( $qv_deep )[1], static function ( $name ) { return false !== strpos( $name, 'wpcpm_quiet_' ); }, ARRAY_FILTER_USE_KEY ), array( 'wpcpm_return_list[wpcpm_quiet_page]' => '2', 'wpcpm_return_list[wpcpm_quiet_rows]' => '20', 'wpcpm_return_list[wpcpm_quiet_school]' => 'recINSTB000000002' ) );
+$GLOBALS['flags_mode'] = 'preview';
+$_POST                 = array( 'wpcpm_return' => 'dashboard', 'wpcpm_return_view' => 'students-quiet', 'wpcpm_return_list' => array( 'wpcpm_quiet_page' => '2', 'wpcpm_quiet_rows' => '20', 'wpcpm_quiet_school' => 'recINSTB000000002' ), 'wpcpm_work_admin' => '12' );
+$qv_kept               = WPCPM_Return::url( 'https://example.test/other' );
+$_POST                 = array();
+unset( $GLOBALS['flags_mode'] );
+ck( 'and comes back with it', $qv_kept, 'https://example.test/administrator-dashboard/?wpcpm_view=students-quiet&wpcpm_quiet_page=2&wpcpm_quiet_rows=20&wpcpm_quiet_school=recINSTB000000002&wpcpm_work_admin=12' );
 $GLOBALS['flash']['student-talked'] = array( 'student' => 902, 'name' => 'Ben Student', 'at' => time() );
 $qv_said                            = $qv_page( $qv_five );
 $GLOBALS['flash']['student-talked'] = array( 'student' => 902, 'name' => 'Ben Student', 'at' => time() - 3600 );

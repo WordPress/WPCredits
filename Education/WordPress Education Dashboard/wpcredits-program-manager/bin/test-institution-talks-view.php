@@ -24,7 +24,8 @@
  *   stage by its slug, alone and together, over the lists, the follow-ups due, the head's count and what Find finds; the
  *   menu's count never; the three fields that narrow, always in view; Clear all; every stage left is open.
  * - **The file (1.123.133):** the schools shown, in the view's order, behind its nonce, the capability and site mode;
- *   seven columns and no contact, next step or note; read once, nothing written.
+ *   no contact, next step or note; read once, nothing written. Its Quiet students, empty here, where the site keeps no
+ *   such list, are bin/test-quiet-by-school.php's.
  * - **Layout:** the cases the harness draws, on the `administrator/talks` surface.
  *
  * Built on the Partnership card suite's world (bin/test-institution-talks-card.php): the real talks, leads, notes, record,
@@ -848,7 +849,7 @@ $t_none = view( 7, array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_tracks' => 'n
 ck( 'the view narrows by wpcpm_talks_tracks: the lists by stage hold the schools left, each open, and the line over them counts them', array( groups_of( $t_none ), has( $t_none, '<p class="wpcpm-ui-list-head__count">5 schools</p>' ) ), array( array( 'open Agreement Sent: 1 school', 'open Confirmed: 1 school', 'open No stage: 1 school', 'open Rejected: 1 school', 'open Student: 1 school' ), true ) );
 ck( 'a value that is none of the field\'s narrows nothing', groups_of( view( 7, array( 'wpcpm_talks_tracks' => 'nowhere' ) ) ) === groups_of( view( 7 ) ), true );
 $tracks_csv = csv_cells( csv_run( array( 'tracks' => true, 'get' => array( 'wpcpm_talks_who' => 'all' ) ) )['body'] );
-ck( 'the file says each school\'s tracks and who set them, and nothing of a lead', array_map( static function ( $row ) { return array( $row[0], $row[9] ?? null, $row[10] ?? null ); }, $tracks_csv ), array(
+ck( 'the file says each school\'s tracks and who set them, and nothing of a lead', array_map( static function ( $row ) { return array( $row[0], $row[10] ?? null, $row[11] ?? null ); }, $tracks_csv ), array(
 	array( 'School', 'Tracks offered', 'Who set the tracks' ),
 	array( 'Akademia Prowadzona', '', '' ),
 	array( 'Łódzka Szkoła Przykładowa', 'WordPress Credits Program 150h', 'The school' ),
@@ -1036,7 +1037,7 @@ function csv_cells( $body ) {
 	$text = 0 === strpos( $body, "\xEF\xBB\xBF" ) ? substr( $body, 3 ) : $body;
 	return array_map( static function ( $one ) { return str_getcsv( $one, ',', '"', '' ); }, '' === $text ? array() : explode( "\r\n", rtrim( $text, "\r\n" ) ) );
 }
-$csv_heads = array( 'School', 'Part of', 'Stage', 'Country', 'Administrator', 'Follow up on', 'Estimated students', 'Students now', 'Privacy consent', 'Tracks offered', 'Who set the tracks' );
+$csv_heads = array( 'School', 'Part of', 'Stage', 'Country', 'Administrator', 'Follow up on', 'Estimated students', 'Students now', 'Quiet students', 'Privacy consent', 'Tracks offered', 'Who set the tracks' );
 
 world();
 $GLOBALS['hooks'] = array();
@@ -1067,17 +1068,17 @@ foreach ( array(
 }
 ck( 'the file: the headings, then the schools in the view\'s own order, stage by stage, each stage by its follow-up, Student last; no closed lead; what is not recorded is an empty cell', csv_cells( $runs['all']['body'] ), array(
 	$csv_heads,
-	array( 'Akademia Prowadzona', '', 'Lead', 'Polska', 'Ana Admin', day_in( -20 ), '', '', '', '', '' ),
-	array( 'Łódzka Szkoła Przykładowa', '', 'First Contact Made', 'Polska', 'Ana Admin', day_in( -10 ), '40', '0', 'Not recorded', '', '' ),
-	array( 'Wyższa Szkoła Górnołąćka', '架空山学園大学', 'Info Sent', 'Polska', '', day_in( -3 ), '', '0', 'Not recorded', '', '' ),
-	array( 'Universitatea Câmpiei Rîușițeni', '', 'Info Sent', 'România', 'Piotr Admin', day_in( 12 ), '', '0', 'Not recorded', '', '' ),
-	array( 'جامعة الواحة الخضراء المتخيلة', '', 'Agreement Sent', '日本', 'Piotr Admin', day_in( -5 ), '', '0', 'Not recorded', '', '' ),
-	array( '架空山学園大学', '', 'Confirmed', '日本', 'Ana Admin', day_in( -40 ), '', '0', 'Not recorded', '', '' ),
-	array( $GLOBALS['long_school'], '', 'Confirmed', 'România', '', '', '', '0', 'Not recorded', '', '' ),
-	array( 'Instytut Bez Etapu', '', '', '', '', day_in( -1 ), '', '0', 'Not recorded', '', '' ),
-	array( 'Szkoła Odłożona', '', 'Revisit Later', 'Polska', 'Ana Admin', day_in( 30 ), '', '0', 'Not recorded', '', '' ),
-	array( 'Hochschule Abgelehnt', '', 'Rejected', 'Polska', 'Ana Admin', day_in( -2 ), '', '0', 'Not recorded', '', '' ),
-	array( 'Szkoła Studencka', '', 'Student', 'Polska', 'Ana Admin', day_in( -7 ), '', '0', 'Not recorded', '', '' ),
+	array( 'Akademia Prowadzona', '', 'Lead', 'Polska', 'Ana Admin', day_in( -20 ), '', '', '', '', '', '' ),
+	array( 'Łódzka Szkoła Przykładowa', '', 'First Contact Made', 'Polska', 'Ana Admin', day_in( -10 ), '40', '0', '', 'Not recorded', '', '' ),
+	array( 'Wyższa Szkoła Górnołąćka', '架空山学園大学', 'Info Sent', 'Polska', '', day_in( -3 ), '', '0', '', 'Not recorded', '', '' ),
+	array( 'Universitatea Câmpiei Rîușițeni', '', 'Info Sent', 'România', 'Piotr Admin', day_in( 12 ), '', '0', '', 'Not recorded', '', '' ),
+	array( 'جامعة الواحة الخضراء المتخيلة', '', 'Agreement Sent', '日本', 'Piotr Admin', day_in( -5 ), '', '0', '', 'Not recorded', '', '' ),
+	array( '架空山学園大学', '', 'Confirmed', '日本', 'Ana Admin', day_in( -40 ), '', '0', '', 'Not recorded', '', '' ),
+	array( $GLOBALS['long_school'], '', 'Confirmed', 'România', '', '', '', '0', '', 'Not recorded', '', '' ),
+	array( 'Instytut Bez Etapu', '', '', '', '', day_in( -1 ), '', '0', '', 'Not recorded', '', '' ),
+	array( 'Szkoła Odłożona', '', 'Revisit Later', 'Polska', 'Ana Admin', day_in( 30 ), '', '0', '', 'Not recorded', '', '' ),
+	array( 'Hochschule Abgelehnt', '', 'Rejected', 'Polska', 'Ana Admin', day_in( -2 ), '', '0', '', 'Not recorded', '', '' ),
+	array( 'Szkoła Studencka', '', 'Student', 'Polska', 'Ana Admin', day_in( -7 ), '', '0', '', 'Not recorded', '', '' ),
 ) );
 ck( 'it starts with the BOM, is never cached, reads the talks once and writes nothing', array( 0 === strpos( $runs['all']['body'], "\xEF\xBB\xBF" ), $runs['all']['sent'], $runs['all']['died'], $runs['all']['reads'], $runs['all']['writes'] ), array( true, array( 'nocache_headers' ), '', 1, false ) );
 ck( 'no address, no contact, no next step and no key in it', array( has( $runs['all']['body'], '@' ), has( $runs['all']['body'], 'Kontakt' ), has( $runs['all']['body'], 'brochure' ), has( $runs['all']['body'], 'recEXA' ), has( $runs['all']['body'], 'lead-' ) ), array( false, false, false, false, false ) );

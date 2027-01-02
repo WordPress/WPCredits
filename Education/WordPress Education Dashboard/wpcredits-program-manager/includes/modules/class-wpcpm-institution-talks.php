@@ -2358,7 +2358,7 @@ class WPCPM_Institution_Talks {
 			)
 		);
 
-		echo self::header_html( $facts, $named ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		echo self::header_html( $facts, $named ) . self::quiet_html( (string) $facts['key'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		$fields = null !== $flash && 'fields' === $flash['section'] ? $flash : null;
 		$notes  = null !== $flash && 'note' === $flash['section'] ? $flash : null;
@@ -2440,6 +2440,40 @@ class WPCPM_Institution_Talks {
 				'facts'     => $facts_line,
 			)
 		);
+	}
+
+	/**
+	 * How many of the school's students have gone quiet, and the way to them: the number of its row on Partnerships and of
+	 * the page Students gone quiet narrowed to it, since the count is that list's own. A lead has no students, so none.
+	 *
+	 * @param string $key The school's record ID.
+	 * @return string Escaped markup; '' while none is quiet, or while the page is not shown.
+	 */
+	private static function quiet_html( string $key ): string {
+		if ( ! class_exists( 'WPCPM_Quiet_Students_View' ) || ! WPCPM_Quiet_Students_View::shown() ) {
+			return '';
+		}
+
+		$quiet = (int) ( WPCPM_Student_Flags::by_school()[ $key ] ?? 0 );
+		$page  = WPCPM_Quiet_Students_View::school_url( $key );
+
+		if ( $quiet < 1 || '' === $page ) {
+			return '';
+		}
+
+		// The list is made once a night: a student who left the school since is on it until the next one.
+		$all  = max( $quiet, WPCPM_Roster_Index::current_count( $key ) );
+		$days = number_format_i18n( WPCPM_Student_Flags::threshold() );
+
+		if ( 1 === $all ) {
+			/* translators: 1: a number of students, 2: a number of days. */
+			$words = sprintf( _n( '%1$s student has been quiet for %2$s days or more.', '%1$s students have been quiet for %2$s days or more.', 1, 'wpcredits-program-manager' ), number_format_i18n( 1 ), $days );
+		} else {
+			/* translators: 1: how many of a school's students are quiet, 2: how many students the school has now, 3: a number of days. */
+			$words = sprintf( _n( '%1$s of %2$s students has been quiet for %3$s days or more.', '%1$s of %2$s students have been quiet for %3$s days or more.', $quiet, 'wpcredits-program-manager' ), number_format_i18n( $quiet ), number_format_i18n( $all ), $days );
+		}
+
+		return WPCPM_UI::intro( '', '', 'wpcpm-talks-quiet', esc_html( $words ) . ' <a href="' . esc_url( $page ) . '">' . esc_html__( 'Open Students gone quiet', 'wpcredits-program-manager' ) . '</a>' );
 	}
 
 	/**

@@ -7,6 +7,8 @@
  * person, or assigned to nobody in a country they look after. So a person chosen here holds the schools that
  * Partnerships and the Students list hold for them.
  *
+ * Students gone quiet adds a third choice of its own, one institution (`with_school()`).
+ *
  * It narrows what is drawn. The number beside the view in the menu, and the cards about sponsors, hold everything.
  *
  * @package WPCreditsProgramManager
@@ -26,6 +28,12 @@ final class WPCPM_Work_Filter {
 
 	/** The address argument of the country: its name, as Partnerships takes it, or `none`. */
 	const ARG_COUNTRY = 'wpcpm_work_country';
+
+	/**
+	 * The address argument of the institution: its record ID. Only Students gone quiet has this choice, so it is named as
+	 * one of that list's own arguments, and the press of a row brings it back with them (`WPCPM_Return`).
+	 */
+	const ARG_SCHOOL = 'wpcpm_quiet_school';
 
 	/** The Overview's queues that are about a school or its students, by their keys: the ones a choice can hold. */
 	const QUEUES = array( 'applications', 'agreements', 'reports', 'requests', 'registrations', 'enrollments', 'graduation', 'student-interests' );
@@ -72,25 +80,49 @@ final class WPCPM_Work_Filter {
 	}
 
 	/**
+	 * The choice with an institution beside the other two, for the page that offers it. A value that is no school of
+	 * Partnerships is no choice.
+	 *
+	 * @param array      $asked   `asked()`.
+	 * @param array|null $request The address's arguments; null reads the request's own.
+	 * @return array{admin: string, country: string, school: string} Each '' for no choice.
+	 */
+	public static function with_school( array $asked, ?array $request = null ): array {
+		if ( null === $request ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- What to show, read to draw the page; the value is checked below and nothing is changed by it.
+			$request = $_GET;
+		}
+
+		$school          = self::word( $request, self::ARG_SCHOOL );
+		$asked['school'] = '' !== $school && isset( WPCPM_Institution_Talks_View::facts()[ $school ] ) ? $school : '';
+
+		return $asked;
+	}
+
+	/**
 	 * Whether anything is chosen.
 	 *
-	 * @param array $asked `asked()`.
+	 * @param array $asked `asked()`, or `with_school()`.
 	 * @return bool
 	 */
 	public static function chosen( array $asked ): bool {
-		return '' !== $asked['admin'] . $asked['country'];
+		return '' !== $asked['admin'] . $asked['country'] . ( $asked['school'] ?? '' );
 	}
 
 	/**
 	 * Whether the choice holds a school. One the site has no record of is assigned to nobody and in no country.
 	 *
-	 * @param array  $asked       `asked()`.
+	 * @param array  $asked       `asked()`, or `with_school()`.
 	 * @param string $institution The school's record ID; '' for a row with none.
 	 * @return bool
 	 */
 	public static function holds( array $asked, string $institution ): bool {
 		if ( ! self::chosen( $asked ) ) {
 			return true;
+		}
+
+		if ( '' !== ( $asked['school'] ?? '' ) && $asked['school'] !== $institution ) {
+			return false;
 		}
 
 		$facts = WPCPM_Institution_Talks_View::facts()[ $institution ] ?? array();
@@ -143,7 +175,7 @@ final class WPCPM_Work_Filter {
 	/**
 	 * The address arguments that ask for the same again: only the choices made.
 	 *
-	 * @param array $asked `asked()`.
+	 * @param array $asked `asked()`, or `with_school()`.
 	 * @return array<string, string>
 	 */
 	public static function args( array $asked ): array {
@@ -151,6 +183,7 @@ final class WPCPM_Work_Filter {
 			array(
 				self::ARG_ADMIN   => (string) $asked['admin'],
 				self::ARG_COUNTRY => (string) $asked['country'],
+				self::ARG_SCHOOL  => (string) ( $asked['school'] ?? '' ),
 			),
 			static function ( string $value ): bool {
 				return '' !== $value;
@@ -159,15 +192,17 @@ final class WPCPM_Work_Filter {
 	}
 
 	/**
-	 * The two fields and Show, side by side, then what is chosen, each with the way to take it off.
+	 * The two fields, a third where the page gives institutions to choose from, and Show, side by side, then what is
+	 * chosen, each with the way to take it off.
 	 *
-	 * @param array  $asked   `asked()`.
-	 * @param string $address The page's address with nothing chosen; not escaped.
-	 * @param array  $keep    What else the address holds, as the view's own argument, name => value.
-	 * @param string $anchor  The element to land on after Show, as `#wpcpm-quiet-students`, or ''.
+	 * @param array         $asked   `asked()`, or `with_school()` with the third field.
+	 * @param string        $address The page's address with nothing chosen; not escaped.
+	 * @param array         $keep    What else the address holds, as the view's own argument, name => value.
+	 * @param string        $anchor  The element to land on after Show, as `#wpcpm-quiet-students`, or ''.
+	 * @param string[]|null $schools The institutions to choose from, by record ID, in their order; null for no third field.
 	 * @return string Escaped markup.
 	 */
-	public static function fields( array $asked, string $address, array $keep = array(), string $anchor = '' ): string {
+	public static function fields( array $asked, string $address, array $keep = array(), string $anchor = '', ?array $schools = null ): string {
 		$you    = (int) get_current_user_id();
 		$all    = __( 'All', 'wpcredits-program-manager' );
 		$admins = array(
@@ -211,6 +246,18 @@ final class WPCPM_Work_Filter {
 				'value'   => $asked['country'],
 			),
 		);
+
+		if ( null !== $schools ) {
+			$fields[] = array(
+				'key'     => 'school',
+				'id'      => 'wpcpm-work-school',
+				'name'    => self::ARG_SCHOOL,
+				'label'   => __( 'Institution', 'wpcredits-program-manager' ),
+				'type'    => 'combo',
+				'options' => array( '' => $all ) + $schools,
+				'value'   => (string) ( $asked['school'] ?? '' ),
+			);
+		}
 
 		$without = static function ( string $key ) use ( $asked, $address, $anchor ): string {
 			return WPCPM_List_State::address( $address, self::args( array_merge( $asked, array( $key => '' ) ) ) ) . $anchor;
@@ -366,7 +413,7 @@ final class WPCPM_Work_Filter {
 			array_filter(
 				$rows,
 				static function ( $row ) use ( $asked ): bool {
-					return self::holds( $asked, trim( (string) get_user_meta( (int) ( $row['user_id'] ?? 0 ), WPCPM_Students_Sync::META_INSTITUTION, true ) ) );
+					return self::holds( $asked, WPCPM_Student_Flags::school_of( (int) ( $row['user_id'] ?? 0 ) ) );
 				}
 			)
 		);

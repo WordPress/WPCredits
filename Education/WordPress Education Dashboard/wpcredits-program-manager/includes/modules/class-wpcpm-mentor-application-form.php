@@ -112,6 +112,9 @@ final class WPCPM_Mentor_Application_Form {
 	/** Another application still in play holds this address or this WordPress.org username. */
 	const SIGNAL_DUPLICATE = 'duplicate';
 
+	/** Where a graduate's own Student Report Card says it (`graduate_card()`). */
+	const ANCHOR_GRADUATE = 'wpcpm-become-mentor';
+
 	/** A mentor the site knows holds this address or this WordPress.org username. */
 	const SIGNAL_MENTOR = 'mentor';
 
@@ -283,6 +286,104 @@ final class WPCPM_Mentor_Application_Form {
 		}
 
 		return (string) get_permalink( $page_id );
+	}
+
+	/**
+	 * What a graduate's own Student Report Card says of mentoring: the way to the form, or, while an application of theirs
+	 * is under way, that the program team has it. Nothing for any other reader of the card, before graduation, for a
+	 * mentor, or while the form cannot be filled in.
+	 *
+	 * Only the account itself and its own address are asked about, never the username: a student types that on their own
+	 * report, so a card that followed it would tell anybody whether a person they name applied, or is or was a mentor.
+	 *
+	 * @param WP_User $student Whose card it is.
+	 * @param WP_User $viewer  Who reads it.
+	 * @return string Escaped markup, or ''.
+	 */
+	public static function graduate_card( WP_User $student, WP_User $viewer ): string {
+		$graduate = (int) $viewer->ID === (int) $student->ID ? WPCPM_Graduates::account( (int) $student->ID ) : array();
+
+		if ( empty( $graduate['graduate'] ) ) {
+			return '';
+		}
+
+		$post = self::own_application( (string) $student->user_email );
+		$page = '' === self::closed_reason() ? self::page_url() : '';
+
+		if ( self::is_mentor_account( $student ) || ( null === $post && '' === $page ) ) {
+			return '';
+		}
+
+		if ( null !== $post ) {
+			$says = WPCPM_UI::intro( self::under_way( $post ) );
+		} else {
+			$says = WPCPM_UI::intro( __( 'You finished the program, so you know what new students go through. Mentors help them along, for at least two hours a week.', 'wpcredits-program-manager' ) )
+				. WPCPM_UI::actions(
+					array(
+						WPCPM_UI::button(
+							array(
+								'kind'  => 'secondary',
+								'href'  => $page,
+								'label' => __( 'Apply to become a mentor', 'wpcredits-program-manager' ),
+								'side'  => 'front',
+							)
+						),
+					)
+				);
+		}
+
+		return '<section class="wpcpm-ui-block" id="' . esc_attr( self::ANCHOR_GRADUATE ) . '">' . WPCPM_UI::heading( __( 'Become a mentor', 'wpcredits-program-manager' ), 'h2' ) . $says . '</section>';
+	}
+
+	/**
+	 * The newest application under way that holds an address: in front of the program team, or approved and waiting for the
+	 * mentors' course.
+	 *
+	 * @param string $email An account's address.
+	 * @return WP_Post|null
+	 */
+	private static function own_application( string $email ): ?WP_Post {
+		$hash = WPCPM_Mentor_Application::email_hash( $email );
+		$own  = null;
+
+		foreach ( '' === $hash ? array() : WPCPM_Mentor_Application::applications( array_merge( WPCPM_Mentor_Application::open_states(), array( WPCPM_Mentor_Application::STATE_SELECTED ) ) ) as $post ) {
+			if ( (string) get_post_meta( (int) $post->ID, WPCPM_Mentor_Application::META_EMAIL, true ) === $hash && ( null === $own || (int) $post->ID > (int) $own->ID ) ) {
+				$own = $post;
+			}
+		}
+
+		return $own;
+	}
+
+	/**
+	 * Where an application under way is, and what its applicant does next, if anything.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return string
+	 */
+	private static function under_way( WP_Post $post ): string {
+		$state = WPCPM_Mentor_Application::state_of( $post );
+
+		// Once the course shows, the rest is the program team's: the account and its invitation.
+		$with_team = __( 'Your mentor application is with the program team. They write to you at the email address you gave in it.', 'wpcredits-program-manager' );
+
+		if ( WPCPM_Mentor_Application::STATE_SELECTED === $state && WPCPM_Mentor_Application::course_shows( $post ) ) {
+			return $with_team;
+		}
+
+		if ( WPCPM_Mentor_Application::STATE_SELECTED === $state ) {
+			return __( 'Your mentor application is approved. Next, complete the mentors\' course. The link is in the email about the approval.', 'wpcredits-program-manager' );
+		}
+
+		if ( WPCPM_Mentor_Application::STATE_INFO === $state ) {
+			return __( 'The program team asked for more information about your mentor application. If you have not answered yet, reply to their email.', 'wpcredits-program-manager' );
+		}
+
+		if ( ! WPCPM_Mentor_Application::is_confirmed( (int) $post->ID ) ) {
+			return __( 'The program team has a mentor application with your email address. If you sent it, open the link in the email about it to confirm the address.', 'wpcredits-program-manager' );
+		}
+
+		return $with_team;
 	}
 
 	/**

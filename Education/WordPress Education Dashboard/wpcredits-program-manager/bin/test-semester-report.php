@@ -220,6 +220,7 @@ function clean_post_cache( $post ) {
 	unset( $GLOBALS['meanwhile'] );
 	if ( $do ) { $do( (int) $post ); }
 }
+function wp_cache_delete( $key, $group = '' ) { return true; }
 function delete_option( $k ) {
 	if ( ! array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; }
 	unset( $GLOBALS['opts'][ $k ] );
@@ -308,6 +309,8 @@ function get_users( $args = array() ) { return array(); }
 // As core writes a post: `wp_insert_post()` unslashes the fields it is handed (and
 // `wp_update_post()` hands it what it was handed), so a field written as given loses a backslash.
 function wp_insert_post( $args, $error = false ) {
+	// The server ends the request while the night's job writes a draft.
+	if ( ! empty( $GLOBALS['drafting_stops'] ) ) { throw new Run_Cut_Short( 'drafting' ); }
 	$id   = ++$GLOBALS['next_id'];
 	$post = new WP_Post();
 
@@ -961,6 +964,9 @@ class WPCPM_Ceiling {
 	}
 }
 
+/** A run that the server ended: nothing of the job is asked after it. */
+class Run_Cut_Short extends Error {}
+
 /**
  * The module, reduced to the one thing the job asks of it: telling the managers. What is
  * recorded is the context and which setting named the recipients, which is the whole of the
@@ -968,8 +974,18 @@ class WPCPM_Ceiling {
  */
 class WPCPM_Institutions {
 	public static function notify_managers( $context, $build, $setting_key = 'agreement_notify' ) {
+		// What another run does while the email is sent.
+		if ( ! empty( $GLOBALS['mail_meets'] ) ) {
+			$meets                 = $GLOBALS['mail_meets'];
+			$GLOBALS['mail_meets'] = null;
+			$meets();
+		}
 		if ( ! empty( $GLOBALS['mail_refused'] ) ) {
 			return 0;
+		}
+		// The server ends the request in the middle of the email: no answer, and nothing after it runs.
+		if ( ! empty( $GLOBALS['mail_stops'] ) ) {
+			throw new Run_Cut_Short( 'email' );
 		}
 		$message = is_callable( $build ) ? call_user_func( $build, new WP_User( 99, 'Manager', 'administrator@example.test' ) ) : array();
 		$GLOBALS['mail'][] = array( 'to' => 'managers:' . $setting_key, 'context' => (string) $context, 'subject' => isset( $message['subject'] ) ? $message['subject'] : '', 'body' => isset( $message['body'] ) ? $message['body'] : '' );
@@ -3265,6 +3281,64 @@ WPCPM_Semester_Report_Screen::autodraft_tick();
 // The recordings further down hold the numbers and the times of their own reports; all of these are deleted before them.
 list( $GLOBALS['next_id'], $GLOBALS['modified'] ) = $kept;
 ck( 'a draft left from a run before is told of first, by itself, and tonight\'s after it', array_map( static function ( $m ) { return $m['subject']; }, $GLOBALS['mail'] ), array_map( static function ( $pair ) { return '[WordPress Credits] Semester report drafted: Job University ' . (int) substr( $pair['institution'], -3 ); }, array( $first_pair, $second_pair ) ) );
+
+// An email that stops every run (1.123.184): the drafting goes on, and everybody is told once an email goes again.
+$third_pair = array_values( array_filter( WPCPM_Semester_Report::queue(), static function ( $one ) use ( $first_pair, $second_pair ) { return ! in_array( $one['institution'], array( $first_pair['institution'], $second_pair['institution'] ), true ); } ) )[0];
+$no_draft   = static function ( $pair ) { wp_delete_post( WPCPM_Semester_Report::find( $pair['institution'], $pair['cohort'] )->ID, true ); };
+$a_night    = static function () {
+	// A day is longer than the hold of a run that was ended lasts.
+	foreach ( array_keys( $GLOBALS['opts'] ) as $name ) { if ( 0 === strpos( $name, 'wpcpm_report_gen_' ) ) { unset( $GLOBALS['opts'][ $name ] ); } }
+	try { return WPCPM_Semester_Report_Screen::autodraft_tick(); } catch ( Run_Cut_Short $cut ) { return 'cut short in the ' . $cut->getMessage(); }
+};
+$drafts_now = static function () use ( $second_pair, $third_pair ) { return array( null !== WPCPM_Semester_Report::find( $second_pair['institution'], $second_pair['cohort'] ), null !== WPCPM_Semester_Report::find( $third_pair['institution'], $third_pair['cohort'] ) ); };
+$clean      = static function () use ( $kept ) {
+	$GLOBALS['mail'] = array();
+	list( $GLOBALS['next_id'], $GLOBALS['modified'] ) = $kept;
+};
+$clean();
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( $of( $first_pair ) ), false );
+$no_draft( $second_pair );
+$GLOBALS['mail_stops'] = true;
+$nights                = array( array( $a_night(), $drafts_now() ), array( $a_night(), $drafts_now() ) );
+$no_draft( $third_pair );
+$nights[] = array( $a_night(), $drafts_now() );
+ck( 'an email that stops every run costs one night of drafting, and the nights after it draft as they should', $nights, array( array( 'cut short in the email', array( false, true ) ), array( 'cut short in the email', array( true, true ) ), array( 'cut short in the email', array( true, true ) ) ) );
+$GLOBALS['mail_stops'] = false;
+ck( 'once an email goes again, one tells of all of them, and the list is empty', array( $a_night(), count( $GLOBALS['mail'] ), $GLOBALS['mail'][0]['subject'] ?? '', get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'gone' ) ), array( 0, 1, '[WordPress Credits] Semester reports drafted: 3', 'gone' ) );
+
+// The email stops one run, and from then on the server ends each one while it drafts: the list is still told of.
+$clean();
+update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( $of( $first_pair ) ), false );
+$no_draft( $second_pair );
+$GLOBALS['mail_stops'] = true;
+$a_night();
+$GLOBALS['mail_stops']     = false;
+$GLOBALS['drafting_stops'] = true;
+$nights                    = array( array( $a_night(), count( $GLOBALS['mail'] ) ), array( $a_night(), count( $GLOBALS['mail'] ) ) );
+$GLOBALS['drafting_stops'] = false;
+ck( 'a run that drafts first leaves the next one to tell first, so a server that ends them all while they draft keeps nobody waiting', $nights, array( array( 'cut short in the drafting', 0 ), array( 'cut short in the drafting', 1 ) ) );
+$clean();
+$a_night();
+$clean();
+
+// Two runs meet: a draft that the other one adds to the list while this one sends its email is told of too.
+foreach ( array( 'sent' => false, 'refused' => true ) as $word => $refused ) {
+	$clean();
+	update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array( $of( $first_pair ) ), false );
+	$GLOBALS['mail_refused'] = $refused;
+	$GLOBALS['mail_meets']   = static function () use ( $of, $second_pair ) {
+		$list   = (array) get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, array() );
+		$list[] = $of( $second_pair );
+		update_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, $list, false );
+	};
+	$a_night();
+	$GLOBALS['mail_refused'] = false;
+	$a_night();
+	$met[ $word ] = array( array_map( static function ( $m ) { return $m['subject']; }, $GLOBALS['mail'] ), get_option( WPCPM_Semester_Report::OPT_DRAFTS_UNTOLD, 'gone' ) );
+}
+$one_of = static function ( $pair ) { return '[WordPress Credits] Semester report drafted: Job University ' . (int) substr( $pair['institution'], -3 ); };
+ck( 'a draft that another run adds while the email is sent is told of too', $met, array( 'sent' => array( array( $one_of( $first_pair ), $one_of( $second_pair ) ), 'gone' ), 'refused' => array( array( '[WordPress Credits] Semester reports drafted: 2' ), 'gone' ) ) );
+$clean();
 
 // A name that holds a line break stays on its line.
 $kept_name = $GLOBALS['inst_rows'][ $first_pair['institution'] ]['name'];
