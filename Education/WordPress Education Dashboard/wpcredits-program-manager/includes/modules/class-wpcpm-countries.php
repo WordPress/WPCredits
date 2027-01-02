@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * Record ID to country name, and to the program manager the country routes to.
  *
@@ -57,16 +60,20 @@ class WPCPM_Countries {
 	 * @return array `array( 'v' => int, 'read' => int, 'rows' => array( record ID => row ) )`.
 	 */
 	public static function read() {
-		$stored = get_option( self::OPT_NAME );
+		// Asked for a country at a time: taken apart once and kept while the option is the same.
+		return WPCPM_Read_Once::option(
+			self::OPT_NAME,
+			static function ( $stored ) {
+				if ( ! is_array( $stored ) || (int) ( isset( $stored['v'] ) ? $stored['v'] : 0 ) !== self::VERSION ) {
+					return self::EMPTY_SHAPE;
+				}
 
-		if ( ! is_array( $stored ) || (int) ( isset( $stored['v'] ) ? $stored['v'] : 0 ) !== self::VERSION ) {
-			return self::EMPTY_SHAPE;
-		}
-
-		return array(
-			'v'    => self::VERSION,
-			'read' => isset( $stored['read'] ) ? (int) $stored['read'] : 0,
-			'rows' => ( isset( $stored['rows'] ) && is_array( $stored['rows'] ) ) ? $stored['rows'] : array(),
+				return array(
+					'v'    => self::VERSION,
+					'read' => isset( $stored['read'] ) ? (int) $stored['read'] : 0,
+					'rows' => ( isset( $stored['rows'] ) && is_array( $stored['rows'] ) ) ? $stored['rows'] : array(),
+				);
+			}
 		);
 	}
 

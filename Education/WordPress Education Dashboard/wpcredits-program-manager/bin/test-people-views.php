@@ -62,6 +62,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
@@ -259,6 +261,7 @@ function wpcpm_test_as_meta( $value ) {
 }
 
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
 
 	// As core gives them back: every scalar a string, whatever was written (item 18).
@@ -1015,7 +1018,7 @@ foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 	$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 }
 sort( $methods );
-ck( 'the public methods are 4.8\'s fourteen, 4.9\'s six, the clearing of an account that holds no record, the batch of many changes, the whole rebuild with its pass, the count of the accounts a whole rebuild would clear, and the five listeners and the shutdown try that WordPress calls', $methods, array( 'account_keys_for', 'batch', 'build_list', 'catch_up', 'clear_account_keys', 'command', 'directory', 'init', 'list_view', 'mentees_for', 'mentor_card_for', 'on_enrollment_changed', 'on_enrollment_made', 'on_enrollment_moved', 'on_mentor_rec_changed', 'rebuild_all', 'rebuild_person', 'rebuild_whole', 'retry_at_shutdown', 'roster_rows_for', 'rosters', 'sponsorship', 'to_clear', 'update_list_row', 'write_account_keys', 'write_directory', 'write_list', 'write_mentees', 'write_rosters', 'write_stamps' ) );
+ck( 'the public methods are 4.8\'s fourteen, 4.9\'s six, the mentors\' half of the list alone, the clearing of an account that holds no record, the batch of many changes, the whole rebuild with its pass, the count of the accounts a whole rebuild would clear, and the five listeners and the shutdown try that WordPress calls', $methods, array( 'account_keys_for', 'batch', 'build_list', 'catch_up', 'clear_account_keys', 'command', 'directory', 'init', 'list_view', 'mentees_for', 'mentor_card_for', 'mentor_rows', 'on_enrollment_changed', 'on_enrollment_made', 'on_enrollment_moved', 'on_mentor_rec_changed', 'rebuild_all', 'rebuild_person', 'rebuild_whole', 'retry_at_shutdown', 'roster_rows_for', 'rosters', 'sponsorship', 'to_clear', 'update_list_row', 'write_account_keys', 'write_directory', 'write_list', 'write_mentees', 'write_rosters', 'write_stamps' ) );
 /**
  * A reflected type as PHP 8 writes it, '' for none. Its own string form is deprecated on PHP 7.4,
  * where it also leaves out the "?" of a type that takes null.
@@ -1063,7 +1066,7 @@ ck( 'the class is final', $class->isFinal(), true );
 ck( 'write_rosters() takes a token that defaults to empty', $class->getMethod( 'write_rosters' )->getParameters()[0]->getDefaultValue(), '' );
 ck( 'roster_rows_for() takes one institution', $class->getMethod( 'roster_rows_for' )->getNumberOfParameters(), 1 );
 
-foreach ( array( 'build_list', 'list_view', 'rosters', 'roster_rows_for', 'mentees_for', 'mentor_card_for', 'account_keys_for', 'directory', 'sponsorship' ) as $name ) {
+foreach ( array( 'build_list', 'list_view', 'mentor_rows', 'rosters', 'roster_rows_for', 'mentees_for', 'mentor_card_for', 'account_keys_for', 'directory', 'sponsorship' ) as $name ) {
 	ck( $name . '() answers an array', $class->hasMethod( $name ) ? type_text( $class->getMethod( $name )->getReturnType() ) : 'no such method', 'array' );
 }
 

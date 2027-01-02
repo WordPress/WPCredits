@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * Provisions Mentor accounts from Airtable and attaches each mentor's assigned
  * students to their user record.
@@ -1591,11 +1594,36 @@ class WPCPM_Mentors_Sync {
 	 * the site has them now (1.123.143). No sync has written the stored ones since the site keeps the record, so a school
 	 * added on the site was in none of them, and one renamed there had its old name.
 	 *
+	 * Asked for once a student, so they are put together once and kept while both lists read the same (1.123.186).
+	 *
 	 * @return array{institutions: array, teams: array}
 	 */
 	public static function lookups() {
-		$stored = get_option( self::OPT_LOOKUPS );
+		$stored = WPCPM_Read_Once::option(
+			self::OPT_LOOKUPS,
+			static function ( $stored ) {
+				return $stored;
+			}
+		);
+		$rows   = class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::rows() : array();
 
+		return WPCPM_Read_Once::made(
+			'mentors-lookups',
+			array( $stored, $rows ),
+			static function () use ( $stored, $rows ) {
+				return self::maps_of( $stored, $rows );
+			}
+		);
+	}
+
+	/**
+	 * `lookups()`, put together.
+	 *
+	 * @param mixed $stored What the option holds.
+	 * @param array $rows   The site's list of institutions, by record ID.
+	 * @return array{institutions: array, teams: array}
+	 */
+	private static function maps_of( $stored, array $rows ) {
 		// Maps written by an older, buggier version held the wrong column's values,
 		// so they are discarded outright rather than shown.
 		if ( is_array( $stored ) && (int) ( isset( $stored['v'] ) ? $stored['v'] : 0 ) !== self::LOOKUPS_VERSION ) {
@@ -1604,7 +1632,7 @@ class WPCPM_Mentors_Sync {
 
 		$schools = ( is_array( $stored ) && ! empty( $stored['institutions'] ) ) ? (array) $stored['institutions'] : array();
 
-		foreach ( class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::rows() : array() as $record_id => $row ) {
+		foreach ( $rows as $record_id => $row ) {
 			$name = is_array( $row ) && isset( $row['name'] ) && is_scalar( $row['name'] ) ? trim( (string) $row['name'] ) : '';
 
 			if ( '' !== $name ) {

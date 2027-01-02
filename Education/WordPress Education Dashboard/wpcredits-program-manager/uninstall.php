@@ -30,6 +30,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 global $wpdb;
 
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-roles.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-read-once.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings.php';
 // Named below for the flag of the Administrator guide's one-time move (1.123.41), whose constant it owns.
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-settings-screen.php';

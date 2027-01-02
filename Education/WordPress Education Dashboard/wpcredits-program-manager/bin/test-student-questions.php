@@ -137,7 +137,10 @@ function get_post_meta( $id, $k, $single = false ) {
 function get_post_time( $f, $gmt, $post, $translate = false ) {
 	return 'U' === $f ? strtotime( $post->post_date_gmt . ' UTC' ) : gmdate( $f, strtotime( $post->post_date_gmt . ' UTC' ) );
 }
+// As core's: moves at every write of a post or its meta.
+function wp_cache_get_last_changed( $group ) { return md5( serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) ); }
 function get_posts( array $args ) {
+	$GLOBALS['posts_asked'] = ( $GLOBALS['posts_asked'] ?? 0 ) + 1;
 	$out = array();
 	$ids = array_keys( $GLOBALS['posts'] );
 	rsort( $ids );
@@ -493,6 +496,14 @@ ck( 'for_student() holds every waiting question and the answered ones of the las
 	array_map( function ( $p ) { return $p->ID; }, $list ), array( $w_new, $w_old, $a_recent ) );
 ck( 'every item is a post', count( array_filter( $list, function ( $p ) { return $p instanceof WP_Post; } ) ), 3 );
 ck( 'a student with none has an empty list', WPCPM_Student_Questions::for_student( 'recSTU00000000099' ), array() );
+$GLOBALS['posts_asked'] = 0;
+ck( 'asked again, the questions of each are the same with no query (1.123.186)',
+	array( array_column( WPCPM_Student_Questions::for_student( 'recSTU00000000010' ), 'ID' ), WPCPM_Student_Questions::for_student( 'recSTU00000000099' ), $GLOBALS['posts_asked'] ), array( array( $w_new, $w_old, $a_recent ), array(), 0 ) );
+update_post_meta( $a_recent, '_wpcpm_question_answered_at', $GLOBALS['clock'] - 40 * DAY_IN_SECONDS );
+$asked_now = $mk( 'Asked in this request', 'waiting', 0 );
+ck( 'a question asked and one answered too long ago in the same request are seen', array_column( WPCPM_Student_Questions::for_student( 'recSTU00000000010' ), 'ID' ), array( $asked_now, $w_new, $w_old ) );
+unset( $GLOBALS['posts'][ $asked_now ], $GLOBALS['pmeta'][ $asked_now ] );
+update_post_meta( $a_recent, '_wpcpm_question_answered_at', $GLOBALS['clock'] - 10 * DAY_IN_SECONDS );
 
 
 echo "\n=== The questions on the Mentor Report Card ===\n";

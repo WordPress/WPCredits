@@ -626,6 +626,8 @@ class WPCPM_Roster_Index {
 	public static function is_waiting( array $row ) { return empty( $row['reports'] ) && empty( $row['has_mentor'] ); }
 	public static function is_enrolled_bare( array $row ) { return ! empty( $row['enrolled'] ) && '' === trim( (string) ( $row['status'] ?? '' ) ); }
 	public static function rows( $id ) { return self::read( $id )['rows']; }
+	// The rosters fetched together before a list reads them one by one (`$GLOBALS['rosters_primed']`).
+	public static function prime( array $ids ): void { $GLOBALS['rosters_primed'][] = $ids; }
 	// The rows that name no institution (1.123.93: the students waiting to graduate read them too).
 	public static function unlinked() { return isset( $GLOBALS['unlinked'] ) ? $GLOBALS['unlinked'] : array(); }
 	// The rosters the last sync wrote, as the real counts option names them: every roster this world holds (1.123.93).
@@ -890,7 +892,8 @@ class WPCPM_Semester_Report {
 	public static function queue() { return isset( $GLOBALS['reports']['queue'] ) ? $GLOBALS['reports']['queue'] : array(); }
 	public static function due( $today ) { $GLOBALS['asked'][] = array( 'due', $today ); return isset( $GLOBALS['reports']['due'] ) ? $GLOBALS['reports']['due'] : array(); }
 	public static function approved_since( $ts ) { $GLOBALS['asked'][] = array( 'approved_since', (int) $ts ); return isset( $GLOBALS['reports']['approved'] ) ? $GLOBALS['reports']['approved'] : array(); }
-	public static function reports_of( $record ) { return isset( $GLOBALS['reports_of'][ $record ] ) ? $GLOBALS['reports_of'][ $record ] : array(); }
+	// Every institution's reports in one read, never one institution's alone.
+	public static function reports_by_institution() { $GLOBALS['reports_read'] = ( $GLOBALS['reports_read'] ?? 0 ) + 1; return isset( $GLOBALS['reports_of'] ) ? $GLOBALS['reports_of'] : array(); }
 	public static function state( WP_Post $post ) { return (string) get_post_meta( $post->ID, '_wpcpm_report_state', true ); }
 	/** The words an Administrator reads for a report's state, as the real class holds them. */
 	public static function state_label( $state ) {
@@ -1752,6 +1755,35 @@ ck( 'the tiles in the order of the cards they link to: every queue waiting for a
 // The mentor applications' tile has no card on this page, so it names where it opens instead.
 ck( 'each tile is a number and a card, but the mentor applications\', which is a number and the address of their queue', array_map( static function ( $t ) { return $t['n'] . ':' . ( isset( $t['card'] ) ? $t['card'] : $t['url'] ); }, $counts ), array( 'applications' => '2:applications', 'agreements' => '2:agreements', 'reports' => '1:reports', 'requests' => '2:requests', 'mentor_applications' => '4:https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue', 'sponsor_applications' => '1:sponsor-applications', 'sponsor_posts' => '1:sponsor-posts', 'sponsor_agreements' => '1:sponsor-agreements', 'sponsor_reports' => '2:sponsor-reports', 'offers_low' => '1:offers-low', 'syncs' => '3:health', 'locked' => '1:health' ) );
 ck( 'the mentor applications tile reads what waits through the record class, in the words of the design, and carries no card', array( $data['mentor_applications'], $counts['mentor_applications'] ), array( 4, array( 'label' => 'Mentor applications waiting', 'n' => 4, 'url' => 'https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue' ) ) );
+// Every view draws the menu, whose numbers are what waits, and no view but the Overview draws the rest (1.123.186).
+$GLOBALS['asked']        = array();
+$GLOBALS['summaries_read'] = 0;
+$few                     = WPCPM_Administrators_Cards::collect( array() );
+$few_asked               = array( $GLOBALS['summaries_read'], in_array( 'approved_since', array_column( $GLOBALS['asked'], 0 ), true ), in_array( 'due', array_column( $GLOBALS['asked'], 0 ), true ) );
+$GLOBALS['summaries_read'] = 0;
+$GLOBALS['summary_read']   = 0;
+$GLOBALS['reports_read']   = 0;
+$GLOBALS['rosters_primed'] = array();
+$many                      = WPCPM_Administrators_Cards::programs();
+ck( 'the programs of every institution: the reports are read once, the agreements once, and the rosters fetched together, whatever the number of institutions', array( count( $GLOBALS['inst_rows'] ) > 1, count( $many['rows'] ) > 0, $GLOBALS['reports_read'], $GLOBALS['summaries_read'], $GLOBALS['summary_read'], $GLOBALS['rosters_primed'] ), array( true, true, 1, 1, 0, array( array_keys( $GLOBALS['inst_rows'] ) ) ) );
+$GLOBALS['rosters_primed'] = array();
+WPCPM_Administrators_Cards::graduation();
+ck( 'and the students waiting to graduate are looked for in rosters fetched together', $GLOBALS['rosters_primed'], array( array_keys( $GLOBALS['inst_rows'] ) ) );
+ck( 'asked for no part, collect() reads what waits alone: no school\'s agreement for the programs, no approved report, and the semesters due all the same', $few_asked, array( 0, false, true ) );
+ck( 'the parts left out have no key, and each of the others holds what the whole reading holds', array(
+	array_values( array_diff( array_keys( $data ), array_keys( $few ) ) ),
+	array_keys( array_filter( array_diff_key( $few, array_flip( array( 'agreements', 'reports', 'requests' ) ) ), static function ( $value, $key ) use ( $data ) { return $value !== $data[ $key ]; }, ARRAY_FILTER_USE_BOTH ) ),
+), array( array_values( array_diff( WPCPM_Administrators_Cards::PARTS, array( 'decided' ) ) ), array() ) );
+ck( 'the three cards that hold what was settled too keep their keys, with what waits the same and nothing settled', array(
+	array( $few['agreements']['awaiting'], $few['agreements']['overdue'], $few['reports']['queue'], $few['reports']['due'], $few['requests']['open'], $few['requests']['overdue'] ),
+	array( $few['agreements']['returned'], $few['agreements']['revoked'], $few['reports']['approved'], $few['requests']['closed'] ),
+), array(
+	array( $data['agreements']['awaiting'], $data['agreements']['overdue'], $data['reports']['queue'], $data['reports']['due'], $data['requests']['open'], $data['requests']['overdue'] ),
+	array( array(), array(), array(), array() ),
+) );
+ck( 'so the tiles of what waits, which the menu counts, are the same, and the ones to keep an eye on are not counted', WPCPM_Administrators_Cards::counts( $few ), array_diff_key( $counts, array_flip( array( 'offers_low', 'syncs', 'locked' ) ) ) );
+ck( 'a part asked for by its name is read, and no other', array( array_values( array_intersect( WPCPM_Administrators_Cards::PARTS, array_keys( WPCPM_Administrators_Cards::collect( array( 'sponsors', 'interests' ) ) ) ) ), WPCPM_Administrators_Cards::collect( array( 'sponsors', 'interests' ) )['sponsors'] === $data['sponsors'] ), array( array( 'interests', 'sponsors' ), true ) );
+
 // Two cards count a part of their own queue, and the Semester reports card two counts that add
 // up to its number: each is one tile, whose number is its first count and whose label names what
 // it counts and says the rest, so the tile reads as one line, "2 Requests from institutions open, 1 overdue".
@@ -10264,6 +10296,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-studen
 class WPCPM_Enrollments {
 	// The post of an enrollment by its key or by a Students ID it came from (`$GLOBALS['enr_posts']`).
 	public static function find_by_key( $key, $with_removed = false ) { return isset( $GLOBALS['enr_posts'][ (string) $key ] ) ? (int) $GLOBALS['enr_posts'][ (string) $key ]['post_id'] : 0; }
+	// The keys a list asks after in one pass, before it asks after each (`$GLOBALS['enr_passes']`).
+	public static function look_up( array $keys ) { $GLOBALS['enr_passes'][] = $keys; }
 	public static function get( $post_id ) {
 		foreach ( $GLOBALS['enr_posts'] as $record ) {
 			if ( (int) $record['post_id'] === (int) $post_id ) { return $record; }
@@ -10866,7 +10900,9 @@ if ( null !== $dq_se ) { $GLOBALS['sevents'] = $dq_se; }
 if ( null === $dq_mw ) { unset( $GLOBALS['mentor_waiting'] ); } else { $GLOBALS['mentor_waiting'] = $dq_mw; }
 
 // ---- Site mode, the graduation card.
+$GLOBALS['enr_passes'] = array();
 $dq_gcard = capture( static function () use ( $dq_grad_rows ) { WPCPM_Administrators_Cards::render_graduation( $dq_grad_rows ); } );
+ck( 'site mode: the graduation card asks after the enrollments of all its rows in one pass, before it asks after each (1.123.186)', $GLOBALS['enr_passes'], array( array_column( $dq_grad_rows, 'record_id' ) ) );
 $dq_graduate = static function ( $key ) use ( $dq_students ) { return $dq_students . '&wpcpm_enrollment=' . $key . '&wpcpm_decide=graduate#wpcpm-decide-enr-' . $key; };
 ck( 'site mode: the graduation card\'s intro is design 9.4\'s, word for word', array(
 	has( $dq_gcard, 'These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn. Then press Graduate and choose the day.' ),

@@ -28,6 +28,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'HOUR_IN_SECONDS', 3600 );
 define( 'DAY_IN_SECONDS', 86400 );
@@ -111,7 +113,7 @@ function get_post( $id = null ) {
 	if ( ! is_object( $id ) && isset( $GLOBALS['post_reads'] ) && is_array( $GLOBALS['post_reads'] ) ) { $GLOBALS['post_reads'][] = (int) $id; }
 	return is_object( $id ) ? $id : ( $GLOBALS['posts'][ (int) $id ] ?? null );
 }
-function get_post_meta( $id, $k = '', $single = false ) { $rows = $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? array(); return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows; }
+function get_post_meta( $id, $k = '', $single = false ) { if ( '' === $k ) { return wpcpm_test_all_meta( $id ); } $rows = $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? array(); return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows; }
 /**
  * The query, as far as the record's readers ask it: by type, status, author or `author__in`, and one meta pair or a
  * meta key that exists, in post ID order, IDs when asked.

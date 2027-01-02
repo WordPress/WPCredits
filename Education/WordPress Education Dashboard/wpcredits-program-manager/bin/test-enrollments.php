@@ -51,6 +51,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
@@ -456,6 +458,7 @@ function wpcpm_test_as_meta( $value ) {
 // One row per value, as the meta table keeps them: single answers the first row, or '' for none; otherwise every row.
 // With the copies on, from this request's copy of the post's meta.
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	if ( ! empty( $GLOBALS['request_copies'] ) ) {
 		wpcpm_test_copy_meta( $id );
 		$rows = isset( $GLOBALS['mcopies'][ (int) $id ][ $key ] ) ? $GLOBALS['mcopies'][ (int) $id ][ $key ] : array();
@@ -995,7 +998,7 @@ foreach ( $reflection->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 }
 ksort( $public_methods );
 ck(
-	'the public methods and their parameters, every one static, fill(), remove(), the writers of the site, patch_entries() and release_account() among them, history_sentence(), erase() under the mark it is handed, erasing_refusal() for the state move, and with_key() for the writers outside the store (fix 6)',
+	'the public methods and their parameters, every one static, fill(), remove(), the writers of the site, patch_entries() and release_account() among them, history_sentence(), erase() under the mark it is handed, erasing_refusal() for the state move, with_key() for the writers outside the store (fix 6), and look_up() and read_all(), which answer find_by_key() for many keys at once (1.123.186)',
 	$public_methods,
 	array(
 		'account_guard_name'   => 'static ($user_id)',
@@ -1016,10 +1019,12 @@ ck(
 		'insert'               => 'static ($fields, $actor = 0, $ground = \'system\', $source = \'\', $confirmed = false)',
 		'is_erased'            => 'static ($record)',
 		'lock_name'            => 'static ($user_id, $email = \'\')',
+		'look_up'              => 'static ($keys)',
 		'old_records_words'    => 'static ($text)',
 		'on_track'             => 'static ($track)',
 		'patch'                => 'static ($post_id, $changes, $actor, $ground, $expect = array (' . "\n" . '))',
 		'patch_entries'        => 'static ($post_id, $field, $set, $unset, $actor, $ground)',
+		'read_all'             => 'static ($records, $changed)',
 		'register_post_status' => 'static ()',
 		'register_post_type'   => 'static ()',
 		'release_account'      => 'static ($user_id, $actor, $ground, $mentors = array (' . "\n" . '))',

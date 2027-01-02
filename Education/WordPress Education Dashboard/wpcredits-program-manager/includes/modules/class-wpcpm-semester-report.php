@@ -13,6 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * A snapshot document: generated on request, edited on the dashboard, exported by printing.
  *
@@ -951,7 +954,12 @@ final class WPCPM_Semester_Report {
 			return array();
 		}
 
-		foreach ( WPCPM_Institutions_Index::rows() as $institution ) {
+		$institutions = WPCPM_Institutions_Index::rows();
+		$reports      = self::reports_by_institution();
+
+		WPCPM_Roster_Index::prime( array_keys( $institutions ) );
+
+		foreach ( $institutions as $institution ) {
 			if ( ! is_array( $institution ) || empty( $institution['record_id'] ) ) {
 				continue;
 			}
@@ -1011,7 +1019,7 @@ final class WPCPM_Semester_Report {
 					continue;
 				}
 
-				if ( self::find( $record, $key ) instanceof WP_Post ) {
+				if ( isset( $reports[ $record ][ $key ] ) ) {
 					continue;
 				}
 
@@ -1105,6 +1113,48 @@ final class WPCPM_Semester_Report {
 			)
 		);
 
+		return self::by_cohort( $posts );
+	}
+
+	/**
+	 * `reports_of()` for every institution that has a report: the reports are read once, however many institutions a list
+	 * goes through (1.123.186).
+	 *
+	 * @return array<string, WP_Post[]> Institutions record ID => its reports, keyed by cohort, newest cohort first.
+	 */
+	public static function reports_by_institution() {
+		return WPCPM_Read_Once::posts(
+			'semester reports by institution',
+			static function () {
+				$posts = get_posts(
+					array(
+						'post_type'      => self::POST_TYPE,
+						'post_status'    => 'private',
+						'posts_per_page' => -1,
+					)
+				);
+				$held  = array();
+
+				foreach ( $posts as $post ) {
+					$institution = $post instanceof WP_Post ? trim( (string) get_post_meta( (int) $post->ID, self::META_INSTITUTION, true ) ) : '';
+
+					if ( WPCPM_Mentors_Sync::is_record_id( $institution ) ) {
+						$held[ $institution ][] = $post;
+					}
+				}
+
+				return array_map( array( self::class, 'by_cohort' ), $held );
+			}
+		);
+	}
+
+	/**
+	 * One institution's reports, keyed by cohort, newest cohort first.
+	 *
+	 * @param WP_Post[] $posts Its reports, newest first, as `get_posts()` gives them.
+	 * @return WP_Post[]
+	 */
+	private static function by_cohort( array $posts ) {
 		$by_cohort = array();
 
 		foreach ( $posts as $post ) {

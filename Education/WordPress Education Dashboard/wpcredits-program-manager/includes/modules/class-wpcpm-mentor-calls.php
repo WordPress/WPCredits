@@ -201,7 +201,9 @@ class WPCPM_Mentor_Calls {
 			return $record;
 		}
 
-		if ( '' !== $record && 0 !== WPCPM_Enrollments::find_by_key( $record, true ) ) {
+		// A live enrollment first: a page that read the list of them knows it already, and a removed one takes a search of its
+		// own (1.123.186).
+		if ( '' !== $record && ( 0 !== WPCPM_Enrollments::find_by_key( $record ) || 0 !== WPCPM_Enrollments::find_by_key( $record, true ) ) ) {
 			return $record;
 		}
 

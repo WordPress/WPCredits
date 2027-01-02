@@ -149,7 +149,10 @@ function get_post_meta( $id, $k, $single = false ) {
 function get_post_time( $f, $gmt, $post, $translate = false ) {
 	return 'U' === $f ? strtotime( $post->post_date_gmt . ' UTC' ) : gmdate( $f, strtotime( $post->post_date_gmt . ' UTC' ) );
 }
+// As core's: moves at every write of a post or its meta.
+function wp_cache_get_last_changed( $group ) { return md5( serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) ); }
 function get_posts( array $args ) {
+	$GLOBALS['posts_asked'] = ( $GLOBALS['posts_asked'] ?? 0 ) + 1;
 	$out = array();
 	$ids = array_keys( $GLOBALS['posts'] );
 	rsort( $ids );
@@ -283,6 +286,26 @@ ck( 'asked for them, get_notes() adds the Need help? note and still not the hand
 	$ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR, true ) ), array( $helped, $named, $plain ) );
 ck( 'a Need help? note of the same student does not make the institution audience any fuller',
 	$ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_INSTITUTION, true ) ), array() );
+
+echo "\n=== One student's notes are asked of the posts once, and a write in the same request is seen (1.123.186) ===\n";
+
+$read = function () use ( $record, $ids ) { return $ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ) ); };
+$read();
+$GLOBALS['posts_asked'] = 0;
+ck( 'asked again, and asked with the Need help? notes: the same lists with no query',
+	array( $read(), $ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR, true ) ), $GLOBALS['posts_asked'] ), array( array( $named, $plain ), array( $helped, $named, $plain ), 0 ) );
+$late = seed_note( 30, $record, null, 'Added in this request.' );
+ck( 'a note added in the same request is on the list', $read(), array( $late, $named, $plain ) );
+update_post_meta( $late, WPCPM_Mentor_Notes::META_SOURCE, 'need_help' );
+ck( 'one whose source changes leaves it', $read(), array( $named, $plain ) );
+unset( $GLOBALS['posts'][ $late ], $GLOBALS['pmeta'][ $late ] );
+ck( 'and one deleted is not given to anybody', $ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR, true ) ), array( $helped, $named, $plain ) );
+$GLOBALS['posts_asked'] = 0;
+$uid_before             = $GLOBALS['uid'];
+$GLOBALS['uid']         = 31;
+$read();
+ck( 'another reader in the same request has a question of their own', $GLOBALS['posts_asked'], 1 );
+$GLOBALS['uid'] = $uid_before;
 
 echo "\n=== The notes list ===\n";
 

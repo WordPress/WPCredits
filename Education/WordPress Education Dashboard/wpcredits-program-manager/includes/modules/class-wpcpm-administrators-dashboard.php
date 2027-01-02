@@ -419,9 +419,9 @@ final class WPCPM_Administrators_Dashboard {
 			return self::notice( WPCPM_Dashboards::nothing_to_show( self::MODULE, false ) );
 		}
 
-		$data   = WPCPM_Administrators_Cards::collect();
-		$counts = WPCPM_Administrators_Cards::counts( $data );
 		$view   = self::view();
+		$data   = WPCPM_Administrators_Cards::collect( self::parts_of( $view ) );
+		$counts = WPCPM_Administrators_Cards::counts( $data );
 
 		WPCPM_Dashboard_Card::forget();
 
@@ -477,8 +477,9 @@ final class WPCPM_Administrators_Dashboard {
 			} elseif ( self::VIEW_SETTINGS === $view ) {
 				WPCPM_Settings_View::render(
 					self::people_frame() + array(
-						'checks' => static function () use ( $data ) {
-							self::render_checks( $data );
+						// Read only when the settings draw that page: it asks after every scheduled task.
+						'checks' => static function () {
+							self::render_checks( WPCPM_Administrators_Cards::health(), WPCPM_Institution_Roster::locked_today() );
 						},
 					)
 				);
@@ -515,6 +516,29 @@ final class WPCPM_Administrators_Dashboard {
 		}
 
 		return WPCPM_Dashboard_Card::settle( (string) ob_get_clean() );
+	}
+
+	/**
+	 * What a view draws of `WPCPM_Administrators_Cards::collect()` beside what waits, which the menu counts on every view.
+	 *
+	 * @param string $view One of the page's views.
+	 * @return string[]|null Names of `WPCPM_Administrators_Cards::PARTS`; null, every one, for the Overview.
+	 */
+	private static function parts_of( $view ) {
+		switch ( (string) $view ) {
+			case 'overview':
+				return null;
+			case 'cohort-timeline':
+				return array( 'cohort_timeline' );
+			case self::VIEW_REFERENCE:
+				return array( 'sponsors', 'programs', 'mentor_engagement', 'mentor_impact' );
+			case self::VIEW_STUDENTS_QUIET:
+				return array( 'quiet_students' );
+			case self::VIEW_SPONSORS:
+				return array( 'interests', 'tiers_ending' );
+		}
+
+		return array();
 	}
 
 	/**
@@ -1422,7 +1446,7 @@ final class WPCPM_Administrators_Dashboard {
 	 * @return array What `WPCPM_Dashboard_Frame::open()` takes.
 	 */
 	public static function menu_args( $view ) {
-		$data   = WPCPM_Administrators_Cards::collect();
+		$data   = WPCPM_Administrators_Cards::collect( array() );
 		$counts = WPCPM_Administrators_Cards::counts( $data );
 
 		return self::frame_args( in_array( $view, array( self::VIEW_GUIDE, self::VIEW_UPDATES ), true ) ? $view : self::VIEW_GUIDE, self::waiting( $data, $counts ), $counts );
@@ -1554,10 +1578,11 @@ final class WPCPM_Administrators_Dashboard {
 	 * the emails and the codes to go through by hand, while there are any. Until the site keeps the record of students and
 	 * mentors, the move to it and the duplicated students stand after them.
 	 *
-	 * @param array $data What `WPCPM_Administrators_Cards::collect()` returned.
+	 * @param array $health What `WPCPM_Administrators_Cards::health()` returned.
+	 * @param array $locked The institution accounts locked for the rest of today.
 	 */
-	private static function render_checks( array $data ) {
-		WPCPM_Administrators_Cards::render_health( $data['health'], $data['locked'] );
+	private static function render_checks( array $health, array $locked ) {
+		WPCPM_Administrators_Cards::render_health( $health, $locked );
 
 		WPCPM_Emails_Codes_Card::render( WPCPM_Emails_Codes_Card::read(), WPCPM_Settings_View::checks_url() );
 

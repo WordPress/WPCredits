@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * The site's record of institutions, one row each, keyed by record ID.
  *
@@ -194,21 +197,24 @@ class WPCPM_Institutions_Index {
 	 * @return array `array( 'v' => int, 'read' => int, 'rows' => array )`.
 	 */
 	public static function read() {
-		$empty  = array(
-			'v'    => self::VERSION,
-			'read' => 0,
-			'rows' => array(),
-		);
-		$stored = get_option( self::OPT_NAME );
+		// Asked for a row at a time, hundreds of times a page: taken apart once and kept while the option is the same.
+		return WPCPM_Read_Once::option(
+			self::OPT_NAME,
+			static function ( $stored ) {
+				if ( ! is_array( $stored ) || ! isset( $stored['v'] ) || self::VERSION !== (int) $stored['v'] ) {
+					return array(
+						'v'    => self::VERSION,
+						'read' => 0,
+						'rows' => array(),
+					);
+				}
 
-		if ( ! is_array( $stored ) || ! isset( $stored['v'] ) || self::VERSION !== (int) $stored['v'] ) {
-			return $empty;
-		}
-
-		return array(
-			'v'    => self::VERSION,
-			'read' => isset( $stored['read'] ) ? (int) $stored['read'] : 0,
-			'rows' => ( isset( $stored['rows'] ) && is_array( $stored['rows'] ) ) ? $stored['rows'] : array(),
+				return array(
+					'v'    => self::VERSION,
+					'read' => isset( $stored['read'] ) ? (int) $stored['read'] : 0,
+					'rows' => ( isset( $stored['rows'] ) && is_array( $stored['rows'] ) ) ? $stored['rows'] : array(),
+				);
+			}
 		);
 	}
 

@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once __DIR__ . '/class-wpcpm-read-once.php';
+
 /**
  * Reads and writes the single settings option shared by all four modules.
  *
@@ -609,13 +612,13 @@ class WPCPM_Settings {
 	 * @return array
 	 */
 	public static function get() {
-		$stored = get_option( self::OPT_NAME, array() );
-
-		if ( ! is_array( $stored ) ) {
-			$stored = array();
-		}
-
-		return array_merge( self::defaults(), $stored );
+		// Asked for thousands of times on a long page: put together once and kept while the option is the same.
+		return WPCPM_Read_Once::option(
+			self::OPT_NAME,
+			static function ( $stored ) {
+				return array_merge( self::defaults(), is_array( $stored ) ? $stored : array() );
+			}
+		);
 	}
 
 	/**

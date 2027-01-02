@@ -39,6 +39,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
@@ -1303,6 +1305,7 @@ function declare_post_stand_ins() {
 	}
 	if ( ! function_exists( 'get_post_meta' ) ) {
 		function get_post_meta( $id, $k = '', $single = false ) {
+			if ( '' === $k ) { return wpcpm_test_all_meta( $id ); }
 			$rows = $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? array();
 			return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows;
 		}

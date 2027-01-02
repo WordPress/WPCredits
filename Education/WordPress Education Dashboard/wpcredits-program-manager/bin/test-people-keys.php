@@ -412,6 +412,7 @@ $institution = array(
 	array( $ab, 'application_of', 'institution', 1 ),
 	array( $ab, 'roster_pool', 'institution', 2 ),
 	array( $ri, 'read', 'institution', 1 ),
+	array( $ri, 'prime', 'institution', 1 ),
 	array( $ri, 'groups', 'institution', 1 ),
 	array( $ri, 'current_counts', 'institution', 1 ),
 	array( $ri, 'unlinked_for', 'institution', 1 ),
@@ -643,7 +644,7 @@ ck( 'the five functions of plan 5, item 18 call no is_record_id(', $five_calls, 
 // Pinned on 27 November 2026. Each task of 3.9 that moves a caller removes its rows and
 // lowers these numbers in the same commit; a new call raises them only with its row.
 ck( 'count( $still ) is 0', count( $still ), 0 );
-ck( 'count( $institution ) is 41', count( $institution ), 41 );
+ck( 'count( $institution ) is 42', count( $institution ), 42 );
 ck( 'count( $not_a_key ) is 25', count( $not_a_key ), 25 );
 
 /**
@@ -660,9 +661,9 @@ function owned_calls( array $rows ) {
 	return $sum;
 }
 ck( 'the calls of $still: 0', owned_calls( $still ), 0 );
-ck( 'the calls of $institution: 49', owned_calls( $institution ), 49 );
+ck( 'the calls of $institution: 50', owned_calls( $institution ), 50 );
 ck( 'the calls of $not_a_key: 26', owned_calls( $not_a_key ), 26 );
-ck( 'the calls the scan finds in the files read: 75', array_sum( $found ), 75 );
+ck( 'the calls the scan finds in the files read: 76', array_sum( $found ), 76 );
 ck(
 	'the rows of $still by task',
 	$by_task,

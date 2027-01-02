@@ -43,6 +43,7 @@ class WP_Post {
 
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function get_user_by( $field, $value ) { return $GLOBALS['users'][ (int) $value ] ?? false; }
+function get_current_user_id() { return (int) $GLOBALS['uid']; }
 function wp_get_current_user() { return $GLOBALS['users'][ $GLOBALS['uid'] ] ?? new WP_User( 0 ); }
 function user_can( $user, $cap ) {
 	$id = is_object( $user ) ? $user->ID : (int) $user;

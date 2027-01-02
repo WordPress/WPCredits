@@ -45,6 +45,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
@@ -246,6 +248,7 @@ function get_post_status( $id ) {
 
 // One row per key, as the class writes them: `$single` answers the row or '', a list answers the rows, as core does.
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$held = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
 
 	if ( $single ) {

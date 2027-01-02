@@ -30,6 +30,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 // ---- The stand-in site ----------------------------------------------------------------------
 
 define( 'ABSPATH', __DIR__ . '/' );
@@ -265,6 +267,7 @@ function get_page_by_path( $path ) {
 	return null;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
 	$rows = array_map( static function ( $value ) { return is_array( $value ) ? $value : (string) $value; }, $rows );
 	if ( $single ) {

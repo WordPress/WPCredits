@@ -26,6 +26,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'HOUR_IN_SECONDS', 3600 );
 define( 'MINUTE_IN_SECONDS', 60 );
@@ -253,6 +255,7 @@ function as_meta( $v ) { return ( is_array( $v ) || is_object( $v ) ) ? $v : ( i
  * Post meta: the writers' rows when the key has any, else the plan checks' one value.
  */
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	wp_called( 'get_post_meta' );
 	if ( isset( $GLOBALS['stale_meta'][ (int) $id ] ) ) {
 		$cached = $GLOBALS['stale_meta'][ (int) $id ][ $key ] ?? array();

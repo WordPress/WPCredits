@@ -44,6 +44,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'DAY_IN_SECONDS', 86400 );
 
@@ -110,6 +112,7 @@ function get_user_meta( $id, $k, $single = false ) { return isset( $GLOBALS['ume
 $GLOBALS['posts']        = array();
 $GLOBALS['post_queries'] = 0;
 function get_post_meta( $id, $k = '', $single = false ) {
+	if ( '' === $k ) { return wpcpm_test_all_meta( $id ); }
 	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $k ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $k ] : array();
 	return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows;
 }

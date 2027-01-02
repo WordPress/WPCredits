@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * One private post of the type `wpcpm_enrollment` per enrollment: one person on one track, every field in post meta.
  *
@@ -714,8 +717,20 @@ final class WPCPM_Enrollments {
 
 		$record = array();
 
+		// Every field in one call, each row as it is stored, so an array is still to be taken apart: a list of enrollments
+		// asked WordPress twenty-seven times for each of them (1.123.186).
+		$stored = get_post_meta( $post_id );
+		$stored = is_array( $stored ) ? $stored : array();
+
 		foreach ( self::FIELDS as $field => $meta_key ) {
-			$record[ $field ] = 'airtable' === $field ? self::airtable_of( $post_id ) : get_post_meta( $post_id, $meta_key, true );
+			$rows = isset( $stored[ $meta_key ] ) ? (array) $stored[ $meta_key ] : array();
+
+			if ( 'airtable' === $field ) {
+				$record[ $field ] = self::airtable_of( $rows );
+				continue;
+			}
+
+			$record[ $field ] = isset( $rows[0] ) ? maybe_unserialize( $rows[0] ) : '';
 
 			if ( '' === $record[ $field ] && in_array( $field, self::ARRAY_FIELDS, true ) ) {
 				$record[ $field ] = array();
@@ -758,6 +773,134 @@ final class WPCPM_Enrollments {
 			return 0;
 		}
 
+		if ( $fresh ) {
+			return self::looked_up( $key, $with_removed, true );
+		}
+
+		// A mentor's page asks after each student many times: answered once while no post or field is written (1.123.186).
+		return WPCPM_Read_Once::posts(
+			self::question( $key, $with_removed ),
+			static function () use ( $key, $with_removed ) {
+				return self::looked_up( $key, $with_removed, false );
+			}
+		);
+	}
+
+	/**
+	 * Find many keys in one pass, so `find_by_key()` answers each of them afterwards without asking the database: for a list
+	 * that asks after each of its rows. One query for the keys themselves, and one more for the ones that are old Airtable IDs.
+	 *
+	 * @param array $keys Enrollment keys or old Airtable IDs, as stored; anything else is passed over.
+	 */
+	public static function look_up( array $keys ): void {
+		$changed = function_exists( 'wp_cache_get_last_changed' ) ? (string) wp_cache_get_last_changed( 'posts' ) : '';
+		$keys    = array_values( array_unique( array_filter( $keys, array( 'WPCPM_People_Keys', 'is_enrollment_key' ) ) ) );
+
+		if ( '' === $changed || array() === $keys ) {
+			return;
+		}
+
+		$found  = self::holding( self::META_KEY, $keys );
+		$others = array_values( array_diff( $keys, array_keys( $found ) ) );
+		$old    = array();
+
+		foreach ( $others as $key ) {
+			array_push( $old, 'reports:' . $key, 'students:' . $key );
+		}
+
+		$old     = array() !== $old ? self::holding( self::META_AIRTABLE, $old ) : array();
+		$answers = array();
+
+		foreach ( $keys as $key ) {
+			$answers[ self::question( $key, false ) ] = $found[ $key ] ?? $old[ 'reports:' . $key ] ?? $old[ 'students:' . $key ] ?? 0;
+		}
+
+		WPCPM_Read_Once::posts_found( $answers, $changed );
+	}
+
+	/**
+	 * The live enrollments that hold some values at a meta key, each value's first in post order, as `looked_up()` finds one.
+	 *
+	 * @param string   $meta_key `META_KEY` or `META_AIRTABLE`.
+	 * @param string[] $values   The values.
+	 * @return int[] Value => post ID; a value no written enrollment holds exactly is not there.
+	 */
+	private static function holding( $meta_key, array $values ): array {
+		$asked = array_fill_keys( $values, true );
+		$found = array();
+		$ids   = self::listed(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::READ_STATUSES,
+				'meta_query'       => array(
+					array(
+						'key'     => $meta_key,
+						'value'   => $values,
+						'compare' => 'IN',
+					),
+				),
+				'fields'           => 'ids',
+				'numberposts'      => -1,
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'suppress_filters' => true,
+			),
+			false
+		);
+
+		foreach ( $ids as $id ) {
+			if ( ! self::has_key( $id ) ) {
+				continue;
+			}
+
+			foreach ( (array) get_post_meta( $id, $meta_key, false ) as $value ) {
+				if ( is_string( $value ) && isset( $asked[ $value ] ) && ! isset( $found[ $value ] ) ) {
+					$found[ $value ] = $id;
+				}
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Take a reading of every live enrollment for the answer to where each of them is, so `find_by_key()` asks the database for
+	 * none of them in this request. Called by the one reader of them all, `WPCPM_People_Views`.
+	 *
+	 * @param array[] $records Every live enrollment, as `get()` answers it, in post order: the first post of a key is the one
+	 *                         `find_by_key()` finds.
+	 * @param string  $changed `wp_cache_get_last_changed( 'posts' )` as it was before the reading began.
+	 */
+	public static function read_all( array $records, $changed ): void {
+		$found = array();
+
+		foreach ( $records as $record ) {
+			$found += array( self::question( $record['key'], false ) => $record['post_id'] );
+		}
+
+		WPCPM_Read_Once::posts_found( $found, $changed );
+	}
+
+	/**
+	 * The name `keyed()`'s answer for a key is kept under.
+	 *
+	 * @param string $key          An enrollment key or an old Airtable ID.
+	 * @param bool   $with_removed Whether a removed enrollment is found too.
+	 * @return string
+	 */
+	private static function question( $key, $with_removed ): string {
+		return ( $with_removed ? 'any enrollment ' : 'enrollment ' ) . $key;
+	}
+
+	/**
+	 * `keyed()`'s answer, asked of the posts.
+	 *
+	 * @param string $key          An enrollment key or an old Airtable ID.
+	 * @param bool   $with_removed Whether a removed enrollment is found too.
+	 * @param bool   $fresh        Whether the posts are read from the database itself.
+	 * @return int The post ID, 0 for none.
+	 */
+	private static function looked_up( $key, $with_removed, bool $fresh ): int {
 		$statuses = $with_removed ? self::ALL_STATUSES : self::READ_STATUSES;
 
 		foreach ( array( array( self::META_KEY, $key ), array( self::META_AIRTABLE, 'reports:' . $key ), array( self::META_AIRTABLE, 'students:' . $key ) ) as $pair ) {
@@ -817,6 +960,28 @@ final class WPCPM_Enrollments {
 			return array();
 		}
 
+		if ( $fresh ) {
+			return self::held_now( $user_id, true );
+		}
+
+		// A page asks whose enrollments these are several times for one person: answered once while no post or field is
+		// written (1.123.186).
+		return WPCPM_Read_Once::posts(
+			'enrollments of account ' . $user_id,
+			static function () use ( $user_id ) {
+				return self::held_now( $user_id, false );
+			}
+		);
+	}
+
+	/**
+	 * `held_by()`'s answer, asked of the posts.
+	 *
+	 * @param int  $user_id An account.
+	 * @param bool $fresh   Whether the posts are read from the database itself.
+	 * @return int[]
+	 */
+	private static function held_now( int $user_id, bool $fresh ): array {
 		$ids = self::listed(
 			array(
 				'post_type'        => self::POST_TYPE,
@@ -1129,6 +1294,9 @@ final class WPCPM_Enrollments {
 	private static function listed( array $query, bool $fresh ): array {
 		if ( $fresh ) {
 			$query['cache_results'] = false;
+
+			// Another request may have written, which nothing kept in this one can show.
+			WPCPM_Read_Once::forget_posts();
 		}
 
 		$ids = array_map( 'intval', (array) get_posts( $query ) );
@@ -2753,6 +2921,8 @@ final class WPCPM_Enrollments {
 			return;
 		}
 
+		WPCPM_Read_Once::forget_posts();
+
 		wp_cache_delete( $post_id, 'posts' );
 		wp_cache_delete( $post_id, 'post_meta' );
 	}
@@ -3934,13 +4104,13 @@ final class WPCPM_Enrollments {
 	/**
 	 * The Airtable rows of an enrollment, in the shape `insert()` takes.
 	 *
-	 * @param int $post_id An enrollment's post.
+	 * @param array $rows What its post holds at `META_AIRTABLE`, a row a table.
 	 * @return array `students`, `reports` and `feedback`, each a record ID or ''.
 	 */
-	private static function airtable_of( $post_id ): array {
+	private static function airtable_of( array $rows ): array {
 		$airtable = array_fill_keys( self::AIRTABLE_TABLES, '' );
 
-		foreach ( (array) get_post_meta( $post_id, self::META_AIRTABLE, false ) as $row ) {
+		foreach ( $rows as $row ) {
 			$parts = is_string( $row ) ? explode( ':', $row, 2 ) : array();
 
 			if ( 2 === count( $parts ) && isset( $airtable[ $parts[0] ] ) && '' === $airtable[ $parts[0] ] ) {

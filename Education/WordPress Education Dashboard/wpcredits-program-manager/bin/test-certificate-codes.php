@@ -62,6 +62,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
@@ -330,6 +332,7 @@ function delete_post_meta( $id, $key, $value = '' ) {
 }
 /** A post's meta, every read kept: from the table, or from the request's own copy of that post while it keeps copies. */
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$GLOBALS['meta_reads'][] = array( (int) $id, $key );
 	if ( ! empty( $GLOBALS['request_copies'] ) ) {
 		copy_meta( $id );

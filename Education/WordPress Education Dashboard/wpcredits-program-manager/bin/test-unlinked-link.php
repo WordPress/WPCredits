@@ -42,6 +42,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
@@ -165,6 +167,7 @@ function wp_update_post( $postarr, $wp_error = false ) {
 	return $id;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
 	return $single ? ( $rows ? $rows[0] : '' ) : $rows;
 }

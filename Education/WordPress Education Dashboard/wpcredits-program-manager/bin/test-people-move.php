@@ -68,6 +68,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 // The child run of the import's second guard (section 11, item 54): this file again, with
 // WPCPM_PEOPLE_MOVE_SMUGGLE set, loads the import beside a stand-in fill whose read_fields() answers a held
 // column and a certificate code column, which the real one never does, prints what columns_asked() makes of
@@ -375,6 +377,7 @@ function get_posts( $args = array() ) {
 // A scalar comes back as a string and an array as itself, as get_post_meta() answers them. A key written with
 // add_post_meta() holds several rows, answered as a list when `$single` is false.
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	if ( ! $single ) {
 		if ( isset( $GLOBALS['pmeta_rows'][ (int) $id ][ $key ] ) ) {
 			return $GLOBALS['pmeta_rows'][ (int) $id ][ $key ];

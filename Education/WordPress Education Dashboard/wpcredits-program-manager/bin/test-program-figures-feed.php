@@ -38,6 +38,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 // ---- The stand-in site (the suite's own) --------------------------------------------------
 
 define( 'ABSPATH', __DIR__ . '/' );
@@ -297,6 +299,7 @@ function get_post_status( $id ) {
 }
 /** As core's: a scalar comes back as text, an array as it was stored. */
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$GLOBALS['pmeta_log'][] = array( (int) $id, $key );
 	$GLOBALS['page_events'][] = array( 'meta', (int) $id );
 	$rows                   = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();

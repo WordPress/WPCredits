@@ -432,7 +432,10 @@ function get_post_meta( $id, $k = '', $single = false ) {
 }
 
 /** Enough of `get_posts()` for a post type plus meta equality, which is all these queries do. */
+// Another value whenever a post or a field of one is another, as WordPress moves it at every write.
+function wp_cache_get_last_changed( $group ) { return md5( serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) ); }
 function get_posts( $args = array() ) {
+	$GLOBALS['posts_asked'] = ( $GLOBALS['posts_asked'] ?? 0 ) + 1;
 	$type   = isset( $args['post_type'] ) ? (array) $args['post_type'] : array( 'post' );
 	$fields = isset( $args['fields'] ) ? (string) $args['fields'] : '';
 	$out    = array();
@@ -801,6 +804,8 @@ class WPCPM_Roster_Index {
 	}
 
 	public static function rows( $record_id ) { return self::read( $record_id )['rows']; }
+
+	public static function prime( array $record_ids ): void { $GLOBALS['primed'][] = $record_ids; }
 
 	public static function groups( $record_id, $cohort = '' ) {
 		$groups  = array( 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() );
@@ -1197,6 +1202,8 @@ foreach ( array(
 	$source = (string) file_get_contents( $path );
 	$source = preg_replace( '/^<\?php/', '', $source, 1 );
 	$source = str_replace( "defined( 'ABSPATH' ) || exit;", '', $source );
+	// Evaluated code has no directory of its own to load from.
+	$source = str_replace( "require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';", "require_once '" . dirname( __DIR__ ) . "/includes/class-wpcpm-read-once.php';", $source );
 	$source = preg_replace( '/^\s*exit;\s*$/m', "\t\twpcpm_test_exit();", $source );
 
 	eval( $source );
@@ -3103,6 +3110,23 @@ $GLOBALS['opts'][ WPCPM_Semester_Report::OPT_AUTODRAFT_SINCE ] = '2026-05-01';
 
 WPCPM_Semester_Report::generate( $B, '2026-H1' );
 ck( 'a cohort with a report is not due again', array_column( WPCPM_Semester_Report::due( $today ), 'institution' ), array( $A ) );
+
+// What is due is asked on every page of the Administrator Dashboard (1.123.186): one query, whatever the number of institutions.
+$kept_counters = array( $GLOBALS['next_id'], $GLOBALS['modified'] );
+WPCPM_Semester_Report::generate( $B, '2025-H2' );
+WPCPM_Semester_Report::generate( $A, '2025-H2' );
+$GLOBALS['posts_asked'] = 0;
+$GLOBALS['primed']      = array();
+WPCPM_Semester_Report::due( $today );
+ck( 'what is due reads the reports in one query for all the institutions, and has their rosters fetched together', array( $GLOBALS['posts_asked'], $GLOBALS['primed'] ), array( 1, array( array( $A, $B, $C ) ) ) );
+$by_institution = WPCPM_Semester_Report::reports_by_institution();
+ck( 'the reports of every institution at once are each institution\'s own, in the same order', array( $by_institution[ $A ], $by_institution[ $B ], isset( $by_institution[ $C ] ), array_keys( $by_institution[ $B ] ) ), array( WPCPM_Semester_Report::reports_of( $A ), WPCPM_Semester_Report::reports_of( $B ), false, array( '2026-H1', '2025-H2' ) ) );
+$late_post = WPCPM_Semester_Report::generate( $A, '2026-H1' );
+ck( 'a report made in the same request is seen: its semester is not due any more', array( is_int( $late_post ) || $late_post instanceof WP_Post, WPCPM_Semester_Report::due( $today ) ), array( true, array() ) );
+wp_delete_post( WPCPM_Semester_Report::find( $A, '2026-H1' )->ID, true );
+ck( 'and one deleted in the same request is seen too: it is due again', array_column( WPCPM_Semester_Report::due( $today ), 'institution' ), array( $A ) );
+foreach ( array( $A, $B ) as $one ) { wp_delete_post( WPCPM_Semester_Report::find( $one, '2025-H2' )->ID, true ); }
+list( $GLOBALS['next_id'], $GLOBALS['modified'] ) = $kept_counters;
 
 $late = $finished;
 $late[] = array( 'record_id' => 'recS0000000000005', 'email' => 'e@example.test', 'status' => 'In Sensei', 'start' => '2026-03-15', 'end' => '' );

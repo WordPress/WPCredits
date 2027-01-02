@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * One private post of the type `wpcpm_mentor_rec` per mentor, never two per account.
  *
@@ -280,6 +283,23 @@ final class WPCPM_Mentor_Records {
 			return 0;
 		}
 
+		// Asked for each student of a list: answered once while no post or field is written (1.123.186).
+		return WPCPM_Read_Once::posts(
+			( $with_removed ? 'any mentor ' : 'mentor ' ) . $key,
+			static function () use ( $key, $with_removed ) {
+				return self::looked_up( $key, $with_removed );
+			}
+		);
+	}
+
+	/**
+	 * `find_by_key()`'s answer, asked of the posts.
+	 *
+	 * @param string $key          A mentor key.
+	 * @param bool   $with_removed Whether a removed record is found too.
+	 * @return int The post ID, 0 for none.
+	 */
+	private static function looked_up( $key, $with_removed ): int {
 		$ids = get_posts(
 			array(
 				'post_type'        => self::POST_TYPE,
@@ -332,20 +352,37 @@ final class WPCPM_Mentor_Records {
 
 		if ( $fresh ) {
 			$query['cache_results'] = false;
-		}
 
-		$ids = get_posts( $query );
+			WPCPM_Read_Once::forget_posts();
 
-		if ( $fresh ) {
+			$ids = get_posts( $query );
+
 			foreach ( (array) $ids as $id ) {
 				wp_cache_delete( (int) $id, 'posts' );
 				wp_cache_delete( (int) $id, 'post_meta' );
 			}
+
+			return self::first_whole( (array) $ids );
 		}
 
-		// A post whose key was never written is half a record, taken up by the next fill of its key: no reader
-		// answers it.
-		foreach ( (array) $ids as $id ) {
+		// A mentor's page asks who the mentor is for each student: answered once while no post or field is written (1.123.186).
+		return WPCPM_Read_Once::posts(
+			'mentor of account ' . $user_id,
+			static function () use ( $query ) {
+				return self::first_whole( (array) get_posts( $query ) );
+			}
+		);
+	}
+
+	/**
+	 * The first post of a list that holds its key. A post whose key was never written is half a record, taken up by the next
+	 * fill of its key: no reader answers it.
+	 *
+	 * @param array $ids Post IDs.
+	 * @return int The post ID, 0 for none.
+	 */
+	private static function first_whole( array $ids ): int {
+		foreach ( $ids as $id ) {
 			if ( '' !== (string) get_post_meta( (int) $id, self::META_KEY, true ) ) {
 				return (int) $id;
 			}
@@ -371,8 +408,11 @@ final class WPCPM_Mentor_Records {
 
 		$record = array();
 
+		// Every field in one call, each row as it is stored, so an array is still to be taken apart (1.123.186).
+		$stored = get_post_meta( $post_id );
+
 		foreach ( self::FIELDS as $field => $meta_key ) {
-			$record[ $field ] = get_post_meta( $post_id, $meta_key, true );
+			$record[ $field ] = is_array( $stored ) && isset( $stored[ $meta_key ][0] ) ? maybe_unserialize( $stored[ $meta_key ][0] ) : '';
 		}
 
 		if ( ! WPCPM_People_Keys::is_mentor_key( $record['key'] ) ) {
@@ -1930,6 +1970,8 @@ final class WPCPM_Mentor_Records {
 	 * @param int $post_id A mentor record's post ID.
 	 */
 	private static function forget( $post_id ): void {
+		WPCPM_Read_Once::forget_posts();
+
 		if ( function_exists( 'wp_cache_delete' ) ) {
 			wp_cache_delete( (int) $post_id, 'posts' );
 			wp_cache_delete( (int) $post_id, 'post_meta' );

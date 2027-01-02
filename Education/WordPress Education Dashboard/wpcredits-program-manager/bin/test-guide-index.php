@@ -841,6 +841,7 @@ $GLOBALS['remote_urls'] = array();
 $GLOBALS['current']     = new WP_User( 0 );
 
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][] = array( $hook, $callback, $priority, $args ); }
+function add_filter( $hook, $callback, $priority = 10, $args = 1 ) { return add_action( $hook, $callback, $priority, $args ); }
 function is_wp_error( $v ) { return $v instanceof WP_Error; }
 function get_post( $p = null ) { return $p instanceof WP_Post ? $p : ( isset( $GLOBALS['posts'][ $p ] ) ? $GLOBALS['posts'][ $p ] : null ); }
 function get_post_meta( $id, $key, $single = false ) { return isset( $GLOBALS['levels'][ $id ] ) ? $GLOBALS['levels'][ $id ] : ''; }
@@ -1060,6 +1061,19 @@ ck( 'a mentor is given nothing of the Administrator guide', WPCPM_Guide_Search::
 ck( 'an Administrator is given it', array_column( WPCPM_Guide_Search::rank( $words, WPCPM_Guide_Sources::audiences_for( $admin ), WPCPM_Guide_Sources::home_for( $admin ) ), 'source' ), array( 'page:105' ) );
 $GLOBALS['levels'][105] = 'wpcpm_mentor';
 ck( 'the page\'s level moved to Mentor: a mentor is given it with no reindex', array_column( WPCPM_Guide_Search::rank( $words, WPCPM_Guide_Sources::audiences_for( $mentor ), '' ), 'source' ), array( 'page:105' ) );
+
+// The versions a guide keeps (1.123.186) ---------------------------------------------------------
+
+world();
+$kept = static function ( $id, $num ) { return WPCPM_Guide_Sources::revisions_kept( $num, $GLOBALS['posts'][ $id ] ?? $id ); };
+ck( 'each of the five guides keeps its last 10 versions where the site keeps all of them, or more', array( array_map( static function ( $id ) use ( $kept ) { return $kept( $id, -1 ); }, range( 101, 105 ) ), $kept( 101, 50 ) ), array( array( 10, 10, 10, 10, 10 ), 10 ) );
+ck( 'a site that keeps fewer, or none, is left so', array( $kept( 101, 5 ), $kept( 101, 0 ), $kept( 101, 10 ) ), array( 5, 0, 10 ) );
+ck( 'the FAQ, a page at no listed path and what is no post keep what they kept', array( $kept( 106, -1 ), $kept( 107, -1 ), $kept( 106, 50 ), $kept( 0, -1 ) ), array( -1, -1, 50, -1 ) );
+$GLOBALS['uris'][108] = 'student-guide';
+ck( 'so does a post of a guide\'s name', WPCPM_Guide_Sources::revisions_kept( -1, mk_page( 108, 'student-guide-notes', 'public', 'A post.', array( 'post_type' => 'post' ) ) ), -1 );
+$GLOBALS['hooks'] = array();
+WPCPM_Guide_Sources::init();
+ck( 'WordPress asks it at every save', array_values( array_filter( $GLOBALS['hooks'], static function ( $hook ) { return 'wp_revisions_to_keep' === $hook[0]; } ) ), array( array( 'wp_revisions_to_keep', array( 'WPCPM_Guide_Sources', 'revisions_kept' ), 10, 2 ) ) );
 
 // A saved page (Review Focus 4) ------------------------------------------------------------------
 
@@ -1460,13 +1474,14 @@ $hooked = array();
 foreach ( $GLOBALS['hooks'] as $h ) {
 	$hooked[] = $h[0] . ':' . ( is_array( $h[1] ) ? $h[1][0] . '::' . $h[1][1] : $h[1] ) . ':' . $h[2] . ':' . $h[3];
 }
-ck( 'init() hooks the upgrade at 5, the schedule at 20, the save with four arguments, a deletion with its ID, and the two events',
+ck( 'init() hooks the upgrade at 5, the schedule at 20, the save with four arguments, a deletion with its ID, the versions kept with the post, and the two events',
     $hooked,
     array(
         'init:WPCPM_Guide_Index::maybe_upgrade:5:1',
         'init:WPCPM_Guide_Sources::maybe_schedule:20:1',
         'wp_after_insert_post:WPCPM_Guide_Sources::on_save:10:4',
         'before_delete_post:WPCPM_Guide_Sources::on_delete:10:1',
+        'wp_revisions_to_keep:WPCPM_Guide_Sources::revisions_kept:10:2',
         'wpcpm_guide_daily:WPCPM_Guide_Sources::daily:10:1',
         'wpcpm_guide_rebuild:WPCPM_Guide_Sources::run_rebuild:10:1',
     ) );

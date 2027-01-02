@@ -37,6 +37,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 // The second process: the same site and the same literals, with the reader's class left out.
 $without_people = in_array( '--without-people', isset( $argv ) ? (array) $argv : array(), true );
 
@@ -101,7 +103,8 @@ function add_filter() {}
 function add_shortcode() {}
 function do_action() {}
 function is_email( $s ) { return false !== strpos( (string) $s, '@' ); }
-function get_option( $key, $fallback = false ) { return array_key_exists( $key, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $key ] : $fallback; }
+$GLOBALS['option_reads'] = array();
+function get_option( $key, $fallback = false ) { $GLOBALS['option_reads'][ $key ] = ( $GLOBALS['option_reads'][ $key ] ?? 0 ) + 1; return array_key_exists( $key, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $key ] : $fallback; }
 function update_option( $key, $value, $autoload = null ) { $GLOBALS['opts'][ $key ] = $value; return true; }
 function get_user_meta( $id, $key = '', $single = false ) {
 	$value = isset( $GLOBALS['umeta'][ (int) $id ][ $key ] ) ? $GLOBALS['umeta'][ (int) $id ][ $key ] : null;
@@ -214,6 +217,7 @@ function get_post( $id ) {
 	return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
 	$rows = array_map(
 		static function ( $value ) {
@@ -254,6 +258,12 @@ function get_posts( $args = array() ) {
 			}
 			if ( ! $match ) {
 				continue;
+			}
+		}
+		foreach ( isset( $args['meta_query'] ) ? $args['meta_query'] : array() as $clause ) {
+			$have = array_map( 'strtolower', array_filter( get_post_meta( $post->ID, $clause['key'], false ), 'is_scalar' ) );
+			if ( array() === array_intersect( $have, array_map( 'strtolower', (array) $clause['value'] ) ) ) {
+				continue 2;
 			}
 		}
 		$out[] = $post;
@@ -968,7 +978,8 @@ posts_changed();
 
 
 // The queries each record answer makes with nothing read yet this request (the views' memo empty), and again: the
-// lookups for one person or one key are made each time; a list's scan is made once a request.
+// lookups of one person's enrollments are made each time; a key's, an account's mentor record and a list's scan are made
+// once while nothing is written.
 $made = array();
 foreach ( array( array( 'program_row', 11 ), array( 'mentor_card', 11 ), array( 'enrollments_of', 17 ), array( 'enrollment', 'recREPORTA0000001' ), array( 'enrollment', 'recSTUDENTA000001' ), array( 'user_for_key', 'recSTUDENTA000001' ), array( 'user_for_key', 'recMENTORA0000001' ), array( 'mentees_of', 21 ), array( 'mentees_of', 22 ), array( 'roster_rows', $school_a ), array( 'is_student', 11 ), array( 'is_mentor', 21 ), array( 'mentor', 'recMENTORA0000001' ), array( 'mentors', '' ), array( 'counts_by_status' ) ) as $call ) {
 	$method = array_shift( $call );
@@ -982,8 +993,134 @@ foreach ( array( array( 'program_row', 11 ), array( 'mentor_card', 11 ), array( 
 ck(
 	'the queries of each record answer, first and again: by_person() and the two lookups of the card for a program row or a card, one by_person() for a list of enrollments or a yes or no, up to three find_by_key() for an old ID or a mentor key (no mentor record looked up), one for_user() and the enrollments\' scan once for a list of mentees (none for an inactive mentor), the two scans once for a roster, the mentors or a count',
 	$made,
-	array( 'program_row 3/3', 'mentor_card 3/3', 'enrollments_of 1/1', 'enrollment 1/1', 'enrollment 3/3', 'user_for_key 3/3', 'user_for_key 3/3', 'mentees_of 2/1', 'mentees_of 1/1', 'roster_rows 2/0', 'is_student 1/1', 'is_mentor 1/1', 'mentor 1/1', 'mentors 2/0', 'counts_by_status 2/0' )
+	array( 'program_row 3/0', 'mentor_card 3/0', 'enrollments_of 1/0', 'enrollment 1/0', 'enrollment 3/0', 'user_for_key 3/0', 'user_for_key 3/0', 'mentees_of 2/0', 'mentees_of 1/0', 'roster_rows 2/0', 'is_student 1/0', 'is_mentor 1/0', 'mentor 1/0', 'mentors 1/0', 'counts_by_status 2/0' )
 );
+
+echo "\n=== What a page asks for many times is worked out once, and a write in the same request is seen (1.123.186) ===\n";
+
+// The mentors' list reads the mentor records alone: no enrollment is asked for.
+posts_changed();
+post_queries_since();
+WPCPM_People::mentors( '', 'record' );
+ck( 'the list of mentors asks for the mentor records and for no enrollment', array_column( $GLOBALS['pqueries'], 'post_type' ), array( WPCPM_Mentor_Records::POST_TYPE ) );
+
+// A scan of the enrollments tells where each of them is.
+posts_changed();
+WPCPM_People_Views::roster_rows_for( $school_a );
+post_queries_since();
+ck( 'after a list was read, a listed enrollment is found by its key with no query', array( WPCPM_Enrollments::find_by_key( 'recREPORTA0000001' ), WPCPM_Enrollments::find_by_key( 'recREPORTB0000001' ), post_queries_since() ), array( $e_a, $e_b, 0 ) );
+ck( 'a removed one is still not found, and is found where removed ones are asked for too', array( WPCPM_Enrollments::find_by_key( 'recREPORTR0000001' ), WPCPM_Enrollments::find_by_key( 'recREPORTR0000001', true ) ), array( 0, $e_r ) );
+rec_set( $e_a, WPCPM_Enrollments::META_KEY, 'recREPORTA0000009' );
+ck( 'a key written in the same request is seen: the old one is found no more, and the new one is', array( WPCPM_Enrollments::find_by_key( 'recREPORTA0000009' ), WPCPM_Enrollments::find_by_key( 'recREPORTB0000001' ) ), array( $e_a, $e_b ) );
+rec_set( $e_a, WPCPM_Enrollments::META_KEY, 'recREPORTA0000001' );
+
+// Two posts of one key: the first is the one found, whether it is looked for or read with the list.
+$twin = rec_enrollment( 0, array( 'key' => 'recREPORTB0000001', 'name' => 'Student B', 'state' => 'enrolled' ) );
+$one  = WPCPM_Enrollments::find_by_key( 'recREPORTB0000001' );
+posts_changed();
+WPCPM_People_Views::roster_rows_for( $school_a );
+ck( 'of two posts with one key the first is found, looked for or read with the list', array( $one, WPCPM_Enrollments::find_by_key( 'recREPORTB0000001' ) ), array( $e_b, $e_b ) );
+unset( $GLOBALS['posts'][ $twin ], $GLOBALS['pmeta'][ $twin ] );
+
+// Many keys in one pass: what find_by_key() answers one by one, in two queries.
+$asked = array( 'recREPORTA0000001', 'recSTUDENTA000001', 'recSTUDENTB000001', 'recREPORTG0000002', 'recREPORTR0000001', 'recNOBODY00000001', strtolower( 'recREPORTA0000001' ), 'not a key', '' );
+posts_changed();
+$singly = array_map( array( 'WPCPM_Enrollments', 'find_by_key' ), $asked );
+posts_changed();
+post_queries_since();
+WPCPM_Enrollments::look_up( $asked );
+$passes = post_queries_since();
+ck( 'many keys are found in two queries, whatever their number', $passes, 2 );
+ck( 'and each is answered as it is when asked alone, with no query: its own key, an old ID, a removed one, one nobody has, other letter case', array( array_map( array( 'WPCPM_Enrollments', 'find_by_key' ), $asked ), post_queries_since() ), array( $singly, 0 ) );
+ck( 'of which four are there', $singly, array( $e_a, $e_a, $e_b, $e_g2, 0, 0, 0, 0, 0 ) );
+rec_set( $e_g2, WPCPM_Enrollments::META_KEY, 'recREPORTG0000009' );
+ck( 'and one written after the pass is looked for again', array( WPCPM_Enrollments::find_by_key( 'recREPORTG0000002' ), WPCPM_Enrollments::find_by_key( 'recREPORTG0000009' ) ), array( 0, $e_g2 ) );
+rec_set( $e_g2, WPCPM_Enrollments::META_KEY, 'recREPORTG0000002' );
+
+// The mentor of an account and the record of a mentor's key.
+posts_changed();
+$first = array( WPCPM_Mentor_Records::for_user( 21 ), WPCPM_Mentor_Records::find_by_key( 'recMENTORA0000001' ) );
+post_queries_since();
+$again = array( WPCPM_Mentor_Records::for_user( 21 ), WPCPM_Mentor_Records::find_by_key( 'recMENTORA0000001' ) );
+ck( 'an account\'s mentor record and a mentor\'s key are looked for once', array( $first, $again, post_queries_since() ), array( array( $mr_a, $mr_a ), array( $mr_a, $mr_a ), 0 ) );
+$GLOBALS['posts'][ $mr_a ]->post_author = '0';
+posts_changed();
+ck( 'an account let go in the same request is seen', WPCPM_Mentor_Records::for_user( 21 ), 0 );
+$GLOBALS['posts'][ $mr_a ]->post_author = '21';
+posts_changed();
+WPCPM_Mentor_Records::for_user( 21 );
+$GLOBALS['posts'][ $mr_a ]->post_author = '0';
+ck( 'what another request wrote is read by the fresh question alone, and by the next one after it', array( WPCPM_Mentor_Records::for_user( 21 ), WPCPM_Mentor_Records::for_user( 21, true ), WPCPM_Mentor_Records::for_user( 21 ) ), array( $mr_a, 0, 0 ) );
+$GLOBALS['posts'][ $mr_a ]->post_author = '21';
+posts_changed();
+
+// The key an account's calls are kept by: the Mentor Report Card asks it for each student of its list.
+if ( ! class_exists( 'WPCPM_Mentor_Calls' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-calls.php';
+}
+$held_stamp = $GLOBALS['umeta'][11][ WPCPM_Students_Sync::META_RECORD_ID ] ?? null;
+$stamped    = static function ( $key ) {
+	$GLOBALS['umeta'][11][ WPCPM_Students_Sync::META_RECORD_ID ] = $key;
+	posts_changed();
+	WPCPM_People_Views::roster_rows_for( 'recSCHOOLA0000001' );
+	post_queries_since();
+	return array( WPCPM_Mentor_Calls::student_record( 11 ), post_queries_since() );
+};
+$held_settings           = $GLOBALS['opts'][ $opt ] ?? array();
+$GLOBALS['opts'][ $opt ] = array( 'people_on_site' => true );
+ck( 'after a list was read, a listed student\'s key needs no query, and a removed one is searched for as before', array( $stamped( 'recREPORTA0000001' ), $stamped( 'recREPORTR0000001' )[0] ), array( array( 'recREPORTA0000001', 0 ), 'recREPORTR0000001' ) );
+$GLOBALS['opts'][ $opt ] = $held_settings;
+if ( null === $held_stamp ) {
+	unset( $GLOBALS['umeta'][11][ WPCPM_Students_Sync::META_RECORD_ID ] );
+} else {
+	$GLOBALS['umeta'][11][ WPCPM_Students_Sync::META_RECORD_ID ] = $held_stamp;
+}
+
+// The enrollments of one account.
+posts_changed();
+$held = WPCPM_Enrollments::by_person( 11 );
+post_queries_since();
+ck( 'an account\'s enrollments are asked of the posts once', array( count( $held ) > 0, WPCPM_Enrollments::by_person( 11 ) === $held, post_queries_since() ), array( true, true, 0 ) );
+$gone = $held[0];
+$GLOBALS['posts'][ $gone ]->post_author = '0';
+posts_changed();
+ck( 'one let go in the same request is held no more', in_array( $gone, WPCPM_Enrollments::by_person( 11 ), true ), false );
+$GLOBALS['posts'][ $gone ]->post_author = '11';
+ck( 'what another request wrote is read by the fresh question alone, and by the next one after it', array( in_array( $gone, WPCPM_Enrollments::by_person( 11 ), true ), in_array( $gone, WPCPM_Enrollments::by_person( 11, true ), true ), in_array( $gone, WPCPM_Enrollments::by_person( 11 ), true ) ), array( false, true, true ) );
+posts_changed();
+
+// A mentor's list, asked for several times for each student.
+$held_lookups = $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ] ?? null;
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ] = array( 'v' => WPCPM_Mentors_Sync::LOOKUPS_VERSION, 'institutions' => array( $school_a => 'School A' ) );
+posts_changed();
+$schools = static function () {
+	return array_column( WPCPM_People_Views::mentees_for( 'recMENTORA0000001' ), 'institution', 'record_id' );
+};
+$reads_of_names = static function () use ( $schools ) {
+	$GLOBALS['option_reads'] = array();
+	$schools();
+	return $GLOBALS['option_reads'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ];
+};
+$list = WPCPM_People_Views::mentees_for( 'recMENTORA0000001' );
+$once = $reads_of_names();
+ck( 'a mentor\'s list asked for again is the same list, and no student\'s row is made again', array( WPCPM_People_Views::mentees_for( 'recMENTORA0000001' ), $once ), array( $list, 1 ) );
+ck( 'it names Student A\'s school', $schools()['recREPORTA0000001'] ?? null, 'School A' );
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions'][ $school_a ] = 'School A, renamed';
+ck( 'a school renamed in the same request is named so', $schools()['recREPORTA0000001'] ?? null, 'School A, renamed' );
+rec_set( $e_a, WPCPM_Enrollments::META_MENTOR, 'recMENTORN0000001' );
+ck( 'a student moved to another mentor in the same request leaves the one list and is on the other', array( isset( $schools()['recREPORTA0000001'] ), in_array( 'recREPORTA0000001', array_column( WPCPM_People_Views::mentees_for( 'recMENTORN0000001' ), 'record_id' ), true ) ), array( false, true ) );
+rec_set( $e_a, WPCPM_Enrollments::META_MENTOR, 'recMENTORA0000001' );
+$held_settings = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] ?? null;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'student_statuses' => array( 'Developer Track' ), 'past_statuses' => array( 'Designer Track' ) ) + (array) $held_settings;
+ck( 'a status the settings move to the past in the same request is past on the list', array_column( WPCPM_People_Views::mentees_for( 'recMENTORA0000001' ), 'is_past', 'record_id' )['recREPORTA0000001'] ?? null, true );
+foreach ( array( WPCPM_Settings::OPT_NAME => $held_settings, WPCPM_Mentors_Sync::OPT_LOOKUPS => $held_lookups ) as $name => $value ) {
+	if ( null === $value ) {
+		unset( $GLOBALS['opts'][ $name ] );
+	} else {
+		$GLOBALS['opts'][ $name ] = $value;
+	}
+}
+posts_changed();
 
 // The doors ask the reader first: with the setting on, which nothing does in release 1, they answer the record's.
 $GLOBALS['opts'][ $opt ] = array( 'people_on_site' => true );
@@ -1318,7 +1455,7 @@ sort( $calls );
 ck(
 	'the reader calls the copy readers and the copies\' own readers, the record\'s readers and the views\' builders, never a door or a writer',
 	$calls,
-	array( 'WPCPM_Enrollment_States::airtable_words', 'WPCPM_Enrollment_States::closed_states', 'WPCPM_Enrollment_States::current_states', 'WPCPM_Enrollment_States::from_airtable', 'WPCPM_Enrollment_States::is_current', 'WPCPM_Enrollment_States::states', 'WPCPM_Enrollments::by_person', 'WPCPM_Enrollments::find_by_key', 'WPCPM_Enrollments::get', 'WPCPM_Enrollments::on_track', 'WPCPM_Mentor_Records::find_by_key', 'WPCPM_Mentor_Records::for_user', 'WPCPM_Mentor_Records::get', 'WPCPM_Mentors_Dashboard::all_mentors', 'WPCPM_Mentors_Dashboard::is_mentor', 'WPCPM_Mentors_Dashboard::mentees_copy', 'WPCPM_People_Guard::facts', 'WPCPM_People_Guard::judge', 'WPCPM_People_Views::account_keys_for', 'WPCPM_People_Views::build_list', 'WPCPM_People_Views::list_view', 'WPCPM_People_Views::mentees_for', 'WPCPM_People_Views::roster_rows_for', 'WPCPM_Roles::resolve_user', 'WPCPM_Roster_Index::rows', 'WPCPM_Settings::get_value', 'WPCPM_Students_Dashboard::is_student', 'WPCPM_Students_Sync::counts_copy', 'WPCPM_Students_Sync::mentor_copy', 'WPCPM_Students_Sync::program_copy', 'WPCPM_Students_Sync::record_copy_user', 'WPCPM_Tracks::live' )
+	array( 'WPCPM_Enrollment_States::airtable_words', 'WPCPM_Enrollment_States::closed_states', 'WPCPM_Enrollment_States::current_states', 'WPCPM_Enrollment_States::from_airtable', 'WPCPM_Enrollment_States::is_current', 'WPCPM_Enrollment_States::states', 'WPCPM_Enrollments::by_person', 'WPCPM_Enrollments::find_by_key', 'WPCPM_Enrollments::get', 'WPCPM_Enrollments::on_track', 'WPCPM_Mentor_Records::find_by_key', 'WPCPM_Mentor_Records::for_user', 'WPCPM_Mentor_Records::get', 'WPCPM_Mentors_Dashboard::all_mentors', 'WPCPM_Mentors_Dashboard::is_mentor', 'WPCPM_Mentors_Dashboard::mentees_copy', 'WPCPM_People_Guard::facts', 'WPCPM_People_Guard::judge', 'WPCPM_People_Views::account_keys_for', 'WPCPM_People_Views::list_view', 'WPCPM_People_Views::mentees_for', 'WPCPM_People_Views::mentor_rows', 'WPCPM_People_Views::roster_rows_for', 'WPCPM_Roles::resolve_user', 'WPCPM_Roster_Index::rows', 'WPCPM_Settings::get_value', 'WPCPM_Students_Dashboard::is_student', 'WPCPM_Students_Sync::counts_copy', 'WPCPM_Students_Sync::mentor_copy', 'WPCPM_Students_Sync::program_copy', 'WPCPM_Students_Sync::record_copy_user', 'WPCPM_Tracks::live' )
 );
 ck( 'and none of those is a door, a view\'s writer, the stored list\'s writer, or a lookup by address', (bool) preg_match( '/::(get_program|get_mentor|user_for_record|counts_by_status|get_mentees|write_[a-z_]+|by_email|current_of)\s*\(/', $people_code ), false );
 ck( 'and it writes nothing: no update, add or delete call, no mail, no Airtable request', (bool) preg_match( '/\b(update_|add_|delete_|wp_mail|wp_insert|wp_update|WPCPM_Airtable)/', $people_code ), false );

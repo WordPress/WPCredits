@@ -438,7 +438,7 @@ final class WPCPM_People {
 	 * hold neither on the account).
 	 *
 	 * From the record: every live mentor record, in the shape and the order of `WPCPM_Mentor_Records::all()`, read
-	 * from the views' one scan of the mentor records (`WPCPM_People_Views::build_list()`), never a read per record.
+	 * from the views' one scan of the mentor records (`WPCPM_People_Views::mentor_rows()`), never a read per record.
 	 *
 	 * @param string $state  `active` or `inactive` for those alone, '' for every one.
 	 * @param string $source A source, '' to follow the setting.
@@ -452,7 +452,7 @@ final class WPCPM_People {
 
 			$rows = array();
 
-			foreach ( WPCPM_People_Views::build_list()['mentors'] as $row ) {
+			foreach ( WPCPM_People_Views::mentor_rows() as $row ) {
 				$row = self::mentor_row( $row );
 
 				if ( '' === $state || $row['state'] === $state ) {

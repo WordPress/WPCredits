@@ -11,6 +11,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * The Send to mentors switch, the question post type, and who may send.
  */
@@ -558,21 +561,28 @@ class WPCPM_Student_Questions {
 			return array();
 		}
 
-		$posts = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				'post_status'      => 'private',
-				'numberposts'      => 200,
-				'orderby'          => 'date',
-				'order'            => 'DESC',
-				'suppress_filters' => false,
-				'meta_query'       => array(
+		// Asked for each student by the menu, the list and the card: asked of the posts once while none of them is written
+		// (1.123.186). Filters may narrow a query by who reads, so each reader has an answer of their own.
+		$posts = WPCPM_Read_Once::posts(
+			'questions ' . get_current_user_id() . ' ' . $student_record,
+			static function () use ( $student_record ) {
+				return get_posts(
 					array(
-						'key'   => self::META_STUDENT,
-						'value' => $student_record,
-					),
-				),
-			)
+						'post_type'        => self::POST_TYPE,
+						'post_status'      => 'private',
+						'numberposts'      => 200,
+						'orderby'          => 'date',
+						'order'            => 'DESC',
+						'suppress_filters' => false,
+						'meta_query'       => array(
+							array(
+								'key'   => self::META_STUDENT,
+								'value' => $student_record,
+							),
+						),
+					)
+				);
+			}
 		);
 
 		$since = time() - self::ANSWERED_DAYS * DAY_IN_SECONDS;

@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * Lets a mentor keep a running history of notes against each of their students -
  * one per call, typically.
@@ -336,21 +339,28 @@ class WPCPM_Mentor_Notes {
 			return array();
 		}
 
-		$posts = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				'post_status'      => 'private',
-				'numberposts'      => 200,
-				'orderby'          => 'date',
-				'order'            => 'DESC',
-				'suppress_filters' => false,
-				'meta_query'       => array(
+		// The Mentor Report Card asks for the same student's notes up to four times: asked of the posts once while none of
+		// them is written (1.123.186). Filters may narrow a query by who reads, so each reader has an answer of their own.
+		$posts = WPCPM_Read_Once::posts(
+			'notes ' . get_current_user_id() . ' ' . $student_record,
+			static function () use ( $student_record ) {
+				return get_posts(
 					array(
-						'key'   => self::META_STUDENT,
-						'value' => $student_record,
-					),
-				),
-			)
+						'post_type'        => self::POST_TYPE,
+						'post_status'      => 'private',
+						'numberposts'      => 200,
+						'orderby'          => 'date',
+						'order'            => 'DESC',
+						'suppress_filters' => false,
+						'meta_query'       => array(
+							array(
+								'key'   => self::META_STUDENT,
+								'value' => $student_record,
+							),
+						),
+					)
+				);
+			}
 		);
 
 		$notes = array();

@@ -31,6 +31,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
@@ -123,6 +125,7 @@ function get_post( $id ) {
 }
 
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
 
 	return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows;

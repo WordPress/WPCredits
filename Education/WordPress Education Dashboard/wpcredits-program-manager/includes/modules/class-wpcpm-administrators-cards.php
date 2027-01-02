@@ -65,6 +65,13 @@ final class WPCPM_Administrators_Cards {
 	private const PROGRAMS = 'wpcpm_programs';
 	/** Closed requests shown under the open ones. */
 	const CLOSED_SHOWN = 20;
+
+	/**
+	 * What `collect()` reads beside what waits for somebody, each only for the views that draw it: every one but `decided` is
+	 * a key of its answer, and `decided` is what has been settled lately, inside `agreements` (`returned`, `revoked`),
+	 * `reports` (`approved`) and `requests` (`closed`).
+	 */
+	const PARTS = array( 'decided', 'locked', 'offers_low', 'interests', 'sponsors', 'tiers_ending', 'programs', 'mentor_engagement', 'mentor_impact', 'cohort_timeline', 'health', 'quiet_students' );
 	/** The state a registration waits for a decision in, as the list view keeps it. */
 	private const STATE_REGISTERED = 'registered';
 	/** The states an enrollment may graduate from, as the list view keeps them. */
@@ -151,11 +158,22 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * Every dataset the page draws, read once.
+	 * What the page draws, read once: what waits for somebody, which the menu counts on every view, and the parts only some
+	 * views draw.
 	 *
-	 * @return array
+	 * The parts take most of the time: they go through every mentor, school and sponsor. Every page of the dashboard used to
+	 * work all of them out to draw a menu that prints two numbers (1.123.186), so a view now says which it draws.
+	 *
+	 * @param string[]|null $parts Names of `PARTS` to read beside what waits; null for every one, as the Overview draws them
+	 *                             and the abilities count them.
+	 * @return array The parts left out have no key.
 	 */
-	public static function collect() {
+	public static function collect( $parts = null ) {
+		$left = null === $parts ? array() : array_diff( self::PARTS, (array) $parts );
+		$asks = static function ( $part ) use ( $left ) {
+			return ! in_array( $part, $left, true );
+		};
+
 		// Read once: a test institution's items are listed and left out of every number, the overdue
 		// counts included, and the index is one option unserialized on each read.
 		$tests    = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
@@ -181,7 +199,7 @@ final class WPCPM_Administrators_Cards {
 
 		$closed_requests = array();
 
-		foreach ( WPCPM_Institution_Request::closed_requests( self::CLOSED_SHOWN ) as $request_id ) {
+		foreach ( $asks( 'decided' ) ? WPCPM_Institution_Request::closed_requests( self::CLOSED_SHOWN ) : array() as $request_id ) {
 			$facts = WPCPM_Institution_Request::facts( (int) $request_id );
 
 			if ( ! empty( $facts ) ) {
@@ -208,21 +226,21 @@ final class WPCPM_Administrators_Cards {
 			'applications'         => WPCPM_Application_Lists::read(),
 			'agreements'           => array(
 				'awaiting' => $awaiting,
-				'returned' => self::agreement_rows( WPCPM_Institution_Agreement::in_state( WPCPM_Institution_Agreement::STATE_RETURNED, self::LIMIT ) ),
-				'revoked'  => self::agreement_rows( WPCPM_Institution_Agreement::in_state( WPCPM_Institution_Agreement::STATE_REVOKED, self::LIMIT ) ),
+				'returned' => $asks( 'decided' ) ? self::agreement_rows( WPCPM_Institution_Agreement::in_state( WPCPM_Institution_Agreement::STATE_RETURNED, self::LIMIT ) ) : array(),
+				'revoked'  => $asks( 'decided' ) ? self::agreement_rows( WPCPM_Institution_Agreement::in_state( WPCPM_Institution_Agreement::STATE_REVOKED, self::LIMIT ) ) : array(),
 				'overdue'  => $overdue,
 			),
 			'reports'              => array(
 				'queue'    => WPCPM_Semester_Report::queue(),
 				'due'      => WPCPM_Semester_Report::due( wp_date( 'Y-m-d' ) ),
-				'approved' => WPCPM_Semester_Report::approved_since( $from ),
+				'approved' => $asks( 'decided' ) ? WPCPM_Semester_Report::approved_since( $from ) : array(),
 			),
 			'requests'             => array(
 				'open'    => $open_requests,
 				'closed'  => $closed_requests,
 				'overdue' => $overdue_request,
 			),
-			'locked'               => WPCPM_Institution_Roster::locked_today(),
+			'locked'               => $asks( 'locked' ) ? WPCPM_Institution_Roster::locked_today() : null,
 			// The students waiting to graduate (1.123.93): the roster rows at Pending graduation, oldest first, each with
 			// when the students sync first saw it so (`graduation()`).
 			'graduation'           => self::graduation(),
@@ -252,30 +270,32 @@ final class WPCPM_Administrators_Cards {
 			'mentor_applications'  => class_exists( 'WPCPM_Mentor_Application' ) ? WPCPM_Mentor_Application::waiting_count() : 0,
 			// Pools under their own threshold, what sponsors said lately, and the sponsors'
 			// figures (Sponsors module, S6): read through the owning classes, never their rows.
-			'offers_low'           => self::offers_low(),
-			'interests'            => self::interests(),
-			'sponsors'             => self::sponsors(),
+			'offers_low'           => $asks( 'offers_low' ) ? self::offers_low() : null,
+			'interests'            => $asks( 'interests' ) ? self::interests() : null,
+			'sponsors'             => $asks( 'sponsors' ) ? self::sponsors() : null,
 			// Approved sponsors whose term ends within the next sixty days (Sponsors module,
 			// S8): the facts, never the rows. Something to keep an eye on: a term about to end is a sponsor to
 			// talk to before it does, and nothing on the card waits for a press.
-			'tiers_ending'         => self::tiers_ending(),
+			'tiers_ending'         => $asks( 'tiers_ending' ) ? self::tiers_ending() : null,
 			// The sponsors' annual reports (1.115.0): the drafts to finish, the terms that ended
 			// with no report, and the reports marked final this semester, through the report's
 			// store: the facts, never the posts. A card waiting for a decision, since a draft and a
 			// term with no report each wait for a manager's press.
 			'sponsor_reports'      => self::sponsor_reports(),
-			'programs'             => self::programs(),
+			'programs'             => $asks( 'programs' ) ? self::programs() : null,
 			// How the mentors use the site (1.122.26): the figures only, never the rows, read through
 			// the class the Engagement tab and the command read too.
-			'mentor_engagement'    => class_exists( 'WPCPM_Mentor_Engagement' ) ? WPCPM_Mentor_Engagement::report()['summary'] : array(),
+			'mentor_engagement'    => $asks( 'mentor_engagement' ) && class_exists( 'WPCPM_Mentor_Engagement' ) ? WPCPM_Mentor_Engagement::report()['summary'] : array(),
 			// Totals only, from the count the public Mentor impact page reads: no row and no name.
-			'mentor_impact'        => class_exists( 'WPCPM_Mentor_Impact' ) ? WPCPM_Mentor_Impact::totals() : array(),
-			'cohort_timeline'      => class_exists( 'WPCPM_Cohort_Timeline' ) ? WPCPM_Cohort_Timeline::report() : array(),
-			'health'               => self::health(),
+			'mentor_impact'        => $asks( 'mentor_impact' ) && class_exists( 'WPCPM_Mentor_Impact' ) ? WPCPM_Mentor_Impact::totals() : array(),
+			'cohort_timeline'      => $asks( 'cohort_timeline' ) && class_exists( 'WPCPM_Cohort_Timeline' ) ? WPCPM_Cohort_Timeline::report() : array(),
+			'health'               => $asks( 'health' ) ? self::health() : null,
 			// The students gone quiet (student automation): the daily job's stored snapshot, one option
 			// read, never worked out here. Empty while the switch is off.
-			'quiet_students'       => class_exists( 'WPCPM_Student_Flags' ) ? WPCPM_Student_Flags::snapshot() : array(),
+			'quiet_students'       => $asks( 'quiet_students' ) && class_exists( 'WPCPM_Student_Flags' ) ? WPCPM_Student_Flags::snapshot() : array(),
 		);
+
+		$collected = array_diff_key( $collected, array_flip( $left ) );
 
 		// Once the site keeps the record, the registrations waiting for a decision, oldest first. With the setting off the
 		// key is not there and no list view is read.
@@ -504,7 +524,7 @@ final class WPCPM_Administrators_Cards {
 			// card lists under its syncs.
 			'locked'             => array(
 				'label' => __( 'Locked accounts', 'wpcredits-program-manager' ),
-				'n'     => WPCPM_Test_Institutions::count_real_accounts( (array) $data['locked'] ),
+				'n'     => WPCPM_Test_Institutions::count_real_accounts( isset( $data['locked'] ) ? (array) $data['locked'] : array() ),
 				'card'  => 'health',
 			),
 			// The students quiet for the set number of days, real ones only: a test institution's
@@ -2243,7 +2263,12 @@ final class WPCPM_Administrators_Cards {
 			);
 		}
 
-		foreach ( WPCPM_Institutions_Index::rows() as $record => $institution ) {
+		$institutions = WPCPM_Institutions_Index::rows();
+		$all_reports  = WPCPM_Semester_Report::reports_by_institution();
+
+		WPCPM_Roster_Index::prime( array_keys( $institutions ) );
+
+		foreach ( $institutions as $record => $institution ) {
 			$record    = (string) $record;
 			$counted   = ! isset( $tests[ $record ] );
 			$envelope  = WPCPM_Roster_Index::read( $record );
@@ -2352,15 +2377,13 @@ final class WPCPM_Administrators_Cards {
 				continue;
 			}
 
-			$reports = WPCPM_Semester_Report::reports_of( $record );
+			$reports = isset( $all_reports[ $record ] ) ? $all_reports[ $record ] : array();
 			$report  = 'none';
 
 			if ( ! empty( $reports ) ) {
 				$first  = reset( $reports );
 				$report = $first instanceof WP_Post ? WPCPM_Semester_Report::state( $first ) : 'none';
 			}
-
-			$summary = WPCPM_Institution_Agreement::summary( $record );
 
 			$rows[] = array(
 				'record'      => $record,
@@ -2371,9 +2394,18 @@ final class WPCPM_Administrators_Cards {
 				'mentors'     => count( $mentors ),
 				'earliest'    => $earliest,
 				'latest'      => $latest,
-				'agreement'   => isset( $summary['state'] ) ? (string) $summary['state'] : 'none',
+				'agreement'   => 'none',
 				'report'      => $report,
 			);
+		}
+
+		// Every listed institution's agreement in one query.
+		$agreements = WPCPM_Institution_Agreement::summaries( array_column( $rows, 'record' ) );
+
+		foreach ( $rows as $n => $row ) {
+			if ( isset( $agreements[ $row['record'] ]['state'] ) ) {
+				$rows[ $n ]['agreement'] = (string) $agreements[ $row['record'] ]['state'];
+			}
 		}
 
 		usort(
@@ -2423,7 +2455,11 @@ final class WPCPM_Administrators_Cards {
 		$sources = array();
 		$known   = array();
 
-		foreach ( WPCPM_Institutions_Index::rows() as $record => $institution ) {
+		$institutions = WPCPM_Institutions_Index::rows();
+
+		WPCPM_Roster_Index::prime( array_keys( $institutions ) );
+
+		foreach ( $institutions as $record => $institution ) {
 			$sources[ (string) $record ] = WPCPM_Roster_Index::rows( (string) $record );
 			$known[ (string) $record ]   = true;
 		}
@@ -4729,6 +4765,11 @@ final class WPCPM_Administrators_Cards {
 					'wide'       => true,
 				)
 			);
+
+		if ( $site && class_exists( 'WPCPM_Enrollments' ) ) {
+			// Each row's Graduate action asks after its enrollment: found in one pass, where each took up to three queries.
+			WPCPM_Enrollments::look_up( array_map( 'trim', array_column( $rows, 'record_id' ) ) );
+		}
 
 		foreach ( $rows as $row ) {
 			$id     = (int) $row['user_id'];

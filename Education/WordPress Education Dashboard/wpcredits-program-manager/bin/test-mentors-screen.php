@@ -3805,9 +3805,9 @@ $kept_site = array( $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLO
 // The views' one scan of the mentor records, stood in only when the real class is not loaded; each read is counted.
 if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
 	class WPCPM_People_Views {
-		public static function build_list() {
-			$GLOBALS['site_reads'][] = 'build_list';
-			return array( 'built' => 0, 'enrollments' => array(), 'mentors' => $GLOBALS['site_mentors'] );
+		public static function mentor_rows() {
+			$GLOBALS['site_reads'][] = 'mentor_rows';
+			return $GLOBALS['site_mentors'];
 		}
 		public static function list_view() {
 			$GLOBALS['site_reads'][] = 'list_view';
@@ -3882,7 +3882,7 @@ ck( 'in site mode the accounts are those of the live mentor records, active or n
 	array( 61, 62, 64 ) );
 ck( 'the mentor records are read once, and the accounts are primed with one cache_users(), for the accounts the records name',
 	array( $GLOBALS['site_reads'], array_values( array_filter( $GLOBALS['reads'], static function ( $read ) { return 0 === strpos( $read, 'cache ' ); } ) ) ),
-	array( array( 'build_list' ), array( 'cache 61,62,64,99' ) ) );
+	array( array( 'mentor_rows' ), array( 'cache 61,62,64,99' ) ) );
 $GLOBALS['users'][64]->display_name = 'Abe Site';
 $GLOBALS['users'][62]->display_name = 'Ana Site';
 ck( 'by display name, then by ID: 64, then the two named alike by their IDs, 61 and 62', real_all_mentors(), array( 64, 61, 62 ) );

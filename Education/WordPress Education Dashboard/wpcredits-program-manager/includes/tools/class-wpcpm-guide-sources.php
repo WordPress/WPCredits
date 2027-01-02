@@ -59,6 +59,9 @@ final class WPCPM_Guide_Sources {
 	 */
 	const HANDBOOK_BYTES = 4194304;
 
+	/** How many of its earlier versions a guide keeps. */
+	const REVISIONS_KEPT = 10;
+
 	/** The audiences a passage can carry. */
 	const AUDIENCES = array( 'student', 'mentor', 'institution', 'sponsor', 'administrator', 'public' );
 
@@ -71,6 +74,7 @@ final class WPCPM_Guide_Sources {
 		add_action( 'init', array( __CLASS__, 'maybe_schedule' ), 20 );
 		add_action( 'wp_after_insert_post', array( __CLASS__, 'on_save' ), 10, 4 );
 		add_action( 'before_delete_post', array( __CLASS__, 'on_delete' ) );
+		add_filter( 'wp_revisions_to_keep', array( __CLASS__, 'revisions_kept' ), 10, 2 );
 		add_action( self::CRON_DAILY, array( __CLASS__, 'daily' ) );
 		add_action( self::CRON_REBUILD, array( __CLASS__, 'run_rebuild' ) );
 	}
@@ -280,6 +284,29 @@ final class WPCPM_Guide_Sources {
 			),
 			WPCPM_Guide_Text::passages( (string) $page->post_content )
 		);
+	}
+
+	/**
+	 * How many versions of a post WordPress keeps (`wp_revisions_to_keep`): a guide's last ten (1.123.186).
+	 *
+	 * The guides are long and are written anew with nearly every release, and each version is kept whole. WordPress deletes
+	 * the older ones itself at the guide's next save. The FAQ and every other post keep what they kept, and so does a guide
+	 * on a site that keeps fewer.
+	 *
+	 * @param int     $num  How many are kept; below 0 for all of them.
+	 * @param WP_Post $post The post asked about.
+	 * @return int
+	 */
+	public static function revisions_kept( $num, $post ): int {
+		$num = (int) $num;
+
+		if ( ! $post instanceof WP_Post || ( $num >= 0 && $num <= self::REVISIONS_KEPT ) ) {
+			return $num;
+		}
+
+		$spec = self::spec_of( $post );
+
+		return null !== $spec && 'guide' === $spec['kind'] ? self::REVISIONS_KEPT : $num;
 	}
 
 	/**

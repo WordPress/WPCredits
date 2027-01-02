@@ -8,6 +8,8 @@
  * @package WPCreditsProgramManager
  */
 
+require_once __DIR__ . '/all-post-meta.php';
+
 define( 'ABSPATH', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__, 2 ) . '/' );
 define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
@@ -138,6 +140,7 @@ function clean_post_cache( $id ) {}
 /** A value as post meta gives it back: a scalar as a string, a list with its own types. */
 function as_meta( $v ) { return is_array( $v ) ? $v : ( is_bool( $v ) ? ( $v ? '1' : '' ) : (string) $v ); }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
 	return $single ? ( $rows[0] ?? '' ) : $rows;
 }

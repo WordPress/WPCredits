@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.185
+Stable tag: 1.123.186
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.186 =
+
+The dashboards open faster, and they look and count as before.
+
+* Each page of the Administrator Dashboard worked out the figures of the whole program, for its side menu. Now a page reads what it shows and what the menu shows, and reads it once. In a test on a copy of the site, these pages opened in about half the time or less.
+* **My students** on the Mentor Report Card took over half a minute in that test for a mentor with about 200 students. Now it takes one second.
+* The Sponsor Dashboard opens faster too.
+* The figures are worked out anew each time a page opens, as before. Nothing is kept from one page to the next.
+* Each of the five guide pages keeps its last ten versions. WordPress deletes the older ones the next time the guide is saved.
 
 = 1.123.185 =
 

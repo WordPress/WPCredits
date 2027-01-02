@@ -39,6 +39,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
@@ -313,6 +315,7 @@ function get_post_status( $id ) {
 // One row per key, as the class keeps it: read single, the value or ''; read whole, a list of its one row or none.
 // A request's own copy of a post's meta, when a scenario plants one, answers before the table until the request drops it.
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$from = isset( $GLOBALS['meta_copy'][ (int) $id ] ) && array_key_exists( $key, $GLOBALS['meta_copy'][ (int) $id ] ) ? $GLOBALS['meta_copy'][ (int) $id ] : ( isset( $GLOBALS['pmeta'][ (int) $id ] ) ? $GLOBALS['pmeta'][ (int) $id ] : array() );
 	$has  = array_key_exists( $key, $from );
 

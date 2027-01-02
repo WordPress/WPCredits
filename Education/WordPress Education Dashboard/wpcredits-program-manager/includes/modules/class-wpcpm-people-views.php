@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once dirname( __DIR__ ) . '/class-wpcpm-read-once.php';
+
 /**
  * What every count, list and roster reads, computed from the record (design 4 and 13.3).
  *
@@ -274,17 +277,27 @@ final class WPCPM_People_Views {
 			$enrollments[ $record['key'] ] = self::list_enrollment_row( $record );
 		}
 
+		return array(
+			'built'       => time(),
+			'enrollments' => $enrollments,
+			'mentors'     => self::mentor_rows(),
+		);
+	}
+
+	/**
+	 * The mentors of the list view, built from the record now: for a reader of the mentors alone, who would otherwise wait for
+	 * every enrollment to be read too (1.123.186).
+	 *
+	 * @return array[] `build_list()`'s `mentors`.
+	 */
+	public static function mentor_rows(): array {
 		$mentors = array();
 
 		foreach ( self::mentor_records() as $record ) {
 			$mentors[ $record['key'] ] = self::list_mentor_row( $record );
 		}
 
-		return array(
-			'built'       => time(),
-			'enrollments' => $enrollments,
-			'mentors'     => $mentors,
-		);
+		return $mentors;
 	}
 
 	/**
@@ -390,13 +403,15 @@ final class WPCPM_People_Views {
 	 * @return array In `build_list()`'s shape.
 	 */
 	public static function list_view(): array {
-		$stored = get_option( self::OPT_LIST );
+		// A page asks for the list several times: taken apart once and kept while the option is the same.
+		$stored = WPCPM_Read_Once::option(
+			self::OPT_LIST,
+			static function ( $stored ) {
+				return is_array( $stored ) && isset( $stored['enrollments'], $stored['mentors'] ) && is_array( $stored['enrollments'] ) && is_array( $stored['mentors'] ) ? $stored : null;
+			}
+		);
 
-		if ( is_array( $stored ) && isset( $stored['enrollments'], $stored['mentors'] ) && is_array( $stored['enrollments'] ) && is_array( $stored['mentors'] ) ) {
-			return $stored;
-		}
-
-		return self::build_list();
+		return null !== $stored ? $stored : self::build_list();
 	}
 
 	/**
@@ -532,15 +547,55 @@ final class WPCPM_People_Views {
 			return array();
 		}
 
-		$tracks  = self::track_statuses();
+		$records = self::enrollments_by_mentor()[ $mentor_key ] ?? array();
 		$tracked = WPCPM_Mentors_Sync::tracked_statuses();
-		$rows    = array();
 
-		foreach ( self::enrollment_records() as $record ) {
-			if ( self::text( $record['mentor'] ) !== $mentor_key ) {
-				continue;
+		// A mentor's page asks for the list several times a student: it is made once while the enrollments, the tracks, the
+		// settings' statuses and the schools' names are the same, so a change of any of them in this request is in the next one.
+		return WPCPM_Read_Once::made(
+			'mentees ' . $mentor_key,
+			array( $records, class_exists( 'WPCPM_Tracks' ) ? WPCPM_Tracks::live() : array(), $tracked, WPCPM_Mentors_Sync::lookups() ),
+			static function () use ( $records, $tracked ) {
+				return self::mentees_from( $records, $tracked );
 			}
+		);
+	}
 
+	/**
+	 * The live enrollments of each mentor, in post order: one pass over the scan, however many mentors are asked about.
+	 *
+	 * @return array[] Mentor key => records; '' holds the ones with no mentor.
+	 */
+	private static function enrollments_by_mentor(): array {
+		$records = self::enrollment_records();
+
+		return WPCPM_Read_Once::made(
+			'enrollments by mentor',
+			array( $records ),
+			static function () use ( $records ) {
+				$by_mentor = array();
+
+				foreach ( $records as $record ) {
+					$by_mentor[ self::text( $record['mentor'] ) ][] = $record;
+				}
+
+				return $by_mentor;
+			}
+		);
+	}
+
+	/**
+	 * `mentees_for()`'s list, from the mentor's enrollments.
+	 *
+	 * @param array[] $records The mentor's live enrollments, in post order.
+	 * @param array   $tracked `WPCPM_Mentors_Sync::tracked_statuses()`.
+	 * @return array[]
+	 */
+	private static function mentees_from( array $records, array $tracked ): array {
+		$tracks = self::track_statuses();
+		$rows   = array();
+
+		foreach ( $records as $record ) {
 			$row = self::mentee_row( $record, $tracks, $tracked );
 
 			if ( null !== $row ) {
@@ -3252,6 +3307,10 @@ final class WPCPM_People_Views {
 				'changed' => $changed,
 				'records' => $records,
 			);
+
+			if ( WPCPM_Enrollments::POST_TYPE === $post_type ) {
+				WPCPM_Enrollments::read_all( $records, $changed );
+			}
 		}
 
 		return $records;

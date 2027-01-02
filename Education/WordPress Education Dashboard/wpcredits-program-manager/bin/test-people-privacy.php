@@ -82,6 +82,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
@@ -553,6 +555,7 @@ function wpcpm_test_as_meta( $value ) {
 // One row per value, as the meta table keeps them: single answers the first row, or '' for none. The request's copy
 // of a post's meta answers first, but not inside a query, which reads the table.
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	wpcpm_test_read( $id );
 
 	if ( empty( $GLOBALS['in_query'] ) && isset( $GLOBALS['meta_copy'][ (int) $id ][ $key ] ) ) {

@@ -28,6 +28,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 // ---- The stand-in site (the suite's own) --------------------------------------------------
 
 define( 'ABSPATH', __DIR__ . '/' );
@@ -206,6 +208,7 @@ function get_post( $id ) {
 	return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$GLOBALS['pmeta_log'][] = array( (int) $id, $key );
 	$rows                   = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
 	$rows                   = array_map(

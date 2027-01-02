@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Loaded here as well as by the plugin, since many suites load this class with a handful of others.
+require_once __DIR__ . '/class-wpcpm-read-once.php';
+
 /**
  * One option per institution holding that institution's Students rows, plus the two
  * program-wide ones: the rows that name no institution, and the counts.
@@ -147,16 +150,20 @@ class WPCPM_Roster_Index {
 	 * @return array{v: int, read: int, rows: array}
 	 */
 	private static function read_option( $option ) {
-		$stored = get_option( $option );
+		// A page asks for one school's roster many times, so it is taken apart once and kept while the option is the same.
+		return WPCPM_Read_Once::option(
+			$option,
+			static function ( $stored ) {
+				if ( ! is_array( $stored ) || ! isset( $stored['v'] ) || self::VERSION !== (int) $stored['v'] ) {
+					return self::empty_shape();
+				}
 
-		if ( ! is_array( $stored ) || ! isset( $stored['v'] ) || self::VERSION !== (int) $stored['v'] ) {
-			return self::empty_shape();
-		}
-
-		return array(
-			'v'    => self::VERSION,
-			'read' => isset( $stored['read'] ) ? (int) $stored['read'] : 0,
-			'rows' => isset( $stored['rows'] ) && is_array( $stored['rows'] ) ? $stored['rows'] : array(),
+				return array(
+					'v'    => self::VERSION,
+					'read' => isset( $stored['read'] ) ? (int) $stored['read'] : 0,
+					'rows' => isset( $stored['rows'] ) && is_array( $stored['rows'] ) ? $stored['rows'] : array(),
+				);
+			}
 		);
 	}
 
@@ -172,6 +179,18 @@ class WPCPM_Roster_Index {
 		}
 
 		return self::read_option( self::option_name( $record_id ) );
+	}
+
+	/**
+	 * Fetch the rosters of many institutions from the database in one query, before a list reads them one by one: each is an
+	 * option of its own that WordPress does not load at the start (1.123.186).
+	 *
+	 * @param array $record_ids Institutions record IDs; anything else is passed over.
+	 */
+	public static function prime( array $record_ids ): void {
+		if ( function_exists( 'wp_prime_option_caches' ) ) {
+			wp_prime_option_caches( array_map( array( __CLASS__, 'option_name' ), array_values( array_filter( $record_ids, array( 'WPCPM_Mentors_Sync', 'is_record_id' ) ) ) ) );
+		}
 	}
 
 	/**

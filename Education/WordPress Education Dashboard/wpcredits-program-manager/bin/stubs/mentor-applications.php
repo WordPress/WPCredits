@@ -20,6 +20,8 @@
  * Loaded with `require_once __DIR__ . '/stubs/mentor-applications.php';` from a suite's header.
  */
 
+require_once __DIR__ . '/all-post-meta.php';
+
 define( 'ABSPATH', dirname( __DIR__ ) . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'HOUR_IN_SECONDS', 3600 );
@@ -534,6 +536,7 @@ function wp_delete_post( $id, $force = false ) {
 	return $post;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows  = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
 	$value = $single ? ( $rows ? $rows[0] : '' ) : $rows;
 	if ( $single && isset( $GLOBALS['meta_snapshot'] ) && is_callable( $GLOBALS['meta_snapshot'] ) ) {

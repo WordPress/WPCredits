@@ -33,6 +33,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/all-post-meta.php';
+
 // ---- The stand-in site, as bin/test-people-reader.php keeps it --------------------------------------------
 
 define( 'ABSPATH', __DIR__ . '/' );
@@ -237,6 +239,7 @@ function get_post( $id ) {
 	return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
+	if ( '' === $key ) { return wpcpm_test_all_meta( $id ); }
 	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
 	$rows = array_map(
 		static function ( $value ) {
@@ -1444,7 +1447,7 @@ fill_ran( $both );
 
 echo "\n=== Its queries (item 113) ===\n";
 
-ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 13, 3, 26 ) );
+ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 12, 3, 27 ) );
 
 echo "\n=== The source ===\n";
 
