@@ -32,44 +32,67 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `wpcpm_slack_url` in the plugin instead.
  */
 
+/**
+ * Print the theme's sheets after every sheet of the plugin.
+ *
+ * The theme dresses what the plugin prints, so where two rules weigh the same the theme's has to be the one read
+ * later. Each sheet of the plugin that the page has asked for is named as one style.css stands on, and every other
+ * sheet of the theme that dresses a page stands on style.css. Only what the page asked for: this brings no sheet along.
+ *
+ * All but the Help Center's. The theme has no rule for what that sheet dresses, and the sheet has to come after
+ * WordPress's own: two of its rules win over theirs only because they are read later. The blocks of the statistics and mentor impact pages ask for the
+ * theme's sheets while the content is drawn, before WordPress's own. There style.css would take it along to the front.
+ *
+ * Runs last on `wp_print_styles`, just before the printing: a sheet that somebody took away before is not named here,
+ * and one taken away after would leave the site without style.css.
+ */
+function wpcredits_style_after_plugin() {
+	$styles = wp_styles();
+	$own    = $styles->query( 'wpcredits-style' );
 
+	if ( ! $own ) {
+		return;
+	}
 
-
+	foreach ( $styles->queue as $handle ) {
+		if ( 0 === strpos( $handle, 'wpcpm-' ) && 'wpcpm-help-center' !== $handle && ! in_array( $handle, $own->deps, true ) && wpcredits_style_prints( $styles, $handle ) ) {
+			$own->deps[] = $handle;
+		}
+	}
+}
+add_action( 'wp_print_styles', 'wpcredits_style_after_plugin', PHP_INT_MAX );
 
 /**
- * The plugin's stylesheets this page has asked for, which the theme's own has to come after.
+ * Whether WordPress can print a sheet.
  *
- * A block theme draws the page's content before `wp_head`, so by now the plugin has drawn its dashboard and asked for the
- * sheets that dashboard uses. Only those: named as dependencies while merely registered, as they were until theme
- * 1.32.52, every dashboard loaded the sheets of all the others. Each is named so that the theme wins every tie by print
- * order, whatever order the two were asked for in.
+ * It prints none whose dependency nobody registered, and nothing that stands on such a sheet: style.css named after
+ * one would leave the site without its look.
  *
- * @return string[] Handles.
+ * @param WP_Styles $styles The page's sheets.
+ * @param string    $handle The sheet's handle.
+ * @return bool
  */
-function wpcredits_dashboard_plugin_styles() {
-	$styles = array();
+function wpcredits_style_prints( $styles, $handle ) {
+	$style = $styles->query( $handle );
 
-	foreach ( array(
-		'WPCPM_Mentors_Dashboard::STYLE',
-		'WPCPM_Mentors_Dashboard::TRIAGE_STYLE',
-		'WPCPM_Students_Dashboard::STYLE',
-		'WPCPM_Institutions_Dashboard::STYLE',
-		'WPCPM_Administrators_Dashboard::STYLE',
-		'WPCPM_Sponsors_Dashboard::STYLE',
-		'WPCPM_Call_Calendar::STYLE',
-	) as $name ) {
-		if ( defined( $name ) && wp_style_is( constant( $name ), 'enqueued' ) ) {
-			$styles[] = constant( $name );
+	if ( ! $style ) {
+		return false;
+	}
+
+	foreach ( $style->deps as $needed ) {
+		if ( ! wpcredits_style_prints( $styles, $needed ) ) {
+			return false;
 		}
 	}
 
-	return $styles;
+	return true;
 }
 
 /**
  * Load the skin and the script on any dashboard page.
  *
- * At priority 20, after the theme's own stylesheet.
+ * At priority 20, after the theme's own stylesheet, which it stands on. The plugin's sheets come before both:
+ * `wpcredits_style_after_plugin()`, above.
  */
 function wpcredits_dashboard_assets() {
 	// Styles dress the shell both pages share; the script only has work to do on
@@ -79,12 +102,10 @@ function wpcredits_dashboard_assets() {
 		return;
 	}
 
-	$deps = array_merge( array( 'wpcredits-style' ), wpcredits_dashboard_plugin_styles() );
-
 	wp_enqueue_style(
 		'wpcredits-dashboard',
 		get_theme_file_uri( 'assets/css/dashboard.css' ),
-		$deps,
+		array( 'wpcredits-style' ),
 		WPCREDITS_VERSION
 	);
 

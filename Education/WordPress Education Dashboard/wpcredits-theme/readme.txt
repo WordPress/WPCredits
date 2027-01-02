@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.53
+Stable tag: 1.32.54
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -218,6 +218,11 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.54 =
+
+* The stylesheets are smaller. The rules for 28 class names that no page has any more are gone, and so are those for six kinds of message that the WPCredits Program Manager dresses itself. No page looks different.
+* The theme's styles now come after the WPCredits Program Manager's on every page, whichever was asked for first. Only the Help Center's sheet keeps its own place. Before, the order was declared for the dashboards only.
 
 = 1.32.53 =
 

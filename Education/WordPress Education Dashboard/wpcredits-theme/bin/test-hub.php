@@ -3514,9 +3514,9 @@ ck( 'beside the copy, the picture is decoration: a column of its own, 49% to the
 		array( 560 => true, 600 => true ),
 	) );
 
-// The glyphs the sheet draws inside the pictures, in its order: the content of every rule that names a
-// piece of the hero's picture or of a door's.
-preg_match_all( '/([^{}]*wpc-hub-(?:art|pic)[^{}]*)\{([^{}]*)\}/', preg_replace( '#/\*.*?\*/#s', '', theme_file( 'assets/css/hub.css' ) ), $drawn_rules, PREG_SET_ORDER );
+// The glyphs the sheet draws inside the hero's picture, in its order: the content of every rule that names
+// a piece of it.
+preg_match_all( '/([^{}]*wpc-hub-art[^{}]*)\{([^{}]*)\}/', preg_replace( '#/\*.*?\*/#s', '', theme_file( 'assets/css/hub.css' ) ), $drawn_rules, PREG_SET_ORDER );
 
 $drawn_glyphs = array();
 
@@ -3528,7 +3528,7 @@ foreach ( $drawn_rules as $drawn_rule ) {
 
 $art_marked = markup_of( $marked_hero, '//div[@class="wpc-hub-art"]' );
 
-ck( 'every word in the picture is a translated string, one the page says or the design gives it, the pieces\' seven with the third step\'s read from the hub\'s own list of steps: "Step 3 of 7", the step\'s name, what earns it and its first item, the headline\'s "Every step counts.", the chart\'s line and where the badge shows; the sheet draws only the editor\'s glyphs in it (the toolbar\'s, the W mark, the type card\'s "Aa", the plus and the ticks), no word',
+ck( 'every word in the picture is a translated string, one the page says or the design gives it, the pieces\' seven with the third step\'s read from the hub\'s own list of steps: "Step 3 of 7", the step\'s name, what earns it and its first item, the headline\'s "Every step counts.", the chart\'s line and where the badge shows; the sheet draws only the editor\'s glyphs in it (the toolbar\'s, the W mark, the type card\'s "Aa", and the plus), no word',
 	array(
 		unmarked( $art_marked ),
 		found( dom_of( markup_of( $hero, '//div[@class="wpc-hub-art"]' ) ), '//span[normalize-space(text())]' ),
@@ -3539,7 +3539,7 @@ ck( 'every word in the picture is a translated string, one the page says or the 
 		array(),
 		array( 'Step 3 of 7', $steps[2]['name'], $steps[2]['earned'], 'Every step counts.', 'From first workshop to first job', $steps[2]['items'][0]['text'], 'On your WordPress.org profile' ),
 		7,
-		array( '\25A6', '\22EE', '\25B2', 'B', 'I', '\2197', 'W', 'Aa', '', '+', '\2713' ),
+		array( '\25A6', '\22EE', '\25B2', 'B', 'I', '\2197', 'W', 'Aa', '', '+' ),
 	) );
 
 // The mountain behind the pieces (1.24.22). Its rows are read for what they promise rather than
@@ -4575,7 +4575,7 @@ ck( 'in the Site Editor, where each figure is the block\'s wrapper, the preview\
 	),
 	array( array( 'flex: 1 1 0; margin-block: 0; min-width: 0;' ), array( 'flex-basis: 100%;' ), array( 'border-left: 1px solid var( --wpc-line-card );' ), array( 4, 1, 2 ), array( 0, 0, 0, 0 ) ) );
 
-ck( 'the hero and the band stack below 900px, and the doors a saved template keeps',
+ck( 'the hero and the band stack below 900px',
 	array( rules_for( '.wp-block-columns.wpc-hub-stack' ), rules_for( '.wp-block-columns.wpc-hub-stack > .wp-block-column' ) ),
 	array( array( 'flex-wrap: wrap !important;' ), array( 'flex-basis: 100% !important;' ) ) );
 
@@ -4611,15 +4611,14 @@ $has_classes = static function ( $one, $other ) use ( $page ) {
 
 // The editor prints `:root :where( .is-layout-flex ) { gap: 20px }` for every flex layout: one class
 // deep, so a one-class rule here ties with it, and loses where the sheet prints first.
-ck( 'the hero\'s columns, the band\'s grid, and the doors\' grid a saved template keeps, hold their gaps over the editor\'s 20px flex gap: written two classes deep, on elements that print both classes, and no one-class rule for them is left; the hero\'s 40px at every width, since stacked its columns hold the copy alone',
+ck( 'the hero\'s columns and the band\'s grid hold their gaps over the editor\'s 20px flex gap: written two classes deep, on elements that print both classes, and no one-class rule for them is left; the hero\'s 40px at every width, since stacked its columns hold the copy alone',
 	array(
 		array_values( array_filter( array_map( static function ( $rule ) { return preg_match( '/(?:^| )(gap: [^;]+;)/', $rule[1], $gap ) ? $gap[1] : ''; }, rules_placed( '.wp-block-columns.wpc-hub-hero__cols' ) ) ) ),
-		rules_for( '.wp-block-columns.wpc-hub-doors__grid' ),
 		rules_for( '.wp-block-columns.wpc-hub-cta__grid' ),
-		array( rules_for( '.wpc-hub-hero__cols' ), rules_for( '.wpc-hub-doors__grid' ), rules_for( '.wpc-hub-cta__grid' ) ),
+		array( rules_for( '.wpc-hub-hero__cols' ), rules_for( '.wpc-hub-cta__grid' ) ),
 		array( $has_classes( 'wp-block-columns', 'wpc-hub-hero__cols' ), $has_classes( 'wp-block-group', 'wpc-hub-roles__grid' ), $has_classes( 'wp-block-columns', 'wpc-hub-cta__grid' ) ),
 	),
-	array( array( 'gap: 40px;' ), array( 'gap: 16px;' ), array( 'gap: 16px;' ), array( array(), array(), array() ), array( 1, 1, 1 ) ) );
+	array( array( 'gap: 40px;' ), array( 'gap: 16px;' ), array( array(), array() ), array( 1, 1, 1 ) ) );
 
 // The display size is a preset class whose size is `!important`, so the theme's 34px at 900px and
 // below (style.css, one class, no `!important`) never applies to the hub's title, and each of the hub's
@@ -4975,14 +4974,13 @@ ck( 'the hero\'s text is legible on the page\'s white, where it now sits, each c
 
 // The heading before the grid is screen-reader only and takes no room, so the grid is the first
 // thing in the section; the flow layout's block gap would put it 20px below the top padding.
-ck( 'the band\'s grid sits at the section\'s top padding, where the other sections\' content does: the block gap above it is removed, two classes deep, and it follows the screen-reader heading directly; the doors\' grid a saved template keeps does the same',
+ck( 'the band\'s grid sits at the section\'s top padding, where the other sections\' content does: the block gap above it is removed, two classes deep, and it follows the screen-reader heading directly',
 	array(
 		rules_for( '.wp-block-group.wpc-hub-roles > .wpc-hub-roles__grid' ),
 		found( $page, '//div[contains(concat(" ", @class, " "), " wpc-hub-roles ")]/*[1]', 'class' ),
 		found( $page, '//div[contains(concat(" ", @class, " "), " wpc-hub-roles ")]/*[2]', 'class' ),
-		rules_for( '.wp-block-group.wpc-hub-doors > .wpc-hub-doors__grid' ),
 	),
-	array( array( 'margin-block-start: 0;' ), array( 'wp-block-heading screen-reader-text' ), array( 'wp-block-group wpc-hub-roles__grid' ), array( 'margin-block-start: 0;' ) ) );
+	array( array( 'margin-block-start: 0;' ), array( 'wp-block-heading screen-reader-text' ), array( 'wp-block-group wpc-hub-roles__grid' ) ) );
 
 $template_file = theme_file( 'templates/page-education-hub.html' );
 $main_holds    = preg_match( '#<main[^>]*>(.*?)</main>#s', $template_file, $held ) ? $held[1] : '';
@@ -5083,7 +5081,7 @@ ck( 'and those values are the hub\'s: the card\'s ground, hairline and corners a
 	array(
 		array_intersect_key( $program_look, array_flip( array( 'background', 'border', 'border-radius' ) ) ),
 		$declared( rules_for( '.wpc-hub .wp-block-group.is-style-card' )[0] )['box-shadow'],
-		array( explode( ' ', $declared( rules_for( '.wpc-eyebrow, p.is-style-eyebrow', 'style.css' )[0] )['font'] )[0], $declared( rules_for( '.wpc-hub p.is-style-eyebrow' )[0] )['letter-spacing'] ),
+		array( explode( ' ', $declared( rules_for( 'p.is-style-eyebrow', 'style.css' )[0] )['font'] )[0], $declared( rules_for( '.wpc-hub p.is-style-eyebrow' )[0] )['letter-spacing'] ),
 		array_intersect_key( $door_link, array_flip( array( 'color', 'font-weight', 'text-decoration', 'text-underline-offset' ) ) ),
 		array( $program_name['font-family'], $program_name['font-weight'], $program_name['font-size'] ),
 		$declared( rules_for( '.wpc-hub-programs' )[0] )['gap'],

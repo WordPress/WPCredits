@@ -16,8 +16,9 @@
  *     not stack the table, a stack only wider than a phone's 782px, and a box still printed by an old
  *     branch behind the switch whose rule is gone.
  *
- * The same made-up plugins prove the kept list (theme 1.32.28): a class the plugin no longer prints that `$kept`
- * lists is reported as kept with its last version, and a class neither printed nor kept is still a miss.
+ * The same made-up plugins prove the look-up of the classes (theme 1.32.54): every class the theme dresses is
+ * printed, built at run time or an exception with its reason, a class that is none of these fails the check, and
+ * so does an exception nothing needs any more.
  *
  * Each plugin is a few files in a fresh folder under the system's temporary folder, removed afterwards. Only
  * the lines of the box comparison are read; the class lines a made-up plugin causes are not this suite's.
@@ -256,85 +257,118 @@ ck( 'a box named only in a comment of the plugin is not printed: the old-way rul
 	),
 	array() );
 
-// The classes kept for an older plugin (theme 1.32.28): a class the theme dresses, that the plugin no longer prints
-// and that `$kept` lists, is reported as kept with its last version and is no miss; one that is neither printed nor
-// kept is still a miss, and the check still fails on it.
-$root   = made_up_plugin(
-	array(
-		'includes/class-admin.php'               => $admin_box . "printf( '<p class=\"wpcpm-dashboard__switcher-none\">' );\n",
-		'includes/modules/class-sponsor-usage.php' => $usage_box,
-		'assets/css/administrator.css'           => $admin_rule,
-		'assets/css/sponsor.css'                 => $usage_rule,
-	)
-);
-$output = array();
-$code   = 0;
+// Every class the theme dresses (theme 1.32.54): what the check says of one, run against a made-up plugin.
 
-exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/check-selectors.php' ) . ' ' . escapeshellarg( $root ) . ' 2>&1', $output, $code );
-remove_tree( $root );
+/**
+ * What the check says of some classes, and its exit code.
+ *
+ * @param array    $files   As `made_up_plugin()` takes them.
+ * @param string[] $classes The classes, without their dot.
+ * @param string   $check   The check to run: this theme's, or a made-up theme's copy of it.
+ * @return array Class => `printed`, `built` or `MISS`; `code` => the exit code; `lines` => what it wrote.
+ */
+function said_of( array $files, array $classes, $check = __DIR__ . '/check-selectors.php' ) {
+	$root   = made_up_plugin( $files );
+	$output = array();
+	$code   = 0;
 
-$class_line = static function ( $class ) use ( $output ) {
-	foreach ( $output as $line ) {
-		if ( preg_match( '/^  (kept|MISS|built)\s+\.' . preg_quote( $class, '/' ) . '\s/', $line, $found ) ) {
-			return $found[1];
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $check ) . ' ' . escapeshellarg( $root ) . ' 2>&1', $output, $code );
+	remove_tree( $root );
+
+	$said = array();
+
+	foreach ( $classes as $class ) {
+		$said[ $class ] = 'printed';
+
+		foreach ( $output as $line ) {
+			if ( preg_match( '/^  (MISS|built)\s+\.' . preg_quote( $class, '/' ) . '\s/', $line, $found ) ) {
+				$said[ $class ] = $found[1];
+			}
 		}
 	}
 
-	return 'printed';
-};
+	return $said + array(
+		'code'  => $code,
+		'lines' => $output,
+	);
+}
 
-ck( 'a kept class nothing prints, .wpcpm-dashboard__detail, is reported as kept, not missed',
-	$class_line( 'wpcpm-dashboard__detail' ),
-	'kept' );
+$asked = array( 'wpcpm-usage', 'wpcpm-badge--50h', 'wpcpm-chart__bar--3', 'wpc-dash-enhanced', 'wpc-dash__title' );
 
-ck( 'its line names the last plugin that printed it, 1.123.57',
-	(bool) preg_grep( '/^  kept   \.wpcpm-dashboard__detail\s+last printed by plugin 1\.123\.57 /', $output ),
-	true );
+$empty = said_of( array(), $asked );
 
-ck( 'a kept class the plugin still prints, .wpcpm-dashboard__switcher-none, is neither kept nor missed',
-	$class_line( 'wpcpm-dashboard__switcher-none' ),
+ck( 'a plugin that prints nothing: its classes are misses, and the one the theme\'s own template prints is not',
+	array_intersect_key( $empty, array_flip( $asked ) ),
+	array( 'wpcpm-usage' => 'MISS', 'wpcpm-badge--50h' => 'MISS', 'wpcpm-chart__bar--3' => 'MISS', 'wpc-dash-enhanced' => 'MISS', 'wpc-dash__title' => 'printed' ) );
+
+ck( 'a miss names the file and the line that dress the class, the count says so, and the check fails',
+	array(
+		(bool) preg_grep( '#^  MISS   \.wpc-dash-enhanced\s+nothing prints it  \(assets/css/dashboard\.css:\d+#', $empty['lines'] ),
+		(bool) preg_grep( '/ [1-9][0-9]* printed by nothing\.$/', $empty['lines'] ),
+		$empty['code'],
+	),
+	array( true, true, 1 ) );
+
+$whole = said_of(
+	array(
+		'includes/class-a.php' => "<?php\necho '<table class=\"wpcpm-usage\">';\nprintf( '<b class=\"wpcpm-badge wpcpm-badge--%s\">', \$badge );\n\$badges = array( '50h' => 1 );\nprintf( '<i class=\"wpcpm-chart__bar--%d\">', \$at );\n",
+		'assets/js/triage.js'  => "root.classList.add( 'wpc-dash-enhanced' );\n",
+	),
+	$asked
+);
+
+ck( 'a plugin that prints them: a whole name in its markup or its script, and two built at run time, from a quoted word and from a number',
+	array_intersect_key( $whole, array_flip( $asked ) ),
+	array( 'wpcpm-usage' => 'printed', 'wpcpm-badge--50h' => 'built', 'wpcpm-chart__bar--3' => 'built', 'wpc-dash-enhanced' => 'printed', 'wpc-dash__title' => 'printed' ) );
+
+$parts = said_of(
+	array(
+		'includes/class-a.php' => "<?php\n\$open = 'wpcpm-badge--' . \$badge;\n// '50h'\necho '<i class=\"wpcpm-chart__bar\">';\n",
+	),
+	$asked
+);
+
+ck( 'half of a built class is not enough: the first part with no such word in the code, and a name with no joint after it',
+	array( $parts['wpcpm-badge--50h'], $parts['wpcpm-chart__bar--3'] ),
+	array( 'MISS', 'MISS' ) );
+
+$named = said_of(
+	array(
+		'includes/class-a.php'   => "<?php\n/* <table class=\"wpcpm-usage\"> went. */\n",
+		'docs/plans/a-plan.md'   => "The card prints `wpcpm-usage`.\n",
+		'assets/js/triage.js'    => "// root.classList.add( 'wpc-dash-enhanced' );\ndocument.querySelector( '.wpc-dash-enhanced' );\n",
+		'assets/css/sponsor.css' => ".wpcpm-usage {\n\twidth: 100%;\n}\n",
+	),
+	$asked
+);
+
+ck( 'a comment, a plan, a style sheet and a selector a script looks for print nothing',
+	array( $named['wpcpm-usage'], $named['wpc-dash-enhanced'] ),
+	array( 'MISS', 'MISS' ) );
+
+ck( 'a guide of the plugin prints what it holds',
+	said_of( array( 'docs/sections/10-a-guide.md' => "<table class=\"wpcpm-usage\">\n" ), $asked )['wpcpm-usage'],
 	'printed' );
 
-ck( 'a class neither printed nor kept, .wpcpm-usage, is still a miss',
-	$class_line( 'wpcpm-usage' ),
-	'MISS' );
+// The exceptions, on a made-up theme: this folder's check beside one sheet. A migration of it prints nothing.
+$small = made_up_plugin(
+	array(
+		'bin/check-selectors.php'  => (string) file_get_contents( __DIR__ . '/check-selectors.php' ),
+		'assets/css/dashboard.css' => ".wp-block-button,\n.wpc-gone,\n.wpc-nav__partner,\na[href$=\".pdf\"] {\n\tcolor: red;\n}\n",
+		'inc/migrate-1-0-0.php'    => "<?php\n\$old = 'wpc-gone';\n",
+	)
+);
+$small_said = said_of( array(), array( 'wp-block-button', 'wpc-gone', 'wpc-nav__partner', 'pdf' ), $small . '/bin/check-selectors.php' );
 
-ck( 'the count says so: some classes printed by nothing',
-	(bool) preg_grep( '/ [1-9][0-9]* printed by nothing\.$/', $output ),
-	true );
+remove_tree( $small );
 
-ck( 'and the check still fails on it',
-	$code,
-	1 );
+ck( 'an exception covers its classes, a class only a migration names is a miss, and an address in a selector is no class',
+	array_intersect_key( $small_said, array_flip( array( 'wp-block-button', 'wpc-gone', 'wpc-nav__partner', 'pdf' ) ) ),
+	array( 'wp-block-button' => 'printed', 'wpc-gone' => 'MISS', 'wpc-nav__partner' => 'printed', 'pdf' => 'printed' ) );
 
-// The old dashboards' family (theme 1.32.33): `.wpc-dash*`, `.wpc-triage*`, `.wpc-row*` and `.wpc-search*` have to
-// be printed by the plugin's markup or scripts or by the theme's templates. `.wpc-dash-enhanced` is printed only by
-// the plugin's triage script; `.wpc-dash__title` only by the theme's own template.
-$dash_line = static function ( array $files, $class ) {
-	$root   = made_up_plugin( $files );
-	$output = array();
-
-	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/check-selectors.php' ) . ' ' . escapeshellarg( $root ) . ' 2>&1', $output );
-	remove_tree( $root );
-
-	return (bool) preg_grep( '/^  MISS   \.' . preg_quote( $class, '/' ) . '\s+no plugin markup or script and no theme template prints it /', $output );
-};
-
-ck( 'a plugin whose script adds .wpc-dash-enhanced: not a miss',
-	$dash_line( array( 'assets/js/triage.js' => "root.classList.add( 'wpc-dash-enhanced' );\n" ), 'wpc-dash-enhanced' ),
-	false );
-
-ck( 'a plugin that only looks for .wpc-dash-enhanced with a selector: a miss',
-	$dash_line( array( 'assets/js/triage.js' => "document.querySelector( '.wpc-dash-enhanced' );\n" ), 'wpc-dash-enhanced' ),
-	true );
-
-ck( 'a plugin that names .wpc-dash-enhanced only in a comment: a miss',
-	$dash_line( array( 'assets/js/triage.js' => "// root.classList.add( 'wpc-dash-enhanced' );\n" ), 'wpc-dash-enhanced' ),
-	true );
-
-ck( 'the theme\'s own template prints .wpc-dash__title, whatever the plugin: not a miss',
-	$dash_line( array(), 'wpc-dash__title' ),
-	false );
+ck( 'an exception no class needs any more is named, and one that is needed is not',
+	array( (bool) preg_grep( '/^  STALE  .*leaflet/', $small_said['lines'] ), (bool) preg_grep( '/^  STALE  .*wpc-nav__partner/', $small_said['lines'] ) ),
+	array( true, false ) );
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 

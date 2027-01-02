@@ -59,19 +59,6 @@ body {
 	font-size: 9pt;
 }
 
-/* Group headers keep their shape but lose the fills - the label and the count
-   are the information, not the tint. */
-.wpc-group {
-	background: none !important;
-	border-bottom: 1px solid #dbdbdb;
-	color: #1e1e1e !important;
-	font-size: 8pt;
-	letter-spacing: .08em;
-	margin-top: 14px;
-	padding: 0 0 4px;
-	position: static;
-}
-
 .wpcpm-mentee,
 .wpcpm-mentee__disclosure,
 .wpcpm-mentee__disclosure[open] {

@@ -119,8 +119,7 @@
 	scroll-margin-block-start: var( --wpc-landing-offset );
 }
 
-/* Two or three columns side by side from 900px, one below: the hero, the closing band, and the doors a
-   saved template keeps.
+/* Two or three columns side by side from 900px, one below: the hero and the closing band.
    Core stacks columns below 782px; these stack below 900px. */
 @media ( max-width: 899px ) {
 	.wp-block-columns.wpc-hub-stack {
@@ -321,8 +320,7 @@
 	}
 }
 
-.wpc-hub-art__piece,
-.wpc-hub-pic__piece {
+.wpc-hub-art__piece {
 	background: var( --wpc-surface );
 	border: 1px solid var( --wpc-brand );
 	color: var( --wpc-ink );
@@ -573,9 +571,7 @@
 	width: calc( 100% - 28px );
 }
 
-.wpc-hub-art__badge,
-.wpc-hub-pic__badge,
-.wpc-hub-pic__profile {
+.wpc-hub-art__badge {
 	align-items: center;
 	display: flex;
 	gap: 12px;
@@ -769,12 +765,12 @@
    The roles band (theme 1.32.12)
    ========================================================================== */
 
-/* Four ways to take part under the hero, in place of the doors (the product owner's design of
-   5 November 2026): students, mentors, institutions and, while the Partners page is public, sponsors.
+/* Four ways to take part under the hero (the product owner's design of 5 November 2026): students,
+   mentors, institutions and, while the Partners page is public, sponsors.
    Each card is a door (`wpc-hub-door`, below), so its card, hover border, stretched link and focus ring
    are the doors' rules. The heading before the grid is screen-reader only and takes no room, so the grid
-   sits at the section's top padding, as the doors' did. Two classes deep, the hub's habit, so no layout
-   style outranks a rule here in either print order. */
+   sits at the section's top padding. Two classes deep, the hub's habit, so no layout style outranks a
+   rule here in either print order. */
 .wp-block-group.wpc-hub-roles > .wpc-hub-roles__grid {
 	margin-block-start: 0;
 }
@@ -854,28 +850,14 @@
 }
 
 /* ==========================================================================
-   The doors
+   The door card
    ========================================================================== */
 
-/* The "Who this is for" section the roles band replaced in theme 1.32.12. The theme no longer writes it;
-   these rules stay for a template saved in the Site Editor that keeps it, which the 1.32.12 migration
-   leaves as it is where an Administrator changed its shape (inc/migrate-1-32-12.php). The doors' card,
-   link and focus rules are the roles' and the sign-in cards' too. */
+/* The card of the roles, the sign-in cards and the closing band: a link that covers it, a hover border
+   and a focus ring. It is named for the "Who this is for" section it was first drawn for. */
 
-.wp-block-columns.wpc-hub-doors__grid {
-	gap: 16px;
-}
-
-/* The heading before the grid is screen-reader only and takes no room, so the grid is the section's
-   first content, and sits at its top padding as the other sections' content does, not 20px lower by
-   the flow layout's block gap. Two classes and a child combinator, to outrank the flow layout's
-   margin whatever order the sheets print in. */
-.wp-block-group.wpc-hub-doors > .wpc-hub-doors__grid {
-	margin-block-start: 0;
-}
-
-/* A card on the hub: white on a 1px hairline, 2px corners, no shadow, the sign-in cards, the doors and
-   the closing cards alike. Three classes deep, over the theme's card style. */
+/* A card on the hub: white on a 1px hairline, 2px corners, no shadow, the roles, the sign-in
+   cards and the closing cards alike. Three classes deep, over the theme's card style. */
 .wpc-hub .wp-block-group.is-style-card {
 	border-radius: var( --wpc-radius-control );
 	box-shadow: none;
@@ -892,83 +874,11 @@
 	position: relative;
 }
 
-/* A door opens with its picture: a light gray band across the card's top, 150px tall over a hairline,
-   holding one editor piece in the door's own words, outlined in brand. The band runs to the card's
-   edges over its padding, and 18px above the eyebrow (its 8px and the card's 10px gap). */
-.wp-block-group.wpc-hub-door > .wpc-hub-pic {
-	background: var( --wpc-surface-band );
-	border-bottom: 1px solid var( --wpc-line-card );
-	border-radius: var( --wpc-radius-control ) var( --wpc-radius-control ) 0 0;
-	height: 150px;
-	margin: -24px -24px 8px;
-	position: relative;
-}
-
-.wpc-hub-pic__piece {
-	font-size: 12px;
-	padding: 12px 14px;
-}
-
-.wpc-hub-pic__badge {
-	left: 22px;
-	top: 44px;
-}
-
-.wpc-hub-pic__badge .wpc-hub-art__mark {
-	height: 42px;
-	width: 42px;
-}
-
-.wpc-hub-pic__badge .wpc-hub-art__mark::after {
-	font-size: 13px;
-	height: 27px;
-	width: 27px;
-}
-
-.wpc-hub-pic .wpc-hub-art__small {
-	font-size: 11px;
-	letter-spacing: 0;
-	text-transform: none;
-}
-
-.wpc-hub-pic__list {
-	left: 22px;
-	right: 22px;
-	top: 28px;
-}
-
-.wpc-hub-pic__row {
-	border-top: 1px solid var( --wpc-line-soft );
-	display: flex;
-	justify-content: space-between;
-	margin-top: 7px;
-	padding-top: 7px;
-}
-
-.wpc-hub-pic__row::after {
-	content: "\2713";
-}
-
-.wpc-hub-pic__profile {
-	left: 22px;
-	right: 22px;
-	top: 40px;
-}
-
-/* A drawn profile picture, not a photo: a person in brand on the brand tint. */
-.wpc-hub-pic__person {
-	background: radial-gradient( circle at 50% 36%, var( --wpc-brand ) 0 20%, transparent 21% ), radial-gradient( ellipse 60% 44% at 50% 100%, var( --wpc-brand ) 0 99%, transparent 100% ), var( --wpc-brand-tint );
-	border-radius: 50%;
-	flex: none;
-	height: 38px;
-	width: 38px;
-}
-
 .wp-block-group.wpc-hub-door > * {
 	margin: 0;
 }
 
-/* A card's title in Inter, semibold, 18px: the doors' and the sign-in cards'. */
+/* A card's title in Inter, semibold, 18px: the roles' and the sign-in cards'. */
 .wp-block-group.wpc-hub-door h3 {
 	font-size: 18px;
 	font-weight: 600;

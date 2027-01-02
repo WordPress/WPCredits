@@ -383,13 +383,6 @@
 	margin-left: auto;
 }
 
-/* The line that says nothing matches what was typed reads as the note beside it does, rather
-   than at the plugin's own smaller size in full ink. */
-.wpcpm-dashboard__switcher-none {
-	color: var( --wpc-ink-70 );
-	font: 14px/20px var( --wpc-font );
-}
-
 /* Lifted out of the card and set above it by inc/dashboard.php (1.23.5): the same wide width
    as the card, its own 16px to the card below, and none of the inset it carried inside the
    card. Three classes so it beats every per-page and narrow-screen margin rule, wherever
@@ -400,60 +393,6 @@
 
 .wpc-dashboard-page .wpc-dash__switcher .wpcpm-dashboard__switcher {
 	margin: 0;
-}
-
-/* ==========================================================================
-   Group headers
-   ========================================================================== */
-/* Sticky, but below the site's own sticky bar - otherwise the group a mentor is
-   scrolling through disappears behind it. It sticks at the bar's real height,
-   which assets/js/header-height.js keeps current, so it meets the bar's lower edge
-   however many rows the bar has. Until the bar has been measured the 76px constant
-   stands in, and a taller bar covers the top of the heading. */
-.wpc-group {
-	display: flex;
-	font: 500 12px/18px var( --wpc-font );
-	justify-content: space-between;
-	letter-spacing: .06em;
-	padding: 8px 32px;
-	position: sticky;
-	text-transform: uppercase;
-	top: var( --wpc-header-live, var( --wpc-header-height ) );
-	z-index: 2;
-}
-
-/* A signed-in reader's header sits right under the admin bar, so the heading's offset is the
-   header's real height plus the bar's, and the heading moves down with the header by the
-   bar's height. The bar's height is read from the variable core's admin bar CSS declares
-   (32px above 782px, 46px from 782px down), as the header's own offset is, and the fallback
-   is the desktop height, for a page where nothing has declared it. */
-.admin-bar .wpc-group {
-	top: calc( var( --wpc-header-live, var( --wpc-header-height ) ) + var( --wp-admin--admin-bar--height, 32px ) );
-}
-
-/* The admin bar is not fixed below 600px, so nothing has to make room for it. */
-@media screen and ( max-width: 600px ) {
-	.admin-bar .wpc-group {
-		top: var( --wpc-header-live, var( --wpc-header-height ) );
-	}
-}
-
-.wpc-group--call {
-	background: var( --wpc-red-tint );
-	border-bottom: 1px solid var( --wpc-red-border );
-	color: var( --wpc-red );
-}
-
-.wpc-group--ending {
-	background: var( --wpc-amber-tint );
-	border-bottom: 1px solid var( --wpc-amber-border );
-	color: var( --wpc-amber );
-}
-
-.wpc-group--ok {
-	background: var( --wpc-surface-band );
-	border-bottom: 1px solid var( --wpc-line-card );
-	color: var( --wpc-ink-70 );
 }
 
 /* ==========================================================================
@@ -598,12 +537,7 @@
    rather than 32px inside it and they line up with the switcher's box above them. */
 /* The sponsor page's message under the switcher is its one bordered block outside a section, so it
    takes the inset (theme 1.18.2). */
-.wpc-sponsor-page .wpcpm-dashboard__message,
-/* The Administrator Dashboard's message, which a decision leaves between the sentence under the
-   title and the strip, takes the same inset (theme 1.30.0); until then it stood at the frame's
-   edge. A direct child, because the Tools section prints a message of its own, which the section's
-   padding already sets at the inset. */
-.wpc-administrator-page .wpcpm-administrator > .wpcpm-dashboard__message {
+.wpc-sponsor-page .wpcpm-dashboard__message {
 	margin-left: 32px;
 	margin-right: 32px;
 }
@@ -835,39 +769,6 @@
 	padding: 15px 32px;
 }
 
-/* Slack's logo, on its own. No border, no fill, no padding - the plugin deliberately leaves
-   the `wpcpm-button` classes off this one, and these rules exist to make sure nothing else
-   puts a box back around it. */
-.wpc-dashboard-page .wpcpm-student__actions .wpcpm-resources__slack {
-	align-items: center;
-	background: none;
-	border: 0;
-	border-radius: 0;
-	box-shadow: none;
-	display: inline-flex;
-	padding: 0;
-}
-
-/* Exactly as tall as the buttons beside it: their 1px border, 15px of padding, 24px line and
-   the same again back down - 56px. Set here as well as in the plugin because the height is
-   this file's decision, three rules above; change the padding there and this follows.
-   `width: auto` lets the viewBox keep the artwork's proportions. */
-.wpc-dashboard-page .wpcpm-student__actions .wpcpm-resources__slack svg {
-	height: 56px;
-	width: auto;
-}
-
-/* Nothing to tint, so the whole logo lifts instead. Slack's colours stay exactly as
-   published either way, which is the condition the artwork is licensed on. */
-.wpc-dashboard-page .wpcpm-student__actions .wpcpm-resources__slack:hover,
-.wpc-dashboard-page .wpcpm-student__actions .wpcpm-resources__slack:focus {
-	opacity: 0.75;
-}
-
-.wpc-dashboard-page .wpcpm-student__actions .wpcpm-resources__slack svg {
-	display: block;
-}
-
 @media ( max-width: 600px ) {
 
 	/* Two 32px-padded buttons do not sit side by side on a phone, and a button that wraps
@@ -875,11 +776,6 @@
 	.wpc-dashboard-page .wpcpm-student__actions .wpcpm-button {
 		flex: 1 1 100%;
 		text-align: center;
-	}
-
-	/* Except the logo, which is not a button and does not span anything. */
-	.wpc-dashboard-page .wpcpm-student__actions .wpcpm-resources__slack {
-		flex: 0 0 auto;
 	}
 }
 
@@ -1096,12 +992,6 @@
 	width: 100%;
 }
 
-/* The program's own event form, which the event queue prints with the sponsor post's form class
-   (plugin 1.95.5), takes no margin of its own. */
-.wpc-administrator-page .wpcpm-sponsor-post__form {
-	margin: 0;
-}
-
 .wpc-administrator-page .wpcpm-app-answers {
 	border-collapse: collapse;
 	width: 100%;
@@ -1120,17 +1010,6 @@
 	color: var( --wpc-ink-70 );
 	font-weight: 600;
 	width: 34%;
-}
-
-/* wpcpm-dashboard__message: the plugin's own base rule (assets/css/administrator.css) draws
-   the shape, and the page's own message takes the inset beside the Institution Dashboard's blocks,
-   above; here the theme paints only the color, in its own status tokens. */
-.wpc-administrator-page .wpcpm-dashboard__message--success {
-	border-left-color: var( --wpc-green, #1a7f37 );
-}
-
-.wpc-administrator-page .wpcpm-dashboard__message--error {
-	border-left-color: var( --wpc-red, #b32d2e );
 }
 
 /* Core's `.description` never loads on the front end; the request queue prints one above each
@@ -1235,12 +1114,8 @@
    one.
 
    The Sponsor Dashboard's four groups became modules in Institutions release 3 (theme 1.32.5),
-   dressed by the module rules near the top of this file, and plugin 1.123.37 was the last to print
-   `wpcpm-sponsor__group` and its title and lead. The sponsor selectors of the group rules below
-   (and the 900px list near the end of this file) stay for a plugin rolled back to it, and
-   `bin/check-selectors.php` lists the three classes as kept; they go together with that version.
-   The Administrator Dashboard's groups are still printed, and keep their selectors. */
-.wpc-sponsor-page .wpcpm-sponsor__group,
+   dressed by the module rules near the top of this file. Its Overview's two headings still wear
+   the title's class, so the title keeps its selectors here. */
 .wpc-administrator-page .wpcpm-administrator__group {
 	border-top: 1px solid var( --wpcpm-border );
 	margin-top: 2.5em;
@@ -1248,24 +1123,20 @@
 }
 
 .wpc-sponsor-page .wpcpm-sponsor__group-title,
-.wpc-sponsor-page .wpcpm-sponsor__group-lead,
 .wpc-administrator-page .wpcpm-administrator__group-title,
 .wpc-administrator-page .wpcpm-administrator__group-lead {
 	padding-left: 32px;
 	padding-right: 32px;
 }
 
-/* What the group's cards do, said once under the heading (plugin 1.95.10, and 1.119.0 on the
-   Administrator Dashboard): the note voice the shared .wpcpm-student__note rule gives it, 16px
+/* What the group's cards do, said once under the heading (plugin 1.119.0): the note voice the shared .wpcpm-student__note rule gives it, 16px
    over the first card. */
-.wpc-sponsor-page .wpcpm-sponsor__group-lead,
 .wpc-administrator-page .wpcpm-administrator__group-lead {
 	margin-bottom: 16px;
 	margin-top: 0;
 }
 
 .wpc-sponsor-page .wpcpm-sponsor__group-title + .wpcpm-sponsor__card,
-.wpc-sponsor-page .wpcpm-sponsor__group-lead + .wpcpm-sponsor__card,
 .wpc-administrator-page .wpcpm-administrator__group-title + .wpcpm-administrator__card,
 .wpc-administrator-page .wpcpm-administrator__group-lead + .wpcpm-administrator__card {
 	border-top: 0;
@@ -1730,19 +1601,6 @@
 	margin-left: 8px;
 }
 
-.wpc-sponsor-page .wpcpm-dashboard__message--success {
-	border-left-color: var( --wpc-green );
-}
-
-.wpc-sponsor-page .wpcpm-dashboard__message--error {
-	border-left-color: var( --wpc-red );
-}
-
-/* No --wpc-orange token exists in this theme; --wpc-amber is the warm status color that does. */
-.wpc-sponsor-page .wpcpm-dashboard__message--warning {
-	border-left-color: var( --wpc-amber );
-}
-
 /*
  * The Events card's planner and the sponsor's own event (plugin 1.117.0, theme 1.28.0). The
  * plan and change forms print the sponsor forms' own classes (`wpcpm-sponsor__form`,
@@ -1952,7 +1810,7 @@
 }
 
 /* A sponsor's published guides under its first offer (plugin 1.95.0): a lead line and a
-   plain list at note size, the values of .wpcpm-tools__count and the people notes. */
+   plain list at note size, the values of the people notes. */
 .wpc-dashboard-page .wpcpm-tools__posts {
 	margin: 8px 0 0;
 }
@@ -1972,20 +1830,6 @@
 
 .wpc-dashboard-page .wpcpm-tools__posts-when {
 	color: var( --wpc-ink-70 );
-}
-
-.wpc-dashboard-page .wpcpm-tools__count {
-	color: var( --wpc-ink-70 );
-	margin: 0 32px 16px;
-}
-
-/* The count line sits between two sections, so it narrows where they do (900px since 1.19.1,
-   the block near the top of this file). Written here, after the rule above, because a
-   same-specificity rule earlier in the file loses to it whatever the viewport. */
-@media ( max-width: 900px ) {
-	.wpc-dashboard-page .wpcpm-tools__count {
-		margin: 0 20px 16px;
-	}
 }
 
 /*
@@ -2229,11 +2073,6 @@
 	margin-top: 16px;
 }
 
-.wpc-sponsor-page .wpcpm-dashboard__detail {
-	display: block;
-	margin-top: 4px;
-}
-
 /*
  * The Posts card on the Sponsor Dashboard (plugin 1.95.0, reshaped in 1.95.4). The list of
  * posts is the Updates list itself - the same `wpcpm-updates__*` classes "Program updates and
@@ -2283,9 +2122,8 @@
    eyebrow of its own: 24px of room over it, the gap between two blocks of a card, and 8px to
    the note under it. */
 /* Two columns in the profile card (plugin 1.96.7): the company's details on the left, its logo
-   on the right, the values of the resources split (`.wpcpm-resources--split` below): two equal
-   tracks, 32px of air before the divider and after it, the divider on the second column. One
-   column again under 900px, the logo under the form with the gap two blocks of a card keep. */
+   on the right: two equal tracks, 32px of air before the divider and after it, the divider on the
+   second column. One column again under 900px, the logo under the form with the gap two blocks of a card keep. */
 .wpc-sponsor-page .wpcpm-profile__cols {
 	display: grid;
 	gap: 0;
@@ -2455,23 +2293,6 @@
 
 .wpc-dashboard-page .wpcpm-group__body {
 	padding: 0;
-}
-
-/* The plugin's base rule draws the flash's shape (assets/css/institution.css) with a logical
-   `border-inline-start-width`, so the color is painted on the same logical side and the bar stays
-   one color in a right-to-left locale; the tokens are the Administrator Dashboard's messages'.
-   The institution's details card and the student card's correction form print their outcome in
-   the same shape, so they take the same two colors (1.32.4). */
-.wpc-institution-page .wpcpm-people__message.is-success,
-.wpc-institution-page .wpcpm-details__message.is-success,
-.wpc-institution-page .wpcpm-institution__edit-message.is-success {
-	border-inline-start-color: var( --wpc-green, #1a7f37 );
-}
-
-.wpc-institution-page .wpcpm-people__message.is-error,
-.wpc-institution-page .wpcpm-details__message.is-error,
-.wpc-institution-page .wpcpm-institution__edit-message.is-error {
-	border-inline-start-color: var( --wpc-red, #b32d2e );
 }
 
 /* The "no students" and "mentoring has finished" lines sit in the same column as
@@ -2790,21 +2611,10 @@
 	font: 14px/20px var( --wpc-font );
 }
 
+/* A message in the notes: its tint, border and room inside are every outcome's (the plugin's parts.css). */
 .wpcpm-notes__message {
-	border-radius: var( --wpc-radius-card );
 	font: 14px/20px var( --wpc-font );
 	margin: 0 0 12px;
-	padding: 12px 14px;
-}
-
-.wpcpm-notes__message.is-success {
-	background: var( --wpc-green-tint );
-	border: 1px solid var( --wpc-green-border );
-}
-
-.wpcpm-notes__message.is-error {
-	background: var( --wpc-red-tint );
-	border: 1px solid var( --wpc-red-border );
 }
 
 .wpcpm-notes__empty {
@@ -2853,7 +2663,6 @@
 }
 
 .wpcpm-note__body {
-	grid-column: 1 / -1;
 	grid-row: 2;
 }
 
@@ -3259,11 +3068,9 @@
 	opacity: 1;
 }
 
-/* The save confirmation is outside the disclosure now, so it reads with the panel shut.
-   Inset to match the summary beside it, and separated from the disclosure below. */
+/* The save confirmation is outside the disclosure now, so it reads with the panel shut. */
 .wpc-dashboard-page .wpcpm-availability > .wpcpm-notes__message {
 	margin: 0;
-	padding: 10px 14px 0;
 }
 
 /* The copy control sits under the weekly grid, and reads as a tool rather than as part of
@@ -3508,13 +3315,11 @@
 
 	/* The summary is not in this list: it reaches the same 20px inset through a
 	   margin plus a padding, so it gets its own pair of halves further down. */
-	.wpc-group,
 	.wpc-dash__hint,
 	.wpcpm-dashboard__empty,
 	.wpc-administrator-page .wpcpm-administrator__card,
 	.wpc-sponsor-page .wpcpm-sponsor__card,
 	.wpc-sponsor-page .wpcpm-sponsor__group-title,
-	.wpc-sponsor-page .wpcpm-sponsor__group-lead,
 	.wpc-administrator-page .wpcpm-administrator__group-title,
 	.wpc-administrator-page .wpcpm-administrator__group-lead {
 		padding-left: 20px;
@@ -3522,8 +3327,7 @@
 	}
 
 	.wpcpm-dashboard__switcher,
-	.wpc-sponsor-page .wpcpm-dashboard__message,
-	.wpc-administrator-page .wpcpm-administrator > .wpcpm-dashboard__message {
+	.wpc-sponsor-page .wpcpm-dashboard__message {
 		margin-left: 20px;
 		margin-right: 20px;
 	}
@@ -4179,79 +3983,6 @@
 	border-color: var( --wpc-ink-70 );
 }
 
-/* -------------------------------------------------------------------------
-   Resources, in halves, or in thirds on the Sponsor Dashboard
-
-   Left: what is new. Right: what to read. The divider is a vertical rule on the
-   right column, the same idiom the student page's own two columns use, with an
-   equal 32px either side of it rather than a gap on one side and padding on the
-   other. The section keeps its own horizontal inset, so the 900px rule further
-   up - which narrows that inset to 20px - still applies untouched.
-
-   The two halves swapped in plugin 1.40.0 - updates lead now - so these rules are
-   written against where a column is rather than which one it is: a divider belongs
-   to every column after the first, and the 32px before it to every column but the
-   last. The Sponsor Dashboard's section (plugin 1.118.0) puts the program contact
-   in a third column of its own, `wpcpm-resources--split-3` beside the two-column
-   modifier, so the same rules draw both of its dividers and stack all three, and
-   only the number of tracks is the modifier's own. Since Institutions release 3 (theme 1.32.5) the
-   Sponsor Dashboard's help is the Institution Dashboard's, in halves, with the person under the
-   buttons, which the plugin's own sheet dresses (`.wpcpm-resources__contact`, institution.css, loaded
-   on the sponsor page as a dependency of this sheet); the thirds' rules stay for a plugin rolled back
-   to 1.123.37.
-
-   `minmax( 0, 1fr )` on every track for the reason the page grid uses it: a track
-   sized from its content refuses to shrink below it, and one long update title
-   would otherwise push its column past its share.
-   ------------------------------------------------------------------------- */
-.wpc-dashboard-page .wpcpm-resources--split {
-	display: grid;
-	gap: 0;
-	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
-}
-
-/* Ahead of the 900px block below, whose one track then wins for this modifier too. */
-.wpc-dashboard-page .wpcpm-resources--split-3 {
-	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
-}
-
-.wpc-dashboard-page .wpcpm-resources--split > .wpcpm-resources__col:not( :last-child ) {
-	padding-right: 32px;
-}
-
-.wpc-dashboard-page .wpcpm-resources--split > .wpcpm-resources__col + .wpcpm-resources__col {
-	border-left: 1px solid var( --wpc-line-soft );
-	padding-left: 32px;
-}
-
-/* In a column of its own the program contact is the column's only block, so it drops the line and
-   the room over it that set it apart under the guide's buttons (institution.css in the plugin,
-   whose rules for the name and the links it keeps): a column's own hairline is the track's. */
-.wpc-dashboard-page .wpcpm-resources__col--contact > .wpcpm-resources__contact {
-	border-top: 0;
-	margin-top: 0;
-	padding-top: 0;
-}
-
-/* In thirds the Resources column is one of three, and the Slack mark and the two buttons, stacked
-   at the Student Report Card's 56px, stood about 280px tall beside columns of about 130px and
-   160px: in the Sponsor Dashboard's thirds the buttons take the shared 34px button, a 20px line
-   with 6px above and below it and the border, and the mark 40px, so the three columns stand close
-   in height. A button that shares a line with the taller mark keeps its 34px, centered beside it,
-   rather than stretching to the mark's height. */
-.wpc-dashboard-page .wpcpm-resources--split-3 .wpcpm-student__actions {
-	align-items: center;
-}
-
-.wpc-dashboard-page .wpcpm-resources--split-3 .wpcpm-student__actions .wpcpm-button {
-	font: 600 14px/20px var( --wpc-font );
-	padding: 6px 14px;
-}
-
-.wpc-dashboard-page .wpcpm-resources--split-3 .wpcpm-student__actions .wpcpm-resources__slack svg {
-	height: 40px;
-}
-
 .wpc-dashboard-page .wpcpm-updates__item {
 	border-bottom-color: var( --wpc-line-soft );
 	padding: 10px 0;
@@ -4273,37 +4004,6 @@
 	color: var( --wpc-ink-60 );
 	font: 14px/20px var( --wpc-font );
 	margin-top: 2px;
-}
-
-.wpc-dashboard-page .wpcpm-updates__more {
-	color: var( --wpc-brand );
-	font-weight: 600;
-}
-
-.wpc-dashboard-page .wpcpm-updates__empty {
-	font-style: italic;
-}
-
-/* Halves, and thirds, at the width the page's own two columns stop being halves, so the
-   card never has one row of columns and one stacked one. */
-@media ( max-width: 900px ) {
-
-	.wpc-dashboard-page .wpcpm-resources--split {
-		grid-template-columns: minmax( 0, 1fr );
-	}
-
-	.wpc-dashboard-page .wpcpm-resources--split > .wpcpm-resources__col:not( :last-child ) {
-		padding-bottom: 20px;
-		padding-right: 0;
-	}
-
-	/* Stacked, so the divider is the rule above rather than the one beside. */
-	.wpc-dashboard-page .wpcpm-resources--split > .wpcpm-resources__col + .wpcpm-resources__col {
-		border-left: 0;
-		border-top: 1px solid var( --wpc-line-soft );
-		padding-left: 0;
-		padding-top: 20px;
-	}
 }
 
 /* ==========================================================================

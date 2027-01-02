@@ -1,28 +1,23 @@
 <?php
 /**
- * Static check: every `.wpcpm-*` class the theme dresses is one the plugin or the theme prints.
+ * Static check: every class the theme dresses is one that something prints.
  *
  * The theme skins markup it does not write. The plugin prints the dashboards, these
  * stylesheets name their classes, and nothing ties the two together: a class the plugin
  * stops printing leaves its rule behind, styling nothing, and the file reads exactly as it
- * did. Nine such rules sat in dashboard.css after the triage and the student edit form moved
- * into the plugin, and anybody tuning one of them would have changed nothing on any page.
+ * did. Anybody tuning such a rule changes nothing on any page.
  *
- * So every `.wpcpm-*` selector in the theme's stylesheets is read off the comment-stripped
- * source and looked for, as a whole class name, in every PHP, JS, HTML and JSON file of the
- * plugin and the theme. A modifier the plugin assembles at run time - `wpcpm-badge--50h` is
- * printed as `'wpcpm-badge--' . $modifier` - passes when both halves are in the source: the
- * stem with its `--`, and the modifier as a quoted literal. Those are listed, so a reader can
- * see what was taken on trust.
- *
- * A class a current plugin no longer prints, but whose rule stays so that an older plugin still
- * looks right after a rollback, is listed in `$kept` with the last plugin version that printed it,
- * and is reported as kept rather than missed.
- *
- * The Education Hub's own classes (theme 1.24.15) are looked up the same way, in the theme alone:
- * every `.wpc-hub-*` and `.wpc-figure*` selector has to be printed by one of its patterns, templates,
- * blocks or `inc/` files, since nothing else prints them. Those files are read without their PHP and
- * JavaScript comments, so a class that only a comment names does not count as printed.
+ * So every class a selector of the theme's stylesheets names, whatever its family, has to be one of these
+ * (theme 1.32.54; until then three families were looked up, each in its own way):
+ *   - printed: a whole name in a PHP, JS, HTML or JSON file of the plugin or the theme, read without its
+ *     comments, in a guide of the plugin, or in the copies of the pages saved in the editor that this folder
+ *     keeps for the suites. A name right after a `.` is a selector a script looks for, not a class it prints,
+ *     so it vouches for nothing, and neither do a migration, a plan, a design or a note;
+ *   - built at run time: its parts are joined at a `-`, `--` or `__`, as `wpcpm-badge--50h` is printed as
+ *     `'wpcpm-badge--' . $modifier`. The first part is in the source where a value is put after it, and the rest
+ *     is a quoted word somewhere, or a number. These are listed, so a reader can see what was taken on trust;
+ *   - an exception: `$elsewhere` below, with the reason for each. An exception that is needed no more fails the
+ *     check too, so the list stays short.
  *
  * The plugin's classes the theme's scripts read (theme 1.24.20) are looked up the other way round:
  * every `wpcpm-` name inside a quoted string of the theme's `assets/js/*.js` and of each block's
@@ -114,18 +109,17 @@ function wpcredits_source_files( $root, array $extensions ) {
 }
 
 /**
- * Every `.wpcpm-*` class a stylesheet's selectors name, or every class of another family, with the
- * line each is on.
+ * Every class a stylesheet's selectors name, with the line each is on.
  *
  * Comments are blanked first, line for line, so a class mentioned in prose is not counted
  * and the line numbers still point into the file. Only the selector of each rule is read -
- * the text between the previous brace and the next `{` - and at-rules are skipped.
+ * the text between the previous brace and the next `{` - and at-rules are skipped. What is
+ * between quotes in a selector, as an address in `[href$=".pdf"]`, is no class.
  *
- * @param string $css     The stylesheet.
- * @param string $pattern The family, as a pattern whose first group is the class name.
+ * @param string $css The stylesheet.
  * @return array[] Rows of `class`, `line`.
  */
-function wpcredits_classes_dressed( $css, $pattern = '/\.(wpcpm-[A-Za-z0-9_-]+)/' ) {
+function wpcredits_classes_dressed( $css ) {
 	$marked = preg_replace_callback(
 		'#/\*.*?\*/#s',
 		function ( $m ) {
@@ -145,7 +139,15 @@ function wpcredits_classes_dressed( $css, $pattern = '/\.(wpcpm-[A-Za-z0-9_-]+)/
 			continue;
 		}
 
-		preg_match_all( $pattern, $prelude[0], $classes, PREG_OFFSET_CAPTURE );
+		$unquoted = preg_replace_callback(
+			'/"[^"]*"|\'[^\']*\'/',
+			static function ( $m ) {
+				return str_repeat( ' ', strlen( $m[0] ) );
+			},
+			$prelude[0]
+		);
+
+		preg_match_all( '/\.(-?[A-Za-z_][A-Za-z0-9_-]*)/', $unquoted, $classes, PREG_OFFSET_CAPTURE );
 
 		foreach ( $classes[1] as $class ) {
 			$rows[] = array(
@@ -230,17 +232,84 @@ function wpcredits_without_comments( $source, $extension ) {
 	return $source;
 }
 
-$corpus = '';
+/**
+ * Every whole name in some source that is not a selector: nothing right before it that would make it part of
+ * another name, and no `.` either.
+ *
+ * @param string $source Source without its comments.
+ * @return array Name => true.
+ */
+function wpcredits_names( $source ) {
+	preg_match_all( '/(?<![A-Za-z0-9_.-])[A-Za-z][A-Za-z0-9_-]*/', $source, $found );
+
+	return array_fill_keys( $found[0], true );
+}
+
+/**
+ * How a class is put together at run time, or '' when nothing in the source does: cut at one of its joints
+ * (`-`, `--`, `__`), its first part stands in the source right before the end of a string or a value, and the
+ * rest is a quoted word of the source; or it ends in a number, and what is before the number stands so.
+ *
+ * @param string $class  The class.
+ * @param string $source Source without its comments.
+ * @return string `'first part' . 'rest'`, or ''.
+ */
+function wpcredits_built( $class, $source ) {
+	$joined = static function ( $stem ) use ( $source ) {
+		return (bool) preg_match( '/(?<![A-Za-z0-9_.-])' . preg_quote( $stem, '/' ) . '(?=[\'"%]|\$\{|\{\$|<\?)/', $source );
+	};
+
+	if ( preg_match( '/^(.*[A-Za-z_-])\d+$/', $class, $number ) && $joined( $number[1] ) ) {
+		return "'" . $number[1] . "' . a number";
+	}
+
+	preg_match_all( '/(?:--|__|-)/', $class, $joints, PREG_OFFSET_CAPTURE );
+
+	foreach ( array_reverse( $joints[0] ) as $joint ) {
+		$stem = substr( $class, 0, $joint[1] + strlen( $joint[0] ) );
+		$rest = substr( $class, strlen( $stem ) );
+
+		if ( '' !== $rest && $joined( $stem ) && preg_match( '/[\'"]' . preg_quote( $rest, '/' ) . '[\'"]/', $source ) ) {
+			return "'" . $stem . "' . '" . $rest . "'";
+		}
+	}
+
+	return '';
+}
+
+// Classes that neither the plugin nor the theme prints, and who does. A pattern that no longer covers a class
+// fails the check: take it out.
+$elsewhere = array(
+	'/^(?:wp-block-|block-editor-|editor-styles-wrapper$)/' => 'WordPress prints it: a block\'s own class, or the editor\'s',
+	'/^(?:admin-bar|always-shown|current-menu-item|has-child|page-numbers|skip-link|wp-site-blocks)$/' => 'WordPress prints it on the site\'s pages',
+	'/^(?:forgetmenot|interim-login|privacy-policy-page-link|wp-core-ui|wp-hide-pw|wp-login-logo)$/' => 'WordPress prints it on the sign-in page',
+	'/^leaflet-/' => 'the map\'s own script prints it',
+	'/^is-style-(?:band|pill)$/' => 'a block style the theme registers: the editor writes it into a page',
+	'/^wpc-faq(?:-|__)/' => 'the FAQ page prints it: the page is written in the editor, and its text is not in the theme',
+	'/^wpc-nav__partner$/' => 'a menu saved in the Site Editor may still hold it',
+);
+
+// What may print a class: the code of both, without its comments; the plugin's guides; and the copy of the
+// Partners page, which lives in the editor. A migration names the classes it replaces, so it prints none.
+$source = '';
 
 foreach ( array( $plugin, $theme ) as $root ) {
 	foreach ( wpcredits_source_files( $root, array( 'php', 'js', 'html', 'json' ) ) as $path ) {
-		$corpus .= "\n" . file_get_contents( $path );
+		if ( ! preg_match( '#/inc/migrate-[^/]*\.php$#', $path ) ) {
+			$source .= "\n" . wpcredits_without_comments( (string) file_get_contents( $path ), strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) );
+		}
 	}
+}
+
+foreach ( array_merge( glob( $plugin . '/docs/sections/*.md' ) ?: array(), array( $theme . '/bin/fixtures/saved-partners.html' ) ) as $path ) {
+	$source .= "\n" . (string) file_get_contents( $path );
 }
 
 // Class name => every `file:line` that dresses it.
 $dressed = array();
-$sheets  = wpcredits_source_files( $theme, array( 'css' ) );
+$sheets  = array_values( array_filter( wpcredits_source_files( $theme, array( 'css' ) ), static function ( $path ) {
+	return false === strpos( $path, '/assets/lib/' ); // A library's own sheet dresses what the library draws.
+} ) );
 
 foreach ( $sheets as $sheet ) {
 	foreach ( wpcredits_classes_dressed( (string) file_get_contents( $sheet ) ) as $row ) {
@@ -250,175 +319,50 @@ foreach ( $sheets as $sheet ) {
 
 ksort( $dressed );
 
-// Classes the plugin stopped printing in a release and the theme still dresses, so that a plugin
-// rolled back to that release looks right. Each is named with the last plugin version that printed
-// it; the entry and its rule go together once that version is no longer supported.
-$kept = array(
-	'wpcpm-dashboard__switcher-none' => '1.122.14',
-	// The Sponsor Dashboard's four groups became modules in Institutions release 3 (theme 1.32.5), so
-	// plugin 1.123.37 was the last to print a group, its title and its lead. Their rules stay for a
-	// plugin rolled back to it. The Administrator Dashboard's groups carry their own classes.
-	'wpcpm-sponsor__group'       => '1.123.37',
-	'wpcpm-sponsor__group-title' => '1.123.37',
-	'wpcpm-sponsor__group-lead'  => '1.123.37',
-	// The Sponsor Dashboard's program contact in a column of its own, the third of its help's thirds, which plugin
-	// 1.123.37 was the last to print; the Institution Dashboard's help, the class's other printer, went into its frame.
-	'wpcpm-resources__contact'   => '1.123.37',
-	// The Sponsor Dashboard's outcome detail line went into the card's own message in plugin 1.123.58
-	// (every dashboard outcome inside the card it came from), so 1.123.57 was the last to print it.
-	'wpcpm-dashboard__detail'    => '1.123.57',
-);
-
-// Since plugin 1.123.58 every dashboard outcome is printed by one builder, `WPCPM_Dashboard_Card::message()`,
-// as `<base> <base>--<tone> is-<tone>`: the stem with its `--` is no longer written anywhere, so the rule below
-// for a modifier assembled at run time cannot see these. The bases are the builder's default and every literal
-// third argument a call passes it; the tones are the keys of its `TONES`. Both are read from the plugin's
-// source, so a tone or a base added to the plugin is seen here without a list to keep (theme 1.32.13).
-$message_bases = array();
-$message_tones = array();
-
-if ( preg_match( '/function message\(\s*\$tone,\s*\$text,\s*\$base = \'([a-z0-9_-]+)\'/', $corpus, $found ) ) {
-	$message_bases[] = $found[1];
-}
-
-if ( preg_match_all( '/Dashboard_Card::message\(\s*[^;]*?,\s*\'([a-z0-9_-]+__message[a-z0-9_-]*)\'\s*\)/', $corpus, $found ) ) {
-	$message_bases = array_merge( $message_bases, $found[1] );
-}
-
-if ( preg_match( '/const TONES = array\((.*?)\);/s', $corpus, $found ) && preg_match_all( '/\'([a-z]+)\'\s*=>/', $found[1], $keys ) ) {
-	$message_tones = $keys[1];
-}
-
-$misses = 0;
-$built  = 0;
-$stayed = 0;
+$names   = wpcredits_names( $source );
+$needed  = array();
+$misses  = 0;
+$built   = 0;
+$allowed = 0;
 
 foreach ( $dressed as $class => $where ) {
-	if ( wpcredits_printed( $corpus, $class ) ) {
+	if ( isset( $names[ $class ] ) ) {
 		continue;
 	}
 
-	if ( isset( $kept[ $class ] ) ) {
-		++$stayed;
-		printf( "  kept   .%-44s last printed by plugin %s  (%s)\n", $class, $kept[ $class ], implode( ', ', $where ) );
-		continue;
+	foreach ( $elsewhere as $pattern => $reason ) {
+		if ( preg_match( $pattern, $class ) ) {
+			++$allowed;
+			$needed[ $pattern ] = true;
+			continue 2;
+		}
 	}
 
-	// A modifier assembled at run time: the stem is printed with its `--`, and the modifier
-	// is a quoted literal somewhere in the source.
-	$at = strpos( $class, '--' );
+	$parts = wpcredits_built( $class, $source );
 
-	if ( false !== $at ) {
-		$stem     = substr( $class, 0, $at + 2 );
-		$modifier = substr( $class, $at + 2 );
-
-		// A dashboard outcome's tone, built by the plugin's one message builder (above).
-		if ( in_array( substr( $class, 0, $at ), $message_bases, true ) && in_array( $modifier, $message_tones, true ) ) {
-			++$built;
-			printf( "  built  .%-44s WPCPM_Dashboard_Card::message()'s tone '%s'  (%s)\n", $class, $modifier, implode( ', ', $where ) );
-			continue;
-		}
-
-		if ( wpcredits_printed( $corpus, $stem ) && preg_match( '/[\'"]' . preg_quote( $modifier, '/' ) . '[\'"]/', $corpus ) ) {
-			++$built;
-			printf( "  built  .%-44s '%s' . '%s'  (%s)\n", $class, $stem, $modifier, implode( ', ', $where ) );
-			continue;
-		}
+	if ( '' !== $parts ) {
+		++$built;
+		printf( "  built  .%-44s %s  (%s)\n", $class, $parts, implode( ', ', $where ) );
+		continue;
 	}
 
 	++$misses;
 	printf( "  MISS   .%-44s nothing prints it  (%s)\n", $class, implode( ', ', $where ) );
 }
 
+foreach ( array_diff_key( $elsewhere, $needed ) as $pattern => $reason ) {
+	++$misses;
+	printf( "  STALE  %s  no class needs this exception any more: %s\n", $pattern, $reason );
+}
+
 printf(
-	"\n%d classes dressed across %d stylesheets: %d built at run time, %d kept for an older plugin, %d printed by nothing.\n",
+	"\n%d classes dressed across %d stylesheets: %d built at run time, %d printed by something else, %d printed by nothing.\n",
 	count( $dressed ),
 	count( $sheets ),
 	$built,
-	$stayed,
+	$allowed,
 	$misses
 );
-
-// The Education Hub's classes, printed by the theme alone: its patterns, its templates, its blocks
-// and its `inc/` files, which is where the hub's markup is written, read without their comments.
-$hub_corpus = '';
-
-foreach ( array( 'patterns', 'templates', 'blocks', 'inc' ) as $folder ) {
-	if ( is_dir( $theme . '/' . $folder ) ) {
-		foreach ( wpcredits_source_files( $theme . '/' . $folder, array( 'php', 'js', 'html', 'json' ) ) as $path ) {
-			$hub_corpus .= "\n" . wpcredits_without_comments( (string) file_get_contents( $path ), strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) );
-		}
-	}
-}
-
-$hub_dressed = array();
-
-foreach ( $sheets as $sheet ) {
-	foreach ( wpcredits_classes_dressed( (string) file_get_contents( $sheet ), '/\.(wpc-(?:hub|figure)(?:[A-Za-z0-9_-]*))/' ) as $row ) {
-		$hub_dressed[ $row['class'] ][] = substr( $sheet, strlen( $theme ) + 1 ) . ':' . $row['line'];
-	}
-}
-
-ksort( $hub_dressed );
-
-$hub_misses = 0;
-
-foreach ( $hub_dressed as $class => $where ) {
-	if ( ! wpcredits_printed( $hub_corpus, $class ) ) {
-		++$hub_misses;
-		printf( "  MISS   .%-44s nothing in the theme prints it  (%s)\n", $class, implode( ', ', $where ) );
-	}
-}
-
-printf( "%d hub and figure classes dressed, %d printed by nothing.\n", count( $hub_dressed ), $hub_misses );
-
-// The old dashboards' own family (theme 1.32.33): `.wpc-dash`, `.wpc-dash__*`, `.wpc-dash-enhanced`, `.wpc-triage*`,
-// `.wpc-row*` and `.wpc-search*`. The plugin's triage script once built most of them, and the theme's templates and
-// `inc/` print the rest, so each has to be printed by the plugin's PHP, JS or HTML or by the theme's templates, parts,
-// patterns, blocks, `inc/` or scripts, read without their comments. A name right after a `.` is a selector the script
-// looks for, not a class it prints, so it vouches for nothing. A modifier assembled at run time passes as above.
-$dash_corpus = '';
-
-foreach ( array( $plugin . '/includes', $plugin . '/assets/js', $plugin . '/templates', $theme . '/templates', $theme . '/parts', $theme . '/patterns', $theme . '/blocks', $theme . '/inc', $theme . '/assets/js' ) as $folder ) {
-	if ( is_dir( $folder ) ) {
-		foreach ( wpcredits_source_files( $folder, array( 'php', 'js', 'html', 'json' ) ) as $path ) {
-			$dash_corpus .= "\n" . wpcredits_without_comments( (string) file_get_contents( $path ), strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) );
-		}
-	}
-}
-
-$dash_printed = static function ( $name ) use ( $dash_corpus ) {
-	return (bool) preg_match( '/(?<![A-Za-z0-9_.-])' . preg_quote( $name, '/' ) . '(?![A-Za-z0-9_-])/', $dash_corpus );
-};
-
-$dash_dressed = array();
-
-foreach ( $sheets as $sheet ) {
-	foreach ( wpcredits_classes_dressed( (string) file_get_contents( $sheet ), '/\.(wpc-(?:dash(?:__[A-Za-z0-9_-]+|-enhanced)?|triage[A-Za-z0-9_-]*|row(?:__|--)[A-Za-z0-9_-]+|row|search[A-Za-z0-9_-]*))(?![A-Za-z0-9_-])/' ) as $row ) {
-		$dash_dressed[ $row['class'] ][] = substr( $sheet, strlen( $theme ) + 1 ) . ':' . $row['line'];
-	}
-}
-
-ksort( $dash_dressed );
-
-$dash_misses = 0;
-
-foreach ( $dash_dressed as $class => $where ) {
-	if ( $dash_printed( $class ) ) {
-		continue;
-	}
-
-	$at = strpos( $class, '--' );
-
-	if ( false !== $at && $dash_printed( substr( $class, 0, $at + 2 ) ) && preg_match( '/[\'"]' . preg_quote( substr( $class, $at + 2 ), '/' ) . '[\'"]/', $dash_corpus ) ) {
-		continue;
-	}
-
-	++$dash_misses;
-	printf( "  MISS   .%-44s no plugin markup or script and no theme template prints it  (%s)\n", $class, implode( ', ', $where ) );
-}
-
-printf( "%d old dashboard classes dressed, %d printed by nothing.\n", count( $dash_dressed ), $dash_misses );
 
 // Every custom property the theme reads must be one it declares. A `var( --wpc-x )` that is
 // never defined resolves to its fallback or to nothing, and the browser says nothing: 1.19.2
@@ -985,4 +929,4 @@ if ( $dashes ) {
 }
 echo "No em or en dashes in the theme.\n";
 
-exit( $misses || $hub_misses || $dash_misses || $script_misses ? 1 : 0 );
+exit( $misses || $script_misses ? 1 : 0 );
