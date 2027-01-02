@@ -1156,13 +1156,13 @@ foreach ( array( '', 'students', 'enroll', 'reports', 'institution', 'agreement'
 	$where[] = array(
 		'' === $view ? 'overview' : $view,
 		substr_count( $page, '<h1' ),
-		0 === strpos( $row, '<div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">Institution Dashboard</h1><form class="wpcpm-ui-viewing"' ),
+		false !== strpos( $page, '<h1 class="wpcpm-head__eyebrow">Institution Dashboard</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">' ) && 1 === preg_match( '~</h2><form class="wpcpm-ui-viewing"~', $row ),
 		strpos( $page, '<header class="wpcpm-head' ) < strpos( $page, '<form class="wpcpm-ui-viewing"' ) && strpos( $page, '<form class="wpcpm-ui-viewing"' ) < strpos( $page, '</header>' ),
 		substr_count( $page, 'id="wpcpm-institution-switcher"' ),
 	);
 }
 ck(
-	'on the Overview and every view: one H1, and the control at the end of the head\'s first row, inside the head',
+	'on the Overview and every view: one H1, and the title and the control in the head\'s first row, inside the head',
 	$where,
 	array_map( function ( $v ) { return array( $v, 1, true, true, 1 ); }, array( 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators' ) )
 );
@@ -1170,7 +1170,7 @@ $head_case = page_as( $admin, array( 'wpcpm_institution_view' => $rec ) );
 $view_case = page_as( $admin, array( 'wpcpm_institution_view' => $rec, 'wpcpm_view' => 'students' ) );
 unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
 $bare = page_as( $admin, array( 'wpcpm_institution_view' => $rec ) );
-ck( 'while the theme prints the H1, the row holds the control alone', array( substr_count( $bare, '<h1' ), false !== strpos( $bare, '<div class="wpcpm-ui-head-row"><form class="wpcpm-ui-viewing"' ) ), array( 0, true ) );
+ck( 'while the theme prints the H1, the row holds the title and the control', array( substr_count( $bare, '<h1' ), 1 === preg_match( '~<div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">(?:(?!</h2>).)*</h2><form class="wpcpm-ui-viewing"~s', $bare ) ), array( 0, true ) );
 
 echo "\n=== The choice state: the main area's one field, empty ===\n";
 

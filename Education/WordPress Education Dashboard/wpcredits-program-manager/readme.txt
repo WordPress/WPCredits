@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.188
+Stable tag: 1.123.189
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -215,6 +215,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.189 =
+
+The dashboards take less room over their content, and the list of events on the Events page of the Student Report Card starts higher.
+
+* The next event and its picture take less room. They stand in the two columns of the list under them, so on a wide screen the picture is near the middle and not at the far edge.
+* How long it is until the event stands beside its title. On a phone it stays under it.
+* On a tablet the picture stands beside the words, and a date that takes two lines is readable to its first letter.
+* The sentence under the page's title is gone: the tabs say the same.
+* No dashboard shows its own name over the page's title any more. A screen reader still reads it as the page's main heading.
+* For Administrators, **Viewing as student**, **Viewing as mentor** and **Viewing as institution** stand beside the page's title where there is room for both, and under it otherwise. **Open the enrollment card** is next to the first.
+* The Overview of the Sponsor Dashboard says since when the company has been a sponsor, under its name.
 
 = 1.123.188 =
 

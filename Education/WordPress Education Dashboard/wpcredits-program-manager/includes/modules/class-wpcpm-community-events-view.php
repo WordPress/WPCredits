@@ -112,15 +112,6 @@ final class WPCPM_Community_Events_View {
 	}
 
 	/**
-	 * The sentence under the page's title, for a page that has these events.
-	 *
-	 * @return string
-	 */
-	public static function lede(): string {
-		return __( 'Meetups, WordCamps and online events of the WordPress community.', 'wpcredits-program-manager' );
-	}
-
-	/**
 	 * What leads to the view of the program's own events, for `WPCPM_Students_Dashboard::view_url()`: a press on one of them
 	 * comes back to it. Nothing while the events of the community are off, when those are the whole page.
 	 *
@@ -375,7 +366,7 @@ final class WPCPM_Community_Events_View {
 	 * The top of every view: the words, and the picture beside them.
 	 *
 	 * @param string $title   The heading, escaped.
-	 * @param string $stroke  What stands on the brush stroke under it.
+	 * @param string $stroke  What stands on the brush stroke beside it, on a phone under it.
 	 * @param string $when    The bold line, escaped; '' for none.
 	 * @param string $where   The line under it, escaped; '' for none.
 	 * @param string $go      What one can press, escaped; '' for nothing.
@@ -384,7 +375,7 @@ final class WPCPM_Community_Events_View {
 	 * @return string Escaped markup.
 	 */
 	private static function top( string $title, string $stroke, string $when, string $where, string $go, string $picture, bool $long = false ): string {
-		return '<section class="wpcpm-next"><div class="wpcpm-next__words"><h3 class="wpcpm-next__title' . ( $long ? ' wpcpm-next__title--long' : '' ) . '">' . $title . '<br><span class="wpcpm-next__stroke">' . esc_html( $stroke ) . '</span></h3>'
+		return '<section class="wpcpm-next"><div class="wpcpm-next__words"><h3 class="wpcpm-next__title' . ( $long ? ' wpcpm-next__title--long' : '' ) . '">' . $title . ' <br><span class="wpcpm-next__stroke"><span>' . esc_html( $stroke ) . '</span></span></h3>'
 			. ( '' === $when ? '' : '<p class="wpcpm-next__when">' . $when . '</p>' )
 			. ( '' === $where ? '' : '<p class="wpcpm-next__where">' . $where . '</p>' )
 			. $go . '</div><div class="wpcpm-next__picture">' . $picture . '</div></section>';

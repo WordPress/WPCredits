@@ -2230,7 +2230,7 @@ ck(
 $GLOBALS['history_reads'] = array();
 $out                      = render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'administrators' ) );
 $out_history              = render_as( $manager, array( 'wpcpm_institution_view' => $krakow, 'wpcpm_view' => 'administrators', 'wpcpm_page' => 'history' ) );
-ck( 'an Administrator viewing an institution through the switcher gets the section, once, under the school\'s own name: the menu says which section it is', array( substr_count( $out, 'For Administrators</h' ), 1 === preg_match( '#<h2 class="wpcpm-head__title">([^\n]*?)</h2><p class="wpcpm-head__lede">Only Administrators#', $out, $head_m ) ? str_replace( '<wbr>', '', $head_m[1] ) : '', substr_count( $out, 'id="wpcpm-for-administrators"' ), current_item( $out ) ), array( 0, esc_html( trim( WPCPM_Institutions_Index::row( $krakow )['name'] ) ), 1, 'For Administrators' ) );
+ck( 'an Administrator viewing an institution through the switcher gets the section, once, under the school\'s own name: the menu says which section it is', array( substr_count( $out, 'For Administrators</h' ), 1 === preg_match( '#<h2 class="wpcpm-head__title">([^\n]*?)</h2><p class="wpcpm-head__lede">Only Administrators#', without_row( $out ), $head_m ) ? str_replace( '<wbr>', '', $head_m[1] ) : '', substr_count( $out, 'id="wpcpm-for-administrators"' ), current_item( $out ) ), array( 0, esc_html( trim( WPCPM_Institutions_Index::row( $krakow )['name'] ) ), 1, 'For Administrators' ) );
 ck( 'with the line that says who it is for, once, in the view\'s head', array( substr_count( $out, '<p class="wpcpm-head__lede">Only Administrators see this section.</p>' ), substr_count( $out, 'Only Administrators see this section.' ) ), array( 1, 1 ) );
 ck( 'the answers the application gave', array( false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Internship coordinator</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">English, Polish</td>' ), false !== strpos( $out, '<td class="wpcpm-ui-cell--text" role="cell">Example Signer</td>' ) ), array( true, true, true ) );
 ck( 'and the history, in plain sentences, newest first, the revoke row with its note', 1 === preg_match( '/invitee@example\.test was accepted\..*account closed\. Note: Ended with the partnership\..*A student was linked to this institution\./s', $out_history ), true );
@@ -2412,6 +2412,8 @@ function main_html( $html ) {
 	$a = strpos( (string) $html, '<div class="wpcpm-frame__main">' );
 	return false === $a ? '' : substr( $html, $a + strlen( '<div class="wpcpm-frame__main">' ), -strlen( '</div></div></div>' ) );
 }
+/** A page whose head holds its title alone: an Administrator's has Viewing as institution in a row with it. */
+function without_row( $html ) { return (string) preg_replace( '#<div class="wpcpm-ui-head-row">(<h2 class="wpcpm-head__title">.*?</h2>)<form class="wpcpm-ui-viewing".*?</form></div>#s', '$1', (string) $html ); }
 /** Whether `init()` hooks the action. */
 function has_hook_call( $hook ) {
 	$GLOBALS['calls'] = array();
@@ -2736,7 +2738,7 @@ ck( 'with no student named, the Students item is the view\'s own address', menu_
 // stands the way back to the list, as the reader left it.
 /** The view's head: whether the page's name comes first, the way back (its words, its address, its name), the title, the sentence, the line of facts, what stands in the photo's box. */
 function head_of( $html ) {
-	$head = preg_match( '#<header class="wpcpm-head.*?</header>#s', (string) $html, $m ) ? $m[0] : '';
+	$head = preg_match( '#<header class="wpcpm-head.*?</header>#s', without_row( $html ), $m ) ? $m[0] : '';
 	$back = preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)" aria-label="([^"]*)">(.*?)</a></p><h2#s', $head, $b ) ? array( trim( strip_tags( $b[3] ) ), html_entity_decode( $b[1], ENT_QUOTES ), $b[2] ) : array();
 	$say  = static function ( $class ) use ( $head ) { return preg_match( '#<(h2|p) class="[^"]*' . $class . '">(.*?)</\\1>#s', $head, $f ) ? trim( html_entity_decode( strip_tags( str_replace( array( '</span><span', '<wbr>' ), array( '</span> <span', '' ), $f[2] ) ), ENT_QUOTES ) ) : ''; };
 	return array( $back, $say( 'wpcpm-head__title' ), $say( 'wpcpm-head__lede' ), $say( 'wpcpm-head__facts' ), preg_match( '#<header class="wpcpm-head wpcpm-head--logo"><span class="wpcpm-ui-item__media"><(img|span)[^>]*>(.*?)</span>#', $head, $p ) ? $p[1] . strip_tags( $p[2] ) : '' );
@@ -2802,7 +2804,7 @@ $GLOBALS['report_heads']  = array();
 
 // An Administrator's switcher is one small control at the end of the head's first row, on every view (Task 14).
 $html = page_as( $admin, array( 'wpcpm_institution_view' => $rec, 'wpcpm_view' => 'students' ) );
-ck( 'an Administrator\'s switcher is drawn once, in the view\'s head, before its title', array( substr_count( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, '<header class="wpcpm-head' ) < strpos( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, 'id="wpcpm-institution-switcher"' ) < strpos( $html, 'class="wpcpm-head__title"' ) ), array( 1, true, true ) );
+ck( 'an Administrator\'s switcher is drawn once, in the view\'s head, after its title', array( substr_count( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, '<header class="wpcpm-head' ) < strpos( $html, 'id="wpcpm-institution-switcher"' ), strpos( $html, 'id="wpcpm-institution-switcher"' ) > (int) strpos( $html, 'class="wpcpm-head__title"' ) ), array( 1, true, true ) );
 echo "\n=== Choose an institution, and Viewing as institution keeps the view (Task 7) ===\n";
 
 /** The head's sentence, as text. */
@@ -3746,8 +3748,8 @@ foreach ( array( array( $rep, array() ), array( $locked, array() ), array( $admi
 		}
 		$t23_main = main_html( page_as( $t23_who[0], $t23_get ) );
 		$t23_real = preg_match( '#<header class="wpcpm-head">.*?</header>#s', $t23_main, $t23_m ) ? $t23_m[0] : '';
-		// An Administrator's head row holds the H1 and the Viewing as institution control; the rest is the same head.
-		$t23_real = (string) preg_replace( '#<div class="wpcpm-ui-head-row">(<h1 class="wpcpm-head__eyebrow">[^<]*</h1>)<form class="wpcpm-ui-viewing".*?</form></div>#s', '$1', $t23_real );
+		// An Administrator's head row holds the title and the Viewing as institution control; the rest is the same head.
+		$t23_real = without_row( $t23_real );
 		if ( 'For Administrators' === $t23_view ) {
 			// The heading there is the school's own name.
 			$t23_real = str_replace( '<h2 class="wpcpm-head__title">' . WPCPM_UI::breakable( trim( WPCPM_Institutions_Index::row( $rec )['name'] ) ) . '</h2>', '<h2 class="wpcpm-head__title">Example University</h2>', $t23_real );
@@ -4228,7 +4230,7 @@ echo "\n=== Tools and resources (1.123.149) ===\n";
  * @return array
  */
 function resources_of( $html ) {
-	$main = (string) strstr( (string) $html, '<div class="wpcpm-frame__main">' );
+	$main = (string) strstr( without_row( $html ), '<div class="wpcpm-frame__main">' );
 	preg_match( '#<h2 class="wpcpm-head__title">([^<]*)</h2><p class="wpcpm-head__lede">([^<]*)</p>#', $main, $head );
 	preg_match_all( '#<h3[^>]*>([^<]*)</h3>#', $main, $groups );
 	preg_match_all( '#<span class="wpcpm-ui-list__name"><a href="([^"]*)"#', $main, $rows );
@@ -4317,7 +4319,7 @@ if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
 /** The words and the address of the way back a page prints over its heading, which must follow it at once. */
 $way_back = static function ( $html ) {
-	return 1 === preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)" aria-label="([^"]*)">.*?([^<>]*)</a></p><h2 class="wpcpm-head__title">#s', main_html( $html ), $m ) ? array( $m[3], $m[2], html_entity_decode( $m[1], ENT_QUOTES ) ) : array();
+	return 1 === preg_match( '#<p class="wpcpm-ui-back"><a href="([^"]*)" aria-label="([^"]*)">.*?([^<>]*)</a></p><h2 class="wpcpm-head__title">#s', without_row( main_html( $html ) ), $m ) ? array( $m[3], $m[2], html_entity_decode( $m[1], ENT_QUOTES ) ) : array();
 };
 $list     = 'https://example.test/administrator-dashboard/?wpcpm_view=talks';
 $chosen   = array( 'wpcpm_talks_who' => 'all', 'wpcpm_talks_find' => 'a & b' );

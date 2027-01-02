@@ -642,6 +642,9 @@ require_once dirname( __DIR__ ) . '/bin/ui/layout/dump.php';
 ck( 'a Mentor Report Card suite is drawn on mentor and a Student Report Card suite on student', wpcpm_layout_suite_surface( 'bin/test-mentor-report-frame.php' ) . '|' . wpcpm_layout_suite_surface( 'bin/test-student-report-views.php' ) . '|' . wpcpm_layout_suite_surface( 'bin/test-report-card-frame.php' ), 'mentor|student|' );
 
 echo "\n=== The head's Viewing as row and its narrow form ===\n";
+$frame_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard-frame.css' );
+$hidden    = rc_rule( $frame_css, '.wpcpm-head__eyebrow {' );
+ck( 'the page\'s name over the title is for a screen reader alone: out of the flow, clipped, never display: none', array( has( $hidden, 'position: absolute' ), has( $hidden, 'clip-path: inset( 50% )' ), has( $hidden, 'display: none' ) ), array( true, true, false ) );
 $viewing_form = '<form class="wpcpm-ui-viewing" method="get" data-wpcpm-pick-submits><label class="wpcpm-ui-viewing__label" for="rc-sw">Viewing as mentor</label></form>';
 $GLOBALS['support'] = array( 'mentor' );
 $owned_viewing_head = $F::head(
@@ -654,8 +657,8 @@ $owned_viewing_head = $F::head(
 	)
 );
 ck(
-	'head with viewing while the theme owns the page wraps the H1 and the control in wpcpm-ui-head-row',
-	has( $owned_viewing_head, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1>' . $viewing_form . '</div><h2 class="wpcpm-head__title">Example Mentor</h2>' ),
+	'head with viewing while the theme owns the page has the H1, then the title and the control in wpcpm-ui-head-row',
+	has( $owned_viewing_head, '<div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">Example Mentor</h2>' . $viewing_form . '</div><p class="wpcpm-head__lede">' ),
 	true
 );
 $GLOBALS['support'] = array();
@@ -668,8 +671,8 @@ $bare_viewing_head  = $F::head(
 	)
 );
 ck(
-	'head with viewing while the theme does not own the page wraps the control alone in wpcpm-ui-head-row with no H1',
-	array( substr_count( $bare_viewing_head, '<h1' ), has( $bare_viewing_head, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">' . $viewing_form . '</div><h2 class="wpcpm-head__title">Example Mentor</h2>' ) ),
+	'head with viewing while the theme does not own the page has the title and the control in wpcpm-ui-head-row with no H1',
+	array( substr_count( $bare_viewing_head, '<h1' ), has( $bare_viewing_head, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">Example Mentor</h2>' . $viewing_form . '</div>' ) ),
 	array( 0, true )
 );
 $GLOBALS['support'] = array( 'mentor' );
@@ -692,8 +695,8 @@ $narrow_parts_block = '@container wpcpm-main ( max-width: 799.98px ) {' . "\n\t.
 ck(
 	'below 800px of main area the frame head-row rules put wpcpm-ui-viewing on its own full-width line after the title text and before the actions',
 	array(
-		has( rc_rule( $css, '.wpcpm-head__copy > .wpcpm-ui-head-row {', $narrow_frame_block ), 'display: contents' ),
-		has( rc_rule( $css, '.wpcpm-head__copy > .wpcpm-ui-head-row > .wpcpm-ui-viewing {', $narrow_frame_block ), 'order: 1' ),
+		has( rc_rule( $css, '.wpcpm-head__copy > .wpcpm-ui-head-row,', $narrow_frame_block ), 'display: contents' ),
+		has( rc_rule( $css, '.wpcpm-head__copy > .wpcpm-ui-head-row .wpcpm-ui-viewing {', $narrow_frame_block ), 'order: 1' ),
 		has( rc_rule( $css, '.wpcpm-head__copy > .wpcpm-ui-head-row ~ .wpcpm-head__actions {', $narrow_frame_block ), 'order: 2' ),
 		has( rc_rule( $parts_css, '.wpcpm-ui-viewing,', $narrow_parts_block ), 'width: 100%' ),
 	),

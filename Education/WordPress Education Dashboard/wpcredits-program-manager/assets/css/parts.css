@@ -4200,8 +4200,9 @@ blockquote.wpcpm-ui-note {
 
 /* ---------- Viewing as institution, the compact control (Task 14, design 7): one small control, the label muted
    beside its box (the one exception of design 2.4), the one combobox, and Show only while the parts' script has not
-   taken over. In a head it ends the head's first row, after the page's H1; in the choice state it is the main area's
-   one field, under the head. Under 800px of main area it takes its own line under the H1, at full width. ---------- */
+   taken over. In a head it ends the head's first row, after the title; in the choice state it is the main area's
+   one field, under the head. Under 800px of main area it takes its own line after the title and
+   its text, at full width. ---------- */
 
 .wpcpm-ui-head-row {
 	align-items: center;
@@ -4209,10 +4210,6 @@ blockquote.wpcpm-ui-note {
 	flex-wrap: wrap;
 	gap: var( --wpcpm-f-gap ) var( --wpcpm-f-apart );
 	justify-content: space-between;
-	min-width: 0;
-}
-
-.wpcpm-ui-head-row > :first-child {
 	min-width: 0;
 }
 
@@ -4230,7 +4227,18 @@ blockquote.wpcpm-ui-note {
 .wpcpm-ui-head-row .wpcpm-ui-viewing {
 	flex: 0 1 auto;
 	margin-block: 0;
-	margin-inline-start: auto;
+}
+
+/* A link of the row's own, before the control: the two keep together. */
+.wpcpm-ui-head-row__tools {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-gap ) var( --wpcpm-f-apart );
+}
+
+.wpcpm-ui-head-row__link {
+	font: 400 14px/20px var( --wpcpm-f-sans );
 }
 
 /* The link's words end at the row's edge; on a line of its own, as on a phone, they start where the label does. */
@@ -6187,11 +6195,11 @@ blockquote.wpcpm-ui-note {
    page, the older classes of the Sponsor Dashboard and the calls included: a page adds none of its own. */
 
 @media (max-width: 782px), (pointer: coarse) {
-	:where( .wpcpm-btn, .wpcpm-button, .wpcpm-link-button, .wpcpm-ui-back > *, .wpcpm-ui-filter__item, .wpcpm-ui-paging__step, .wpcpm-ui-paging__size, .wpcpm-ui-chosen__item, .wpcpm-ui-pick-bar__opener, .wpcpm-tools__code, .wpcpm-call__cancel-button, .wpcpm-sessions__new-toggle, .wpcpm-sessions__note-toggle, .wpcpm-sessions__edit-toggle, .wpcpm-sevent__change-toggle, .wpcpm-report__toggle, .wpcpm-report__image-remove, .wpcpm-rating__step, .wpcpm-note__delete-button, .wpcpm-need-help-note__delete-button, .wpcpm-handbook__send-link, .wpcpm-tutor__earlier, .wpcpm-tutor__cancel, .wpcpm-tutor__forget, .wpcpm-tutor__forget-all, .wpcpm-tutor__memory-summary, .wpcpm-guide__fold-button, .wpcpm-guide__fold-toggle, .wpcpm-language__current, .wpcpm-hc__icon, .wpcpm-hc__primary ) {
+	:where( .wpcpm-btn, .wpcpm-button, .wpcpm-link-button, .wpcpm-ui-back > *, .wpcpm-ui-filter__item, .wpcpm-ui-paging__step, .wpcpm-ui-paging__size, .wpcpm-ui-chosen__item, .wpcpm-ui-pick-bar__opener, .wpcpm-tools__code, .wpcpm-call__cancel-button, .wpcpm-sessions__new-toggle, .wpcpm-sessions__note-toggle, .wpcpm-sessions__edit-toggle, .wpcpm-sevent__change-toggle, .wpcpm-report__toggle, .wpcpm-report__image-remove, .wpcpm-rating__step, .wpcpm-note__delete-button, .wpcpm-need-help-note__delete-button, .wpcpm-handbook__send-link, .wpcpm-tutor__earlier, .wpcpm-tutor__cancel, .wpcpm-tutor__forget, .wpcpm-tutor__forget-all, .wpcpm-tutor__memory-summary, .wpcpm-guide__fold-button, .wpcpm-guide__fold-toggle, .wpcpm-language__current, .wpcpm-hc__icon, .wpcpm-hc__primary, .wpcpm-ui-head-row__link ) {
 		position: relative;
 	}
 
-	:where( .wpcpm-btn, .wpcpm-button, .wpcpm-link-button, .wpcpm-ui-filter__item, .wpcpm-ui-paging__step, .wpcpm-ui-paging__size, .wpcpm-ui-chosen__item, .wpcpm-tools__code, .wpcpm-call__cancel-button, .wpcpm-sessions__new-toggle, .wpcpm-sessions__note-toggle, .wpcpm-sessions__edit-toggle, .wpcpm-report__toggle, .wpcpm-report__image-remove, .wpcpm-rating__step, .wpcpm-note__delete-button, .wpcpm-need-help-note__delete-button, .wpcpm-handbook__send-link, .wpcpm-tutor__earlier, .wpcpm-tutor__cancel, .wpcpm-tutor__forget, .wpcpm-tutor__forget-all, .wpcpm-tutor__memory-summary, .wpcpm-guide__fold-button, .wpcpm-guide__fold-toggle, .wpcpm-hc__icon, .wpcpm-hc__primary, .wpcpm-hc__clear )::after,
+	:where( .wpcpm-btn, .wpcpm-button, .wpcpm-link-button, .wpcpm-ui-filter__item, .wpcpm-ui-paging__step, .wpcpm-ui-paging__size, .wpcpm-ui-chosen__item, .wpcpm-tools__code, .wpcpm-call__cancel-button, .wpcpm-sessions__new-toggle, .wpcpm-sessions__note-toggle, .wpcpm-sessions__edit-toggle, .wpcpm-report__toggle, .wpcpm-report__image-remove, .wpcpm-rating__step, .wpcpm-note__delete-button, .wpcpm-need-help-note__delete-button, .wpcpm-handbook__send-link, .wpcpm-tutor__earlier, .wpcpm-tutor__cancel, .wpcpm-tutor__forget, .wpcpm-tutor__forget-all, .wpcpm-tutor__memory-summary, .wpcpm-guide__fold-button, .wpcpm-guide__fold-toggle, .wpcpm-hc__icon, .wpcpm-hc__primary, .wpcpm-hc__clear, .wpcpm-ui-head-row__link )::after,
 	:where( .wpcpm-sevent__change-toggle, .wpcpm-language__current )::before {
 		content: "";
 		inset-block: min( 0px, calc( ( 100% - 44px ) / 2 ) );

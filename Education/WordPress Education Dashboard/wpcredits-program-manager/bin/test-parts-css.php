@@ -311,6 +311,12 @@ foreach ( $parts as $r ) {
 }
 ck( 'every selector naming .wpcpm-btn or .wpcpm-status starts with .wpcpm-ui-on, but the ones Task 3 moved in', $unscoped, array() );
 
+// A head's row (1.123.189): the title takes the room, the control ends the line, and the link before it is high enough for a
+// finger wherever the row stands in its narrow form, on a wide touch tablet too.
+$head_css = (string) preg_replace( '/\s+/', ' ', (string) preg_replace( '#/\*.*?\*/#s', '', $frame_css ) );
+ck( 'a head\'s row: the title takes its free room, and a row with the hidden name alone takes none', array( false !== strpos( $head_css, '.wpcpm-ui-head-row > .wpcpm-head__title { flex: 1 1 auto;' ), false !== strpos( $head_css, '.wpcpm-ui-head-row:has( > .wpcpm-head__eyebrow:only-child ) { display: contents; }' ) ), array( true, true ) );
+ck( '  its link has 12px over and under its words in both narrow forms, and its room among what a finger presses', array( substr_count( $head_css, '.wpcpm-ui-head-row__link { justify-self: start; margin: -6px 0 -12px; order: 1; padding-block: 12px; }' ), count( array_filter( $finger, static function ( $sel ) { return false !== strpos( $sel, '.wpcpm-ui-head-row__link' ); } ) ) ), array( 2, 2 ) );
+
 // What a finger presses (phones and looks, point 1). Every kind of control the brief names, 44px and no more than that, at
 // no weight, so the heavier rule of a row that is one button still wins; on a narrow window and wherever a finger points.
 // bin/test-ui-layout.php reads the targets off the drawn pages.

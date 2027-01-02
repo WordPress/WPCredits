@@ -211,7 +211,7 @@ final class WPCPM_Students_View {
 			return;
 		}
 
-		self::render_head( $counts, (string) $frame['page_name'] . self::whose( $to, $find, $narrow, $first ) );
+		self::render_head( $counts, (string) $frame['page_name'], self::whose( $to, $find, $narrow, $first ) );
 
 		if ( is_callable( $frame['messages'] ) ) {
 			call_user_func( $frame['messages'] );
@@ -1232,15 +1232,16 @@ final class WPCPM_Students_View {
 	 */
 
 	/**
-	 * The head: the page's name, the view's title and how many enrollments are current and how many wait for a decision.
+	 * The head: the page's name, the view's title with whose students are shown at its line's end, and how many enrollments
+	 * are current and how many wait for a decision.
 	 *
 	 * @param array  $counts    `counts()`.
 	 * @param string $page_name The page's H1, escaped, or ''.
+	 * @param string $whose     `whose()`, escaped, or ''.
 	 */
-	private static function render_head( array $counts, string $page_name ): void {
+	private static function render_head( array $counts, string $page_name, string $whose ): void {
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo WPCPM_UI::head_row( $page_name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard.
-		printf( '<p class="wpcpm-head__title">%s</p>', esc_html__( 'Students', 'wpcredits-program-manager' ) );
+		echo $page_name . WPCPM_UI::head_row( '<p class="wpcpm-head__title">' . esc_html__( 'Students', 'wpcredits-program-manager' ) . '</p>' . $whose ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the dashboard and in whose().
 		printf(
 			'<p class="wpcpm-head__lede">%s</p>',
 			esc_html(

@@ -949,7 +949,7 @@ final class WPCPM_Institution_Talks_View {
 	 */
 
 	/**
-	 * The head: the page's name and, at its end, Mine or All; the view's name in the serif; under it what the list
+	 * The head: the page's name, the view's name in the serif and, at its end, Mine or All; under it what the list
 	 * holds, how many follow-ups are due, and the oldest.
 	 *
 	 * @param array[]  $due       The follow-ups due of the schools shown.
@@ -963,7 +963,7 @@ final class WPCPM_Institution_Talks_View {
 		$n = count( $due );
 
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo WPCPM_UI::head_row( $page_name . self::who_control( $who, $find, $narrow, $viewer_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name() and who_control().
+		echo $page_name . WPCPM_UI::head_row( '<p class="wpcpm-head__title">' . esc_html__( 'Partnerships', 'wpcredits-program-manager' ) . '</p>' . self::who_control( $who, $find, $narrow, $viewer_id ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name() and who_control().
 
 		if ( 0 === $n ) {
 			$waits = '' === implode( '', $narrow ) && '' === self::fold( $find ) ? __( 'No follow-up is due.', 'wpcredits-program-manager' ) : __( 'No follow-up is due for the schools shown.', 'wpcredits-program-manager' );
@@ -978,8 +978,7 @@ final class WPCPM_Institution_Talks_View {
 		}
 
 		printf(
-			'<p class="wpcpm-head__title">%1$s</p><p class="wpcpm-head__lede">%2$s %3$s</p>',
-			esc_html__( 'Partnerships', 'wpcredits-program-manager' ),
+			'<p class="wpcpm-head__lede">%1$s %2$s</p>',
 			esc_html( __( 'Schools in contact with the program, from first contact to signed agreement.', 'wpcredits-program-manager' ) . ' ' . $waits ),
 			WPCPM_Settings_View::link( 'areas', __( 'Choose who looks after each country', 'wpcredits-program-manager' ) ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in link().
 		);

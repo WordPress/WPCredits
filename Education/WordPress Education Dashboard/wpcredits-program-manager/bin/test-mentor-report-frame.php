@@ -661,7 +661,7 @@ ck( 'no Events in the menu, and Tools and resources in it', array( in_array( 'Ev
 ck( 'the labels are the views of the card', array_slice( $labels, 0, 4 ), array( 'Overview', 'My students', 'Calls', 'Availability' ) );
 $hrefs = menu_hrefs( $out );
 ck( 'every view address holds wpcpm_mentor=100', array( has( $hrefs['Overview'], 'wpcpm_mentor=100' ), has( $hrefs['My students'], 'wpcpm_mentor=100' ), has( $hrefs['Calls'], 'wpcpm_mentor=100' ), has( $hrefs['Availability'], 'wpcpm_mentor=100' ) ), array( true, true, true, true ) );
-ck( 'the switcher sits in the head\'s first row, above the title', false !== strpos( $out, 'wpcpm-mentor-switcher' ) && strpos( $out, '<header class="wpcpm-head' ) < strpos( $out, 'wpcpm-mentor-switcher' ) && strpos( $out, 'wpcpm-mentor-switcher' ) < strpos( $out, '<h2 class="wpcpm-head__title"' ) );
+ck( 'the switcher sits in the head\'s first row, after the title', false !== strpos( $out, 'wpcpm-mentor-switcher' ) && strpos( $out, '<header class="wpcpm-head' ) < strpos( $out, 'wpcpm-mentor-switcher' ) && strpos( $out, 'wpcpm-mentor-switcher' ) > (int) strpos( $out, '<h2 class="wpcpm-head__title"' ) );
 ck( 'the switcher names the mentor chosen', has( $out, 'value="100" selected=\'selected\'' ) || has( $out, "value=\"100\" selected='selected'" ) );
 $GLOBALS['updates'] = array( (object) array( 'ID' => 9, 'url' => 'https://example.test/updates/newest/' ) );
 $out                = page( 60, array( 'wpcpm_mentor' => '100' ) );
@@ -943,8 +943,8 @@ wpcpm_check_report_card_viewing(
 			$GLOBALS['listed'] = $kept_listed;
 			return array(
 				array(
-					false !== strpos( $events_own, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1><form class="wpcpm-ui-viewing"' ),
-					false !== strpos( $tools_own, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1><form class="wpcpm-ui-viewing"' ),
+					1 === preg_match( '#<h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">[^<]+</h2><form class="wpcpm-ui-viewing"#', $events_own ),
+					1 === preg_match( '#<h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">[^<]+</h2><form class="wpcpm-ui-viewing"#', $tools_own ),
 				),
 				array( true, true ),
 			);

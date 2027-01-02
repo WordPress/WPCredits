@@ -141,7 +141,13 @@ if ( ! function_exists( 'wpcpm_check_report_card_viewing' ) ) {
 				)
 			);
 
-			// 3. Head-row placement across every Administrator view when report-cards is on.
+			// 3. Head-row placement across every Administrator view when report-cards is on. A card with a link of its own there
+			// (`row_link`, its words) has it before the control.
+			$link = isset( $spec['row_link'] ) ? '<a class="wpcpm-ui-head-row__link" href="[^"]+">' . preg_quote( $spec['row_link'], '~' ) . '</a>' : '';
+			$open = preg_quote( '<div class="wpcpm-ui-head-row">', '~' );
+			$form = preg_quote( '<form class="wpcpm-ui-viewing" method="get" data-wpcpm-pick-submits>', '~' );
+			$title = '<h2 class="wpcpm-head__title">(?:(?!</h2>).)*</h2>';
+			$tools = '' === $link ? $form : '<div class="wpcpm-ui-head-row__tools">' . $link . $form;
 			$placements = array();
 			$expected   = array();
 			foreach ( $views as $view ) {
@@ -149,26 +155,25 @@ if ( ! function_exists( 'wpcpm_check_report_card_viewing' ) ) {
 				$head_open = strpos( $html, '<header class="wpcpm-head' );
 				$head_end  = strpos( $html, '</header>' );
 				$form_pos  = strpos( $html, '<form class="wpcpm-ui-viewing"' );
-				$row       = $cut( $html, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">', '</form></div>' );
 
 				$placements[ $view ] = array(
 					'h1_count'       => substr_count( $html, '<h1' ),
 					'switcher_count' => substr_count( $html, 'id="' . $switcher_id . '"' ),
-					'in_head_row'    => 0 === strpos( $row, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">' . $page_title . '</h1><form class="wpcpm-ui-viewing" method="get" data-wpcpm-pick-submits>' ),
+					'in_head_row'    => 1 === preg_match( '~<div class="wpcpm-head__copy">' . preg_quote( '<h1 class="wpcpm-head__eyebrow">' . $page_title . '</h1>', '~' ) . $open . $title . $tools . '~s', $html ),
 					'inside_header'  => false !== $head_open && false !== $form_pos && false !== $head_end && $head_open < $form_pos && $form_pos < $head_end,
-					'before_title'   => false !== $form_pos && $form_pos < (int) strpos( $html, '<h2 class="wpcpm-head__title">' ),
+					'after_title'    => false !== $form_pos && $form_pos > (int) strpos( $html, '<h2 class="wpcpm-head__title">' ),
 				);
 				$expected[ $view ] = array(
 					'h1_count'       => 1,
 					'switcher_count' => 1,
 					'in_head_row'    => true,
 					'inside_header'  => true,
-					'before_title'   => true,
+					'after_title'    => true,
 				);
 			}
 
 			ck(
-				"$surface viewing: with report-cards on, every Administrator view places the H1 and the compact control in wpcpm-ui-head-row inside the head",
+				"$surface viewing: with report-cards on, every Administrator view places the H1, the title and the compact control in wpcpm-ui-head-row inside the head",
 				$placements,
 				$expected
 			);
@@ -176,10 +181,10 @@ if ( ! function_exists( 'wpcpm_check_report_card_viewing' ) ) {
 			// 4. Bare page (theme prints its own H1).
 			$bare = $draw( $sample_view, false, false, false );
 			ck(
-				"$surface viewing: while the theme prints the H1, wpcpm-ui-head-row holds the compact control alone with no H1 and no language picker",
+				"$surface viewing: while the theme prints the H1, wpcpm-ui-head-row holds the title and the compact control with no H1 and no language picker",
 				array(
 					substr_count( $bare, '<h1' ),
-					false !== strpos( $bare, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><form class="wpcpm-ui-viewing" method="get" data-wpcpm-pick-submits>' ),
+					1 === preg_match( '~<div class="wpcpm-head__copy">' . $open . $title . $tools . '~s', $bare ),
 					substr_count( $bare, 'id="' . $switcher_id . '"' ),
 					substr_count( $bare, 'wpcpm-language' ),
 				),

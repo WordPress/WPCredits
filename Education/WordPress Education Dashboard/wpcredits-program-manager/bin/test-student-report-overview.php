@@ -496,10 +496,10 @@ echo "\n=== An Administrator's head ===\n";
 $GLOBALS['open_items'] = 0;
 $html                  = page( 1, true, array( 'wpcpm_student_view' => '30' ), array( 'student' ) );
 $head                  = (int) strpos( $html, '<header class="wpcpm-head wpcpm-head--photo">' );
-ck( 'the link to the enrollment card comes above the head and the switcher sits in the head\'s first row, before the title', array(
-	strpos( $html, 'Open the enrollment card' ) < $head,
-	$head < strpos( $html, '<!-- switcher -->' ),
-	strpos( $html, '<!-- switcher -->' ) < strpos( $html, '<h2 class="wpcpm-head__title">' ),
+ck( 'the link to the enrollment card and the switcher sit in the head\'s first row, after the title', array(
+	$head < strpos( $html, 'Open the enrollment card' ),
+	strpos( $html, 'Open the enrollment card' ) < strpos( $html, '<!-- switcher -->' ),
+	strpos( $html, '<h2 class="wpcpm-head__title">' ) < strpos( $html, 'Open the enrollment card' ),
 ), array( true, true, true ) );
 ck( 'the head holds the student\'s name, the course button, and the switcher was given the student', array(
 	has( substr( $html, $head ), '<h2 class="wpcpm-head__title">Lu Example</h2>' ),

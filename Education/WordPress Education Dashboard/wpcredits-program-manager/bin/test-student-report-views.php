@@ -132,7 +132,6 @@ class WPCPM_Sponsor_Event_List {
 // The community events, off as they are on a new site; what the class itself answers is in test-community-events-view.php.
 class WPCPM_Community_Events_View {
 	public static function shows( WP_User $student, WP_User $viewer, bool $can_manage ): bool { return $GLOBALS['community'] && ( $can_manage || $student->ID === $viewer->ID ); }
-	public static function lede(): string { return 'COMMUNITY LEDE'; }
 	public static function page( WP_User $student, WP_User $viewer, bool $can_manage ): string { return '<div>community for ' . $viewer->ID . ' on the card of ' . $student->ID . '</div>'; }
 }
 class WPCPM_Report_Card_Frame {
@@ -435,8 +434,8 @@ $events_view = static function ( WP_User $of, WP_User $by, bool $manages ): stri
 ck( 'the community events switched off: the Events view is its head and the program\'s own list, to the letter', $events_view( $student, $student, false ),
 	'<header>Events|Events the program\'s sponsors host for students.</header><section id="wpcpm-sevents">offered to 12, back to student</section>' );
 $GLOBALS['community'] = true;
-ck( 'switched on, the community page draws the whole view, the program\'s own list with it', $events_view( $student, $student, false ), '<header>Events|COMMUNITY LEDE</header><div>community for 12 on the card of 12</div>' );
-ck( 'for an Administrator it is told who reads and whose card it is', $events_view( $student, $admin, true ), '<header>Events|COMMUNITY LEDE</header><div>community for ' . $admin->ID . ' on the card of 12</div>' );
+ck( 'switched on, the community page draws the whole view, the program\'s own list with it, with no sentence under the title', $events_view( $student, $student, false ), '<header>Events|</header><div>community for 12 on the card of 12</div>' );
+ck( 'for an Administrator it is told who reads and whose card it is', $events_view( $student, $admin, true ), '<header>Events|</header><div>community for ' . $admin->ID . ' on the card of 12</div>' );
 $GLOBALS['events'] = false;
 dashboard( 'forget' );
 ck( 'the menu holds Events while the community page shows, with no event of the program\'s own', in_array( 'events', dashboard( 'views_for', $student, $student, false ), true ), true );

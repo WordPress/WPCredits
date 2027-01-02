@@ -627,12 +627,12 @@ unset( $GLOBALS['users'][40] );
 echo "\n=== An Administrator on a student's card ===\n";
 $html = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'report' ) );
 ck( 'on a student\'s card the switcher is the compact control too', $GLOBALS['switcher']['compact'] ?? null, true );
-ck( 'the enrollment link stands above the head and the switcher sits in the head\'s first row, keeping the view', array(
+ck( 'the enrollment link and the switcher sit in the head\'s first row, and the switcher keeps the view', array(
 	$GLOBALS['switcher']['current'] ?? null,
 	$GLOBALS['switcher']['keep'] ?? null,
-	strpos( $html, 'Open the enrollment card' ) < strpos( $html, '<header class="wpcpm-head">' ),
-	strpos( $html, '<header class="wpcpm-head">' ) < strpos( $html, '<!-- switcher -->' ),
-	strpos( $html, '<!-- switcher -->' ) < strpos( $html, '<h2 class="wpcpm-head__title">' ),
+	strpos( $html, '<header class="wpcpm-head">' ) < strpos( $html, 'Open the enrollment card' ),
+	strpos( $html, 'Open the enrollment card' ) < strpos( $html, '<!-- switcher -->' ),
+	strpos( $html, '<h2 class="wpcpm-head__title">' ) < strpos( $html, 'Open the enrollment card' ),
 ), array( 30, array( 'wpcpm_view' => 'report' ), true, true, true ) );
 ck( 'the report form is the one for the student, as today', has( $html, '<!-- report-form -->' ), true );
 $html = page( 30, false );
@@ -799,8 +799,9 @@ wpcpm_check_report_card_viewing(
 		'scripts_enqueued'  => static function (): array {
 			return $GLOBALS['enqueued'];
 		},
+		'row_link'          => 'Open the enrollment card',
 		'extra_parts_check' => static function (): array {
-			// On Student Report Card, the enrollment card link remains at the top of the root above the head, while the switcher moves into wpcpm-ui-head-row; AI Mentor view also places the switcher in wpcpm-ui-head-row.
+			// On Student Report Card, the link to the enrollment card and the switcher stand in wpcpm-ui-head-row, on every view.
 			$GLOBALS['tutor_on'] = true;
 			$overview_html       = page( 1, true, array( 'wpcpm_student_view' => '40' ), array( 'student' ) );
 			$tutor_html          = page( 1, true, array( 'wpcpm_student_view' => '40', 'wpcpm_view' => 'ai-mentor' ), array( 'student' ) );
@@ -810,9 +811,9 @@ wpcpm_check_report_card_viewing(
 			$row_pos             = strpos( $overview_html, '<div class="wpcpm-ui-head-row">' );
 			return array(
 				array(
-					false !== $link_pos && false !== $head_pos && false !== $row_pos && $link_pos < $head_pos && $head_pos < $row_pos,
-					1 === preg_match( '#<div class="wpcpm-dashboard wpcpm-student wpcpm-student--overview wpcpm-ui-on"><p class="wpcpm-student__note"><a href="[^"]*">Open the enrollment card</a></p><header class="wpcpm-head#', $overview_html ),
-					false !== strpos( $tutor_html, '<div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">Student Report Card</h1><form class="wpcpm-ui-viewing"' ),
+					false !== $link_pos && false !== $head_pos && false !== $row_pos && $head_pos < $row_pos && $row_pos < $link_pos,
+					1 === preg_match( '#<h1 class="wpcpm-head__eyebrow">[^<]*</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">(?:(?!</h2>).)*</h2><div class="wpcpm-ui-head-row__tools"><a class="wpcpm-ui-head-row__link" href="[^"]*">Open the enrollment card</a><form class="wpcpm-ui-viewing"#', $overview_html ),
+					1 === preg_match( '#<div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Student Report Card</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">[^<]+</h2><div class="wpcpm-ui-head-row__tools"><a class="wpcpm-ui-head-row__link" href="[^"]+">Open the enrollment card</a><form class="wpcpm-ui-viewing"#', $tutor_html ),
 				),
 				array( true, true, true ),
 			);

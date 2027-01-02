@@ -797,15 +797,16 @@
 	min-width: 0;
 }
 
+/* The page's name, its main heading, for a screen reader alone: a reader sees the page's own title, and the menu and the
+   browser's tab have the name. Never `display: none`. */
 .wpcpm-head__eyebrow {
-	color: var( --wpcpm-f-muted );
-	font-family: var( --wpcpm-f-sans );
-	font-size: 13px;
-	font-weight: 600;
-	letter-spacing: 0.08em;
-	line-height: 1.4;
+	clip-path: inset( 50% );
+	height: 1px;
 	margin: 0;
-	text-transform: uppercase;
+	overflow: hidden;
+	position: absolute;
+	white-space: nowrap;
+	width: 1px;
 }
 
 .wpcpm-head__title {
@@ -1547,21 +1548,39 @@
 
 /* ---------- A head's small control in the narrow form (Gate B round 2, F11, ruled) ---------- */
 
-/* Viewing as institution ends the head's first row, after the H1 (WPCPM_UI::head_row()). In the narrow form (a window of
-   600px and under, a main area under 800px) its line comes after the title and the title's text (the facts, the lede)
-   and before the head's button, at full width: the row gives up its box, so the H1 and the control are the copy's own
+/* The title takes the row's free room, so the control ends the row; a title that leaves too little keeps the line, and the
+   control begins the next one. A row with the page's name alone, which only a screen reader gets, takes no room. */
+.wpcpm-ui-head-row > .wpcpm-head__title {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.wpcpm-ui-head-row:has( > .wpcpm-head__eyebrow:only-child ) {
+	display: contents;
+}
+
+/* Viewing as institution ends the head's first row, after the title (WPCPM_UI::head_row()). In the narrow form (a window
+   of 600px and under, a main area under 800px) its line comes after the title and the title's text (the facts, the lede)
+   and before the head's button, at full width: the row gives up its box, so the title and the control are the copy's own
    grid items, and the control is drawn after the text and the button after it (`order`), each 16px apart (the copy's
-   10px gap and 6px of their own); the eyebrow and the title stay together. The order is the drawing's and not the
-   markup's, so the Tab key keeps today's order in the one-row form, where Administrators work. Only a head that prints
-   the row (the Institution Dashboard, for an Administrator) is reached. */
+   10px gap and 6px of their own). The order is the drawing's and not the markup's, so the Tab key keeps today's order in
+   the one-row form, where Administrators work. Only a head that prints the row is reached. */
 @media (max-width: 600px) {
-	.wpcpm-head__copy > .wpcpm-ui-head-row {
+	.wpcpm-head__copy > .wpcpm-ui-head-row,
+	.wpcpm-head__copy > .wpcpm-ui-head-row > .wpcpm-ui-head-row__tools {
 		display: contents;
 	}
 
-	.wpcpm-head__copy > .wpcpm-ui-head-row > .wpcpm-ui-viewing {
+	.wpcpm-head__copy > .wpcpm-ui-head-row .wpcpm-ui-viewing {
 		margin-block: 6px 0;
 		order: 1;
+	}
+
+	.wpcpm-head__copy > .wpcpm-ui-head-row .wpcpm-ui-head-row__link {
+		justify-self: start;
+		margin: -6px 0 -12px;
+		order: 1;
+		padding-block: 12px;
 	}
 
 	.wpcpm-head__copy > .wpcpm-ui-head-row ~ .wpcpm-head__actions {
@@ -1571,13 +1590,21 @@
 }
 
 @container wpcpm-main ( max-width: 799.98px ) {
-	.wpcpm-head__copy > .wpcpm-ui-head-row {
+	.wpcpm-head__copy > .wpcpm-ui-head-row,
+	.wpcpm-head__copy > .wpcpm-ui-head-row > .wpcpm-ui-head-row__tools {
 		display: contents;
 	}
 
-	.wpcpm-head__copy > .wpcpm-ui-head-row > .wpcpm-ui-viewing {
+	.wpcpm-head__copy > .wpcpm-ui-head-row .wpcpm-ui-viewing {
 		margin-block: 6px 0;
 		order: 1;
+	}
+
+	.wpcpm-head__copy > .wpcpm-ui-head-row .wpcpm-ui-head-row__link {
+		justify-self: start;
+		margin: -6px 0 -12px;
+		order: 1;
+		padding-block: 12px;
 	}
 
 	.wpcpm-head__copy > .wpcpm-ui-head-row ~ .wpcpm-head__actions {
@@ -1589,7 +1616,8 @@
 /* ---------- The head of one record's page (WPCPM_UI::record_head()) ---------- */
 
 /* A name somebody typed breaks inside a word only where the word would overflow its line. */
-.wpcpm-ui-back + .wpcpm-head__title {
+.wpcpm-ui-back + .wpcpm-head__title,
+.wpcpm-ui-back + .wpcpm-ui-head-row > .wpcpm-head__title {
 	overflow-wrap: break-word;
 }
 

@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2027-01-02T14:52:45+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.188\n"
+"POT-Creation-Date: 2027-01-02T16:09:18+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.189\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -1862,7 +1862,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers.php:3014
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1196
 #: includes/modules/class-wpcpm-sponsors.php:1423
-#: includes/modules/class-wpcpm-students-dashboard.php:1498
+#: includes/modules/class-wpcpm-students-dashboard.php:1506
 #: includes/modules/class-wpcpm-track-certificate-view.php:363
 #: includes/tools/class-wpcpm-track-certificate-press.php:288
 #: includes/tools/class-wpcpm-track-certificate.php:247
@@ -2147,7 +2147,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-start-pages.php:256
 #: includes/modules/class-wpcpm-students-dashboard.php:152
 #: includes/modules/class-wpcpm-students-dashboard.php:813
-#: includes/modules/class-wpcpm-students-dashboard.php:3366
+#: includes/modules/class-wpcpm-students-dashboard.php:3380
 #: blocks/student-dashboard/editor.js:48
 msgid "Student Report Card"
 msgstr ""
@@ -2167,7 +2167,7 @@ msgstr ""
 #: includes/mail/class-wpcpm-mail-templates.php:1392
 #: includes/modules/class-wpcpm-institutions-dashboard.php:240
 #: includes/modules/class-wpcpm-institutions-dashboard.php:427
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3588
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3583
 #: includes/modules/class-wpcpm-settings-cards.php:1402
 #: blocks/institution-dashboard/editor.js:48
 msgid "Institution Dashboard"
@@ -2252,7 +2252,7 @@ msgstr ""
 #: includes/class-wpcpm-ui.php:1874
 #: includes/class-wpcpm-ui.php:2171
 #: includes/class-wpcpm-ui.php:2867
-#: includes/class-wpcpm-ui.php:3019
+#: includes/class-wpcpm-ui.php:3032
 msgid "Show"
 msgstr ""
 
@@ -2555,7 +2555,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1429
 #: includes/modules/class-wpcpm-institution-agreements-view.php:826
 #: includes/modules/class-wpcpm-institution-reports-view.php:817
-#: includes/modules/class-wpcpm-institution-talks-view.php:1137
+#: includes/modules/class-wpcpm-institution-talks-view.php:1136
 #: includes/modules/class-wpcpm-mentor-activity-view.php:636
 #: includes/modules/class-wpcpm-mentor-activity-view.php:691
 #: includes/modules/class-wpcpm-mentor-applications-view.php:831
@@ -2570,8 +2570,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsors-view.php:690
 #: includes/modules/class-wpcpm-student-registrations-tab.php:86
 #: includes/modules/class-wpcpm-student-registrations-view.php:728
-#: includes/modules/class-wpcpm-students-view.php:1304
-#: includes/modules/class-wpcpm-students-view.php:1364
+#: includes/modules/class-wpcpm-students-view.php:1305
+#: includes/modules/class-wpcpm-students-view.php:1365
 #: includes/modules/class-wpcpm-tracks-view.php:554
 #: includes/modules/class-wpcpm-work-filter.php:207
 msgid "All"
@@ -2798,7 +2798,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:491
 #: includes/modules/class-wpcpm-institution-roster-view.php:190
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1942
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2692
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2687
 #: includes/modules/class-wpcpm-mentor-activity-view.php:725
 #: includes/modules/class-wpcpm-mentor-card.php:1113
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:94
@@ -2814,8 +2814,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-offers.php:2928
 #: includes/modules/class-wpcpm-sponsor-report-files.php:729
 #: includes/modules/class-wpcpm-students-sync.php:897
-#: includes/modules/class-wpcpm-students-view.php:1243
-#: includes/modules/class-wpcpm-students-view.php:1669
+#: includes/modules/class-wpcpm-students-view.php:1244
+#: includes/modules/class-wpcpm-students-view.php:1670
 #: includes/modules/class-wpcpm-students.php:87
 #: includes/modules/class-wpcpm-tracks-view.php:608
 #: includes/tools/class-wpcpm-track-builder-screen.php:57
@@ -3045,7 +3045,7 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-institution-announce.php:334
 #: includes/modules/class-wpcpm-institution-roster-view.php:281
 #: includes/modules/class-wpcpm-institution-roster-view.php:791
-#: includes/modules/class-wpcpm-institution-talks-view.php:1020
+#: includes/modules/class-wpcpm-institution-talks-view.php:1019
 #: includes/modules/class-wpcpm-institutions.php:6532
 #: includes/modules/class-wpcpm-institutions.php:7752
 #: includes/modules/class-wpcpm-sponsors-bulk.php:455
@@ -3202,7 +3202,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-states.php:158
 #: includes/modules/class-wpcpm-mentor-impact-view.php:391
 #: includes/modules/class-wpcpm-semester-report-screen.php:2454
-#: includes/modules/class-wpcpm-students-view.php:1302
+#: includes/modules/class-wpcpm-students-view.php:1303
 msgid "Graduated"
 msgstr ""
 
@@ -3223,8 +3223,8 @@ msgstr ""
 
 #: includes/class-wpcpm-program.php:437
 #: includes/class-wpcpm-settings-screen.php:346
-#: includes/modules/class-wpcpm-community-events-view.php:311
-#: includes/modules/class-wpcpm-community-events-view.php:666
+#: includes/modules/class-wpcpm-community-events-view.php:302
+#: includes/modules/class-wpcpm-community-events-view.php:657
 #: includes/modules/class-wpcpm-institution-export.php:175
 #: includes/modules/class-wpcpm-institution-import-form.php:409
 #: includes/modules/class-wpcpm-institution-import-form.php:647
@@ -3258,19 +3258,19 @@ msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:566
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1518
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2495
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1456
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2490
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1446
 msgid "Waiting for you"
 msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:569
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2495
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1451
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2490
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1441
 msgid "Nothing waits for you."
 msgstr ""
 
 #: includes/class-wpcpm-report-card-frame.php:573
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2501
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2496
 #: includes/modules/class-wpcpm-people-move-card.php:303
 #: includes/modules/class-wpcpm-people-move-card.php:304
 msgid "Good to know"
@@ -3301,9 +3301,9 @@ msgid "Tools from our sponsors"
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:104
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2728
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2723
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1988
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:949
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:927
 msgid "Nothing to show here yet."
 msgstr ""
 
@@ -3311,16 +3311,16 @@ msgstr ""
 #: includes/class-wpcpm-settings-screen.php:1667
 #: includes/help-center/class-wpcpm-help-center.php:404
 #: includes/modules/class-wpcpm-call-calendar.php:1542
-#: includes/modules/class-wpcpm-community-events-view.php:446
+#: includes/modules/class-wpcpm-community-events-view.php:437
 #: includes/modules/class-wpcpm-sponsor-application.php:1689
-#: includes/modules/class-wpcpm-students-dashboard.php:2983
+#: includes/modules/class-wpcpm-students-dashboard.php:2997
 msgid "(opens in a new tab)"
 msgstr ""
 
 #: includes/class-wpcpm-resources.php:134
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2868
-#: includes/modules/class-wpcpm-students-dashboard.php:2530
-#: includes/modules/class-wpcpm-students-dashboard.php:3021
+#: includes/modules/class-wpcpm-students-dashboard.php:2544
+#: includes/modules/class-wpcpm-students-dashboard.php:3035
 msgid "Slack"
 msgstr ""
 
@@ -3417,7 +3417,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-students-table.php:114
 #: includes/modules/class-wpcpm-students-view.php:489
 #: includes/modules/class-wpcpm-students-view.php:788
-#: includes/modules/class-wpcpm-students-view.php:1588
+#: includes/modules/class-wpcpm-students-view.php:1589
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:256
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:672
 msgid "Student"
@@ -3450,8 +3450,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-students-table.php:118
 #: includes/modules/class-wpcpm-students-view.php:493
 #: includes/modules/class-wpcpm-students-view.php:791
-#: includes/modules/class-wpcpm-students-view.php:1453
-#: includes/modules/class-wpcpm-students-view.php:1605
+#: includes/modules/class-wpcpm-students-view.php:1454
+#: includes/modules/class-wpcpm-students-view.php:1606
 msgid "Mentor"
 msgstr ""
 
@@ -3479,7 +3479,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-student-registrations-view.php:849
 #: includes/modules/class-wpcpm-students-table.php:117
 #: includes/modules/class-wpcpm-students-view.php:492
-#: includes/modules/class-wpcpm-students-view.php:1444
+#: includes/modules/class-wpcpm-students-view.php:1445
 #: includes/modules/class-wpcpm-work-filter.php:255
 msgid "Institution"
 msgstr ""
@@ -5017,8 +5017,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:948
 #: includes/modules/class-wpcpm-institution-request.php:1809
 #: includes/modules/class-wpcpm-institution-roster-view.php:2328
-#: includes/modules/class-wpcpm-institution-talks-view.php:1164
-#: includes/modules/class-wpcpm-institution-talks-view.php:1454
+#: includes/modules/class-wpcpm-institution-talks-view.php:1163
+#: includes/modules/class-wpcpm-institution-talks-view.php:1453
 #: includes/modules/class-wpcpm-institution-talks.php:455
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:162
 #: includes/modules/class-wpcpm-mentor-card.php:1424
@@ -5032,16 +5032,16 @@ msgstr ""
 #: includes/modules/class-wpcpm-student-registrations-view.php:874
 #: includes/modules/class-wpcpm-student-registrations-view.php:1365
 #: includes/modules/class-wpcpm-students-bulk-view.php:97
-#: includes/modules/class-wpcpm-students-view.php:1372
-#: includes/modules/class-wpcpm-students-view.php:1403
-#: includes/modules/class-wpcpm-students-view.php:1618
+#: includes/modules/class-wpcpm-students-view.php:1373
+#: includes/modules/class-wpcpm-students-view.php:1404
+#: includes/modules/class-wpcpm-students-view.php:1619
 #: includes/modules/class-wpcpm-work-filter.php:245
 msgid "Not recorded"
 msgstr ""
 
 #. translators: %s: the name of the list the link goes back to, as the menu has it.
 #. translators: %s: the track's name.
-#: includes/class-wpcpm-ui.php:2967
+#: includes/class-wpcpm-ui.php:2980
 #: includes/tools/class-wpcpm-track-editor-screen.php:222
 #, php-format
 msgid "Back to %s"
@@ -5068,10 +5068,10 @@ msgid "%s publishes the hours they are free. Pick one, and add a note so they ca
 msgstr ""
 
 #: includes/help-center/class-wpcpm-help-center-content.php:216
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3342
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3337
 #: includes/modules/class-wpcpm-student-flags.php:1517
 #: includes/modules/class-wpcpm-students-dashboard.php:545
-#: includes/modules/class-wpcpm-students-dashboard.php:2998
+#: includes/modules/class-wpcpm-students-dashboard.php:3012
 msgid "Book a call"
 msgstr ""
 
@@ -5206,7 +5206,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:654
 #: includes/modules/class-wpcpm-institution-reports-view.php:928
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1944
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2694
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2689
 #: includes/modules/class-wpcpm-institutions.php:3088
 #: includes/modules/class-wpcpm-institutions.php:7529
 #: includes/modules/class-wpcpm-semester-report.php:368
@@ -5294,8 +5294,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:856
 #: includes/modules/class-wpcpm-institution-reports-view.php:900
 #: includes/modules/class-wpcpm-institution-talks-view.php:567
-#: includes/modules/class-wpcpm-institution-talks-view.php:1153
-#: includes/modules/class-wpcpm-institution-talks-view.php:1436
+#: includes/modules/class-wpcpm-institution-talks-view.php:1152
+#: includes/modules/class-wpcpm-institution-talks-view.php:1435
 #: includes/modules/class-wpcpm-mentor-activity-view.php:432
 #: includes/modules/class-wpcpm-mentor-activity-view.php:821
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:287
@@ -5304,7 +5304,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsors-view.php:565
 #: includes/modules/class-wpcpm-sponsors-view.php:778
 #: includes/modules/class-wpcpm-sponsors-view.php:969
-#: includes/modules/class-wpcpm-students-view.php:1471
+#: includes/modules/class-wpcpm-students-view.php:1472
 #: includes/modules/class-wpcpm-work-filter.php:234
 msgid "Administrator"
 msgstr ""
@@ -5964,8 +5964,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-student-registration-form.php:705
 #: includes/modules/class-wpcpm-students-bulk-view.php:59
 #: includes/modules/class-wpcpm-students-bulk-view.php:126
-#: includes/modules/class-wpcpm-students-dashboard.php:2515
-#: includes/modules/class-wpcpm-students-dashboard.php:3015
+#: includes/modules/class-wpcpm-students-dashboard.php:2529
+#: includes/modules/class-wpcpm-students-dashboard.php:3029
 msgid "Email"
 msgstr ""
 
@@ -8828,9 +8828,9 @@ msgstr ""
 #: includes/mail/templates/sponsors.php:362
 #: includes/mail/templates/student-interests.php:117
 #: includes/modules/class-wpcpm-administrators-cards.php:1581
-#: includes/modules/class-wpcpm-community-events-view.php:632
-#: includes/modules/class-wpcpm-community-events-view.php:761
-#: includes/modules/class-wpcpm-community-events-view.php:970
+#: includes/modules/class-wpcpm-community-events-view.php:623
+#: includes/modules/class-wpcpm-community-events-view.php:752
+#: includes/modules/class-wpcpm-community-events-view.php:961
 #: includes/modules/class-wpcpm-community-events-when.php:328
 #: includes/modules/class-wpcpm-institution-announce.php:401
 #: includes/modules/class-wpcpm-institution-panel.php:1741
@@ -10159,11 +10159,11 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:1071
 #: includes/modules/class-wpcpm-administrators-dashboard.php:943
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1947
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2697
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2692
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1333
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1930
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:593
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:968
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:946
 #: includes/modules/class-wpcpm-sponsors.php:3616
 #: includes/modules/class-wpcpm-students-dashboard.php:859
 msgid "Events"
@@ -10369,7 +10369,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:4475
 #: includes/modules/class-wpcpm-institution-reports-view.php:566
 #: includes/modules/class-wpcpm-sponsor-record-view.php:1238
-#: includes/modules/class-wpcpm-students-dashboard.php:2775
+#: includes/modules/class-wpcpm-students-dashboard.php:2789
 msgid "Report"
 msgstr ""
 
@@ -10389,8 +10389,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-semester-report-screen.php:536
 #: includes/modules/class-wpcpm-sponsor-report-card.php:98
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:325
-#: includes/modules/class-wpcpm-students-dashboard.php:2406
-#: includes/modules/class-wpcpm-students-dashboard.php:2436
+#: includes/modules/class-wpcpm-students-dashboard.php:2420
+#: includes/modules/class-wpcpm-students-dashboard.php:2450
 msgid "Open"
 msgstr ""
 
@@ -10405,7 +10405,7 @@ msgstr ""
 #. translators: %s: how many schools the group holds.
 #: includes/modules/class-wpcpm-administrators-cards.php:2908
 #: includes/modules/class-wpcpm-institution-roster-view.php:939
-#: includes/modules/class-wpcpm-institution-talks-view.php:1590
+#: includes/modules/class-wpcpm-institution-talks-view.php:1589
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1094
 #: includes/modules/class-wpcpm-student-registrations-view.php:1126
 #, php-format
@@ -10897,8 +10897,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-days-away.php:559
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3459
 #: includes/modules/class-wpcpm-sponsor-report-files.php:663
-#: includes/modules/class-wpcpm-students-dashboard.php:1599
-#: includes/modules/class-wpcpm-students-dashboard.php:2317
+#: includes/modules/class-wpcpm-students-dashboard.php:1607
+#: includes/modules/class-wpcpm-students-dashboard.php:2331
 #, php-format
 msgid "%1$s to %2$s"
 msgstr ""
@@ -10952,7 +10952,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:4651
 #: includes/modules/class-wpcpm-mentor-applications-view.php:743
-#: includes/modules/class-wpcpm-students-view.php:1676
+#: includes/modules/class-wpcpm-students-view.php:1677
 msgid "Address not confirmed"
 msgstr ""
 
@@ -10977,8 +10977,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-students-bulk-view.php:106
 #: includes/modules/class-wpcpm-students-view.php:490
 #: includes/modules/class-wpcpm-students-view.php:789
-#: includes/modules/class-wpcpm-students-view.php:1435
-#: includes/modules/class-wpcpm-students-view.php:1594
+#: includes/modules/class-wpcpm-students-view.php:1436
+#: includes/modules/class-wpcpm-students-view.php:1595
 #: includes/modules/class-wpcpm-tracks-view.php:599
 #: includes/modules/class-wpcpm-tracks-view.php:820
 #: includes/tools/class-wpcpm-track-builder-screen.php:54
@@ -11000,14 +11000,14 @@ msgstr ""
 #: includes/modules/class-wpcpm-people-privacy.php:5978
 #: includes/modules/class-wpcpm-people-privacy.php:6037
 #: includes/modules/class-wpcpm-students-view.php:793
-#: includes/modules/class-wpcpm-students-view.php:1615
+#: includes/modules/class-wpcpm-students-view.php:1616
 #: includes/modules/class-wpcpm-track-certificate-view.php:291
 msgid "Hours"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:4750
 #: includes/modules/class-wpcpm-students-view.php:802
-#: includes/modules/class-wpcpm-students-view.php:1621
+#: includes/modules/class-wpcpm-students-view.php:1622
 msgid "Waiting since"
 msgstr ""
 
@@ -11034,7 +11034,7 @@ msgstr ""
 #. translators: %s: the date of the first students sync that saw the student pending; they were pending before it.
 #. translators: %s: the first day the site saw the student waiting to graduate; they already waited before it.
 #: includes/modules/class-wpcpm-administrators-cards.php:4808
-#: includes/modules/class-wpcpm-students-view.php:1700
+#: includes/modules/class-wpcpm-students-view.php:1701
 #, php-format
 msgid "Before %s"
 msgstr ""
@@ -11044,14 +11044,14 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:580
 #: includes/modules/class-wpcpm-enrollment-card.php:848
 #: includes/modules/class-wpcpm-quiet-students-view.php:293
-#: includes/modules/class-wpcpm-students-view.php:1380
-#: includes/modules/class-wpcpm-students-view.php:1685
+#: includes/modules/class-wpcpm-students-view.php:1381
+#: includes/modules/class-wpcpm-students-view.php:1686
 msgid "No mentor"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:4862
 #: includes/modules/class-wpcpm-enrollment-card.php:2331
-#: includes/modules/class-wpcpm-students-dashboard.php:1799
+#: includes/modules/class-wpcpm-students-dashboard.php:1807
 msgid "Graduate"
 msgstr ""
 
@@ -11098,7 +11098,7 @@ msgstr ""
 #. translators: %s: how many of the mentors have students now.
 #: includes/modules/class-wpcpm-administrators-cards.php:5038
 #: includes/modules/class-wpcpm-institutions.php:5477
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1408
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1398
 #, php-format
 msgid "%s with students now"
 msgid_plural "%s with students now"
@@ -11240,7 +11240,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-student-questions.php:221
 #: includes/modules/class-wpcpm-students-view.php:491
 #: includes/modules/class-wpcpm-students-view.php:790
-#: includes/modules/class-wpcpm-students-view.php:1599
+#: includes/modules/class-wpcpm-students-view.php:1600
 #: includes/modules/class-wpcpm-tracks-view.php:572
 #: includes/modules/class-wpcpm-tracks-view.php:603
 #: includes/tools/class-wpcpm-track-builder-screen.php:56
@@ -11789,8 +11789,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-dashboard.php:1393
 #: includes/modules/class-wpcpm-institution-talks-view.php:900
-#: includes/modules/class-wpcpm-institution-talks-view.php:982
-#: includes/modules/class-wpcpm-institution-talks-view.php:1806
+#: includes/modules/class-wpcpm-institution-talks-view.php:966
+#: includes/modules/class-wpcpm-institution-talks-view.php:1805
 #: includes/modules/class-wpcpm-settings-cards.php:271
 msgid "Partnerships"
 msgstr ""
@@ -12158,7 +12158,7 @@ msgstr ""
 #. translators: %s: the name of a WordPress group.
 #: includes/modules/class-wpcpm-call-calendar.php:299
 #: includes/modules/class-wpcpm-call-calendar.php:1647
-#: includes/modules/class-wpcpm-community-events-view.php:518
+#: includes/modules/class-wpcpm-community-events-view.php:509
 #: includes/modules/class-wpcpm-group-sessions.php:2074
 #: includes/modules/class-wpcpm-group-sessions.php:2285
 #, php-format
@@ -12383,7 +12383,7 @@ msgid "For them: %1$s (%2$s)"
 msgstr ""
 
 #: includes/modules/class-wpcpm-call-calendar.php:1541
-#: includes/modules/class-wpcpm-students-dashboard.php:2982
+#: includes/modules/class-wpcpm-students-dashboard.php:2996
 msgid "Open the meeting link"
 msgstr ""
 
@@ -13038,92 +13038,88 @@ msgstr ""
 msgid "The last try got no good answer."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:120
-msgid "Meetups, WordCamps and online events of the WordPress community."
-msgstr ""
-
 #. translators: %s: a city.
-#: includes/modules/class-wpcpm-community-events-view.php:213
+#: includes/modules/class-wpcpm-community-events-view.php:204
 #, php-format
 msgid "The events near %s are not here right now. The Owl looks again twice a day."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:304
+#: includes/modules/class-wpcpm-community-events-view.php:295
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:459
 msgid "Coming up"
 msgstr ""
 
 #. translators: %s: a city.
-#: includes/modules/class-wpcpm-community-events-view.php:306
+#: includes/modules/class-wpcpm-community-events-view.php:297
 #, php-format
 msgid "Near %s"
 msgstr ""
 
 #. translators: %s: a country, as it stands in a sentence.
-#: includes/modules/class-wpcpm-community-events-view.php:308
+#: includes/modules/class-wpcpm-community-events-view.php:299
 #, php-format
 msgid "In %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:309
+#: includes/modules/class-wpcpm-community-events-view.php:300
 #: includes/modules/class-wpcpm-community-events.php:925
 msgid "WordCamps"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:310
-#: includes/modules/class-wpcpm-community-events-view.php:506
+#: includes/modules/class-wpcpm-community-events-view.php:301
+#: includes/modules/class-wpcpm-community-events-view.php:497
 msgid "Online"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:347
+#: includes/modules/class-wpcpm-community-events-view.php:338
 msgid "Which events"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:410
+#: includes/modules/class-wpcpm-community-events-view.php:401
 msgid "Meet the people who make WordPress."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:411
+#: includes/modules/class-wpcpm-community-events-view.php:402
 msgid "Say hi."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:412
+#: includes/modules/class-wpcpm-community-events-view.php:403
 msgid "Near your school, at a WordCamp, or from your sofa"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:412
+#: includes/modules/class-wpcpm-community-events-view.php:403
 msgid "Near the school, at a WordCamp, or from a sofa"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:413
+#: includes/modules/class-wpcpm-community-events-view.php:404
 msgid "First time? Everybody there was new once."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:429
+#: includes/modules/class-wpcpm-community-events-view.php:420
 msgid "See what is online"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:439
-#: includes/modules/class-wpcpm-community-events-view.php:902
+#: includes/modules/class-wpcpm-community-events-view.php:430
+#: includes/modules/class-wpcpm-community-events-view.php:893
 msgid "Find a WordPress group"
 msgstr ""
 
 #. translators: %s: a city. "Yet." follows on a line of its own.
-#: includes/modules/class-wpcpm-community-events-view.php:452
+#: includes/modules/class-wpcpm-community-events-view.php:443
 #, php-format
 msgid "Nothing near %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:453
+#: includes/modules/class-wpcpm-community-events-view.php:444
 msgid "Yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:454
+#: includes/modules/class-wpcpm-community-events-view.php:445
 msgid "The Owl looks twice a day."
 msgstr ""
 
 #. translators: %s: how many events are online, 1 or more.
-#: includes/modules/class-wpcpm-community-events-view.php:456
+#: includes/modules/class-wpcpm-community-events-view.php:447
 #, php-format
 msgid "Meanwhile, %s event is online."
 msgid_plural "Meanwhile, %s events are online."
@@ -13134,222 +13130,222 @@ msgstr[1] ""
 #. translators: %s: a day, or the days of an event of several, as "October 6" and "April 9 to 11". The end of a heading.
 #. translators: %s: what needs a look, as "1 scheduled task needs a look".
 #. translators: %s: the student's track and/or contributed hours.
-#: includes/modules/class-wpcpm-community-events-view.php:472
+#: includes/modules/class-wpcpm-community-events-view.php:463
 #: includes/modules/class-wpcpm-community-events-when.php:55
 #: includes/modules/class-wpcpm-overview-lines.php:258
-#: includes/modules/class-wpcpm-students-dashboard.php:1555
+#: includes/modules/class-wpcpm-students-dashboard.php:1563
 #, php-format
 msgid "%s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:501
+#: includes/modules/class-wpcpm-community-events-view.php:492
 msgid "A flagship event: the biggest kind of WordCamp"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:502
+#: includes/modules/class-wpcpm-community-events-view.php:493
 msgid "A WordCamp: a conference the community runs itself"
 msgstr ""
 
 #. translators: %s: a country, as it stands in a sentence.
-#: includes/modules/class-wpcpm-community-events-view.php:511
+#: includes/modules/class-wpcpm-community-events-view.php:502
 #, php-format
 msgid "Online, with a group in %s"
 msgstr ""
 
 #. translators: %s: a city.
-#: includes/modules/class-wpcpm-community-events-view.php:523
+#: includes/modules/class-wpcpm-community-events-view.php:514
 #, php-format
 msgid "%s, with the WordPress group there"
 msgstr ""
 
 #. translators: %s: a city.
-#: includes/modules/class-wpcpm-community-events-view.php:527
+#: includes/modules/class-wpcpm-community-events-view.php:518
 #, php-format
 msgid "With the WordPress group of %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:538
+#: includes/modules/class-wpcpm-community-events-view.php:529
 msgctxt "word in a picture"
 msgid "You"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:538
+#: includes/modules/class-wpcpm-community-events-view.php:529
 msgctxt "word in a picture"
 msgid "Student"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:607
+#: includes/modules/class-wpcpm-community-events-view.php:598
 msgid "Account needed"
 msgstr ""
 
 #. translators: %s: a country, as it stands in a sentence. Follows a time, as "9:00 pm, a group in India".
-#: includes/modules/class-wpcpm-community-events-view.php:641
+#: includes/modules/class-wpcpm-community-events-view.php:632
 #, php-format
 msgid "a group in %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:644
+#: includes/modules/class-wpcpm-community-events-view.php:635
 msgctxt "after a time, as \"9:00 pm, online\""
 msgid "online"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:659
+#: includes/modules/class-wpcpm-community-events-view.php:650
 msgid "Flagship"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:663
+#: includes/modules/class-wpcpm-community-events-view.php:654
 #: includes/modules/class-wpcpm-email-log-view.php:299
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3217
 msgid "Today"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:663
+#: includes/modules/class-wpcpm-community-events-view.php:654
 msgid "Tomorrow"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:665
+#: includes/modules/class-wpcpm-community-events-view.php:656
 msgid "Near you"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:665
+#: includes/modules/class-wpcpm-community-events-view.php:656
 msgid "Near the school"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:690
+#: includes/modules/class-wpcpm-community-events-view.php:681
 msgid "Show more"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:693
+#: includes/modules/class-wpcpm-community-events-view.php:684
 msgid "events"
 msgstr ""
 
 #. translators: 1: how many events the page shows, 2: how many there are.
-#: includes/modules/class-wpcpm-community-events-view.php:699
+#: includes/modules/class-wpcpm-community-events-view.php:690
 #, php-format
 msgid "%1$s of %2$s events shown."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:738
+#: includes/modules/class-wpcpm-community-events-view.php:729
 #, php-format
 msgid "Groups near %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:740
+#: includes/modules/class-wpcpm-community-events-view.php:731
 #, php-format
 msgid "Groups in %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:743
+#: includes/modules/class-wpcpm-community-events-view.php:734
 msgid "A WordPress group is people from one area who meet to talk about WordPress, and anyone can join."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:757
+#: includes/modules/class-wpcpm-community-events-view.php:748
 msgid "See the group on WordPress.org"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:757
+#: includes/modules/class-wpcpm-community-events-view.php:748
 msgid "See the group on Meetup.com"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:766
+#: includes/modules/class-wpcpm-community-events-view.php:757
 #, php-format
 msgid "Last met %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:768
+#: includes/modules/class-wpcpm-community-events-view.php:759
 #, php-format
 msgid "%1$s. Last met %2$s."
 msgstr ""
 
 #. translators: %s: the name of a WordPress group. Read after the link's words, as "See the group on Meetup.com (Example group, opens in a new tab)".
-#: includes/modules/class-wpcpm-community-events-view.php:771
+#: includes/modules/class-wpcpm-community-events-view.php:762
 #, php-format
 msgid "(%s, opens in a new tab)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:806
+#: includes/modules/class-wpcpm-community-events-view.php:797
 msgid "See the event page"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:809
+#: includes/modules/class-wpcpm-community-events-view.php:800
 msgid "Sign up on WordPress.org"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:811
+#: includes/modules/class-wpcpm-community-events-view.php:802
 msgid "Sign up on Meetup.com"
 msgstr ""
 
 #. translators: %s: an event's title. Read after the button's words, as "Sign up on WordPress.org for Example evening (opens in a new tab)".
-#: includes/modules/class-wpcpm-community-events-view.php:815
+#: includes/modules/class-wpcpm-community-events-view.php:806
 #, php-format
 msgid "for %s (opens in a new tab)"
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:840
-#: includes/modules/class-wpcpm-community-events-view.php:852
+#: includes/modules/class-wpcpm-community-events-view.php:831
+#: includes/modules/class-wpcpm-community-events-view.php:843
 #: includes/modules/class-wpcpm-sponsor-event-list.php:853
 #: includes/modules/class-wpcpm-sponsor-event-queue.php:493
 msgid "You are on it."
 msgstr ""
 
 #. translators: %s: how many places are left on an event, as "12 places left".
-#: includes/modules/class-wpcpm-community-events-view.php:871
+#: includes/modules/class-wpcpm-community-events-view.php:862
 #, php-format
 msgid "Online. %s."
 msgstr ""
 
 #. translators: %s: how many places are left on an event, as "12 places left". Follows a time, as "4:00 pm, online. 12 places left."
-#: includes/modules/class-wpcpm-community-events-view.php:875
+#: includes/modules/class-wpcpm-community-events-view.php:866
 #, php-format
 msgid "online. %s."
 msgstr ""
 
 #. translators: 1: a company, 2: how many places are left on its event, as "12 places left".
-#: includes/modules/class-wpcpm-community-events-view.php:882
+#: includes/modules/class-wpcpm-community-events-view.php:873
 #, php-format
 msgid "Online with %1$s. %2$s."
 msgstr ""
 
 #. translators: 1: a company, 2: how many places are left on its event, as "12 places left". Follows a time.
-#: includes/modules/class-wpcpm-community-events-view.php:886
+#: includes/modules/class-wpcpm-community-events-view.php:877
 #, php-format
 msgid "online with %1$s. %2$s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:900
+#: includes/modules/class-wpcpm-community-events-view.php:891
 msgid "No event is on the list yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:900
+#: includes/modules/class-wpcpm-community-events-view.php:891
 msgid "The list of events is not here right now. The Owl looks again twice a day."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:927
+#: includes/modules/class-wpcpm-community-events-view.php:918
 msgid "The student has a button to sign up. Yours opens the event's page."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:930
+#: includes/modules/class-wpcpm-community-events-view.php:921
 msgid "Check the event page before you go."
 msgstr ""
 
 #. translators: %s: a link with the words "Paste its link in your report".
-#: includes/modules/class-wpcpm-community-events-view.php:938
+#: includes/modules/class-wpcpm-community-events-view.php:929
 #, php-format
 msgid "Been to one? %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-community-events-view.php:939
+#: includes/modules/class-wpcpm-community-events-view.php:930
 msgid "Paste its link in your report"
 msgstr ""
 
 #. translators: %s: the time zone's name, e.g. America / New York.
-#: includes/modules/class-wpcpm-community-events-view.php:958
+#: includes/modules/class-wpcpm-community-events-view.php:949
 #, php-format
 msgid "Times are in %s time."
 msgstr ""
 
 #. translators: %s: a country whose English name takes an article, such as United States. Leave the article out where your language has none.
-#: includes/modules/class-wpcpm-community-events-view.php:1014
+#: includes/modules/class-wpcpm-community-events-view.php:1005
 #, php-format
 msgctxt "country in a sentence"
 msgid "the %s"
@@ -13405,7 +13401,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-roster-view.php:1379
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3468
 #: includes/modules/class-wpcpm-notices-view.php:542
-#: includes/modules/class-wpcpm-students-dashboard.php:2327
+#: includes/modules/class-wpcpm-students-dashboard.php:2341
 #, php-format
 msgid "Until %s"
 msgstr ""
@@ -14020,7 +14016,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:579
 #: includes/modules/class-wpcpm-enrollment-card.php:831
-#: includes/modules/class-wpcpm-students-view.php:1376
+#: includes/modules/class-wpcpm-students-view.php:1377
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:303
 msgid "No institution"
 msgstr ""
@@ -14037,7 +14033,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2842
 #: includes/modules/class-wpcpm-people-privacy.php:3477
 #: includes/modules/class-wpcpm-people-privacy.php:5979
-#: includes/modules/class-wpcpm-students-dashboard.php:2500
+#: includes/modules/class-wpcpm-students-dashboard.php:2514
 msgid "Tutor"
 msgstr ""
 
@@ -14092,7 +14088,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsors-view.php:567
 #: includes/modules/class-wpcpm-students-bulk-view.php:111
 #: includes/modules/class-wpcpm-students-view.php:799
-#: includes/modules/class-wpcpm-students-view.php:1626
+#: includes/modules/class-wpcpm-students-view.php:1627
 msgid "Invitation sent"
 msgstr ""
 
@@ -14320,7 +14316,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:1263
 #: includes/modules/class-wpcpm-group-sessions.php:2400
 #: includes/modules/class-wpcpm-group-sessions.php:3023
-#: includes/modules/class-wpcpm-institution-talks-view.php:1384
+#: includes/modules/class-wpcpm-institution-talks-view.php:1383
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1426
 #: includes/modules/class-wpcpm-mentor-applications-bulk-view.php:122
 #: includes/modules/class-wpcpm-mentor-applications-view.php:1567
@@ -14466,7 +14462,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-people-move-card.php:696
 #: includes/modules/class-wpcpm-people-parity.php:2008
 #: includes/modules/class-wpcpm-people-privacy.php:3488
-#: includes/modules/class-wpcpm-students-dashboard.php:2781
+#: includes/modules/class-wpcpm-students-dashboard.php:2795
 #: includes/modules/class-wpcpm-students-sync.php:899
 msgid "Feedback"
 msgstr ""
@@ -15029,7 +15025,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-states.php:134
 #: includes/modules/class-wpcpm-institution-roster-view.php:521
-#: includes/modules/class-wpcpm-students-view.php:1299
+#: includes/modules/class-wpcpm-students-view.php:1300
 msgid "Waiting for a decision"
 msgstr ""
 
@@ -15040,12 +15036,12 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-states.php:146
 #: includes/modules/class-wpcpm-sponsor-offers.php:1913
 #: includes/modules/class-wpcpm-sponsors-view.php:284
-#: includes/modules/class-wpcpm-students-view.php:1300
+#: includes/modules/class-wpcpm-students-view.php:1301
 msgid "Paused"
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-states.php:152
-#: includes/modules/class-wpcpm-students-view.php:1301
+#: includes/modules/class-wpcpm-students-view.php:1302
 msgid "Pending graduation"
 msgstr ""
 
@@ -15295,7 +15291,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-people.php:1391
 #: includes/modules/class-wpcpm-institution-roster-view.php:1019
 #: includes/modules/class-wpcpm-institution-roster-view.php:2202
-#: includes/modules/class-wpcpm-institution-talks-view.php:1338
+#: includes/modules/class-wpcpm-institution-talks-view.php:1337
 #: includes/modules/class-wpcpm-institution-tutors.php:685
 #: includes/modules/class-wpcpm-institutions-table.php:156
 #: includes/modules/class-wpcpm-mentor-records.php:1808
@@ -15363,7 +15359,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-enrollments.php:3962
 #: includes/modules/class-wpcpm-institution-leads.php:1814
-#: includes/modules/class-wpcpm-institution-talks-view.php:1369
+#: includes/modules/class-wpcpm-institution-talks-view.php:1368
 #: includes/modules/class-wpcpm-institution-talks.php:636
 #: includes/modules/class-wpcpm-mentor-records.php:1818
 #: includes/modules/class-wpcpm-people-privacy.php:3489
@@ -15688,7 +15684,7 @@ msgstr ""
 #. translators: %s: human-readable time difference, e.g. "2 hours".
 #: includes/modules/class-wpcpm-group-sessions.php:2068
 #: includes/modules/class-wpcpm-group-sessions.php:2268
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2319
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2314
 #: includes/modules/class-wpcpm-mentor-calls.php:2802
 #, php-format
 msgid "in %s"
@@ -16650,8 +16646,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-accounts-view.php:227
 #: includes/modules/class-wpcpm-institution-agreements-view.php:225
-#: includes/modules/class-wpcpm-institution-talks-view.php:1482
-#: includes/modules/class-wpcpm-institution-talks-view.php:1620
+#: includes/modules/class-wpcpm-institution-talks-view.php:1481
+#: includes/modules/class-wpcpm-institution-talks-view.php:1619
 msgid "No school matches."
 msgstr ""
 
@@ -16697,7 +16693,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:1151
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:391
 #: includes/modules/class-wpcpm-institution-talks-view.php:563
-#: includes/modules/class-wpcpm-institution-talks-view.php:1425
+#: includes/modules/class-wpcpm-institution-talks-view.php:1424
 #: includes/modules/class-wpcpm-people-privacy.php:5368
 msgid "School"
 msgstr ""
@@ -16891,8 +16887,8 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-institution-reports-view.php:563
 #: includes/modules/class-wpcpm-institution-reports-view.php:865
 #: includes/modules/class-wpcpm-institution-talks-view.php:566
-#: includes/modules/class-wpcpm-institution-talks-view.php:1162
-#: includes/modules/class-wpcpm-institution-talks-view.php:1348
+#: includes/modules/class-wpcpm-institution-talks-view.php:1161
+#: includes/modules/class-wpcpm-institution-talks-view.php:1347
 #: includes/modules/class-wpcpm-institution-talks.php:637
 #: includes/modules/class-wpcpm-institutions.php:5519
 #: includes/modules/class-wpcpm-mentor-application-form.php:515
@@ -16907,7 +16903,7 @@ msgstr[1] ""
 #: includes/modules/class-wpcpm-settings-cards.php:839
 #: includes/modules/class-wpcpm-student-interest-form.php:427
 #: includes/modules/class-wpcpm-student-interest.php:961
-#: includes/modules/class-wpcpm-students-view.php:1462
+#: includes/modules/class-wpcpm-students-view.php:1463
 #: includes/modules/class-wpcpm-work-filter.php:243
 msgid "Country"
 msgstr ""
@@ -17022,7 +17018,7 @@ msgstr ""
 #. translators: %s: how many accounts act for the sponsor.
 #. translators: %s: how many accounts the list holds.
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1307
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1930
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1920
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:198
 #, php-format
 msgid "%s account"
@@ -17102,7 +17098,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1454
 #: includes/modules/class-wpcpm-institution-agreements-view.php:859
 #: includes/modules/class-wpcpm-institution-reports-view.php:848
-#: includes/modules/class-wpcpm-institution-talks-view.php:1145
+#: includes/modules/class-wpcpm-institution-talks-view.php:1144
 msgid "Find a school"
 msgstr ""
 
@@ -17123,11 +17119,11 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-agreements-view.php:987
 #: includes/modules/class-wpcpm-institution-reports-view.php:978
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:449
-#: includes/modules/class-wpcpm-institution-talks-view.php:1208
-#: includes/modules/class-wpcpm-institution-talks-view.php:1455
-#: includes/modules/class-wpcpm-institution-talks-view.php:1662
+#: includes/modules/class-wpcpm-institution-talks-view.php:1207
+#: includes/modules/class-wpcpm-institution-talks-view.php:1454
+#: includes/modules/class-wpcpm-institution-talks-view.php:1661
 #: includes/modules/class-wpcpm-quiet-students-view.php:292
-#: includes/modules/class-wpcpm-students-view.php:1419
+#: includes/modules/class-wpcpm-students-view.php:1420
 #: includes/modules/class-wpcpm-work-filter.php:219
 msgid "Not assigned"
 msgstr ""
@@ -17144,7 +17140,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-accounts-view.php:1742
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1008
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1169
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1147
 msgid "Open the agreement"
 msgstr ""
 
@@ -17189,9 +17185,9 @@ msgid "Now press Send invites."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-agreement.php:396
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2696
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2691
 #: includes/modules/class-wpcpm-sponsor-agreement-card.php:60
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:925
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:903
 msgid "Collaboration Agreement"
 msgstr ""
 
@@ -17385,7 +17381,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-agreements-view.php:657
 #: includes/modules/class-wpcpm-institution-agreements-view.php:1197
 #: includes/modules/class-wpcpm-institution-talks-view.php:565
-#: includes/modules/class-wpcpm-institution-talks-view.php:1171
+#: includes/modules/class-wpcpm-institution-talks-view.php:1170
 #: includes/modules/class-wpcpm-institution-talks.php:631
 msgid "Stage"
 msgstr ""
@@ -17505,8 +17501,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-agreements-view.php:1197
 #: includes/modules/class-wpcpm-institution-talks-view.php:755
-#: includes/modules/class-wpcpm-institution-talks-view.php:1570
-#: includes/modules/class-wpcpm-institution-talks-view.php:1670
+#: includes/modules/class-wpcpm-institution-talks-view.php:1569
+#: includes/modules/class-wpcpm-institution-talks-view.php:1669
 #: includes/modules/class-wpcpm-institutions.php:8085
 msgid "No stage"
 msgstr ""
@@ -17687,7 +17683,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-application.php:772
 #: includes/modules/class-wpcpm-institution-details.php:132
 #: includes/modules/class-wpcpm-institution-leads.php:1809
-#: includes/modules/class-wpcpm-institution-talks-view.php:1345
+#: includes/modules/class-wpcpm-institution-talks-view.php:1344
 #: includes/modules/class-wpcpm-institution-talks.php:633
 #: includes/modules/class-wpcpm-institutions.php:5520
 #: includes/modules/class-wpcpm-student-interest-form.php:433
@@ -17706,7 +17702,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-form.php:456
 #: includes/modules/class-wpcpm-sponsors.php:4239
 #: includes/modules/class-wpcpm-sponsors.php:4281
-#: includes/modules/class-wpcpm-students-dashboard.php:3033
+#: includes/modules/class-wpcpm-students-dashboard.php:3047
 msgid "Website"
 msgstr ""
 
@@ -17961,7 +17957,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-application.php:1818
 #: includes/modules/class-wpcpm-institution-areas.php:577
 #: includes/modules/class-wpcpm-institution-details-card.php:526
-#: includes/modules/class-wpcpm-institution-talks-view.php:1351
+#: includes/modules/class-wpcpm-institution-talks-view.php:1350
 #: includes/modules/class-wpcpm-institution-talks.php:2654
 #: includes/modules/class-wpcpm-mentor-application-form.php:1510
 #: includes/modules/class-wpcpm-student-interest-form.php:1235
@@ -17978,7 +17974,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-application.php:1827
 #: includes/modules/class-wpcpm-institution-details-card.php:529
-#: includes/modules/class-wpcpm-institution-talks-view.php:1353
+#: includes/modules/class-wpcpm-institution-talks-view.php:1352
 #: includes/modules/class-wpcpm-institution-talks.php:2667
 #: includes/modules/class-wpcpm-mentor-application-form.php:1524
 #: includes/modules/class-wpcpm-mentor-card.php:1672
@@ -17989,7 +17985,7 @@ msgstr ""
 #. translators: %s: how many countries the list shows, as a number.
 #: includes/modules/class-wpcpm-institution-application.php:1829
 #: includes/modules/class-wpcpm-institution-details-card.php:531
-#: includes/modules/class-wpcpm-institution-talks-view.php:1355
+#: includes/modules/class-wpcpm-institution-talks-view.php:1354
 #: includes/modules/class-wpcpm-institution-talks.php:2669
 #: includes/modules/class-wpcpm-mentor-application-form.php:1529
 #: includes/modules/class-wpcpm-student-interest-form.php:1245
@@ -18554,7 +18550,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-details.php:76
 #: includes/modules/class-wpcpm-institution-leads.php:334
 #: includes/modules/class-wpcpm-institution-leads.php:1812
-#: includes/modules/class-wpcpm-institution-talks-view.php:1358
+#: includes/modules/class-wpcpm-institution-talks-view.php:1357
 #: includes/modules/class-wpcpm-institution-talks.php:634
 #: includes/modules/class-wpcpm-institution-talks.php:3006
 #: includes/modules/class-wpcpm-sponsor-profile.php:103
@@ -18584,7 +18580,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-details.php:146
 #: includes/modules/class-wpcpm-institution-leads.php:338
-#: includes/modules/class-wpcpm-institution-talks-view.php:1361
+#: includes/modules/class-wpcpm-institution-talks-view.php:1360
 #: includes/modules/class-wpcpm-institution-talks.php:635
 #: includes/modules/class-wpcpm-institution-talks.php:3010
 msgid "Contact's email"
@@ -18671,8 +18667,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-view.php:816
 #: includes/modules/class-wpcpm-mentor-checker-view.php:580
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2852
-#: includes/modules/class-wpcpm-students-dashboard.php:2508
-#: includes/modules/class-wpcpm-students-dashboard.php:3027
+#: includes/modules/class-wpcpm-students-dashboard.php:2522
+#: includes/modules/class-wpcpm-students-dashboard.php:3041
 msgid "WordPress.org"
 msgstr ""
 
@@ -18690,7 +18686,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-view.php:808
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2838
 #: includes/modules/class-wpcpm-people-privacy.php:5374
-#: includes/modules/class-wpcpm-students-dashboard.php:2496
+#: includes/modules/class-wpcpm-students-dashboard.php:2510
 msgid "Field of study"
 msgstr ""
 
@@ -18986,8 +18982,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-import-form.php:160
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1943
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2260
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2693
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2255
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2688
 msgid "Enroll students"
 msgstr ""
 
@@ -19974,16 +19970,16 @@ msgid "First students begin"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-leads.php:1820
-#: includes/modules/class-wpcpm-institution-talks-view.php:1377
-#: includes/modules/class-wpcpm-institution-talks-view.php:1431
+#: includes/modules/class-wpcpm-institution-talks-view.php:1376
+#: includes/modules/class-wpcpm-institution-talks-view.php:1430
 #: includes/modules/class-wpcpm-institution-talks.php:640
 msgid "Next step"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-leads.php:1821
 #: includes/modules/class-wpcpm-institution-talks-view.php:568
-#: includes/modules/class-wpcpm-institution-talks-view.php:1378
-#: includes/modules/class-wpcpm-institution-talks-view.php:1441
+#: includes/modules/class-wpcpm-institution-talks-view.php:1377
+#: includes/modules/class-wpcpm-institution-talks-view.php:1440
 #: includes/modules/class-wpcpm-institution-talks.php:641
 msgid "Follow up on"
 msgstr ""
@@ -21693,7 +21689,7 @@ msgid "Cohort: %s."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-roster-view.php:522
-#: includes/modules/class-wpcpm-students-view.php:1298
+#: includes/modules/class-wpcpm-students-view.php:1299
 msgid "Current"
 msgstr ""
 
@@ -21711,8 +21707,8 @@ msgid "Days left"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-roster-view.php:802
-#: includes/modules/class-wpcpm-students-dashboard.php:2201
-#: includes/modules/class-wpcpm-students-view.php:1426
+#: includes/modules/class-wpcpm-students-dashboard.php:2209
+#: includes/modules/class-wpcpm-students-view.php:1427
 msgid "Find a student"
 msgstr ""
 
@@ -21783,7 +21779,7 @@ msgstr ""
 #. translators: %s: start date.
 #: includes/modules/class-wpcpm-institution-roster-view.php:1374
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3464
-#: includes/modules/class-wpcpm-students-dashboard.php:2322
+#: includes/modules/class-wpcpm-students-dashboard.php:2336
 #, php-format
 msgid "From %s"
 msgstr ""
@@ -21958,8 +21954,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-engagement.php:609
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3528
 #: includes/modules/class-wpcpm-mentors-dashboard.php:3561
-#: includes/modules/class-wpcpm-students-dashboard.php:3095
-#: includes/modules/class-wpcpm-students-dashboard.php:3142
+#: includes/modules/class-wpcpm-students-dashboard.php:3109
+#: includes/modules/class-wpcpm-students-dashboard.php:3156
 #: includes/modules/class-wpcpm-track-certificate-view.php:76
 #: includes/modules/class-wpcpm-track-view.php:172
 msgid "Not set"
@@ -22231,13 +22227,13 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-student-view.php:827
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2876
-#: includes/modules/class-wpcpm-students-dashboard.php:2536
+#: includes/modules/class-wpcpm-students-dashboard.php:2550
 msgid "Contribution teams"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-student-view.php:834
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2886
-#: includes/modules/class-wpcpm-students-dashboard.php:2542
+#: includes/modules/class-wpcpm-students-dashboard.php:2556
 msgid "Personal website"
 msgstr ""
 
@@ -22542,9 +22538,9 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:172
 #: includes/modules/class-wpcpm-institution-talks-bulk-view.php:452
-#: includes/modules/class-wpcpm-institution-talks-view.php:1199
+#: includes/modules/class-wpcpm-institution-talks-view.php:1198
 #: includes/modules/class-wpcpm-sponsors-view.php:841
-#: includes/modules/class-wpcpm-students-view.php:1410
+#: includes/modules/class-wpcpm-students-view.php:1411
 #: includes/modules/class-wpcpm-tutor-card.php:530
 #: includes/modules/class-wpcpm-tutor-card.php:652
 #: includes/modules/class-wpcpm-tutor-store.php:489
@@ -22875,7 +22871,7 @@ msgid "Privacy consent"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-talks-view.php:573
-#: includes/modules/class-wpcpm-institution-talks-view.php:1180
+#: includes/modules/class-wpcpm-institution-talks-view.php:1179
 #: includes/modules/class-wpcpm-institution-tracks.php:853
 #: includes/modules/class-wpcpm-institution-tracks.php:919
 msgid "Tracks offered"
@@ -22907,16 +22903,16 @@ msgid_plural "%1$s follow-ups are due. The oldest, %2$s, has been due since %3$s
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:983
+#: includes/modules/class-wpcpm-institution-talks-view.php:982
 msgid "Schools in contact with the program, from first contact to signed agreement."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:984
+#: includes/modules/class-wpcpm-institution-talks-view.php:983
 msgid "Choose who looks after each country"
 msgstr ""
 
 #. translators: 1: how many schools, 2: the country, with its number of schools.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1027
+#: includes/modules/class-wpcpm-institution-talks-view.php:1026
 #, php-format
 msgid "%1$s school is in a country that no Administrator looks after: %2$s."
 msgid_plural "%1$s schools are in a country that no Administrator looks after: %2$s."
@@ -22924,85 +22920,85 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: how many schools, 2: the countries, each with its number of schools.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1030
+#: includes/modules/class-wpcpm-institution-talks-view.php:1029
 #, php-format
 msgid "%1$s schools are in countries that no Administrator looks after: %2$s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1036
+#: includes/modules/class-wpcpm-institution-talks-view.php:1035
 msgid "A new application from there is assigned to nobody."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1037
+#: includes/modules/class-wpcpm-institution-talks-view.php:1036
 msgid "Choose who looks after them"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1051
-#: includes/modules/class-wpcpm-institution-talks-view.php:1318
-#: includes/modules/class-wpcpm-institution-talks-view.php:1320
+#: includes/modules/class-wpcpm-institution-talks-view.php:1050
+#: includes/modules/class-wpcpm-institution-talks-view.php:1317
+#: includes/modules/class-wpcpm-institution-talks-view.php:1319
 msgid "Add a lead"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1074
-#: includes/modules/class-wpcpm-institution-talks-view.php:1084
+#: includes/modules/class-wpcpm-institution-talks-view.php:1073
+#: includes/modules/class-wpcpm-institution-talks-view.php:1083
 msgid "Showing your schools"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1074
+#: includes/modules/class-wpcpm-institution-talks-view.php:1073
 msgid "Showing all schools"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1080
+#: includes/modules/class-wpcpm-institution-talks-view.php:1079
 msgid "Showing the schools not assigned yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1082
+#: includes/modules/class-wpcpm-institution-talks-view.php:1081
 msgid "Showing no school"
 msgstr ""
 
 #. translators: %s: an Administrator's name.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1087
+#: includes/modules/class-wpcpm-institution-talks-view.php:1086
 #, php-format
 msgid "Showing the schools of %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1093
-#: includes/modules/class-wpcpm-students-view.php:1286
+#: includes/modules/class-wpcpm-institution-talks-view.php:1092
+#: includes/modules/class-wpcpm-students-view.php:1287
 msgid "Show all schools"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1093
-#: includes/modules/class-wpcpm-students-view.php:1286
+#: includes/modules/class-wpcpm-institution-talks-view.php:1092
+#: includes/modules/class-wpcpm-students-view.php:1287
 msgid "Show your schools"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1138
+#: includes/modules/class-wpcpm-institution-talks-view.php:1137
 msgid "You or nobody"
 msgstr ""
 
 #. translators: %s: how many schools match.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1236
+#: includes/modules/class-wpcpm-institution-talks-view.php:1235
 #, php-format
 msgid "%s school matches, among all schools"
 msgid_plural "%s schools match, among all schools"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1245
+#: includes/modules/class-wpcpm-institution-talks-view.php:1244
 msgid "Assigned to you, or in your countries and not assigned yet."
 msgstr ""
 
 #. translators: %s: an Administrator's name.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1249
+#: includes/modules/class-wpcpm-institution-talks-view.php:1248
 #, php-format
 msgid "Assigned to %s, or in their countries and not assigned yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1251
+#: includes/modules/class-wpcpm-institution-talks-view.php:1250
 msgid "Assigned to you, or to nobody yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1331
+#: includes/modules/class-wpcpm-institution-talks-view.php:1330
 #: includes/modules/class-wpcpm-institution-talks.php:3108
 #: includes/modules/class-wpcpm-mentor-card.php:1964
 #: includes/modules/class-wpcpm-sponsor-offers.php:3544
@@ -23015,47 +23011,47 @@ msgstr ""
 msgid "Adding"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1352
+#: includes/modules/class-wpcpm-institution-talks-view.php:1351
 #: includes/modules/class-wpcpm-institution-talks.php:2666
 #: includes/modules/class-wpcpm-mentor-card.php:1671
 msgid "Type to find a country"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1394
+#: includes/modules/class-wpcpm-institution-talks-view.php:1393
 msgid "Add the lead"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1446
+#: includes/modules/class-wpcpm-institution-talks-view.php:1445
 msgid "Follow-ups due"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1480
+#: includes/modules/class-wpcpm-institution-talks-view.php:1479
 msgid "You have no school in Partnerships yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1480
+#: includes/modules/class-wpcpm-institution-talks-view.php:1479
 msgid "No school is in Partnerships yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1487
+#: includes/modules/class-wpcpm-institution-talks-view.php:1486
 msgid "Your schools"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1488
+#: includes/modules/class-wpcpm-institution-talks-view.php:1487
 msgid "All schools"
 msgstr ""
 
 #. translators: 1: how many schools are at a stage, as "8 schools", 2: how many of them have students on the program now.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1557
+#: includes/modules/class-wpcpm-institution-talks-view.php:1556
 #, php-format
 msgid "%1$s, %2$s with students now"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1620
+#: includes/modules/class-wpcpm-institution-talks-view.php:1619
 msgid "No school matches that name."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1652
+#: includes/modules/class-wpcpm-institution-talks-view.php:1651
 #: includes/modules/class-wpcpm-institution-talks.php:2416
 #: includes/modules/class-wpcpm-mentor-application-queue.php:204
 #: includes/modules/class-wpcpm-mentor-applications-view.php:650
@@ -23065,14 +23061,14 @@ msgstr ""
 msgid "Closed"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1657
+#: includes/modules/class-wpcpm-institution-talks-view.php:1656
 #: includes/modules/class-wpcpm-test-institutions.php:327
 msgctxt "the mark beside a test institution"
 msgid "Test"
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1701
+#: includes/modules/class-wpcpm-institution-talks-view.php:1700
 #: includes/modules/class-wpcpm-institutions.php:5715
 #, php-format
 msgid "%s student now"
@@ -23081,7 +23077,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: how many of a school's students are on the page Students gone quiet.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1708
+#: includes/modules/class-wpcpm-institution-talks-view.php:1707
 #, php-format
 msgid "%s quiet student"
 msgid_plural "%s quiet students"
@@ -23089,22 +23085,22 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the day of the follow-up.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1719
+#: includes/modules/class-wpcpm-institution-talks-view.php:1718
 #, php-format
 msgid "Follow up on %s"
 msgstr ""
 
 #. translators: %s: the school's name, a link to its Partnership card.
-#: includes/modules/class-wpcpm-institution-talks-view.php:1792
+#: includes/modules/class-wpcpm-institution-talks-view.php:1791
 #, php-format
 msgid "This lead is an institution now: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1797
+#: includes/modules/class-wpcpm-institution-talks-view.php:1796
 msgid "This lead is not in Partnerships."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institution-talks-view.php:1815
+#: includes/modules/class-wpcpm-institution-talks-view.php:1814
 msgid "The note was not added."
 msgstr ""
 
@@ -23692,13 +23688,13 @@ msgid "Add"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:620
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1926
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1916
 msgid "People"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1002
 #: includes/modules/class-wpcpm-mentors-dashboard.php:824
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1461
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1451
 #: includes/modules/class-wpcpm-students-dashboard.php:511
 msgid "Pending"
 msgstr ""
@@ -23718,12 +23714,12 @@ msgid "Collaboration Agreement not signed yet"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1030
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1166
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1144
 msgid "Collaboration Agreement returned"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1031
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1167
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1145
 msgid "Collaboration Agreement revoked"
 msgstr ""
 
@@ -23847,7 +23843,7 @@ msgid "Log in to see your institution on this site."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1894
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3496
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3491
 #: includes/modules/class-wpcpm-institutions.php:5606
 #: includes/modules/class-wpcpm-institutions.php:7142
 msgid "Choose an institution"
@@ -23858,14 +23854,14 @@ msgid "Pick the school whose page you want to see. Only Administrators see this.
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1945
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2695
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2690
 #: includes/modules/class-wpcpm-student-interest-form.php:373
 #: includes/modules/class-wpcpm-student-registration-form.php:671
 msgid "Your institution"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1948
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2698
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2693
 #: includes/modules/class-wpcpm-resources-view.php:314
 msgid "For Administrators"
 msgstr ""
@@ -23876,83 +23872,83 @@ msgid "Write to the program"
 msgstr ""
 
 #. translators: %s: the institution's named contact person.
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2245
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2240
 #, php-format
 msgid "Contact: %s"
 msgstr ""
 
 #. translators: %s: the school's stage, e.g. "Confirmed".
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2250
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2245
 #, php-format
 msgid "Stage: %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2278
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2273
 msgid "Unnamed institution"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2320
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2315
 msgid "of those who signed up"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2329
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2324
 msgid "signed up"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2335
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2330
 msgid "graduated"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2341
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2336
 msgid "waiting to graduate"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2348
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2343
 msgid "on the program now"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2355
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2350
 msgid "waiting for a mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2371
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2366
 msgid "Your students at a glance"
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2415
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2410
 #, php-format
 msgid "%s waiting for a decision"
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2420
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2415
 #, php-format
 msgid "%s who did not finish"
 msgstr ""
 
 #. translators: %s: a number of students.
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2425
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2420
 #, php-format
 msgid "%s not on the program now"
 msgstr ""
 
 #. translators: %s: numbers of students and what they are, separated by commas, as "1 waiting for a decision, 2 who did not finish".
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2429
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2424
 #, php-format
 msgid "Also signed up: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2448
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2443
 msgid "These figures are for your whole institution, not only for your students."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2458
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2453
 msgid "See your own students"
 msgstr ""
 
 #. translators: %s: a number of mentors.
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2561
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2556
 #, php-format
 msgid "%s mentor works with your students."
 msgid_plural "%s mentors work with your students."
@@ -23960,112 +23956,112 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: how many of the cohort's students have hours on record, 2: how many students the cohort has.
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2566
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2561
 #, php-format
 msgid "Hours are on record for %1$s of %2$s student."
 msgid_plural "Hours are on record for %1$s of %2$s students."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2574
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2569
 msgid "What your students work on"
 msgstr ""
 
 #. translators: 1: how many students the cohort has, 2: the cohort, e.g. "January to June 2026".
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2579
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2574
 #, php-format
 msgid "Students on each contribution team, of the %1$s who signed up in %2$s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2585
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2580
 msgid "A student enrolled twice counts once here."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2692
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2687
 msgid "Your students on the program, by cohort and by where they are, with the list you can download."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2693
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2688
 msgid "Add students to the program, one at a time or from a list."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2695
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2690
 msgid "What the program has on record about your institution, and who can see this page."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2696
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2691
 msgid "The agreement between your institution and the program, and the signed copy on file."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2697
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2692
 msgid "Events the program's sponsors host, to join with your colleagues."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2698
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2693
 msgid "Only Administrators see this section."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:2894
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2889
 msgid "The report the program prepares for your institution each semester, to read and download as a PDF once an Administrator has approved it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3322
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3317
 msgid "Your contact at the program"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3350
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3345
 msgid "They look after your institution. Write to them about anything the guide does not answer."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3410
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3405
 msgid "This institution's agreement is not settled. Its representatives see only the Overview and the Agreement, and its tutors no page."
 msgstr ""
 
 #. translators: %s: the agreement state in words, e.g. "not started".
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3415
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3410
 #, php-format
 msgid "This institution's agreement is not settled: %s. Its representatives see only the Overview and the Agreement, and its tutors no page."
 msgstr ""
 
 #. translators: %s: the agreement status the site's list of institutions holds, e.g. "Awaiting review".
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3424
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3419
 #, php-format
 msgid "The site's list of institutions gives the agreement status as %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3445
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3440
 msgid "the template has been generated and no signed copy uploaded"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3448
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3443
 msgid "a signed copy is waiting for review"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3451
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3446
 msgid "the last copy was returned"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3454
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3449
 msgid "revoked"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3457
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3452
 msgid "accepted here, but not in the site's list of institutions"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3460
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3455
 msgid "on file here, but not in the site's list of institutions"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3463
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3458
 msgid "not started"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3491
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3486
 msgid "Viewing as institution"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3492
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3487
 #: includes/modules/class-wpcpm-institutions.php:5607
 #: includes/modules/class-wpcpm-institutions.php:5608
 #: includes/modules/class-wpcpm-institutions.php:7144
@@ -24073,7 +24069,7 @@ msgstr ""
 msgid "Find an institution"
 msgstr ""
 
-#: includes/modules/class-wpcpm-institutions-dashboard.php:3493
+#: includes/modules/class-wpcpm-institutions-dashboard.php:3488
 #: includes/modules/class-wpcpm-institutions.php:5609
 #: includes/modules/class-wpcpm-institutions.php:7145
 #: includes/modules/class-wpcpm-semester-report-screen.php:1089
@@ -26358,7 +26354,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-activity-view.php:718
 #: includes/modules/class-wpcpm-mentors-view.php:1208
-#: includes/modules/class-wpcpm-students-view.php:1429
+#: includes/modules/class-wpcpm-students-view.php:1430
 msgid "Name, email or username"
 msgstr ""
 
@@ -30319,7 +30315,7 @@ msgid "In the program"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-impact-view.php:392
-#: includes/modules/class-wpcpm-students-view.php:1303
+#: includes/modules/class-wpcpm-students-view.php:1304
 msgid "Left"
 msgstr ""
 
@@ -30775,7 +30771,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-records.php:1814
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:364
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:967
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:945
 msgid "Sponsorship"
 msgstr ""
 
@@ -31025,7 +31021,7 @@ msgid "%1$s of %2$s students match"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:402
-#: includes/modules/class-wpcpm-students-dashboard.php:2202
+#: includes/modules/class-wpcpm-students-dashboard.php:2210
 msgid "No students match that search."
 msgstr ""
 
@@ -31349,7 +31345,7 @@ msgstr ""
 
 #. translators: %s: the program's email address, as a link.
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2320
-#: includes/modules/class-wpcpm-students-dashboard.php:3206
+#: includes/modules/class-wpcpm-students-dashboard.php:3220
 #, php-format
 msgid "If you think this is wrong, write to %s."
 msgstr ""
@@ -31411,7 +31407,7 @@ msgid "Search students"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2846
-#: includes/modules/class-wpcpm-students-dashboard.php:2504
+#: includes/modules/class-wpcpm-students-dashboard.php:2518
 msgid "Educational institution"
 msgstr ""
 
@@ -31423,9 +31419,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2961
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2983
 #: includes/modules/class-wpcpm-students-dashboard.php:856
-#: includes/modules/class-wpcpm-students-dashboard.php:2772
-#: includes/modules/class-wpcpm-students-dashboard.php:2811
-#: includes/modules/class-wpcpm-students-dashboard.php:2822
+#: includes/modules/class-wpcpm-students-dashboard.php:2786
+#: includes/modules/class-wpcpm-students-dashboard.php:2825
+#: includes/modules/class-wpcpm-students-dashboard.php:2836
 #: includes/modules/class-wpcpm-track-publish-view.php:148
 msgid "Report form"
 msgstr ""
@@ -38141,7 +38137,7 @@ msgid "Copy the code for a dark background"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-badge.php:594
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:970
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:948
 msgid "Badge"
 msgstr ""
 
@@ -40219,7 +40215,7 @@ msgstr[1] ""
 
 #: includes/modules/class-wpcpm-sponsor-offers.php:2689
 #: includes/modules/class-wpcpm-sponsor-offers.php:2719
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1333
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1323
 msgid "New offer"
 msgstr ""
 
@@ -41151,7 +41147,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-view.php:1245
 #: includes/modules/class-wpcpm-sponsor-report-card.php:83
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:192
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:969
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:947
 #: includes/modules/class-wpcpm-sponsors.php:2902
 msgid "Reports"
 msgstr ""
@@ -41160,7 +41156,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-record-view.php:1453
 #: includes/modules/class-wpcpm-sponsor-record-view.php:1465
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:714
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:921
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:899
 msgid "Offers"
 msgstr ""
 
@@ -42248,8 +42244,8 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-sponsor-report.php:478
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:713
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:920
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:986
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:898
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:964
 msgid "Your sponsorship"
 msgstr ""
 
@@ -43000,316 +42996,316 @@ msgid "Sign in"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:715
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:922
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:900
 msgid "People reached"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:716
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:923
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:901
 msgid "Mentors to sponsor"
 msgstr ""
 
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:717
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:924
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:902
 msgid "Your company"
 msgstr ""
 
-#. translators: %s: a month and year, such as "March 2026".
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:878
-#, php-format
-msgid "sponsor since %s"
-msgstr ""
-
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:922
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:900
 msgid "How many people claimed each of your offers, this month and in all. The program shows you numbers, never names."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:923
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:901
 msgid "The mentors your company sponsors, and the ones looking for a sponsor."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:924
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:902
 msgid "Your company's details and logo, and the people who can sign in for it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:925
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:903
 msgid "The agreement between your company and the program, and the signed copy on file."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1039
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1017
 msgid "What your company gives the program's students and mentors, and what it wrote for them."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1040
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1018
 msgid "What your company gives the program's students and mentors."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1086
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1064
 #, php-format
 msgid "Your term ended on %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1088
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1066
 #, php-format
 msgid "Your term ends on %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1089
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1067
 msgid "Your sponsorship says how to renew it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1090
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1068
 msgid "See your sponsorship"
 msgstr ""
 
 #. translators: %s: how many offers.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1104
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1082
 #, php-format
 msgid "%s offer returned with a note"
 msgid_plural "%s offers returned with a note"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1105
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1142
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1153
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1083
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1120
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1131
 msgid "An Administrator wrote a note on what to change."
 msgstr ""
 
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1084
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1095
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:1106
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1117
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1128
 msgid "Open the offers"
 msgstr ""
 
 #. translators: %s: how many offers.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1115
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1093
 #, php-format
 msgid "%s offer running low on codes"
 msgid_plural "%s offers running low on codes"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1116
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1094
 msgid "Fewer codes are left than the number you set for a warning. Add more, or pause the offer."
 msgstr ""
 
 #. translators: %s: how many offers.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1126
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1104
 #, php-format
 msgid "%s offer not switched on yet"
 msgid_plural "%s offers not switched on yet"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1127
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1105
 msgid "Nobody can claim an offer until it is switched on."
 msgstr ""
 
 #. translators: %s: how many posts.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1141
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1119
 #, php-format
 msgid "%s post returned with a note"
 msgid_plural "%s posts returned with a note"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1143
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1121
 msgid "Open the posts"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1152
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1130
 msgid "Your event plan was returned with a note"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1154
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1132
 msgid "Open the events"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1168
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1146
 msgid "The program needs a new signed copy from your company."
 msgstr ""
 
 #. translators: %s: how many details.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1182
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1160
 #, php-format
 msgid "%s company profile detail missing"
 msgid_plural "%s company profile details missing"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1183
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1161
 msgid "Fill in what is missing on the company profile."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1184
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1162
 msgid "Complete the profile"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1287
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1265
 msgid "Unnamed sponsor"
 msgstr ""
 
 #. translators: %s: how many people claimed one of the company's offers this year.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1294
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1272
 #, php-format
 msgid "Thank you. This year your offers reached %s person."
 msgid_plural "Thank you. This year your offers reached %s people."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1300
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1278
 #, php-format
 msgid "Thank you. Your company sponsors %s mentor."
 msgid_plural "Thank you. Your company sponsors %s mentors."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1302
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1280
 #, php-format
 msgid "Your company sponsors %s mentor."
 msgid_plural "Your company sponsors %s mentors."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1306
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1284
 msgid "Thank you for supporting the program's students and mentors. Your offers, your mentors and your company each have a page in the menu."
 msgstr ""
 
+#. translators: %s: a month and year, such as "March 2026".
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1307
+#, php-format
+msgid "Sponsor since %s"
+msgstr ""
+
 #. translators: %s: the sponsor's status in the program.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1326
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1312
 #, php-format
 msgid "Status: %s"
 msgstr ""
 
 #. translators: a figure's label, under the number of people.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1357
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1347
 msgid "person reached this year"
 msgid_plural "people reached this year"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1358
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1348
 msgid "who claimed one of your offers"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1385
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1375
 msgid "codes claimed"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1387
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1377
 msgid "in the offers not ended"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1389
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1379
 #, php-format
 msgid "%1$s left in %2$s"
 msgid_plural "%1$s left in %2$s"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1406
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1396
 msgid "mentor you sponsor"
 msgid_plural "mentors you sponsor"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1416
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1406
 msgid "What your support did"
 msgstr ""
 
 #. translators: %s: today's date.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1434
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1424
 #, php-format
 msgid "As of %s, from the claims on this site and the program's mentor records."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1493
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1483
 msgid "Your offers"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1498
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1488
 msgid "No offer is running."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1500
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1490
 msgid "Create one"
 msgstr ""
 
 #. translators: %s: how many mentors are looking for a sponsor.
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1546
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1536
 #, php-format
 msgid "%s mentor is looking for a sponsor"
 msgid_plural "%s mentors are looking for a sponsor"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1547
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1537
 msgid "Each gives a few hours a week to students on the program."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1548
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1538
 msgid "See who"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1589
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1579
 msgctxt "a month and year, as in \"sponsor since March 2026\""
 msgid "F Y"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1677
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1667
 msgid "Your tier, your events, your reports and your badge."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1678
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1668
 msgid "Your tier, your events and your reports."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1682
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1672
 msgid "Your tier, your events and your badge."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1683
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1673
 msgid "Your tier and your events."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1688
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1678
 msgid "Your tier, your reports and your badge."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1689
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1679
 msgid "Your tier and your reports."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1693
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1683
 msgid "Your tier and your badge."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1694
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1684
 msgid "Your tier and what it includes."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1795
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1785
 msgid "Viewing as sponsor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1796
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1786
 msgid "Find a sponsor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1797
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1787
 msgid "No sponsors match that search."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1937
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1927
 msgid "No account acts for this sponsor yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1952
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1942
 msgid "Attach or remove this sponsor's accounts."
 msgstr ""
 
-#: includes/modules/class-wpcpm-sponsors-dashboard.php:1955
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1945
 msgid "To add a colleague, write to your contact at the program."
 msgstr ""
 
@@ -46594,9 +46590,9 @@ msgid "Save hours"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-report-form.php:2544
-#: includes/modules/class-wpcpm-students-dashboard.php:1237
-#: includes/modules/class-wpcpm-students-dashboard.php:2675
-#: includes/modules/class-wpcpm-students-dashboard.php:2731
+#: includes/modules/class-wpcpm-students-dashboard.php:1244
+#: includes/modules/class-wpcpm-students-dashboard.php:2689
+#: includes/modules/class-wpcpm-students-dashboard.php:2745
 msgid "Open your course"
 msgstr ""
 
@@ -47148,14 +47144,14 @@ msgid "Log your hours"
 msgstr ""
 
 #: includes/modules/class-wpcpm-students-dashboard.php:855
-#: includes/modules/class-wpcpm-students-dashboard.php:2374
+#: includes/modules/class-wpcpm-students-dashboard.php:2388
 #: includes/modules/class-wpcpm-track-publish-view.php:152
 msgid "My programs"
 msgstr ""
 
 #: includes/modules/class-wpcpm-students-dashboard.php:857
-#: includes/modules/class-wpcpm-students-dashboard.php:2840
-#: includes/modules/class-wpcpm-students-dashboard.php:2843
+#: includes/modules/class-wpcpm-students-dashboard.php:2854
+#: includes/modules/class-wpcpm-students-dashboard.php:2857
 msgid "My mentor"
 msgstr ""
 
@@ -47179,37 +47175,42 @@ msgstr ""
 msgid "Log in to see your program details."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1137
-#: includes/modules/class-wpcpm-students-dashboard.php:2205
+#: includes/modules/class-wpcpm-students-dashboard.php:1114
+#: includes/modules/class-wpcpm-students-dashboard.php:2258
+msgid "Open the enrollment card"
+msgstr ""
+
+#: includes/modules/class-wpcpm-students-dashboard.php:1144
+#: includes/modules/class-wpcpm-students-dashboard.php:2213
 msgid "Choose a student"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1138
+#: includes/modules/class-wpcpm-students-dashboard.php:1145
 msgid "Pick the student whose page you want to see. Only Administrators see this."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1237
+#: includes/modules/class-wpcpm-students-dashboard.php:1244
 msgid "Open the course"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1253
+#: includes/modules/class-wpcpm-students-dashboard.php:1260
 msgid "Log hours"
 msgstr ""
 
 #. translators: %s: the track's name.
-#: includes/modules/class-wpcpm-students-dashboard.php:1471
+#: includes/modules/class-wpcpm-students-dashboard.php:1479
 #, php-format
 msgid "You are on the %s"
 msgstr ""
 
 #. translators: 1: the student's first name, 2: the track's name.
-#: includes/modules/class-wpcpm-students-dashboard.php:1476
+#: includes/modules/class-wpcpm-students-dashboard.php:1484
 #, php-format
 msgid "%1$s is on the %2$s"
 msgstr ""
 
 #. translators: 1: hours contributed, 2: the track's hours target.
-#: includes/modules/class-wpcpm-students-dashboard.php:1486
+#: includes/modules/class-wpcpm-students-dashboard.php:1494
 #, php-format
 msgid "%1$d of %2$d hour"
 msgid_plural "%1$d of %2$d hours"
@@ -47217,7 +47218,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: hours contributed.
-#: includes/modules/class-wpcpm-students-dashboard.php:1492
+#: includes/modules/class-wpcpm-students-dashboard.php:1500
 #, php-format
 msgid "%d hour contributed"
 msgid_plural "%d hours contributed"
@@ -47225,7 +47226,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: hours contributed.
-#: includes/modules/class-wpcpm-students-dashboard.php:1503
+#: includes/modules/class-wpcpm-students-dashboard.php:1511
 #, php-format
 msgid "You have contributed %d hour"
 msgid_plural "You have contributed %d hours"
@@ -47233,7 +47234,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: the student's first name, 2: hours contributed.
-#: includes/modules/class-wpcpm-students-dashboard.php:1508
+#: includes/modules/class-wpcpm-students-dashboard.php:1516
 #, php-format
 msgid "%1$s has contributed %2$d hour"
 msgid_plural "%1$s has contributed %2$d hours"
@@ -47241,7 +47242,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: whole days remaining, 2: the internship's end date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1519
+#: includes/modules/class-wpcpm-students-dashboard.php:1527
 #, php-format
 msgid "%1$d day before your internship ends on %2$s"
 msgid_plural "%1$d days before your internship ends on %2$s"
@@ -47249,7 +47250,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: whole days remaining, 2: the internship's end date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1525
+#: includes/modules/class-wpcpm-students-dashboard.php:1533
 #, php-format
 msgid "%1$d day before the internship ends on %2$s"
 msgid_plural "%1$d days before the internship ends on %2$s"
@@ -47257,168 +47258,164 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the days remaining and the internship's end date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1534
+#: includes/modules/class-wpcpm-students-dashboard.php:1542
 #, php-format
 msgid "There are %s."
 msgstr ""
 
 #. translators: 1: the student's first name, 2: the days remaining and end date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1539
+#: includes/modules/class-wpcpm-students-dashboard.php:1547
 #, php-format
 msgid "%1$s has %2$s."
 msgstr ""
 
 #. translators: 1: the student's track and contributed hours, 2: the days remaining and end date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1547
+#: includes/modules/class-wpcpm-students-dashboard.php:1555
 #, php-format
 msgid "%1$s, and %2$s."
 msgstr ""
 
 #. translators: 1: the student's track or contributed hours, 2: the days remaining and end date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1551
+#: includes/modules/class-wpcpm-students-dashboard.php:1559
 #, php-format
 msgid "%1$s, with %2$s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1573
+#: includes/modules/class-wpcpm-students-dashboard.php:1581
 msgid "hour contributed"
 msgid_plural "hours contributed"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: hours remaining, 2: the track's hours target.
-#: includes/modules/class-wpcpm-students-dashboard.php:1580
+#: includes/modules/class-wpcpm-students-dashboard.php:1588
 #, php-format
 msgid "%1$d to go on this %2$d-hour track"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1585
+#: includes/modules/class-wpcpm-students-dashboard.php:1593
 msgid "no hours target on this track"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1594
+#: includes/modules/class-wpcpm-students-dashboard.php:1602
 msgid "day left on the internship"
 msgid_plural "days left on the internship"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1628
+#: includes/modules/class-wpcpm-students-dashboard.php:1636
 msgid "call with the mentor"
 msgid_plural "calls with the mentor"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the most recent past call's date.
-#: includes/modules/class-wpcpm-students-dashboard.php:1633
+#: includes/modules/class-wpcpm-students-dashboard.php:1641
 #, php-format
 msgid "the last on %s"
 msgstr ""
 
 #. translators: %s: today's date in the site's time zone.
-#: includes/modules/class-wpcpm-students-dashboard.php:1644
+#: includes/modules/class-wpcpm-students-dashboard.php:1652
 #, php-format
 msgid "As of %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1646
+#: includes/modules/class-wpcpm-students-dashboard.php:1654
 msgid "Student program figures"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1739
+#: includes/modules/class-wpcpm-students-dashboard.php:1747
 msgid "row done in the report form"
 msgid_plural "rows done in the report form"
 msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the heading of the next row the student has to do in the report form.
-#: includes/modules/class-wpcpm-students-dashboard.php:1760
+#: includes/modules/class-wpcpm-students-dashboard.php:1768
 #, php-format
 msgid "Next: %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:1928
+#: includes/modules/class-wpcpm-students-dashboard.php:1936
 msgid "Nothing is left to do in the report form."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2200
+#: includes/modules/class-wpcpm-students-dashboard.php:2208
 msgid "Viewing as student"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2244
-msgid "Open the enrollment card"
-msgstr ""
-
-#: includes/modules/class-wpcpm-students-dashboard.php:2551
+#: includes/modules/class-wpcpm-students-dashboard.php:2565
 msgid "My profile"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2560
+#: includes/modules/class-wpcpm-students-dashboard.php:2574
 msgid "Your program details are not here yet. They appear here once you are enrolled."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2561
+#: includes/modules/class-wpcpm-students-dashboard.php:2575
 msgid "Your program details have not been read from Airtable yet. They appear here after the next sync."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2662
+#: includes/modules/class-wpcpm-students-dashboard.php:2676
 msgid "My course"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2699
+#: includes/modules/class-wpcpm-students-dashboard.php:2713
 msgid "My hours"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2706
+#: includes/modules/class-wpcpm-students-dashboard.php:2720
 msgid "Partners of your track"
 msgstr ""
 
 #. translators: 1: date and time of the call, 2: length of the call in minutes.
-#: includes/modules/class-wpcpm-students-dashboard.php:2965
+#: includes/modules/class-wpcpm-students-dashboard.php:2979
 #, php-format
 msgid "Your next call: %1$s, %2$d minutes."
 msgstr ""
 
 #. translators: 1: date and time of the call, 2: length of the call in minutes.
-#: includes/modules/class-wpcpm-students-dashboard.php:2971
+#: includes/modules/class-wpcpm-students-dashboard.php:2985
 #, php-format
 msgid "Next call: %1$s, %2$d minutes."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:2997
+#: includes/modules/class-wpcpm-students-dashboard.php:3011
 msgid "Book another call"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:3039
+#: includes/modules/class-wpcpm-students-dashboard.php:3053
 msgid "GitHub"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:3181
+#: includes/modules/class-wpcpm-students-dashboard.php:3195
 msgid "Your registration for the WordPress Credits Program is in."
 msgstr ""
 
 #. translators: %s: a date, such as "28 December 2026".
-#: includes/modules/class-wpcpm-students-dashboard.php:3185
+#: includes/modules/class-wpcpm-students-dashboard.php:3199
 #, php-format
 msgid "We received it on %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:3188
+#: includes/modules/class-wpcpm-students-dashboard.php:3202
 msgid "An Administrator looks at it next, and after that you get an email."
 msgstr ""
 
 #. translators: %s: the program's email address, as a link.
-#: includes/modules/class-wpcpm-students-dashboard.php:3190
+#: includes/modules/class-wpcpm-students-dashboard.php:3204
 #, php-format
 msgid "If you have a question, write to %s."
 msgstr ""
 
 #. translators: %s: a link to the registration form, reading "student registration form".
-#: includes/modules/class-wpcpm-students-dashboard.php:3200
+#: includes/modules/class-wpcpm-students-dashboard.php:3214
 #, php-format
 msgid "To join the program, fill in the %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-dashboard.php:3201
+#: includes/modules/class-wpcpm-students-dashboard.php:3215
 msgid "student registration form"
 msgstr ""
 
@@ -47646,49 +47643,49 @@ msgid "Press a name to open one student and change their track, mentor or dates.
 msgstr ""
 
 #: includes/modules/class-wpcpm-students-view.php:792
-#: includes/modules/class-wpcpm-students-view.php:1610
+#: includes/modules/class-wpcpm-students-view.php:1611
 msgid "Started"
 msgstr ""
 
 #. translators: 1: how many enrollments are current, 2: how many are waiting for a decision.
-#: includes/modules/class-wpcpm-students-view.php:1249
+#: includes/modules/class-wpcpm-students-view.php:1250
 #, php-format
 msgid "%1$s current enrollment; %2$s waiting for a decision."
 msgid_plural "%1$s current enrollments; %2$s waiting for a decision."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-students-view.php:1274
+#: includes/modules/class-wpcpm-students-view.php:1275
 msgid "Showing the students of all schools"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-view.php:1276
+#: includes/modules/class-wpcpm-students-view.php:1277
 msgid "Showing the students of your schools"
 msgstr ""
 
 #. translators: %s: an Administrator's name.
-#: includes/modules/class-wpcpm-students-view.php:1279
+#: includes/modules/class-wpcpm-students-view.php:1280
 #, php-format
 msgid "Showing the students of the schools of %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-view.php:1281
+#: includes/modules/class-wpcpm-students-view.php:1282
 msgid "Showing no student"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-view.php:1481
+#: includes/modules/class-wpcpm-students-view.php:1482
 msgid "Started on or after"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-view.php:1490
+#: includes/modules/class-wpcpm-students-view.php:1491
 msgid "Started on or before"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-view.php:1725
+#: includes/modules/class-wpcpm-students-view.php:1726
 msgid "Students, pages"
 msgstr ""
 
-#: includes/modules/class-wpcpm-students-view.php:1746
+#: includes/modules/class-wpcpm-students-view.php:1747
 msgid "To enroll students, open Waiting for a decision above."
 msgstr ""
 

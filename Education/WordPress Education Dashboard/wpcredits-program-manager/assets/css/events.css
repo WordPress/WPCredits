@@ -13,17 +13,19 @@
 	margin-bottom: 0;
 }
 
+/* The two columns of the tickets under it, so the picture begins where the second ticket does. It stays low: the tickets
+   are what the page is for. */
 .wpcpm-next {
 	align-items: center;
 	display: grid;
-	gap: 24px;
-	grid-template-columns: minmax( 0, 1fr ) min( 560px, 52.7% );
-	margin: 28px 0 32px;
+	gap: 16px;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	margin: 16px 0 24px;
 }
 
 .wpcpm-community .wpcpm-next__title {
 	color: var( --wpcpm-f-ink );
-	font: 400 44px/1.12 var( --wpcpm-f-serif );
+	font: 400 36px/1.12 var( --wpcpm-f-serif );
 	letter-spacing: -0.01em;
 	margin: 0;
 	overflow-wrap: break-word;
@@ -31,18 +33,27 @@
 }
 
 .wpcpm-community .wpcpm-next__title--long {
-	font-size: 30px;
+	font-size: 26px;
 }
 
-/* How long it is until then, on a stroke of a brush. */
+/* How long it is until then, on a stroke of a brush: beside the title, or under it where the two do not fit in a line. */
+.wpcpm-next__title br {
+	display: none;
+}
+
 .wpcpm-next__stroke {
-	background: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 80' preserveAspectRatio='none'%3E%3Cpath d='M3 42 C14 8, 90 1, 150 4 C222 0, 284 6, 297 28 C301 52, 292 74, 262 79 C198 83, 108 81, 48 79 C18 77, 0 66, 3 42 Z' fill='%233858e9'/%3E%3Cpath d='M18 30 C80 22, 170 20, 284 30' stroke='%235a77f0' stroke-width='5' fill='none' opacity='.55'/%3E%3C/svg%3E" ) center / 100% 100% no-repeat;
-	color: #fff;
 	display: inline-block;
-	font-size: 44px;
-	margin-block-start: 0.24em;
-	margin-inline-start: -0.26em;
-	padding-block: 0.1em 0.2em;
+	font-size: 36px;
+	line-height: 1.42;
+}
+
+/* The words have a stroke behind each of their lines: a stroke behind two would leave the first letter off its round end. */
+.wpcpm-next__stroke span {
+	background: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 80' preserveAspectRatio='none'%3E%3Cpath d='M3 42 C14 8, 90 1, 150 4 C222 0, 284 6, 297 28 C301 52, 292 74, 262 79 C198 83, 108 81, 48 79 C18 77, 0 66, 3 42 Z' fill='%233858e9'/%3E%3Cpath d='M18 30 C80 22, 170 20, 284 30' stroke='%235a77f0' stroke-width='5' fill='none' opacity='.55'/%3E%3C/svg%3E" ) center / 100% 100% no-repeat;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+	color: #fff;
+	padding-block: 0 0.1em;
 	padding-inline: 0.3em 0.34em;
 }
 
@@ -50,7 +61,7 @@
 .wpcpm-community .wpcpm-next__where {
 	font-size: 16px;
 	line-height: 24px;
-	margin: 24px 0 0;
+	margin: 14px 0 0;
 	overflow-wrap: break-word;
 }
 
@@ -61,7 +72,7 @@
 
 .wpcpm-community .wpcpm-next__where {
 	color: var( --wpcpm-f-ink-2 );
-	margin-top: 4px;
+	margin-top: 0;
 }
 
 .wpcpm-next__go {
@@ -69,7 +80,7 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px;
-	margin-top: 24px;
+	margin-top: 16px;
 }
 
 .wpcpm-next__go form,
@@ -81,6 +92,7 @@
 
 .wpcpm-next__picture {
 	aspect-ratio: 560 / 310;
+	max-width: 400px;
 	overflow: hidden;
 }
 
@@ -354,18 +366,9 @@
 	margin: 22px 0 0;
 }
 
-/* ---------- Narrower: smaller type, then one column with the picture over the words. ---------- */
+/* ---------- Narrower: smaller type, then one column of tickets, then the picture over the words. ---------- */
 
 @container wpcpm-main ( max-width: 879.98px ) {
-	.wpcpm-community .wpcpm-next__title,
-	.wpcpm-next__stroke {
-		font-size: 36px;
-	}
-
-	.wpcpm-community .wpcpm-next__title--long {
-		font-size: 26px;
-	}
-
 	.wpcpm-community .wpcpm-ticket {
 		--wpcpm-stub: 76px;
 	}
@@ -399,6 +402,17 @@
 }
 
 @container wpcpm-main ( max-width: 699.98px ) {
+	.wpcpm-community .wpcpm-tickets {
+		gap: 12px;
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-community .wpcpm-ticket {
+		min-height: 116px;
+	}
+}
+
+@container wpcpm-main ( max-width: 559.98px ) {
 	.wpcpm-next {
 		align-items: stretch;
 		display: flex;
@@ -411,21 +425,25 @@
 		max-width: 560px;
 	}
 
+	.wpcpm-next__title br {
+		display: inline;
+	}
+
+	.wpcpm-next__stroke {
+		margin-block-start: 0.24em;
+		margin-inline-start: -0.26em;
+	}
+
 	.wpcpm-community .wpcpm-next__when {
 		margin-top: 18px;
 	}
 
+	.wpcpm-community .wpcpm-next__where {
+		margin-top: 4px;
+	}
+
 	.wpcpm-next__go {
 		margin-top: 20px;
-	}
-
-	.wpcpm-community .wpcpm-tickets {
-		gap: 12px;
-		grid-template-columns: minmax( 0, 1fr );
-	}
-
-	.wpcpm-community .wpcpm-ticket {
-		min-height: 116px;
 	}
 }
 

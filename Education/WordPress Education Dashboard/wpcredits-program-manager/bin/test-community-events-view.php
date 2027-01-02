@@ -589,7 +589,7 @@ ck( 'the times are on the student\'s clock, whatever the Administrator\'s', arra
 
 echo "=== The page as a whole ===\n";
 
-$head   = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Student Report Card</h1><h2 class="wpcpm-head__title">Events</h2><p class="wpcpm-head__lede">' . esc_html( WPCPM_Community_Events_View::lede() ) . '</p></div></header>';
+$head   = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Student Report Card</h1><h2 class="wpcpm-head__title">Events</h2></div></header>';
 $faults = array();
 foreach ( array( '', 'near', 'country', 'wordcamps', 'online', 'program' ) as $view ) {
 	$html   = $head . page( $view );
@@ -602,7 +602,6 @@ foreach ( array( '', 'near', 'country', 'wordcamps', 'online', 'program' ) as $v
 	libxml_clear_errors();
 }
 ck( 'in every view the headings follow one another, no id is there twice, and what is opened is closed', $faults, array() );
-ck( 'the sentence under the title', WPCPM_Community_Events_View::lede(), 'Meetups, WordCamps and online events of the WordPress community.' );
 
 echo "=== The style sheet ===\n";
 
@@ -613,6 +612,10 @@ $rule = static function ( string $selector, string $media = '' ) use ( $css ): s
 	preg_match_all( '~(?:^|,)\s*' . preg_quote( $selector, '~' ) . '\s*(?:,[^{}]*)?\{([^}]*)\}~m', $from, $all );
 	return (string) preg_replace( '/\s+/', ' ', implode( ' ', $all[1] ) );
 };
+ck( 'the top stands in the two columns of the tickets, so the picture begins where the second ticket does, and stays small', array( false !== strpos( $rule( '.wpcpm-next' ), 'gap: 16px; grid-template-columns: repeat( 2, minmax( 0, 1fr ) );' ), false !== strpos( $rule( '.wpcpm-community .wpcpm-tickets' ), 'gap: 16px; grid-template-columns: repeat( 2, minmax( 0, 1fr ) );' ), false !== strpos( $rule( '.wpcpm-next__picture' ), 'max-width: 400px;' ) ), array( true, true, true ) );
+$narrow = 1 === preg_match( '~^@container wpcpm-main \( max-width: 559\.98px \) \{(.*?)^\}~ms', $css, $m ) ? (string) preg_replace( '/\s+/', ' ', $m[1] ) : '';
+ck( 'how long it is until then stands beside the title, and on a phone under it', array( false !== strpos( $rule( '.wpcpm-next__title br' ), 'display: none;' ), false !== strpos( $narrow, '.wpcpm-next__title br { display: inline; }' ), false !== strpos( page(), 'WordPress. <br><span class="wpcpm-next__stroke"><span>Say hi.</span></span>' ) ), array( true, true, true ) );
+ck( 'a date of two lines has a stroke behind each line, so no letter stands white on white at a round corner', array( strpos( $rule( '.wpcpm-next__stroke' ), 'background' ), false !== strpos( $rule( '.wpcpm-next__stroke span' ), 'background: url(' ), false !== strpos( $rule( '.wpcpm-next__stroke span' ), ' -webkit-box-decoration-break: clone;' ), false !== strpos( $rule( '.wpcpm-next__stroke span' ), ' box-decoration-break: clone;' ) ), array( false, true, true, true ) );
 ck( 'a picture is never turned round: its words read from left to right on every page', false !== strpos( $rule( '.wpcpm-scene' ), 'direction: ltr;' ) );
 $still = (string) preg_replace( '~@media \( prefers-reduced-motion: no-preference \) \{.*?^\}~ms', '', $css );
 ck( 'nothing moves for whoever asked for less movement', array( substr_count( $css, 'animation:' ), preg_match( '/\b(animation|transition)\b/', $still ) ), array( 4, 0 ) );

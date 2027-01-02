@@ -1109,7 +1109,7 @@ ck( 'a viewer without the capability reaches no card, where the manager does', a
 echo "--- site mode\n";
 $site = draw();
 ck( 'the lede counts the current enrollments and those waiting for a decision, each as the site writes a number', false !== strpos( $site, $lede ), true );
-ck( 'the head: the frame\'s page name and whose students are shown in the head row, the title Students, the lede, in that order', 1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard<div class="wpcpm-ui-viewing">(?:(?!</div>).)*</div></div><p class="wpcpm-head__title">Students</p>' . preg_quote( $lede, '#' ) . '</div></header>#', $site ), true );
+ck( 'the head: the frame\'s page name, then the title Students with whose students are shown at its line\'s end, then the lede', 1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy">Administrator Dashboard<div class="wpcpm-ui-head-row"><p class="wpcpm-head__title">Students</p><div class="wpcpm-ui-viewing">(?:(?!</div>).)*</div></div>' . preg_quote( $lede, '#' ) . '</div></header>#', $site ), true );
 ck( 'the frame\'s messages come right after the head, once, and the bar\'s form right after them', array( substr_count( $site, 'MESSAGES' ), 1 === preg_match( '#</header><div class="frame-messages">MESSAGES</div><form method="get" role="search">#', $site ) ), array( 1, true ) );
 ck(
 	'the filter: Current 3, Waiting for a decision 2, Paused 1, Pending graduation 1, Graduated 1, Left 4, All 10',
@@ -1440,7 +1440,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 	ck(
 		'the head, the line\'s place, the form\'s attributes and the table\'s classes are the Mentors view\'s, as its entry writes them',
 		array(
-			1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard<div class="wpcpm-ui-viewing">(?:(?!</div>).)*</div></div><p class="wpcpm-head__title">Students</p><p class="wpcpm-head__lede">[^<]*</p></div></header><div class="frame-messages">MESSAGES</div><form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" />#', $site ),
+			1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy">Administrator Dashboard<div class="wpcpm-ui-head-row"><p class="wpcpm-head__title">Students</p><div class="wpcpm-ui-viewing">(?:(?!</div>).)*</div></div><p class="wpcpm-head__lede">[^<]*</p></div></header><div class="frame-messages">MESSAGES</div><form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" />#', $site ),
 			1 === preg_match( '#</div></div><div class="wpcpm-ui-narrow" role="group" aria-label="Narrow the list">#', $site ),
 			1 === preg_match( '#<table class="wpcpm-ui-table wpcpm-ui-table--pairs-4 wpcpm-ui-table--joins" role="table"><caption class="screen-reader-text">Students</caption><thead role="rowgroup"><tr role="row">#', $site ),
 			1 === preg_match( '#<p class="wpcpm-ui-list__empty">No student matches\. Searched for &quot;nobody&quot; under All\.</p>$#', without_foot( $nobody ) ),

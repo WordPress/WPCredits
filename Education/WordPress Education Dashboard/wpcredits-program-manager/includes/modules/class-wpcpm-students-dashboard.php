@@ -1105,7 +1105,14 @@ class WPCPM_Students_Dashboard {
 
 				if ( $can_manage ) {
 					$viewing = self::prepare_viewing( $student, $view );
-					self::render_enrollment_link( $student );
+
+					// Both stand in the head's first row. Without the switcher's row the link keeps its line over the head.
+					if ( '' === $viewing ) {
+						self::render_enrollment_link( $student );
+					} else {
+						$url     = self::enrollment_url( $student );
+						$viewing = '' === $url ? $viewing : WPCPM_UI::head_row_tools( __( 'Open the enrollment card', 'wpcredits-program-manager' ), $url, $viewing );
+					}
 				}
 
 				self::render_view( $view, $student, $viewer, $can_manage, $viewing );
@@ -1310,7 +1317,8 @@ class WPCPM_Students_Dashboard {
 
 		$names = self::view_names();
 		$lede  = self::VIEW_MENTOR === $view && self::names_nobody( WPCPM_Students_Sync::get_mentor( $student->ID ) ) ? '' : self::view_lede( $view );
-		$lede  = self::VIEW_EVENTS === $view && self::shows_community( $student, $viewer, $can_manage ) ? WPCPM_Community_Events_View::lede() : $lede;
+		// The tabs under the title say which events are there.
+		$lede = self::VIEW_EVENTS === $view && self::shows_community( $student, $viewer, $can_manage ) ? '' : $lede;
 
 		$markup = WPCPM_Report_Card_Frame::head(
 			array(
@@ -2209,48 +2217,54 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * Once the site keeps the record, the Administrators' link from the card to the enrollment card of the enrollment
-	 * the card shows (`WPCPM_Student_Report_Form::shown_key()`), on the Administrator Dashboard's Students view; drawn
-	 * after the "Viewing as student" switcher, the card's one line for Administrators alone, as the card draws its
-	 * small links. It waits for the view it names: nothing is drawn until the Administrator Dashboard declares the
-	 * Students view (`VIEW_STUDENTS`, the constant the task that builds the view adds with it, so the link appears by
-	 * itself when that lands) and has an address of its own (`page_url()`), since until then the address would draw
-	 * the dashboard's overview, or this card's own page. Nothing either while the record is not the site's, or with
-	 * no enrollment shown.
+	 * Where the Administrators' link Open the enrollment card leads, once the site keeps the record: to the enrollment the
+	 * card shows (`WPCPM_Student_Report_Form::shown_key()`), on the Administrator Dashboard's Students view. The link stands
+	 * with the "Viewing as student" switcher, for Administrators alone. There is none until the Administrator Dashboard
+	 * declares the Students view (`VIEW_STUDENTS`) and has an address of its own (`page_url()`), since until then the
+	 * address would draw the dashboard's overview, or this card's own page; nor while the record is not the site's, or
+	 * with no enrollment shown.
 	 *
 	 * @param WP_User $student The student whose card this is.
+	 * @return string The address, or '' for no link.
 	 */
-	private static function render_enrollment_link( WP_User $student ) {
+	private static function enrollment_url( WP_User $student ): string {
 		// Named as a string: the constant is declared by the task that builds the view, not yet.
 		$view = WPCPM_Administrators_Dashboard::class . '::VIEW_STUDENTS';
 
 		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() || ! class_exists( 'WPCPM_Administrators_Dashboard' )
 			|| ! defined( $view ) || '' === WPCPM_Administrators_Dashboard::page_url() ) {
-			return;
+			return '';
 		}
 
 		$key = WPCPM_Student_Report_Form::shown_key( $student->ID );
 
 		if ( '' === $key ) {
-			return;
+			return '';
 		}
 
 		// The Students view's argument by its value, `wpcpm_enrollment`, which that task declares with the view.
-		$url = add_query_arg( 'wpcpm_enrollment', $key, WPCPM_Administrators_Dashboard::view_url( (string) constant( $view ) ) );
+		return (string) add_query_arg( 'wpcpm_enrollment', $key, WPCPM_Administrators_Dashboard::view_url( (string) constant( $view ) ) );
+	}
 
-		printf(
-			'<p class="wpcpm-student__note"><a href="%1$s">%2$s</a></p>',
-			esc_url( $url ),
-			esc_html__( 'Open the enrollment card', 'wpcredits-program-manager' )
-		);
+	/**
+	 * That link on a line of its own over the head, where the head has no row for it.
+	 *
+	 * @param WP_User $student The student whose card this is.
+	 */
+	private static function render_enrollment_link( WP_User $student ) {
+		$url = self::enrollment_url( $student );
+
+		if ( '' !== $url ) {
+			printf( '<p class="wpcpm-student__note"><a href="%1$s">%2$s</a></p>', esc_url( $url ), esc_html__( 'Open the enrollment card', 'wpcredits-program-manager' ) );
+		}
 	}
 
 	/**
 	 * Draw or capture the Administrator's Viewing as student control for a student's card.
 	 *
-	 * While the Report Cards' surface is off (or another surface is drawing), it prints above the head before the
-	 * enrollment link and returns ''; once `report-cards` is on and active, it returns the control's markup for the
-	 * head's first row, leaving the enrollment link at the top of the main area.
+	 * While the Report Cards' surface is off (or another surface is drawing), it prints above the head and returns '';
+	 * once `report-cards` is on and active, it returns the control's markup for the head's first row, where the
+	 * enrollment link stands before it.
 	 *
 	 * @param WP_User $student The student whose card is open.
 	 * @param string  $view    The view being read.

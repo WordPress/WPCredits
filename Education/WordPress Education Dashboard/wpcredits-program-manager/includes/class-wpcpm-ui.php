@@ -2939,13 +2939,26 @@ final class WPCPM_UI {
 	}
 
 	/**
-	 * A head's first row (Task 14): the page's H1 and, at its end, a small control such as Viewing as institution.
+	 * A head's first row: the view's title and, at its end, a small control such as Viewing as institution. The page's
+	 * H1, which a screen reader alone gets, comes before it, or is all the row holds.
 	 *
 	 * @param string $html The row's markup, escaped by the caller.
 	 * @return string Markup.
 	 */
 	public static function head_row( string $html ): string {
 		return '<div class="wpcpm-ui-head-row">' . $html . '</div>';
+	}
+
+	/**
+	 * That row's control with a link before it, such as Open the enrollment card. The two keep together.
+	 *
+	 * @param string $label   The link's words, plain text.
+	 * @param string $href    Its address.
+	 * @param string $control The control's markup, escaped by the caller.
+	 * @return string Markup.
+	 */
+	public static function head_row_tools( string $label, string $href, string $control ): string {
+		return '<div class="wpcpm-ui-head-row__tools"><a class="wpcpm-ui-head-row__link" href="' . esc_url( $href ) . '">' . esc_html( $label ) . '</a>' . $control . '</div>';
 	}
 
 	/**

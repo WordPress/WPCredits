@@ -2711,16 +2711,17 @@ foreach ( $owned as $view => $html ) {
 ck( 'while the theme leaves the page to the frame, the frame draws its full bar and every view\'s head opens with the page\'s name as the page\'s one H1, the view\'s title under it, the name shown nowhere else', $owned_heads, array_map( static function () { return array( 1, true, 1, true ); }, $view_labels ) );
 ck( 'otherwise, and while the theme leaves only another dashboard to the frame, no view prints an H1 and the frame\'s bar is slim', array( substr_count( implode( '', $framed ), '<h1' ), substr_count( $others_owned, '<h1' ), substr_count( implode( '', $framed ), '<div class="wpcpm-frame__bar wpcpm-frame__bar--slim"><button class="wpcpm-frame__menu-button"' ), substr_count( $others_owned, '<div class="wpcpm-frame__bar"><button' ) ), array( 0, 0, count( $framed ), 0 ) );
 ck( 'and the menu names the page for a screen reader on every view', substr_count( implode( '', $framed ), '<nav class="wpcpm-frame__menu" id="wpcpm-frame-menu" aria-label="Sponsor Dashboard">' ), count( $framed ) );
-// With the day the company became a sponsor on its record, the H1 says so after the name, as the concept
-// draws it; a day that is no day says nothing.
+// With the day the company became a sponsor on its record, the Overview says so under the company's name; a day that
+// is no day says nothing.
 $GLOBALS['theme_support'] = array( WPCPM_Dashboard_Frame::THEME_SUPPORT => array( array( 'sponsor' ) ) );
 WPCPM_Sponsors_Index::patch( $A, array( 'created' => '2026-03-14 09:30:00' ) );
-$since = in_view( 'company' );
+$since     = $D::render();
+$elsewhere = in_view( 'company' );
 WPCPM_Sponsors_Index::patch( $A, array( 'created' => '2026-02-30' ) );
 $no_since = $D::render();
 WPCPM_Sponsors_Index::patch( $A, array( 'created' => '' ) );
 unset( $GLOBALS['theme_support'] );
-ck( 'the H1 names the month the company became a sponsor after the page\'s name, and a day that is no day names none', array( false !== strpos( $since, '<h1 class="wpcpm-head__eyebrow">Sponsor Dashboard <span class="wpcpm-sponsor__since">&middot; sponsor since March 2026</span></h1><h2 class="wpcpm-head__title">Your company</h2>' ), false !== strpos( $no_since, '<h1 class="wpcpm-head__eyebrow">Sponsor Dashboard</h1>' ), strpos( $no_since, 'sponsor since' ) ), array( true, true, false ) );
+ck( 'the Overview says the month the company became a sponsor under its name, no other view does, and a day that is no day names none', array( false !== strpos( $since, '<p class="wpcpm-head__facts">Sponsor since March 2026</p>' ), strpos( $elsewhere, 'ponsor since' ), substr_count( $since . $elsewhere, '<h1 class="wpcpm-head__eyebrow">Sponsor Dashboard</h1>' ), strpos( $no_since, 'ponsor since' ) ), array( true, false, 2, false ) );
 
 // Help (1.123.78): the Sponsor guide while its page is published at /sponsor-guide/, and Write to the
 // program while the company's contact at the program is a program manager with an address. The Resources

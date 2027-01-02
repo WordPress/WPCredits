@@ -503,11 +503,11 @@ if (!browser) {
 		// Viewing as institution in the head (design 7; Gate B, B5; round 2, F4 and F11, ruled). In the narrow form (main
 		// area under 800px, every case here) the control's line comes after the title and its text (the facts on the
 		// Overview, the lede on a view) and before the head's button, at full width, 16px under the text and 16px over the
-		// button; the eyebrow and the title are never parted (10px, nothing between). The name decides the wrap: the box is
+		// button; the title is on top, the page's name being a screen reader's alone. The name decides the wrap: the box is
 		// beside the label while the name fits there, under it at full width otherwise, and never cut while the line has
 		// room for it. With switcher.js, at windows of 390, 601, 700, 782 and 783 (the menu beside it, folded and open), on
 		// the Overview and on a view, with a name of 41 characters and one of 63.
-		const viewHead = (name, overview) => `<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row"><h1 class="wpcpm-head__eyebrow">Institution Dashboard</h1><form class="wpcpm-ui-viewing" method="get" data-wpcpm-pick-submits><label class="wpcpm-ui-viewing__label" id="sw-label" for="sw">Viewing as institution</label> <select class="wpcpm-ui-viewing__box" name="wpcpm_institution_view" id="sw" autocomplete="off"><option value="recEXA00000000001" selected="selected">${ name }</option><option value="recEXA00000000002">Example College</option></select> <div class="wpcpm-dashboard__switcher-combo" hidden><input type="text" id="sw-input" class="wpcpm-dashboard__switcher-input wpcpm-ui-viewing__box" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sw-list" autocomplete="off" spellcheck="false" placeholder="Find an institution" /><ul id="sw-list" class="wpcpm-dashboard__switcher-list" role="listbox" aria-labelledby="sw-label" hidden></ul><span class="wpcpm-dashboard__switcher-status" role="status" data-wpcpm-count="Names in the list: %s" data-wpcpm-none="No institutions match that search."></span></div> <span class="wpcpm-ui-viewing__show" data-wpcpm-noscript><button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Show</button></span></form></div><h2 class="wpcpm-head__title">${ overview ? name : 'Students' }</h2>${ overview ? '<p class="wpcpm-ui-item__facts wpcpm-head__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Example City, Poland</span></span></p><div class="wpcpm-head__actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="#e">Enroll students</a></div>' : '<p class="wpcpm-head__lede">Your students on the program, by cohort.</p>' }</div></header>`;
+		const viewHead = (name, overview) => `<header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Institution Dashboard</h1><div class="wpcpm-ui-head-row"><h2 class="wpcpm-head__title">${ overview ? name : 'Students' }</h2><form class="wpcpm-ui-viewing" method="get" data-wpcpm-pick-submits><label class="wpcpm-ui-viewing__label" id="sw-label" for="sw">Viewing as institution</label> <select class="wpcpm-ui-viewing__box" name="wpcpm_institution_view" id="sw" autocomplete="off"><option value="recEXA00000000001" selected="selected">${ name }</option><option value="recEXA00000000002">Example College</option></select> <div class="wpcpm-dashboard__switcher-combo" hidden><input type="text" id="sw-input" class="wpcpm-dashboard__switcher-input wpcpm-ui-viewing__box" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sw-list" autocomplete="off" spellcheck="false" placeholder="Find an institution" /><ul id="sw-list" class="wpcpm-dashboard__switcher-list" role="listbox" aria-labelledby="sw-label" hidden></ul><span class="wpcpm-dashboard__switcher-status" role="status" data-wpcpm-count="Names in the list: %s" data-wpcpm-none="No institutions match that search."></span></div> <span class="wpcpm-ui-viewing__show" data-wpcpm-noscript><button type="submit" class="wpcpm-btn wpcpm-btn--secondary">Show</button></span></form></div>${ overview ? '<p class="wpcpm-ui-item__facts wpcpm-head__facts"><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Example City, Poland</span></span></p><div class="wpcpm-head__actions"><a class="wpcpm-btn wpcpm-btn--secondary" href="#e">Enroll students</a></div>' : '<p class="wpcpm-head__lede">Your students on the program, by cohort.</p>' }</div></header>`;
 		const viewing = {};
 		const names = { 41: 'Example School of Design and Applied Arts', 63: 'Example Institute of Applied Design, Engineering and Media Arts' };
 		for (const [main, win] of [[358, 390], [569, 601], [668, 700], [750, 782], [655, 783], [463, 783]]) {
@@ -538,7 +538,8 @@ if (!browser) {
 						const room = box(copy).width - (beside ? label.width + 12 : 0);
 						return {
 							script: shown === field,
-							eyebrowThenTitle: Math.round(title.top - eyebrow.bottom),
+							titleOnTop: Math.round(title.top - box(copy).top),
+							nameHidden: eyebrow.width <= 1 && eyebrow.height <= 1,
 							underText: Math.round(box(form).top - text.bottom),
 							overButton: actions ? Math.round(box(actions).top - box(form).bottom) : 16,
 							fullWidth: Math.round(box(form).width) === Math.round(box(copy).width),
@@ -551,8 +552,8 @@ if (!browser) {
 				}
 			}
 		}
-		const viewingOff = Object.entries(viewing).filter(([, v]) => !(v.script && v.eyebrowThenTitle === 10 && v.underText === 16 && v.overButton === 16 && v.fullWidth && v.nameWhole && v.wrapsOnlyIfNeeded && v.labelClear));
-		out(0 === viewingOff.length, 'Viewing as institution in the narrow form: its own line after the title and its text and before the head\'s button, 16px from each, at full width, the eyebrow and the title together; beside its label while the name fits, under it otherwise, the name whole, at windows of 390, 601, 700, 782 and 783, on the Overview and a view, with a 41- and a 63-character name', viewingOff);
+		const viewingOff = Object.entries(viewing).filter(([, v]) => !(v.script && v.titleOnTop === 0 && v.nameHidden && v.underText === 16 && v.overButton === 16 && v.fullWidth && v.nameWhole && v.wrapsOnlyIfNeeded && v.labelClear));
+		out(0 === viewingOff.length, 'Viewing as institution in the narrow form: its own line after the title and its text and before the head\'s button, 16px from each, at full width, the title on top with the page\'s name hidden; beside its label while the name fits, under it otherwise, the name whole, at windows of 390, 601, 700, 782 and 783, on the Overview and a view, with a 41- and a 63-character name', viewingOff);
 		// With no script, Show stands 12px beside the select it sends, or 16px under it as a button under a field does (Task 28
 		// fix round 2, X11), and the label keeps its 6px.
 		const noScript = {};

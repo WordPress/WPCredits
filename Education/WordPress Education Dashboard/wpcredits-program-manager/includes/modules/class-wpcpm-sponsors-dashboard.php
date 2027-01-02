@@ -852,34 +852,12 @@ final class WPCPM_Sponsors_Dashboard {
 
 	/**
 	 * The page's name, the page's one H1, when the theme leaves the page to the frame; the theme's own
-	 * template prints it otherwise. With the day the company became a sponsor after it, when the record
-	 * holds one.
+	 * template prints it otherwise.
 	 *
-	 * @param array $row The sponsor's row.
 	 * @return string Markup, escaped, or ''.
 	 */
-	private static function page_name( array $row ) {
-		if ( ! WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE ) ) {
-			return '';
-		}
-
-		$since = self::sponsor_since( $row );
-
-		if ( '' === $since ) {
-			return sprintf( '<h1 class="wpcpm-head__eyebrow">%s</h1>', esc_html( self::title() ) );
-		}
-
-		return sprintf(
-			'<h1 class="wpcpm-head__eyebrow">%1$s <span class="wpcpm-sponsor__since">&middot; %2$s</span></h1>',
-			esc_html( self::title() ),
-			esc_html(
-				sprintf(
-					/* translators: %s: a month and year, such as "March 2026". */
-					__( 'sponsor since %s', 'wpcredits-program-manager' ),
-					$since
-				)
-			)
-		);
+	private static function page_name() {
+		return WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE ) ? sprintf( '<h1 class="wpcpm-head__eyebrow">%s</h1>', esc_html( self::title() ) ) : '';
 	}
 
 	/**
@@ -1018,7 +996,7 @@ final class WPCPM_Sponsors_Dashboard {
 	 */
 	private static function render_head( array $row, $title, $lede ) {
 		echo '<header class="wpcpm-head"><div class="wpcpm-head__copy">';
-		echo self::page_name( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
+		echo self::page_name(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
 		printf( '<h2 class="wpcpm-head__title">%s</h2>', esc_html( $title ) );
 
 		if ( '' !== (string) $lede ) {
@@ -1317,13 +1295,25 @@ final class WPCPM_Sponsors_Dashboard {
 		}
 
 		echo '</div><div class="wpcpm-head__copy">';
-		echo self::page_name( $row ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
+		echo self::page_name(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
 		printf( '<h2 class="wpcpm-head__title">%s</h2>', esc_html( $name ) );
 		printf( '<p class="wpcpm-head__lede">%s</p>', esc_html( implode( ' ', $thanks ) ) );
 
+		$facts = array();
+		$since = self::sponsor_since( $row );
+
+		if ( '' !== $since ) {
+			/* translators: %s: a month and year, such as "March 2026". */
+			$facts[] = sprintf( __( 'Sponsor since %s', 'wpcredits-program-manager' ), $since );
+		}
+
 		if ( $can_manage && '' !== trim( (string) $row['status'] ) ) {
 			/* translators: %s: the sponsor's status in the program. */
-			printf( '<p class="wpcpm-head__facts">%s</p>', esc_html( sprintf( __( 'Status: %s', 'wpcredits-program-manager' ), trim( (string) $row['status'] ) ) ) );
+			$facts[] = sprintf( __( 'Status: %s', 'wpcredits-program-manager' ), trim( (string) $row['status'] ) );
+		}
+
+		if ( array() !== $facts ) {
+			printf( '<p class="wpcpm-head__facts">%s</p>', esc_html( implode( ' · ', $facts ) ) );
 		}
 
 		if ( self::installed( 'WPCPM_Sponsor_Offers' ) ) {

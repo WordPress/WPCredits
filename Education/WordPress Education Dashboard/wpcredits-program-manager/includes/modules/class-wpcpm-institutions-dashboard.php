@@ -2065,7 +2065,7 @@ class WPCPM_Institutions_Dashboard {
 	/**
 	 * The head of a view: the site icon or nothing beside it, then the page's H1, the title, one sentence under it,
 	 * the facts and the actions. While an Administrator's compact Viewing as institution waits (`$viewing`, the parts
-	 * on), the head's first row is the H1 and, at its end, that control, printed once. Under the head, once too, who
+	 * on), the head's first row is the title and, at its end, that control, printed once. Under the head, once too, who
 	 * else has the school open (`$presence`).
 	 *
 	 * @param string $title   The title, as markup the caller escaped (`esc_html()`, or `WPCPM_UI::breakable()` for a
@@ -2081,15 +2081,10 @@ class WPCPM_Institutions_Dashboard {
 		echo $media; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
 		echo '<div class="wpcpm-head__copy">';
 
-		if ( '' !== self::$viewing ) {
-			echo WPCPM_UI::head_row( self::page_name() . self::$viewing ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name() and by WPCPM_Dashboards::render_switcher().
-			self::$viewing = '';
-		} else {
-			echo self::page_name(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name().
-		}
+		$heading = '<h2 class="wpcpm-head__title">' . $title . '</h2>';
 
-		echo $back; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::way_back().
-		printf( '<h2 class="wpcpm-head__title">%s</h2>', $title ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
+		echo self::page_name() . $back . ( '' === self::$viewing ? $heading : WPCPM_UI::head_row( $heading . self::$viewing ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in page_name(), in WPCPM_UI::way_back(), by the caller and by WPCPM_Dashboards::render_switcher().
+		self::$viewing = '';
 
 		if ( '' !== $lede ) {
 			printf( '<p class="wpcpm-head__lede">%s</p>', esc_html( $lede ) );

@@ -80,7 +80,7 @@ final class WPCPM_Report_Card_Frame {
 	 *     @type string   $climb      The student's climb (climb()) after the copy, escaped by the caller, or ''; it
 	 *                                takes a third column.
 	 *     @type string   $viewing    The Administrator's compact Viewing as control, escaped by its renderer, or '';
-	 *                                when present, it ends the head's first row after the page's H1.
+	 *                                when present, it ends the head's first row, after the title.
 	 * }
 	 * @return string Markup.
 	 */
@@ -113,8 +113,8 @@ final class WPCPM_Report_Card_Frame {
 
 		$out .= $media;
 		$out .= '<div class="wpcpm-head__copy">';
-		$out .= '' !== $viewing ? WPCPM_UI::head_row( $name . $viewing ) : $name;
-		$out .= sprintf( '<h2 class="wpcpm-head__title">%s</h2>', (string) $args['title_html'] );
+		$title = sprintf( '<h2 class="wpcpm-head__title">%s</h2>', (string) $args['title_html'] );
+		$out  .= $name . ( '' !== $viewing ? WPCPM_UI::head_row( $title . $viewing ) : $title );
 
 		if ( '' !== (string) $args['lede'] ) {
 			$out .= sprintf( '<p class="wpcpm-head__lede">%s</p>', esc_html( (string) $args['lede'] ) );
