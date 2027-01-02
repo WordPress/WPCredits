@@ -499,6 +499,12 @@ ck( 'a student with none has an empty list', WPCPM_Student_Questions::for_studen
 $GLOBALS['posts_asked'] = 0;
 ck( 'asked again, the questions of each are the same with no query (1.123.186)',
 	array( array_column( WPCPM_Student_Questions::for_student( 'recSTU00000000010' ), 'ID' ), WPCPM_Student_Questions::for_student( 'recSTU00000000099' ), $GLOBALS['posts_asked'] ), array( array( $w_new, $w_old, $a_recent ), array(), 0 ) );
+$GLOBALS['posts_asked'] = 0;
+$me_before              = $GLOBALS['me'];
+$GLOBALS['me']          = (int) $me_before + 1;
+WPCPM_Student_Questions::for_student( 'recSTU00000000010' );
+ck( 'another reader in the same request has a question of their own', $GLOBALS['posts_asked'], 1 );
+$GLOBALS['me'] = $me_before;
 update_post_meta( $a_recent, '_wpcpm_question_answered_at', $GLOBALS['clock'] - 40 * DAY_IN_SECONDS );
 $asked_now = $mk( 'Asked in this request', 'waiting', 0 );
 ck( 'a question asked and one answered too long ago in the same request are seen', array_column( WPCPM_Student_Questions::for_student( 'recSTU00000000010' ), 'ID' ), array( $asked_now, $w_new, $w_old ) );

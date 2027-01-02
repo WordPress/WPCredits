@@ -118,6 +118,18 @@ Anybody who has the address can open it, so do not add a link that must stay pri
 
 **If it goes wrong:** The page says at each field what to change, and keeps what you typed.
 
+### Show WordPress community events to students
+
+Students then find the meetups and WordCamps of the WordPress community on **Events** of their Student Report Card. The tabs there are **Coming up**, the events near their school and in its country, **WordCamps**, **Online** and **Program** for the program's own. They sign up on the event's own page. The site keeps no record of it. Under the events near their school are up to six active WordPress groups, or groups in its country when none is near.
+
+1. On the Administrator Dashboard, choose **Settings**, then **Sponsors**.
+2. Open the card **WordPress community events**, tick **Show WordPress community events to students** and press the card's **Save**.
+3. Open the card again after a few minutes. It says when the last good reading was and how many events each list has: one for each country, and one of WordCamps. The last list is the WordPress groups.
+
+To see what a student sees, open their Student Report Card and choose **Events**. Your buttons open the event's page and sign nobody up. **Program** is there only for the student.
+
+**If it goes wrong:** The tab for the events near a school is there only when the site knows where the school's city is. Without it, those events are in the tab of the country, and the groups are under them. **WordCamps** is missing, or has only a few, while the site has no good list of them.
+
 ### Make a post or a page readable by one group
 
 1. Open it in the WordPress editor.
@@ -284,6 +296,7 @@ Some of the rows, and what they say:
 | --- | --- |
 | **AI provider** | Says if the service that writes the answers of **Need help?** answers. If it does not, press **Open** beside it. With none set up, it needs a look only while **AI Mentor is on** is ticked |
 | **Daily mentor check** | Every day: looks for the finished course on applicants' profiles. It needs a look when the last run failed, when most profiles could not be read, or when none ended well for 36 hours. **Started, not ended yet** means wait |
+| **WordPress community events** | There only while they are shown to students. Twice a day: reads the events from WordPress.org for each country with current students, and the list of WordCamps from WordCamp.org. Once a day: reads the list of WordPress groups. It needs a look when one of the lists had no good answer for two days. Students see the last list for up to seven days |
 | **Institutions check** | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
 | **Outcome figures** | Every Monday: counts the three figures on the homepage |
 

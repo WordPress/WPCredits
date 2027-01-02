@@ -273,6 +273,8 @@ class WPCPM_Settings {
 			'sponsor_applications_enabled'  => false,
 			'sponsor_tiers_live'            => false,
 			'sponsor_tier_grace_until'      => '2026-12-31',
+			// Community events on the Student Report Card: while this is off the site asks WordPress.org for none.
+			'community_events_enabled'      => false,
 			// The public application form. Off until the page that hosts it exists,
 			// because on means accepting submissions from anybody on the internet.
 			'applications_enabled'          => false,
@@ -526,6 +528,9 @@ class WPCPM_Settings {
 			'sponsor-tools'              => array(
 				'tools_students',
 				'tools_mentors',
+			),
+			'community-events'           => array(
+				'community_events_enabled',
 			),
 			'sponsor-tiers'              => array(
 				'sponsor_tiers_live',
@@ -1221,7 +1226,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'mentor_applications_enabled', 'mentor_activation_enabled', 'mentor_course_reminders', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_hours_ask', 'mentor_assigned_email', 'mcp_enabled', 'people_shadow', 'people_on_site', 'handbook_to_mentors', 'community_events_enabled' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}

@@ -134,20 +134,17 @@ final class WPCPM_Sponsors_Dashboard {
 	 * It depends on the mentor stylesheet, exactly as the institution page's does: the pages
 	 * share a shell - the color tokens, the "view as" switcher, the disclosure cards, the
 	 * muted-text treatment - and defining that once means a theme styling one page has already
-	 * styled this one. It depends on the Administrator Dashboard's too, for the same reason: the
-	 * cards' rows in the frame are that page's rules. Each sheet is
-	 * registered here first by the class that owns it, since WordPress prints nothing for a sheet
-	 * whose dependency nobody registered.
+	 * styled this one. That sheet is registered here first by the class that owns it, since
+	 * WordPress prints nothing for a sheet whose dependency nobody registered.
 	 */
 	public static function register_assets() {
 		WPCPM_Mentors_Dashboard::register_assets();
-		WPCPM_Administrators_Dashboard::register_assets();
 
 		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
 			wp_register_style(
 				self::STYLE,
 				WPCPM_PLUGIN_URL . 'assets/css/sponsor.css',
-				array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Administrators_Dashboard::STYLE ),
+				array( WPCPM_Mentors_Dashboard::STYLE ),
 				WPCPM_VERSION
 			);
 		}

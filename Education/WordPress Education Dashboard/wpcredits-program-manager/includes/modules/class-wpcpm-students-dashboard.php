@@ -407,7 +407,7 @@ class WPCPM_Students_Dashboard {
 			$views[] = self::VIEW_AI_MENTOR;
 		}
 
-		if ( (int) $viewer->ID === (int) $student->ID && WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
+		if ( ( (int) $viewer->ID === (int) $student->ID && WPCPM_Sponsor_Event_List::shows( $viewer ) ) || self::shows_community( $student, $viewer, $can_manage ) ) {
 			$views[] = self::VIEW_EVENTS;
 		}
 
@@ -417,6 +417,19 @@ class WPCPM_Students_Dashboard {
 		self::$memo[ $key ] = $views;
 
 		return $views;
+	}
+
+	/**
+	 * Whether the reader sees the events of the WordPress community on this card. The guard is for the suites that load
+	 * this dashboard alone.
+	 *
+	 * @param WP_User $student    Whose card it is.
+	 * @param WP_User $viewer     Who reads it.
+	 * @param bool    $can_manage Whether the viewer may manage the program.
+	 * @return bool
+	 */
+	private static function shows_community( WP_User $student, WP_User $viewer, bool $can_manage ): bool {
+		return class_exists( 'WPCPM_Community_Events_View' ) && WPCPM_Community_Events_View::shows( $student, $viewer, $can_manage );
 	}
 
 	/**
@@ -1297,6 +1310,7 @@ class WPCPM_Students_Dashboard {
 
 		$names = self::view_names();
 		$lede  = self::VIEW_MENTOR === $view && self::names_nobody( WPCPM_Students_Sync::get_mentor( $student->ID ) ) ? '' : self::view_lede( $view );
+		$lede  = self::VIEW_EVENTS === $view && self::shows_community( $student, $viewer, $can_manage ) ? WPCPM_Community_Events_View::lede() : $lede;
 
 		$markup = WPCPM_Report_Card_Frame::head(
 			array(
@@ -1350,7 +1364,10 @@ class WPCPM_Students_Dashboard {
 				break;
 
 			case self::VIEW_EVENTS:
-				if ( class_exists( 'WPCPM_Sponsor_Event_List' ) ) {
+				// With the events of the WordPress community on it, the page has a view for the program's own.
+				if ( self::shows_community( $student, $viewer, $can_manage ) ) {
+					echo WPCPM_Community_Events_View::page( $student, $viewer, $can_manage ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped as it is drawn.
+				} elseif ( class_exists( 'WPCPM_Sponsor_Event_List' ) ) {
 					WPCPM_Sponsor_Event_List::render( $student, WPCPM_Sponsor_Event_List::BACK_STUDENT );
 				}
 				break;
@@ -2622,8 +2639,8 @@ class WPCPM_Students_Dashboard {
 	 * @return string The name of the section drawn, its heading; empty when nothing was drawn.
 	 */
 	private static function render_links( array $program, WP_User $student ) {
-		// The hours' box keeps its rules in the calendar's sheet, as the report form does.
-		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+		// The hours' box keeps its rules in the report form's sheet.
+		WPCPM_Student_Report_Form::enqueue_style();
 
 		$status = ! empty( $program['status'] ) ? (string) $program['status'] : ( isset( $program['program'] ) ? (string) $program['program'] : '' );
 		// The course they are on, or for a student waiting to graduate the one they took, so the
@@ -2783,8 +2800,8 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User $student The student.
 	 */
 	private static function render_report_form( array $program, WP_User $student ) {
-		// The form's own rules, and the feedback's, stand in the calendar's sheet.
-		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+		// The form's own sheet, which dresses the feedback forms too.
+		WPCPM_Student_Report_Form::enqueue_style();
 
 		if ( self::program_parts() ) {
 			if ( self::PAGE_FEEDBACK === self::report_page() ) {

@@ -167,7 +167,7 @@ Change these to fit your student. Each track asks for different things.
 ### The first call
 
 - Ask what the student wants from the program, and if they have used WordPress before.
-- Agree on a day for a weekly call, and on where you write to each other.
+- Agree on a day for a weekly call, and where you write to each other.
 - Check that the student has a WordPress.org account and has joined Slack and the #wpcredits channel.
 - Check that they can open the course and record their hours.
 - Ask them to write to you when they are stuck for more than 45 minutes.
@@ -191,7 +191,7 @@ A good project helps a team reach a real goal, and other people use the result. 
 
 ### If there is no WordPress event nearby
 
-Many events are online. Go to [events.wordpress.org](https://events.wordpress.org) and filter for the Online event format.
+Many events are online. If your student's **Events** page has the tab **Online**, open it together. Or go to [events.wordpress.org](https://events.wordpress.org) and filter for the Online event format.
 
 ### What to tell the program
 

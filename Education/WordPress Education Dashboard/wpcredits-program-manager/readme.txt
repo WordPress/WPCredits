@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.186
+Stable tag: 1.123.188
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -175,6 +175,10 @@ The name and the email address come from the mentor's record on the site. **Ever
 
 `wp wpcredits check_mentors [--promote]` does the same from the command line.
 
+= Credits =
+
+Wapuu, the mascot in two pictures of the Events page, is the original design by Kazuko Kaneuchi, licensed under the GPL, version 2 or later.
+
 == Installation ==
 
 1. Upload and activate the plugin. Activation registers the roles, grants the program capabilities to Administrator, and creates the *Mentor Report Card* page.
@@ -211,6 +215,36 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.188 =
+
+The Events page also shows the WordPress groups near the student's school, so a student with no event near them still finds people to meet. This is part of the events of the WordPress community, and it is off while they are.
+
+* Under the events near the school are up to six WordPress groups that met in the last 90 days, the nearest first. Each has its name, its city, the day it last met and a link to its page.
+* If no group is within 100 km, the page shows groups in the country instead, the one that met last on top. If the site does not know where the school's city is, the events near it are in the tab of the country, and the groups are under them.
+* When nothing is near, **Find a WordPress group** leads to these groups. Without them, it opens the groups' page on WordPress.org, as before.
+* The groups come from the public events dashboard of the WordPress Community Team, https://wordpress.github.io/wp-events-dashboard/. Thank you to the team for making it and keeping it open. The site reads it once a day.
+* The site keeps a group's name, address, place and the day it last met. It keeps nothing about the people who run a group.
+* A list of groups that is more than seven days old is not shown.
+* The card **WordPress community events** in **Settings**, **Sponsors** has the groups as one more list, and **Site checks** says when they could not be read.
+* The Student guide and the Administrator guide say how it works.
+
+= 1.123.187 =
+
+Students can find the events of the WordPress community on their Student Report Card. This is switched off until an Administrator switches it on.
+
+* **Events** then has a tab for each kind: **Coming up**, the events near the student's school, those in its country, **WordCamps**, **Online** and **Program** for the program's own. Each tab is an address of its own and works without JavaScript.
+* **Coming up** opens with The Owl and Wapuu. On the other tabs the next event is on top, with its day, its time if it has one and a picture, and **WordCamps** has the next flagship there. The events follow as tickets, six on **Coming up** and twenty on the other tabs, and **Show more** brings the next ones.
+* Each event has a button to its own page, where the student signs up. The site keeps no record of who signs up.
+* If events show a time, the line under them names the time zone.
+* If nothing is near, the page says how many events are online and links to all WordPress groups. A list that is more than seven days old is not shown.
+* An Administrator who opens a student's card sees the same events on the student's clock, with buttons that sign nobody up.
+* The switch is in **Settings**, **Sponsors**, on the card **WordPress community events**. The card says when the site last read the lists from WordPress.org and WordCamp.org and how many events each has. Of a WordCamp the site keeps its title, its days, its place and its address, and nothing about its organizers.
+* While it is on, **Site checks** has a line for it, which needs a look when one of the lists had no good answer for two days.
+* The Student guide, the Mentor guide and the Administrator guide say how it works.
+* Style sheets: the report form has a sheet of its own, the Sponsor Dashboard loads no sheet of the Administrators', and the sheets of a page always come in one order. No page looks different.
+* Guides: the limit of ten versions is for the published guide pages only. A draft at a guide's address keeps all of its versions.
+* Translations: the words approved since the last version.
 
 = 1.123.186 =
 

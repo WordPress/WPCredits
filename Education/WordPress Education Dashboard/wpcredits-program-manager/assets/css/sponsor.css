@@ -321,8 +321,8 @@
 }
 
 /* The rows of a view stand the root's 28px apart, and nothing adds to it: the one quiet line among them, an empty
-   view's "Nothing to show here yet." and a member's Overview's "Nothing waits for you." alike (administrator.css
-   gives that line 12px above, for the Administrator Dashboard's cards; here it stood 40px under the head). */
+   view's "Nothing to show here yet." and a member's Overview's "Nothing waits for you." alike (dashboard.css
+   gives that line 12px above, for the cards; here it stood 40px under the head). */
 .wpcpm-frame .wpcpm-sponsor > .wpcpm-dashboard__switcher,
 .wpcpm-frame .wpcpm-sponsor > .wpcpm-dashboard__message,
 .wpcpm-frame .wpcpm-sponsor > .wpcpm-overview__quiet {
@@ -611,6 +611,11 @@
 	border-top: 0;
 	margin: 0;
 	padding: 0;
+}
+
+/* The groups of Tools and resources stand as far apart as the view's rows do: the room between those is theirs. */
+.wpcpm-frame .wpcpm-sponsor--tools > .wpcpm-ui-block {
+	margin-bottom: 0;
 }
 
 /* The badge's two versions may each narrow to the card, the badge scaling down inside its panel: each kept the

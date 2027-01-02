@@ -2,8 +2,7 @@
  * The Administrator Dashboard's base layout: the cards' sections, the held message,
  * the tiles and the Overview's grid. Theme-agnostic, so the page reads on any theme; the WPCredits
  * theme's dashboard skin adds its type, its card and its insets on top. The cards' heads, items,
- * lists and tables are the shared parts' (parts.css) since release 1; the Sponsor Dashboard, whose
- * sheet depends on this one, wears the tiles, the message and the quiet line.
+ * lists and tables are the shared parts' (parts.css) since release 1. No other dashboard loads this sheet.
  */
 
 .wpcpm-administrator .wpcpm-administrator__card {
@@ -439,9 +438,8 @@
 	white-space: nowrap;
 }
 
-/* Its groups, here and on the Sponsor Dashboard, stand as far apart as the view's rows do: the room between those is theirs. */
-.wpcpm-frame .wpcpm-administrator--tools > .wpcpm-ui-block,
-.wpcpm-frame .wpcpm-sponsor--tools > .wpcpm-ui-block {
+/* Its groups stand as far apart as the view's rows do: the room between those is theirs. */
+.wpcpm-frame .wpcpm-administrator--tools > .wpcpm-ui-block {
 	margin-bottom: 0;
 }
 

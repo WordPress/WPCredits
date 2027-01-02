@@ -62,9 +62,8 @@ final class WPCPM_Track_Publish_View {
 
 		// The sheets that dress the form on the student's page, asked for here so that no other page of the
 		// dashboard has them.
-		WPCPM_Call_Calendar::register_assets();
 		wp_enqueue_style( WPCPM_Students_Dashboard::STYLE );
-		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+		WPCPM_Student_Report_Form::enqueue_style();
 
 		echo $now ? self::form( $live ) : $form;
 		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped

@@ -708,6 +708,8 @@ $named_options = array(
 	'wpcpm_outcome_figures',               // WPCPM_Outcome_Figures::OPTION.
 	'wpcpm_outcome_figures_run',           // WPCPM_Outcome_Figures::RUN_OPTION.
 	'wpcpm_outcome_figures_lock',          // WPCPM_Outcome_Figures::LOCK_OPTION.
+	'wpcpm_community_events',              // WPCPM_Community_Events::OPTION.
+	'wpcpm_community_groups',              // WPCPM_Community_Groups::OPTION.
 	'wpcpm_countries',                     // WPCPM_Countries::OPT_NAME.
 	'wpcpm_sponsor_members_caps_repaired', // WPCPM_Sponsor_Members::OPT_CAPS_REPAIRED.
 	'wpcpm_roles_version',                 // WPCPM_Roles::OPT_VERSION, through unregister().
@@ -1105,9 +1107,9 @@ $program_event = a_post( 'wpcpm_sponsor_event', 'private', array( '_wpcpm_sevent
 $GLOBALS['opts']['wpcpm_sevent_lock_spoAAAA0000000001'] = time() - HOUR_IN_SECONDS;
 $GLOBALS['opts']['wpcpm_sevent_lock_program']           = time() - HOUR_IN_SECONDS;
 
-// The cron schedule: the eighteen hooks the file clears itself, the Claude access log's daily sweep
+// The cron schedule: the nineteen hooks the file clears itself, the Claude access log's daily sweep
 // among them (1.123.30), the Airtable copy's hourly retry and the Monday email of follow-ups due (Institutions release 2), every hook the modules and the tools clear, and one of core's.
-$file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily', 'wpcpm_applications_weekly', 'wpcpm_enrollments_daily', 'wpcpm_enrollments_rebuild' );
+$file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily', 'wpcpm_applications_weekly', 'wpcpm_enrollments_daily', 'wpcpm_enrollments_rebuild', 'wpcpm_community_events_read' );
 // The old sponsors sync's two hooks stay on the list: a site that never made the move onto the
 // site still holds them, and the file clears them by name.
 $sync_hooks  = array( 'wpcpm_sponsors_daily', 'wpcpm_sponsors_sync_tick' );
@@ -1354,7 +1356,7 @@ ck( 'a sponsor account gives back the posting capabilities its membership grante
 
 echo "\n=== The cron hooks ===\n";
 
-ck( 'the eighteen hooks the file clears itself are cleared, the outcome figures\' weekly event and its retry, the Claude access log\'s daily sweep, the Airtable copy\'s hourly retry, the Monday email of follow-ups due and the enrollments\' daily run with the rebuild it books among them', array_values( array_intersect( $file_hooks, scheduled() ) ), array() );
+ck( 'the nineteen hooks the file clears itself are cleared, the outcome figures\' weekly event and its retry, the Claude access log\'s daily sweep, the Airtable copy\'s hourly retry, the Monday email of follow-ups due and the enrollments\' daily run with the rebuild it books among them', array_values( array_intersect( $file_hooks, scheduled() ) ), array() );
 ck( 'and so is every hook the modules and the tools clear', array_values( array_intersect( $other_hooks, scheduled() ) ), array() );
 ck( 'and so are the two single events scheduled with an ID, whatever it is', array_values( array_intersect( $single_hooks, scheduled() ) ), array() );
 ck( 'and so is the catch-up event of one person\'s views, whatever key it carries (People release 2)', in_array( 'wpcpm_people_views_catchup', scheduled(), true ), false );
@@ -1439,6 +1441,9 @@ $names = array(
 	'WPCPM_Outcome_Figures::LOCK_OPTION'            => 'wpcpm_outcome_figures_lock',
 	'WPCPM_Outcome_Figures::HOOK'                   => 'wpcpm_outcome_figures_weekly',
 	'WPCPM_Outcome_Figures::RETRY_HOOK'             => 'wpcpm_outcome_figures_retry',
+	'WPCPM_Community_Events::OPTION'                => 'wpcpm_community_events',
+	'WPCPM_Community_Events::HOOK'                  => 'wpcpm_community_events_read',
+	'WPCPM_Community_Groups::OPTION'                => 'wpcpm_community_groups',
 	'WPCPM_Countries::OPT_NAME'                     => 'wpcpm_countries',
 	'WPCPM_Sponsor_Members::OPT_CAPS_REPAIRED'      => 'wpcpm_sponsor_members_caps_repaired',
 	'WPCPM_Roles::OPT_VERSION'                      => 'wpcpm_roles_version',

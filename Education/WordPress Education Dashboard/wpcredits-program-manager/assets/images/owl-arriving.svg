@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 96 64" width="96" height="64">
+	<!-- owl-flying.svg for a picture that stays on the page: its wings come to rest. -->
+	<style>
+		.line { fill: none; stroke: #1e1e1e; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+		.left, .right, .body { transform-box: view-box; }
+		.left { transform-origin: 17px 37px; }
+		.right { transform-origin: 47px 37px; }
+		@media ( prefers-reduced-motion: no-preference ) {
+			.left { animation: left 0.2s ease-in-out 12 alternate; }
+			.right { animation: right 0.2s ease-in-out 12 alternate; }
+			.body { animation: bob 0.2s ease-in-out 12 alternate; }
+		}
+		@keyframes left {
+			from { transform: rotate( 24deg ); }
+			to { transform: rotate( -26deg ); }
+		}
+		@keyframes right {
+			from { transform: rotate( -24deg ); }
+			to { transform: rotate( 26deg ); }
+		}
+		@keyframes bob {
+			from { transform: translateY( 1px ); }
+			to { transform: translateY( -1px ); }
+		}
+	</style>
+	<g class="body">
+		<g class="left">
+			<path d="M19 34C10 28-3 26-13 30c1 5 4 7 8 8-1 4 3 7 8 6 2 4 9 5 15 1z" fill="#fff"/>
+			<path class="line" d="M19 34C10 28-3 26-13 30c1 5 4 7 8 8-1 4 3 7 8 6 2 4 9 5 15 1"/>
+		</g>
+		<g class="right">
+			<path d="M45 34c9-6 22-8 32-4-1 5-4 7-8 8 1 4-3 7-8 6-2 4-9 5-15 1z" fill="#fff"/>
+			<path class="line" d="M45 34c9-6 22-8 32-4-1 5-4 7-8 8 1 4-3 7-8 6-2 4-9 5-15 1"/>
+		</g>
+		<path d="M25.5 60q0-4 2.5-4t2.5 4zM33.5 60q0-4 2.5-4t2.5 4z" fill="#f0b849" stroke="#1e1e1e" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+		<path d="M17 34c-3 14 4 23 15 23s18-9 15-23z" fill="#eff2ff"/>
+		<path class="line" d="M17 34c-3 14 4 23 15 23s18-9 15-23"/>
+		<path class="line" d="M25 44l2 2 2-2M35 44l2 2 2-2M30 50l2 2 2-2" stroke-width="1.6"/>
+		<path d="M14 6l8 4.5a24 24 0 0 1 20 0L50 6c1 6 1.5 11 1.5 17C51.5 34 43 40 32 40S12.5 34 12.5 23C12.5 17 13 12 14 6z" fill="#fff"/>
+		<path class="line" d="M14 6l8 4.5a24 24 0 0 1 20 0L50 6c1 6 1.5 11 1.5 17C51.5 34 43 40 32 40S12.5 34 12.5 23C12.5 17 13 12 14 6z"/>
+		<circle cx="23" cy="23" r="7.6" fill="#eff2ff" stroke="#3858e9" stroke-width="2.6"/>
+		<circle cx="41" cy="23" r="7.6" fill="#eff2ff" stroke="#3858e9" stroke-width="2.6"/>
+		<path d="M30.6 22q1.4-1.4 2.8 0" fill="none" stroke="#3858e9" stroke-width="2.6" stroke-linecap="round"/>
+		<circle cx="23" cy="23.5" r="3" fill="#1e1e1e"/>
+		<circle cx="41" cy="23.5" r="3" fill="#1e1e1e"/>
+		<path d="M32 28.5l3 3.2-3 3.8-3-3.8z" fill="#f0b849" stroke="#1e1e1e" stroke-width="1.6" stroke-linejoin="round"/>
+	</g>
+</svg>

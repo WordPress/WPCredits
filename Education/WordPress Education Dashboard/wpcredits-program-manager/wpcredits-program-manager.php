@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.186
+ * Version:           1.123.188
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.186' );
+define( 'WPCPM_VERSION', '1.123.188' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -283,6 +283,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-event.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-event-planner.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-event-queue.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-event-list.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events-list.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-groups.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events-when.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events-art.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-report-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-manager-booking.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-feed.php';
@@ -413,6 +420,9 @@ function wpcpm_bootstrap() {
 	WPCPM_Two_Factor::init();
 	// A signed-in person's pages in the language their own account keeps (1.123.73).
 	WPCPM_Language::init();
+	// The plugin's sheets print in one order on every page, whichever part of the page asked for its own first. Last of
+	// all: a sheet that another plugin takes away after this would take those that stand on it along.
+	add_action( 'wp_print_styles', array( 'WPCPM_UI', 'order_styles' ), PHP_INT_MAX );
 	// When each account last signed in and last used the site (1.122.26), on every request.
 	WPCPM_Sign_Ins::init();
 	// Who else has a record open, for Administrators. Booted here rather than by a module: it also switches Presence
@@ -540,6 +550,11 @@ function wpcpm_bootstrap() {
 	// The Monday email of applications that wait too long (1.123.169), booted here rather than by a module: it names
 	// institutions, mentors and sponsors together.
 	WPCPM_Applications_Weekly::init();
+
+	// WordPress community events on the Student Report Card, and the groups that hold them: asks nothing and books nothing until
+	// an Administrator switches them on.
+	WPCPM_Community_Events::init();
+	WPCPM_Community_Groups::init();
 	// The category and the four abilities Claude can ask (1.123.30), registered only while the Claude
 	// access switch is on, WordPress has the Abilities API and the MCP Adapter plugin is active.
 	WPCPM_Abilities::init();
@@ -610,6 +625,7 @@ function wpcpm_deactivate() {
 	WPCPM_Mail::deactivate();
 	WPCPM_Outcome_Figures::deactivate();
 	WPCPM_Applications_Weekly::deactivate();
+	WPCPM_Community_Events::deactivate();
 	WPCPM_MCP::deactivate();
 	// One person's views tried again a minute after their lock refused it (People release 2): a single event per key,
 	// so every one of them is cleared, whatever its key.

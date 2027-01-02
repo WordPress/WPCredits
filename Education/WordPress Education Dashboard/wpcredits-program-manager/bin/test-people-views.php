@@ -5376,6 +5376,30 @@ $again_other = WPCPM_People_Views::account_keys_for( 100108 );
 ck( 'an enrolled status on neither of the sync\'s lists is left as the fill found it: its own words, on no list', array( $again_other['wpcpm_student_program']['program'], $again_other['wpcpm_student_active'], isset( $again_list['recAGAINREPRT0008'] ) ), array( 'Translator Track', 0, false ) );
 ck( 'an enrolled student whose track was taken down keeps that track\'s words', WPCPM_People_Views::account_keys_for( 100109 )['wpcpm_student_program']['program'], 'Old Track' );
 
+// The list is kept while what it was made of is the same: a track or a status changed in the same request is in the next one.
+$again_says   = static function ( $key ) use ( $again_mentor ) {
+	$row = array_column( WPCPM_People_Views::mentees_for( $again_mentor ), null, 'record_id' )[ $key ] ?? null;
+
+	return null === $row ? 'not on the list' : array( $row['status'], $row['is_past'] );
+};
+$again_tracks = WPCPM_Tracks::live();
+$again_words  = $GLOBALS['settings'];
+$again_read   = array( $again_says( 'recAGAINREPRT0002' ) );
+$GLOBALS['opts']['wpcpm_tracks'] = array_diff_key( $again_tracks, array( 'Designer Track' => true ) );
+WPCPM_Tracks::flush();
+$again_read[]                    = $again_says( 'recAGAINREPRT0002' );
+$GLOBALS['opts']['wpcpm_tracks'] = $again_tracks;
+WPCPM_Tracks::flush();
+$again_read[] = $again_says( 'recAGAINREPRT0002' );
+ck( 'a track taken down in the same request is off the mentor\'s list, and back on it with the track', $again_read, array( array( 'Designer Track', false ), array( '', false ), array( 'Designer Track', false ) ) );
+
+$again_read                       = array( $again_says( 'recAGAINREPRT0008' ) );
+$GLOBALS['settings']['past_statuses'][] = 'Translator Track';
+$again_read[]                     = $again_says( 'recAGAINREPRT0008' );
+$GLOBALS['settings']              = $again_words;
+$again_read[]                     = $again_says( 'recAGAINREPRT0008' );
+ck( 'and a status put on the settings\' past list in the same request brings its student onto it', $again_read, array( 'not on the list', array( 'Translator Track', true ), 'not on the list' ) );
+
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
 
 exit( $fail > 0 ? 1 : 0 );

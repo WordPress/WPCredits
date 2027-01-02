@@ -89,8 +89,9 @@ function update_user_meta( $id, $k, $v ) { if ( isset( $GLOBALS['meta_log'] ) &&
 // The flash slashes what it writes for core's user meta, which unslashes it; this one keeps what it
 // is handed, so the slash is the identity here (bin/test-flash.php holds the flash to core's).
 function wp_slash( $v ) { return $v; }
+defined( 'WPCPM_PLUGIN_URL' ) || define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
+defined( 'WPCPM_VERSION' ) || define( 'WPCPM_VERSION', 'test' );
 function wp_enqueue_style( $h ) { $GLOBALS['styles'][] = $h; }
-if ( ! class_exists( 'WPCPM_Call_Calendar' ) ) { class WPCPM_Call_Calendar { const STYLE = 'wpcpm-call-calendar'; } }
 function get_users( $a = array() ) { return array(); }
 function get_user_by( $f, $v ) { return new WP_User( (int) $v ); }
 function get_current_user_id() { return $GLOBALS['uid'] ?? 0; }
@@ -1753,7 +1754,7 @@ ck( 'the second project summary is in the stacked column, not loose in the group
 // it sat in one 13em column, a short box under a full-sentence question, on the card and in the
 // preview alike. `number` stays out on purpose, several marks to a row, and so would a `date`.
 $full_width = array( 'text', 'textarea', 'richtext', 'url', 'email', 'checkbox', 'team', 'select', 'image' );
-$css        = file_get_contents( __DIR__ . '/../assets/css/calendar.css' );
+$css        = file_get_contents( __DIR__ . '/../assets/css/report-form.css' );
 $missing    = array();
 
 foreach ( array( '150h', '50h', 'dev', 'design' ) as $track ) {
@@ -1860,7 +1861,7 @@ ck( 'every hint has an id, and every id is a control the form describes', array(
 // `array_keys( WPCPM_Student_Report_Form::fields( '150h' ) )` through `key()` once.
 ck( 'the WordPress profile field points at its own hint', false !== strpos( $edit, 'id="wpcpm-report-f530f19efdee8" name="report[f530f19efdee8]"' ) && preg_match( '/id="wpcpm-report-f530f19efdee8"[^>]*aria-describedby="wpcpm-report-f530f19efdee8-hint"/', $edit ) === 1, true );
 ck( 'the team list is described by its hint as a group', preg_match( '/<fieldset class="wpcpm-report__teams" aria-describedby="wpcpm-report-f6235011762aa-hint">/', $edit ) === 1, true );
-ck( 'a team tile is at least thirteen and a half ems wide, room for a tick, an icon and the longest one-word names', preg_match( '/\.wpcpm-report__teams \{[^}]*minmax\( 13\.5em, 1fr \)/', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/calendar.css' ) ), 1 );
+ck( 'a team tile is at least thirteen and a half ems wide, room for a tick, an icon and the longest one-word names', preg_match( '/\.wpcpm-report__teams \{[^}]*minmax\( 13\.5em, 1fr \)/', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/report-form.css' ) ), 1 );
 
 // "Open source basics and WordPress - final grade" carries no `help`: there is no Tutor field
 // on this form, so this is the stand-in the brief asked for when that one is not present.
@@ -5127,6 +5128,20 @@ ck( 'a student with no program details reads the sync\'s sentence before the swi
 
 ck( 'after every save, refusal and kept typing above, the answer typed is in no history row, outcome, view or option', rf_leaked( 'Am scris' ), false );
 rf_on_site( false );
+
+echo "\n--- Which reports ask for the link of a WordPress event ---\n";
+
+rf_on_site( false );
+$rf_asks = array();
+foreach ( array( WPCPM_Program::STATUS_150H, WPCPM_Program::STATUS_50H, WPCPM_Program::STATUS_DEV, WPCPM_Program::STATUS_DESIGN ) as $rf_status ) {
+	$GLOBALS['umeta'][ $rf_e ][ WPCPM_Students_Sync::META_PROGRAM ] = array( 'record_id' => $rf_e_grd, 'program' => $rf_status );
+	$rf_asks[ $rf_status ] = array( WPCPM_Student_Report_Form::asks_for_event( $rf_e ), array_key_exists( 'WP event participation URL', WPCPM_Student_Report_Form::fields( WPCPM_Program::track( $rf_status ) ) ) );
+}
+ck( 'the answer is the form\'s own, track by track, and both answers are there',
+	$rf_asks,
+	array( WPCPM_Program::STATUS_150H => array( true, true ), WPCPM_Program::STATUS_50H => array( false, false ), WPCPM_Program::STATUS_DEV => array( true, true ), WPCPM_Program::STATUS_DESIGN => array( true, true ) ) );
+unset( $GLOBALS['umeta'][ $rf_e ][ WPCPM_Students_Sync::META_PROGRAM ] );
+ck( 'a student with no program has no form to paste it in', WPCPM_Student_Report_Form::asks_for_event( $rf_e ), false );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

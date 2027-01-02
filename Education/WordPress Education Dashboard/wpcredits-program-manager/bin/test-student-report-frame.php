@@ -200,6 +200,8 @@ class WPCPM_Content_Access { const META_KEY = 'wpcpm_access'; }
 class WPCPM_Settings { public static function get_value( $k, $d = '' ) { return $d; } }
 class WPCPM_Flash { public static function peek( $channel ) { return $GLOBALS['report_status'] ?? ''; } }
 class WPCPM_Student_Report_Form {
+	const STYLE = 'wpcpm-report-form';
+	public static function enqueue_style(): void { wp_enqueue_style( self::STYLE ); }
 	public static function status() { return ''; }
 	public static function fields( $track ) { return array(); }
 	public static function render( $s, $p ) { echo '<!-- report-form -->'; }
@@ -460,9 +462,9 @@ $tabs_of = static function ( $html ) {
 };
 $at      = 'https://example.test/student-dashboard/?wpcpm_view=report';
 $parts   = array( 'wpcpm-report-form', 'wpcpm-feedback wpcpm-feedback-f1 wpcpm-feedback-f2 wpcpm-feedback-f3 wpcpm-feedback-f4' );
-$asked_on = static function ( array $get ) { $GLOBALS['styles_asked'] = array(); page( 30, false, $get ); return in_array( WPCPM_Call_Calendar::STYLE, $GLOBALS['styles_asked'], true ); };
-ck( 'the report, the feedback and the hours on My course ask for the sheet they are dressed by, which the theme no longer brings along (1.123.180)', array( $asked_on( array( 'wpcpm_view' => 'report' ) ), $asked_on( array( 'wpcpm_view' => 'report', 'wpcpm_page' => 'feedback' ) ), $asked_on( array( 'wpcpm_view' => 'program' ) ) ), array( true, true, true ) );
-ck( 'the Overview, which wears nothing of it, does not', $asked_on( array() ), false );
+$asked_on = static function ( array $get ) { $GLOBALS['styles_asked'] = array(); page( 30, false, $get ); return array_values( array_intersect( array( WPCPM_Student_Report_Form::STYLE, WPCPM_Call_Calendar::STYLE ), $GLOBALS['styles_asked'] ) ); };
+ck( 'the report, the feedback and the hours on My course ask for the report form\'s own sheet, which dresses them, and not for the calendar\'s', array( $asked_on( array( 'wpcpm_view' => 'report' ) ), $asked_on( array( 'wpcpm_view' => 'report', 'wpcpm_page' => 'feedback' ) ), $asked_on( array( 'wpcpm_view' => 'program' ) ) ), array_fill( 0, 3, array( WPCPM_Student_Report_Form::STYLE ) ) );
+ck( 'the Overview, which wears nothing of either, asks for neither', $asked_on( array() ), array() );
 $html    = page( 30, false, array( 'wpcpm_view' => 'report' ) );
 $holds   = array( has( $html, 'id="wpcpm-report-form"' ), has( $html, 'id="wpcpm-feedback"' ), in_array( 'wpcpm-unsaved', $GLOBALS['enqueued'], true ) );
 ck( 'the view\'s own address opens the report, with the other tab beside it', array( $tabs_of( $html ), $holds ), array( array( 'Report' => array( $at, true, $parts[0] ), 'Feedback' => array( $at . '&wpcpm_page=feedback', false, $parts[1] ) ), array( true, false, true ) ) );

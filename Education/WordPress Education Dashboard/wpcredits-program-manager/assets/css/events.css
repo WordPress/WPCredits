@@ -1,0 +1,487 @@
+/**
+ * The Events page of the Student Report Card while the events of the WordPress community are on it (handle
+ * wpcpm-community-events, loaded by `WPCPM_Community_Events_View` and nowhere else).
+ *
+ * The tabs, the buttons and the tags are the shared parts', in parts.css. This sheet holds the top of a view, with its
+ * picture, the tickets under it, and the WordPress groups near the school, which are tickets too.
+ */
+
+/* ---------- The top of a view: the words, and the picture beside them. ---------- */
+
+/* The room under the tabs is the top's own, so it is the one asked for. */
+.wpcpm-community > .wpcpm-ui-pages {
+	margin-bottom: 0;
+}
+
+.wpcpm-next {
+	align-items: center;
+	display: grid;
+	gap: 24px;
+	grid-template-columns: minmax( 0, 1fr ) min( 560px, 52.7% );
+	margin: 28px 0 32px;
+}
+
+.wpcpm-community .wpcpm-next__title {
+	color: var( --wpcpm-f-ink );
+	font: 400 44px/1.12 var( --wpcpm-f-serif );
+	letter-spacing: -0.01em;
+	margin: 0;
+	overflow-wrap: break-word;
+	text-wrap: balance;
+}
+
+.wpcpm-community .wpcpm-next__title--long {
+	font-size: 30px;
+}
+
+/* How long it is until then, on a stroke of a brush. */
+.wpcpm-next__stroke {
+	background: url( "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 80' preserveAspectRatio='none'%3E%3Cpath d='M3 42 C14 8, 90 1, 150 4 C222 0, 284 6, 297 28 C301 52, 292 74, 262 79 C198 83, 108 81, 48 79 C18 77, 0 66, 3 42 Z' fill='%233858e9'/%3E%3Cpath d='M18 30 C80 22, 170 20, 284 30' stroke='%235a77f0' stroke-width='5' fill='none' opacity='.55'/%3E%3C/svg%3E" ) center / 100% 100% no-repeat;
+	color: #fff;
+	display: inline-block;
+	font-size: 44px;
+	margin-block-start: 0.24em;
+	margin-inline-start: -0.26em;
+	padding-block: 0.1em 0.2em;
+	padding-inline: 0.3em 0.34em;
+}
+
+.wpcpm-community .wpcpm-next__when,
+.wpcpm-community .wpcpm-next__where {
+	font-size: 16px;
+	line-height: 24px;
+	margin: 24px 0 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-community .wpcpm-next__when {
+	font-weight: 600;
+	text-wrap: pretty;
+}
+
+.wpcpm-community .wpcpm-next__where {
+	color: var( --wpcpm-f-ink-2 );
+	margin-top: 4px;
+}
+
+.wpcpm-next__go {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-top: 24px;
+}
+
+.wpcpm-next__go form,
+.wpcpm-ticket__go form {
+	margin: 0;
+}
+
+/* ---------- The picture. Its words are set for it and read from left to right, on a page that runs the other way too. ---------- */
+
+.wpcpm-next__picture {
+	aspect-ratio: 560 / 310;
+	overflow: hidden;
+}
+
+.wpcpm-scene {
+	direction: ltr;
+	display: block;
+	font: 9px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	height: 100%;
+	width: 100%;
+}
+
+.wpcpm-scene__gray {
+	fill: #656a71;
+}
+
+.wpcpm-scene__blue,
+.wpcpm-scene__flag,
+.wpcpm-scene__dot {
+	fill: #3858e9;
+}
+
+.wpcpm-scene__dot {
+	stroke: #fff;
+	stroke-width: 2;
+}
+
+.wpcpm-scene__pole {
+	stroke: #1e1e1e;
+	stroke-width: 1.5;
+}
+
+.wpcpm-scene__route {
+	fill: none;
+	stroke: #3858e9;
+	stroke-dasharray: 4 5;
+	stroke-linecap: round;
+	stroke-width: 1.5;
+}
+
+.wpcpm-scene__tag rect {
+	fill: #fff;
+	stroke: #1e1e1e;
+}
+
+.wpcpm-scene__tag text {
+	fill: #1e1e1e;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.wpcpm-scene__tag--blue rect {
+	fill: #3858e9;
+	stroke: #3858e9;
+}
+
+.wpcpm-scene__tag--blue text {
+	fill: #fff;
+}
+
+/* ---------- The tickets: the day on the stub, then what, when and where, and a small drawing of the kind. ---------- */
+
+.wpcpm-community .wpcpm-tickets {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-community .wpcpm-ticket {
+	--wpcpm-stub: 92px;
+	align-items: center;
+	border: 1px solid #dbdbdb;
+	border-radius: 2px;
+	display: flex;
+	margin: 0;
+	min-height: 128px;
+	position: relative;
+	scroll-margin-top: 16px;
+}
+
+.wpcpm-community .wpcpm-ticket:hover {
+	border-color: var( --wpcpm-f-brand );
+}
+
+/* The two notches where a ticket is torn. */
+.wpcpm-ticket::before,
+.wpcpm-ticket::after {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid #dbdbdb;
+	box-sizing: border-box;
+	content: "";
+	height: 8px;
+	inset-inline-start: var( --wpcpm-stub );
+	margin-inline-start: -7px;
+	position: absolute;
+	width: 14px;
+}
+
+.wpcpm-ticket::before {
+	border-radius: 0 0 7px 7px;
+	border-top-color: var( --wpcpm-f-surface );
+	top: -1px;
+}
+
+.wpcpm-ticket::after {
+	border-bottom-color: var( --wpcpm-f-surface );
+	border-radius: 7px 7px 0 0;
+	bottom: -1px;
+}
+
+.wpcpm-ticket__day {
+	align-items: center;
+	align-self: stretch;
+	border-inline-end: 1px dashed #9fb1ff;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-ink-2 );
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	font: 500 14px/20px var( --wpcpm-f-sans );
+	justify-content: center;
+	width: var( --wpcpm-stub );
+}
+
+.wpcpm-ticket__day b {
+	color: var( --wpcpm-f-brand );
+	font: 400 52px/1 var( --wpcpm-f-serif );
+	font-variant-numeric: lining-nums;
+	margin: -2px 0 2px;
+}
+
+.wpcpm-ticket--camp .wpcpm-ticket__day {
+	background: var( --wpcpm-f-brand-tint );
+}
+
+.wpcpm-ticket--flagship .wpcpm-ticket__day {
+	background: var( --wpcpm-f-brand );
+	color: #fff;
+}
+
+.wpcpm-ticket--flagship .wpcpm-ticket__day b {
+	color: inherit;
+}
+
+.wpcpm-ticket__words {
+	flex: 1;
+	font-size: 14px;
+	line-height: 20px;
+	min-width: 0;
+	overflow-wrap: break-word;
+	padding-block: 16px;
+	padding-inline: 20px 12px;
+}
+
+.wpcpm-community .wpcpm-ticket__title {
+	color: var( --wpcpm-f-ink );
+	font: 600 16px/22px var( --wpcpm-f-sans );
+	letter-spacing: -0.01em;
+	margin: 0;
+	text-wrap: balance;
+}
+
+.wpcpm-community .wpcpm-ticket__line {
+	color: var( --wpcpm-f-ink-2 );
+	margin: 4px 0 0;
+}
+
+/* The room comes after the words and after each tag: a tag that goes to the next line begins where the words do. */
+.wpcpm-ticket__line > span {
+	margin-inline-end: 4px;
+}
+
+.wpcpm-ticket__line .wpcpm-status {
+	margin-block: 2px;
+}
+
+.wpcpm-ticket__go {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 10px;
+	margin-top: 10px;
+}
+
+/* The words of a button without a frame stand where the other tickets' links do. */
+.wpcpm-ui-on .wpcpm-ticket__go .wpcpm-btn--quiet {
+	margin: -10px -8px;
+}
+
+.wpcpm-ticket__go > span {
+	color: var( --wpcpm-f-muted );
+	font-size: 13px;
+}
+
+.wpcpm-community .wpcpm-ticket__link {
+	color: var( --wpcpm-f-brand );
+	font-weight: 600;
+	text-decoration: none;
+}
+
+/* The whole ticket takes the press of its one link, and has the ring when the link has the focus. */
+.wpcpm-ticket__link::after {
+	content: "";
+	inset: 0;
+	position: absolute;
+	z-index: 1;
+}
+
+.wpcpm-community .wpcpm-ticket__link:focus-visible {
+	outline: none;
+}
+
+.wpcpm-ticket__link:focus-visible::after {
+	border-radius: 2px;
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-ticket__icon {
+	background: var( --wpcpm-f-brand-tint );
+	border-radius: 2px;
+	fill: none;
+	flex: none;
+	height: 44px;
+	margin-inline-end: 20px;
+	stroke: var( --wpcpm-f-brand );
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 3.8;
+	width: 44px;
+}
+
+.wpcpm-community > .wpcpm-ui-actions {
+	margin-top: 24px;
+}
+
+/* ---------- The WordPress groups: tickets without a stub, for a group has no day to come. ---------- */
+
+.wpcpm-groups {
+	margin-top: 40px;
+	scroll-margin-top: 16px;
+}
+
+.wpcpm-community .wpcpm-groups__title {
+	color: var( --wpcpm-f-ink );
+	font: 400 28px/1.2 var( --wpcpm-f-serif );
+	letter-spacing: -0.01em;
+	margin: 0;
+	overflow-wrap: break-word;
+	text-wrap: balance;
+}
+
+.wpcpm-community .wpcpm-groups__what {
+	color: var( --wpcpm-f-ink-2 );
+	margin: 8px 0 20px;
+}
+
+.wpcpm-ticket--group::before,
+.wpcpm-ticket--group::after {
+	content: none;
+}
+
+.wpcpm-community .wpcpm-community__note {
+	color: var( --wpcpm-f-ink-2 );
+	margin: 22px 0 0;
+}
+
+.wpcpm-community > .wpcpm-ui-list__empty {
+	margin: 22px 0 0;
+}
+
+/* ---------- Narrower: smaller type, then one column with the picture over the words. ---------- */
+
+@container wpcpm-main ( max-width: 879.98px ) {
+	.wpcpm-community .wpcpm-next__title,
+	.wpcpm-next__stroke {
+		font-size: 36px;
+	}
+
+	.wpcpm-community .wpcpm-next__title--long {
+		font-size: 26px;
+	}
+
+	.wpcpm-community .wpcpm-ticket {
+		--wpcpm-stub: 76px;
+	}
+
+	.wpcpm-ticket__day b {
+		font-size: 44px;
+	}
+
+	.wpcpm-ticket__words {
+		padding-block: 14px;
+		padding-inline: 16px 8px;
+	}
+
+	.wpcpm-ticket__icon {
+		height: 36px;
+		margin-inline-end: 14px;
+		width: 36px;
+	}
+
+	.wpcpm-ticket__line > span {
+		margin-inline-end: 0;
+	}
+
+	.wpcpm-ticket__line .wpcpm-status {
+		margin-block: 4px 0;
+	}
+
+	.wpcpm-community .wpcpm-groups__title {
+		font-size: 24px;
+	}
+}
+
+@container wpcpm-main ( max-width: 699.98px ) {
+	.wpcpm-next {
+		align-items: stretch;
+		display: flex;
+		flex-direction: column-reverse;
+		gap: 20px;
+		margin: 20px 0 28px;
+	}
+
+	.wpcpm-next__picture {
+		max-width: 560px;
+	}
+
+	.wpcpm-community .wpcpm-next__when {
+		margin-top: 18px;
+	}
+
+	.wpcpm-next__go {
+		margin-top: 20px;
+	}
+
+	.wpcpm-community .wpcpm-tickets {
+		gap: 12px;
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-community .wpcpm-ticket {
+		min-height: 116px;
+	}
+}
+
+/* What a finger presses is 44px high. A link in a sentence grows over its line, which stays where it is. */
+@media ( max-width: 782px ) {
+	.wpcpm-community .wpcpm-btn {
+		min-height: 44px;
+	}
+
+	.wpcpm-community__note a,
+	.wpcpm-community .wpcpm-ui-list__empty a {
+		padding-block: 14px;
+	}
+}
+
+/* ---------- Once, and only for whoever has nothing against movement: The Owl flies in, and on the first view the wing
+   and the paw meet. Without it each picture stands as it ends. ---------- */
+
+@media ( prefers-reduced-motion: no-preference ) {
+	.wpcpm-scene__arrives {
+		animation: wpcpm-scene-arrive 1.8s cubic-bezier( 0.2, 0.8, 0.2, 1 ) both;
+	}
+
+	.wpcpm-scene__owl {
+		animation: wpcpm-scene-from-left 0.9s cubic-bezier( 0.3, 1.4, 0.5, 1 ) 0.2s both;
+	}
+
+	.wpcpm-scene__wapuu {
+		animation: wpcpm-scene-from-right 0.9s cubic-bezier( 0.3, 1.4, 0.5, 1 ) 0.2s both;
+	}
+
+	.wpcpm-scene__spark {
+		animation: wpcpm-scene-spark 0.35s ease-out 0.75s both;
+	}
+}
+
+@keyframes wpcpm-scene-arrive {
+	from {
+		transform: translate( -180px, 70px );
+	}
+}
+
+@keyframes wpcpm-scene-from-left {
+	from {
+		transform: translateX( -26px );
+	}
+}
+
+@keyframes wpcpm-scene-from-right {
+	from {
+		transform: translateX( 26px );
+	}
+}
+
+@keyframes wpcpm-scene-spark {
+	from {
+		opacity: 0;
+	}
+}

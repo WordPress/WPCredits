@@ -261,7 +261,7 @@
 /* A layout of its own, not the report form's.
 
    **Two classes deep on purpose.** The report form's groups set their own columns, and
-   `calendar.css` is enqueued *after* this file - so a rule of equal weight here loses, however it
+   `report-form.css` is read *after* this file - so a rule of equal weight here loses, however it
    is written. That is what left every 1-to-5 scale wrapped onto two lines inside a 208px column
    while 1,176px of card sat empty beside it.
 
@@ -284,7 +284,7 @@
 
 	column-gap: 2.5em;
 	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
-	/* The gap does the spacing, not margins on the fields: `calendar.css` zeroes those and is read
+	/* The gap does the spacing, not margins on the fields: `report-form.css` zeroes those and is read
 	   after this file, and a row of questions with nothing between them is a wall. In rem for the
 	   reason given below - an em here is measured against whichever question happens to be first. */
 	padding-bottom: 1.25rem;
@@ -335,7 +335,7 @@
 }
 
 /* Prose: two to a row, each filling its column. Three classes deep for the same reason as the
-   group itself - `calendar.css` sends every textarea in a report group across the full width, and
+   group itself - `report-form.css` sends every textarea in a report group across the full width, and
    it is read after this file. */
 .wpcpm-report__group.wpcpm-feedback__group > .wpcpm-field--textarea {
 	display: flex;
@@ -363,9 +363,9 @@
 	width: calc( ( 2 * var( --wpcpm-scale-step ) ) + var( --wpcpm-scale-gap ) );
 }
 
-/* The indented dropdown stops at its column's edge: `calendar.css` lets it grow to 22em, and with the indent that is
+/* The indented dropdown stops at its column's edge: `report-form.css` lets it grow to 22em, and with the indent that is
    wider than the answer column of a main area just past the narrow form's width (11px over at 800px). Three classes
-   deep to come after `calendar.css`'s rule; the narrow forms below give the 22em back with the indent gone. */
+   deep to come after `report-form.css`'s rule; the narrow forms below give the 22em back with the indent gone. */
 .wpcpm-report__group.wpcpm-feedback__group > .wpcpm-field--select select {
 	max-width: min( 22em, 100% - var( --wpcpm-scale-end ) - var( --wpcpm-scale-gap ) );
 }
@@ -383,7 +383,7 @@
 
    This is the one control on the page that is an answer written as a label, and two rules further
    up the cascade take it apart: the treatment that makes every question a block kills the flex,
-   and `calendar.css` - read after this file - gives every input in a field `width: 100%`, which
+   and `report-form.css` - read after this file - gives every input in a field `width: 100%`, which
    stretches a checkbox across the line and pushes its own words onto the next one. The result is a
    consent box floating at the right edge above the sentence it belongs to.
 
@@ -510,7 +510,7 @@
    else is in there. */
 .wpcpm-feedback__group .wpcpm-rating__step,
 .wpcpm-rating .wpcpm-rating__step {
-	/* `.wpcpm-field label { display: block }` in `calendar.css` is more specific than the rule that
+	/* `.wpcpm-field label { display: block }` in `report-form.css` is more specific than the rule that
 	   makes a step a flex box, so the step was not one - which is why `justify-content: center` did
 	   nothing and the digit sat against the left edge. */
 	box-sizing: border-box;
@@ -833,7 +833,7 @@
    Report form proof list in the frame
    -------------------------------------------------------------------------- */
 /* The Report form's heading stands 8px over its body, as an in-card heading over its block (design 2.11): the
-   calendar sheet's 0.75em above the body goes under that heading (Gate B, 18 Dec). */
+   form's own sheet's 0.75em above the body goes under that heading (Gate B, 18 Dec). */
 .wpcpm-frame--student .wpcpm-ui-block > .wpcpm-ui-h + .wpcpm-report__body {
 	margin-top: 0;
 }

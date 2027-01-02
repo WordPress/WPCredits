@@ -1071,6 +1071,9 @@ ck( 'a site that keeps fewer, or none, is left so', array( $kept( 101, 5 ), $kep
 ck( 'the FAQ, a page at no listed path and what is no post keep what they kept', array( $kept( 106, -1 ), $kept( 107, -1 ), $kept( 106, 50 ), $kept( 0, -1 ) ), array( -1, -1, 50, -1 ) );
 $GLOBALS['uris'][108] = 'student-guide';
 ck( 'so does a post of a guide\'s name', WPCPM_Guide_Sources::revisions_kept( -1, mk_page( 108, 'student-guide-notes', 'public', 'A post.', array( 'post_type' => 'post' ) ) ), -1 );
+$GLOBALS['uris'][109] = 'student-guide';
+$unpublished          = static function ( $status ) { return WPCPM_Guide_Sources::revisions_kept( -1, mk_page( 109, 'student-guide', 'public', 'A page.', array( 'post_status' => $status ) ) ); };
+ck( 'and a page at a guide\'s address that is not published, which is no guide yet', array_map( $unpublished, array( 'draft', 'pending', 'private', 'future', 'trash', 'publish' ) ), array( -1, -1, -1, -1, -1, 10 ) );
 $GLOBALS['hooks'] = array();
 WPCPM_Guide_Sources::init();
 ck( 'WordPress asks it at every save', array_values( array_filter( $GLOBALS['hooks'], static function ( $hook ) { return 'wp_revisions_to_keep' === $hook[0]; } ) ), array( array( 'wp_revisions_to_keep', array( 'WPCPM_Guide_Sources', 'revisions_kept' ), 10, 2 ) ) );

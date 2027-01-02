@@ -3121,11 +3121,10 @@ WPCPM_Administrators_Dashboard::register();
 // Read only once it is known to be there, so a register() that stopped registering the sheet fails
 // this check by name, and the suite goes on to the checks after it.
 $admin_style = isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ) ? $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] : array( 'src' => '', 'deps' => array() );
-ck( 'register() registers administrator.css itself, the sheet the page and the Sponsor Dashboard\'s strip both wear', isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ), true );
+ck( 'register() registers administrator.css itself, the sheet the page wears', isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ), true );
 ck( 'administrator.css is registered on the mentors\' stylesheet, where the Tools section is laid out', array( false !== strpos( $admin_style['src'], 'administrator.css' ), in_array( WPCPM_Mentors_Dashboard::STYLE, $admin_style['deps'], true ) ), array( true, true ) );
-// The Sponsor Dashboard's At a glance strip wears this page's attention tiles, so its sheet depends on
-// this one and has this class register it, the way it has the mentor sheet registered: on its own,
-// with the mentors' sheet under it, and nothing else of the page's, no shortcode and no block. Since
+// The sheet can be registered on its own, with the mentors' sheet under it, and nothing else of the page's, no
+// shortcode and no block: its own views ask for it that way. Since
 // the version 3 concepts (1.123.69) the page is drawn in the dashboards' frame, whose sheet the frame
 // registers here too, after this page's; the cohort timeline's sheet is registered only while its
 // class is loaded, and this suite loads none of it.
@@ -3136,7 +3135,7 @@ $assets_alone      = method_exists( 'WPCPM_Administrators_Dashboard', 'register_
 if ( $assets_alone ) {
 	WPCPM_Administrators_Dashboard::register_assets();
 }
-ck( 'register_assets() registers administrator.css on its own, on the mentors\' stylesheet, then the frame\'s sheet the page is drawn in, and nothing else: the Sponsor Dashboard\'s sheet depends on it', array( $assets_alone, array_keys( $GLOBALS['styles'] ), isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ) ? $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] : null, isset( $GLOBALS['styles'][ WPCPM_Dashboard_Frame::STYLE ]['src'] ) ? $GLOBALS['styles'][ WPCPM_Dashboard_Frame::STYLE ]['src'] : null, $GLOBALS['calls'] ), array( true, array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Administrators_Dashboard::STYLE, WPCPM_UI::STYLE, WPCPM_Dashboard_Frame::STYLE ), $admin_style, WPCPM_PLUGIN_URL . 'assets/css/dashboard-frame.css', array() ) );
+ck( 'register_assets() registers administrator.css on its own, on the mentors\' stylesheet, then the frame\'s sheet the page is drawn in, and nothing else', array( $assets_alone, array_keys( $GLOBALS['styles'] ), isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ) ? $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] : null, isset( $GLOBALS['styles'][ WPCPM_Dashboard_Frame::STYLE ]['src'] ) ? $GLOBALS['styles'][ WPCPM_Dashboard_Frame::STYLE ]['src'] : null, $GLOBALS['calls'] ), array( true, array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Administrators_Dashboard::STYLE, WPCPM_UI::STYLE, WPCPM_Dashboard_Frame::STYLE ), $admin_style, WPCPM_PLUGIN_URL . 'assets/css/dashboard-frame.css', array() ) );
 list( $GLOBALS['styles'], $GLOBALS['calls'] ) = $registered_before;
 
 $GLOBALS['uid']    = 0;
@@ -11654,6 +11653,14 @@ if ( ! class_exists( 'WPCPM_Site_Checks' ) ) {
 		public static function next_daily() { return 1757090000; }
 	}
 	class WPCPM_Mentor_Checker_Cards { public static function page_url() { return 'https://example.test/admin/?wpcpm_view=mentor-status-checker'; } }
+	// The community events, switched off but for the checks that say otherwise.
+	class WPCPM_Community_Events {
+		const LATE = 172800;
+		const HOOK = 'wpcpm_community_events_read';
+		public static $record = null;
+		public static function on() { return null !== self::$record; }
+		public static function record() { return self::$record; }
+	}
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-help-folds.php';
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-site-checks.php';
 }
@@ -11733,6 +11740,22 @@ foreach ( array( 'on' => true, 'off' => false ) as $sc_case => $sc_auto ) {
 ck( 'on a way back, where syncs run again, a daily check beside them makes them scheduled tasks, since it is no sync', $sc_before, array(
 	'on'  => array( '1 sync needs a look', '2 scheduled tasks need a look', '1 scheduled task needs a look' ),
 	'off' => array( 'Automatic sync is off; 1 sync reports an error', 'Automatic sync is off; 2 scheduled tasks need a look', 'Automatic sync is off; 1 scheduled task needs a look' ),
+) );
+$sc_lands = static function ( $late ) { return array( 'since' => 1757000000, 'tried' => 1757000000, 'late' => $late, 'stopped' => $late, 'countries' => array(), 'camps' => array( 'name' => 'WordCamps', 'at' => 1757000000, 'failed' => false, 'late' => $late, 'count' => 0 ), 'groups' => array( 'name' => 'WordPress groups', 'at' => 0, 'failed' => false, 'late' => false, 'count' => 0 ) ); };
+$sc_third = array();
+foreach ( array( 'read well' => false, 'not for two days' => true ) as $sc_case => $sc_late ) {
+	WPCPM_Community_Events::$record = $sc_lands( $sc_late );
+	$sc_third[ $sc_case ]           = array(
+		array_slice( array_keys( $hr_rows( $sc_draw( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) ) ) ), 2 ),
+		WPCPM_Administrators_Cards::health_look( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) )['tasks'],
+		WPCPM_Administrators_Cards::health_look( $sc_health( 'ready', $sc_daily( 40 ), $sc_stale ) )['state'],
+	);
+}
+WPCPM_Community_Events::$record = null;
+$sc_names                       = array( 'AI provider Does it answer?', 'Daily mentor check', 'WordPress community events' );
+ck( 'the community events stand under them while they are switched on, and count as one more scheduled task when they were not read for two days', $sc_third, array(
+	'read well'        => array( $sc_names, 0, '2 scheduled tasks need a look' ),
+	'not for two days' => array( $sc_names, 1, '3 scheduled tasks need a look' ),
 ) );
 ck( 'and the first column is Task there as well, since neither new row is a sync', array( preg_match( '#<thead role="rowgroup"><tr role="row"><th[^>]*>([^<]*)</th>#', $sc_draw( $sc_health( 'ready', $sc_daily( 5 ), $sc_fresh ) ), $sc_found ), $sc_found[1] ?? null ), array( 1, 'Task' ) );
 list( $GLOBALS['people_on_site'], $GLOBALS['opts'] ) = $sc_was;

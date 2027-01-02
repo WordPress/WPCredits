@@ -540,17 +540,11 @@ class WPCPM_Tracks {
 	}
 }
 
-/** The calendar module, which owns the sheet that dresses the Student Report Card. */
-class WPCPM_Call_Calendar {
-	const STYLE = 'wpcpm-call-calendar';
-
-	public static $registered = 0;
-
-	public static function register_assets() { ++self::$registered; }
-}
-
 /** The report form, stood in: what the preview handed it, the course and the partnership line too, and a marker where it drew. */
 class WPCPM_Student_Report_Form {
+	const STYLE = 'wpcpm-report-form';
+	public static function enqueue_style(): void { wp_enqueue_style( self::STYLE ); }
+
 	public static $previewed = array();
 	public static $courses   = array();
 	public static $partners  = array();
@@ -2653,13 +2647,12 @@ ck( 'the builder hands the view the draft\'s course, and the view hands it to th
 WPCPM_Track_Store::$tracks[13] = editable_track();
 
 $GLOBALS['enqueued'] = array();
-WPCPM_Call_Calendar::$registered = 0;
 $_GET = array( 'wpcpm_preview' => 13 );
 $tool->enqueue_assets( 'wpcredits-program_page_wpcpm-tool-track-builder' );
 
-ck( 'on the preview route the screen also enqueues the sheet that dresses the Student Report Card, registered first',
-    array( $GLOBALS['enqueued'][2] ?? null, count( $GLOBALS['enqueued'] ), WPCPM_Call_Calendar::$registered ),
-    array( array( 'style', 'wpcpm-call-calendar', array() ), 3, 1 ) );
+ck( 'on the preview route the screen also enqueues the sheet that dresses the form of the Student Report Card, and no other',
+    array( $GLOBALS['enqueued'][2] ?? null, count( $GLOBALS['enqueued'] ) ),
+    array( array( 'style', 'wpcpm-report-form', array() ), 3 ) );
 
 WPCPM_Student_Report_Form::$previewed = array();
 ob_start();

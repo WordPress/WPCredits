@@ -1085,10 +1085,10 @@ ck( 'the member\'s views offer the profile\'s action alone, on Your company, aft
 	false !== strpos( $company_view, '<p class="wpcpm-sponsor__row-action"><a class="wpcpm-button wpcpm-button--secondary" href="#wpcpm-sponsor-profile">Edit<span class="screen-reader-text"> the company profile and logo</span></a></p></section>' ),
 ), array( 1, true ) );
 ck( 'the stylesheet is registered from assets/css/sponsor.css and switched on', isset( $GLOBALS['styles'][ $D::STYLE ] ) && false !== strpos( $GLOBALS['styles'][ $D::STYLE ]['src'], 'assets/css/sponsor.css' ) && ! empty( $GLOBALS['styles'][ $D::STYLE ]['on'] ), true );
-// The sheet still depends on the Administrator Dashboard's, which dresses the cards' rows in the frame as on
-// that page, and registers it first itself, as it does the mentor sheet: never a sheet that waits on a handle
-// nobody registered. The Overview's quiet lines (.wpcpm-overview__quiet) stand in the shared sheet (1.123.180).
-ck( 'on the mentor stylesheet, whose quiet line the Overview\'s "Nothing waits for you." wears, and the Administrator Dashboard\'s, each registered by the page itself', array( $GLOBALS['styles'][ $D::STYLE ]['deps'], isset( $GLOBALS['styles'][ WPCPM_Mentors_Dashboard::STYLE ] ), isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ), isset( sheet_rules( 'dashboard.css' )['|.wpcpm-overview__quiet'] ) ), array( array( WPCPM_Mentors_Dashboard::STYLE, WPCPM_Administrators_Dashboard::STYLE ), true, true, true ) );
+// The sheet stands on the mentor sheet alone, which the page registers itself: never a sheet that waits on a
+// handle nobody registered. The Administrator Dashboard's sheet dresses nothing here, so this page does not load
+// it. The Overview's quiet lines (.wpcpm-overview__quiet) stand in the shared sheet (1.123.180).
+ck( 'on the mentor stylesheet, whose quiet line the Overview\'s "Nothing waits for you." wears, registered by the page itself, and without the Administrator Dashboard\'s', array( $GLOBALS['styles'][ $D::STYLE ]['deps'], isset( $GLOBALS['styles'][ WPCPM_Mentors_Dashboard::STYLE ] ), isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ), isset( sheet_rules( 'dashboard.css' )['|.wpcpm-overview__quiet'] ) ), array( array( WPCPM_Mentors_Dashboard::STYLE ), true, false, true ) );
 // The frame's own sheet and script, which dress the menu, the head and the status tags and open the menu
 // as a drawer on a phone, come with the frame on every view.
 ck( 'and the frame\'s own sheet and script are switched on with it', array( ! empty( $GLOBALS['styles'][ WPCPM_Dashboard_Frame::STYLE ]['on'] ), in_array( WPCPM_Dashboard_Frame::SCRIPT, $GLOBALS['scripts'], true ) ), array( true, true ) );

@@ -180,6 +180,14 @@ Step by step: [[Give a country or a region to an Administrator]].
 | **Show them on the Student Report Card** | Ticked |
 | **Show them on the Mentor Report Card** | Not ticked |
 
+**WordPress community events**
+
+| Setting | Starts as | Good to know |
+| --- | --- | --- |
+| **Show WordPress community events to students** | Not ticked | While it is ticked, the site reads the events from WordPress.org and the WordCamps from WordCamp.org twice a day, and the WordPress groups from the Community Team's public events dashboard once a day. When you untick it, the site stops and deletes its lists |
+
+The card says when the last good reading was, how many events each list has, and how many WordPress groups are active. A group is active when it met in the last 90 days.
+
 **Sponsor tiers**
 
 | Setting | Starts as | Good to know |
@@ -191,7 +199,7 @@ Step by step: [[Give a country or a region to an Administrator]].
 
 The page starts as a draft. The site never publishes it by itself.
 
-Step by step: [[Publish or hide the Partners page]], [[Set a sponsor's tier, term and mentors]], [[Pause or stop a sponsorship]].
+Step by step: [[Show WordPress community events to students]], [[Publish or hide the Partners page]], [[Set a sponsor's tier, term and mentors]], [[Pause or stop a sponsorship]].
 
 ### Settings: Need help? and AI Mentor
 

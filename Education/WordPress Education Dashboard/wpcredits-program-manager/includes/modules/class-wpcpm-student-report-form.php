@@ -61,6 +61,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class WPCPM_Student_Report_Form {
 
+	/** The handle of the sheet that dresses this form, the feedback forms and the hours' box. */
+	const STYLE = 'wpcpm-report-form';
+
 	const ACTION_SAVE = 'wpcpm_student_report_save';
 
 	/** Taking one screenshot back off the record. */
@@ -104,6 +107,9 @@ class WPCPM_Student_Report_Form {
 	/** The alumni program's personal email, by the name every track gives it: the student may leave it empty. */
 	const ALUMNI_EMAIL = 'Alumni program: personal email';
 
+	/** The question for the link of a WordPress event the student went to, online or in person, on the tracks that ask it. */
+	const EVENT_QUESTION = 'WP event participation URL';
+
 	/**
 	 * What a refused save keeps its answers under, followed by the student's record: one form per
 	 * student, the hours box and the form alike, since both post to `handle_save()` (1.123.58).
@@ -142,6 +148,16 @@ class WPCPM_Student_Report_Form {
 		add_action( 'admin_post_' . self::ACTION_SAVE, array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_' . self::ACTION_REMOVE_IMAGE, array( __CLASS__, 'handle_image_remove' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_route' ) );
+	}
+
+	/**
+	 * Load the form's own sheet. Every screen that draws the form, the feedback forms, the hours' box or a place a
+	 * student's report is fetched into asks for it here, so no other page has it.
+	 *
+	 * It stands on the dashboards' shared sheet, whose tokens it uses, and is registered by the first screen that asks.
+	 */
+	public static function enqueue_style(): void {
+		wp_enqueue_style( self::STYLE, WPCPM_PLUGIN_URL . 'assets/css/report-form.css', array( WPCPM_Mentors_Dashboard::STYLE ), WPCPM_VERSION );
 	}
 
 	/*
@@ -230,6 +246,19 @@ class WPCPM_Student_Report_Form {
 	public static function asks_for_profile( int $student_id, string $key ): bool {
 		return '' !== $key && self::enrollment_key( $student_id ) === $key
 			&& array_key_exists( WPCPM_Mentors_Sync::fields()['report_profile'], self::fields( self::track_of( array(), $student_id, $key ) ) );
+	}
+
+	/**
+	 * Whether a student's report asks for the link of a WordPress event they went to. Asked of the form itself, by the
+	 * question's key, so a track added or changed in the Track Builder is answered as it is.
+	 *
+	 * @param int $student_id The student's account.
+	 * @return bool False as well for a student with no program yet, who has no report form.
+	 */
+	public static function asks_for_event( int $student_id ): bool {
+		$program = WPCPM_Students_Sync::get_program( $student_id );
+
+		return ! empty( $program ) && array_key_exists( self::EVENT_QUESTION, self::fields( self::track_of( (array) $program, $student_id ) ) );
 	}
 
 	/**

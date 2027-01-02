@@ -2032,8 +2032,8 @@ class WPCPM_Mentors_Dashboard {
 	 */
 	private static function render_students( WP_User $mentor, array $mentees ): void {
 		wp_enqueue_style( self::TRIAGE_STYLE );
-		// A student's report opens inside their row, and its rules stand in the calendar's sheet.
-		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+		// A student's report opens inside their row, dressed by the report form's own sheet.
+		WPCPM_Student_Report_Form::enqueue_style();
 		wp_enqueue_script( self::TRIAGE_SCRIPT );
 		wp_localize_script( self::TRIAGE_SCRIPT, 'wpcpmTriage', self::triage_data( $mentor->ID ) );
 

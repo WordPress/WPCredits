@@ -363,6 +363,8 @@ class WPCPM_Student_Questions {
 }
 
 class WPCPM_Student_Report_Form {
+	const STYLE = 'wpcpm-report-form';
+	public static function enqueue_style(): void { wp_enqueue_style( self::STYLE ); }
 	public static function status() { return ''; }
 	public static function fields( $track ) { return array(); }
 	public static function render( $student, $program ) { echo '<section id="wpcpm-report-form"><!-- report-form --></section>'; }

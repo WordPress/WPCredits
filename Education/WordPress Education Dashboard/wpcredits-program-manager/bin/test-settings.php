@@ -22,6 +22,7 @@ define( 'ABSPATH', __DIR__ . '/' );
 define( 'HOUR_IN_SECONDS', 3600 );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'DAY_IN_SECONDS', 86400 );
+define( 'WEEK_IN_SECONDS', 604800 );
 define( 'MONTH_IN_SECONDS', 2592000 );
 
 $GLOBALS['opts'] = array();
@@ -312,6 +313,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-tiers.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-checker-cards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries-added.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-cards.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-groups.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-community-events-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-settings-view.php';
 
 // The switch of the students' and mentors' record, real, and the reader it asks whether the setting is on.
@@ -2212,16 +2216,16 @@ foreach ( array_keys( $defaults ) as $key ) {
 
 ck( 'every setting is in exactly one scope, so a setting added without one, or put in two, fails here', $not_once, array() );
 ck( 'and no scope names a setting that does not exist', array_values( array_diff( $in_scope, array_keys( $defaults ) ) ), array() );
-$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'mail-contact', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page', 'need-help', 'ai-mentor', 'answer-models' );
+$the_cards = array( 'public-forms', 'who-is-emailed', 'student-mentor-emails', 'mail-contact', 'students-on-program', 'student-report-card', 'quiet-students', 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable', 'school-accounts', 'agreements-reports', 'areas', 'sponsor-accounts', 'sponsor-tools', 'community-events', 'sponsor-tiers', 'partners-page', 'need-help', 'ai-mentor', 'answer-models' );
 // The Partners page's card holds no setting, and a form only while its box can publish: bin/test-settings-view.php has it.
 $with_settings = array_values( array_diff( $the_cards, array( 'partners-page' ) ) );
 
-ck( 'the scopes are Connection, the twenty-three cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record; no tool has one, and Mail saves nothing of its own',
+ck( 'the scopes are Connection, the twenty-four cards of the Settings page in their order, Security, Advanced and the switch of the students\' and mentors\' record; no tool has one, and Mail saves nothing of its own',
     array_keys( $scopes ),
     array_merge( array( 'connection' ), $the_cards, array( 'security', 'advanced-tab', 'people-record' ) ) );
-ck( 'the twenty-three cards hold the 75 settings, the 72 that moved, Ask mentors how many hours they gave (1.123.164), the reminder of the mentors\' course and Remind about applications after (1.123.169), and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
+ck( 'the twenty-four cards hold the 76 settings, the 72 that moved, the switch of the community events (1.123.187), Ask mentors how many hours they gave (1.123.164), the reminder of the mentors\' course and Remind about applications after (1.123.169), and no scope has the name of a tab or a tool that saved another set, so a page opened before the move saves nothing',
     array( count( array_merge( ...array_values( array_intersect_key( $scopes, array_flip( $the_cards ) ) ) ) ), array_values( array_intersect( array( 'people', 'institutions', 'sponsors', 'advanced', 'tool:handbook', 'tool:emails' ), array_keys( $scopes ) ) ) ),
-    array( 75, array() ) );
+    array( 76, array() ) );
 
 // Where each setting goes: the design's table of cards and tabs. The tables and columns
 // no screen drew belong with the others on Connection; Advanced holds the rest of what had no control.
@@ -2247,6 +2251,7 @@ $by_design = array(
 	'areas'                      => array( 'institution_areas', 'institution_regions' ),
 	'sponsor-accounts'           => array( 'sponsor_home', 'sponsor_on_inactive', 'logo_max_kb', 'offer_low_stock' ),
 	'sponsor-tools'              => array( 'tools_students', 'tools_mentors' ),
+	'community-events'           => array( 'community_events_enabled' ),
 	'sponsor-tiers'              => array( 'sponsor_tiers_live', 'sponsor_tier_grace_until' ),
 	'partners-page'              => array(),
 	'need-help'                  => array( 'handbook_enabled', 'handbook_access', 'handbook_limit', 'handbook_to_mentors' ),
@@ -2666,6 +2671,7 @@ ck( 'the notice names the card, the tab or the tool that was saved',
         'areas'                      => array( 'success', '"Areas of responsibility" is saved. It counts from now on.' ),
         'sponsor-accounts'           => array( 'success', '"Sponsors\' accounts and offers" is saved. It counts from now on.' ),
         'sponsor-tools'              => array( 'success', '"Tools from our sponsors" is saved. It counts from now on.' ),
+        'community-events'           => array( 'success', '"WordPress community events" is saved. It counts from now on.' ),
         'sponsor-tiers'              => array( 'success', '"Sponsor tiers" is saved. It counts from now on.' ),
         'partners-page'              => array( 'success', '"Partners page" is saved. It counts from now on.' ),
         'need-help'                  => array( 'success', '"Need help?" is saved. It counts from now on.' ),
@@ -2951,7 +2957,7 @@ $noted       = array_keys( array_filter( $cards_apart, static function ( $card )
 
 ck( 'over all the pages, what a Save did stands on its own card and on no other, nor over a page',
     array( count( $cards_apart ) - 1, count( $noted ), false !== strpos( $cards_apart[ $noted[0] ], 'id="wpcpm-settings-mentor-applications"' ), substr_count( $whole_page, $kept_note ), substr_count( $whole_page, $rest_beside ) ),
-    array( 23, 1, true, 1, 1 ) );
+    array( 24, 1, true, 1, 1 ) );
 
 // And a Save of another card before the page is drawn leaves this one's warning waiting.
 $GLOBALS['signed_in'] = 86;
@@ -3642,7 +3648,7 @@ foreach ( array_intersect_key( WPCPM_Settings_Cards::titles(), array_flip( $with
 	$cards_want[] = array( $set, true, 1, $own, true, $title );
 }
 
-ck( 'the twenty-two cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
+ck( 'the twenty-three cards with settings are a form each, in the design\'s order, with the nonce and one Save that names its card, each holding exactly the settings a save of it writes',
     array( array_column( $cards_drawn, 0 ), $cards_drawn ),
     array( $with_settings, $cards_want ) );
 ck( 'and the page has three forms more, which hold no setting: a country to add, Rebuild the index and Try a question', $other_forms, array( array( '_wpnonce', 'action', 'wpcpm_country', 'wpcpm_region' ), array( '_wpnonce', 'action' ), array( '_wpnonce', 'action', WPCPM_Help_Settings::FIELD_QUESTION ) ) );
@@ -3713,7 +3719,7 @@ foreach ( $with_settings as $set ) {
 
 $GLOBALS['users'] = array();
 
-ck( 'the Save of each of the twenty-two cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
+ck( 'the Save of each of the twenty-three cards with settings leaves every setting of every other card, tab and tool exactly as stored, whatever is changed on it',
     $cards_kept, array_fill_keys( $with_settings, array( 'untouched' => true, 'without fingerprints' => true, 'every setting changed' => true ) ) );
 ck( 'and a Save with nothing changed writes nothing on its own card either, with the fingerprints and without them, while one with changes does',
     $cards_wrote, array_fill_keys( $with_settings, array( 0, 0, true ) ) );

@@ -201,9 +201,8 @@ final class WPCPM_Administrators_Dashboard {
 	/**
 	 * Register (but do not enqueue) the stylesheet.
 	 *
-	 * Public because the Sponsor Dashboard's sheet and the cohort timeline's depend on this one: the cards'
-	 * rows of the Sponsor Dashboard are dressed here, so it asks this class for the sheet, the way both
-	 * pages ask the mentors' class for theirs.
+	 * The sheets of this page's own views, the cohort timeline's and the transcripts', depend on this one and are
+	 * registered after it. No other dashboard loads any of them.
 	 */
 	public static function register_assets() {
 		// The Tools section's whole base look lives in the mentors' stylesheet, as it does for

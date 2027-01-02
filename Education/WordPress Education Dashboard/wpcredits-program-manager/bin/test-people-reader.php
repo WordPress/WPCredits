@@ -1037,12 +1037,31 @@ rec_set( $e_g2, WPCPM_Enrollments::META_KEY, 'recREPORTG0000009' );
 ck( 'and one written after the pass is looked for again', array( WPCPM_Enrollments::find_by_key( 'recREPORTG0000002' ), WPCPM_Enrollments::find_by_key( 'recREPORTG0000009' ) ), array( 0, $e_g2 ) );
 rec_set( $e_g2, WPCPM_Enrollments::META_KEY, 'recREPORTG0000002' );
 
+// One old ID that is a Students ID of one enrollment and a Reports ID of a later one: the Reports ID goes first.
+$both_s = rec_enrollment( 0, array( 'key' => 'enrBOTHIDS0000001', 'name' => 'Student B', 'state' => 'enrolled' ), array( 'students' => 'recBOTHIDS0000001' ) );
+$both_r = rec_enrollment( 0, array( 'key' => 'enrBOTHIDS0000002', 'name' => 'Student B', 'state' => 'enrolled' ), array( 'reports' => 'recBOTHIDS0000001' ) );
+$both   = array( WPCPM_Enrollments::find_by_key( 'recBOTHIDS0000001' ) );
+posts_changed();
+WPCPM_Enrollments::look_up( array( 'recBOTHIDS0000001' ) );
+$both[] = WPCPM_Enrollments::find_by_key( 'recBOTHIDS0000001' );
+ck( 'an old ID that is one enrollment\'s Students ID and another\'s Reports ID finds the second, alone and among many', $both, array( $both_r, $both_r ) );
+unset( $GLOBALS['posts'][ $both_s ], $GLOBALS['pmeta'][ $both_s ], $GLOBALS['posts'][ $both_r ], $GLOBALS['pmeta'][ $both_r ] );
+posts_changed();
+
+// The database lists a post whose key differs in letter case alone. It is no answer, to the key asked or under its own.
+$holding = new ReflectionMethod( 'WPCPM_Enrollments', 'holding' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$holding->setAccessible( true );
+}
+ck( 'a search of many keys answers the very letters asked for and nothing else', array( $holding->invoke( null, WPCPM_Enrollments::META_KEY, array( strtolower( 'recREPORTA0000001' ) ) ), $holding->invoke( null, WPCPM_Enrollments::META_KEY, array( 'recREPORTA0000001' ) ) ), array( array(), array( 'recREPORTA0000001' => $e_a ) ) );
+
 // The mentor of an account and the record of a mentor's key.
 posts_changed();
 $first = array( WPCPM_Mentor_Records::for_user( 21 ), WPCPM_Mentor_Records::find_by_key( 'recMENTORA0000001' ) );
 post_queries_since();
 $again = array( WPCPM_Mentor_Records::for_user( 21 ), WPCPM_Mentor_Records::find_by_key( 'recMENTORA0000001' ) );
 ck( 'an account\'s mentor record and a mentor\'s key are looked for once', array( $first, $again, post_queries_since() ), array( array( $mr_a, $mr_a ), array( $mr_a, $mr_a ), 0 ) );
+ck( 'a removed mentor, found where removed ones are asked for too, is still no live one, and the other way round', array( WPCPM_Mentor_Records::find_by_key( 'recMENTORR0000001', true ), WPCPM_Mentor_Records::find_by_key( 'recMENTORR0000001' ), WPCPM_Mentor_Records::find_by_key( 'recMENTORR0000001', true ) ), array( $mr_r, 0, $mr_r ) );
 $GLOBALS['posts'][ $mr_a ]->post_author = '0';
 posts_changed();
 ck( 'an account let go in the same request is seen', WPCPM_Mentor_Records::for_user( 21 ), 0 );

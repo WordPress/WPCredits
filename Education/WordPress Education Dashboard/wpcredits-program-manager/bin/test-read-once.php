@@ -205,6 +205,8 @@ $GLOBALS['last_changed'] = '0.5 100';
 WPCPM_Read_Once::posts_found( array( 'found' => 'from before the write' ), '0.4 100' );
 $found_after = $question( 'found' );
 ck( 'and none is taken from a reading a write came after', str_starts_with( $found_after, 'found ' ), true );
+WPCPM_Read_Once::posts_found( array( 'one' => 'from before the write' ), '0.4 100' );
+ck( 'and such a reading leaves the answers given since alone', $question( 'found' ), $found_after );
 $asked                   = 6;
 $GLOBALS['last_changed'] = '';
 ck( 'and where WordPress does not say when a post was written, nothing is kept', array( $question( 'one' ), $question( 'one' ) ), array( 'one 7', 'one 8' ) );

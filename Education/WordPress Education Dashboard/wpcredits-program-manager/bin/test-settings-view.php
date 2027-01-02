@@ -1,11 +1,11 @@
 <?php
 /**
- * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the twenty-three cards and
+ * The Settings page of the Administrator Dashboard (1.123.144): the head, the links to its groups, the twenty-four cards and
  * what a Save says on its own card.
  *
  * What is pinned here and why:
  *
- * - **The page is whole.** Each of the twenty-three cards is drawn once, open, with one Save of its own, under its group's
+ * - **The page is whole.** Each of the twenty-four cards is drawn once, open, with one Save of its own, under its group's
  *   heading, and each link at the top leads to a group that is there.
  * - **One address for each card.** `card_url()` and `group_url()` lead to the dashboard while its page is published and to
  *   the same cards in wp-admin while it is not, and a Save comes back to the card it was pressed on.
@@ -201,6 +201,7 @@ foreach ( array(
 	'modules/class-wpcpm-institution-talks.php', 'modules/class-wpcpm-people-switch.php', 'modules/class-wpcpm-sponsor-tiers.php', 'modules/class-wpcpm-sponsors-page.php',
 	'class-wpcpm-form-errors.php', 'class-wpcpm-guide-jobs.php', 'class-wpcpm-icons.php', 'class-wpcpm-ui.php', 'class-wpcpm-dashboard-card.php', 'class-wpcpm-settings-rows.php', 'class-wpcpm-settings-screen.php',
 	'class-wpcpm-admin-redirects.php', 'class-wpcpm-slack.php', 'tools/class-wpcpm-mentor-checker-slack.php', 'modules/class-wpcpm-mentor-checker-cards.php', 'modules/class-wpcpm-settings-cards.php', 'modules/class-wpcpm-settings-view.php',
+	'modules/class-wpcpm-community-events.php', 'modules/class-wpcpm-community-groups.php', 'modules/class-wpcpm-community-events-card.php',
 ) as $file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $file;
 }
@@ -428,9 +429,9 @@ function lists_of( $card ) {
 	return array_combine( array_column( $found, 2 ), array_map( static function ( $list ) { return array( ' open' === $list[1], html_entity_decode( $list[3] ?? '', ENT_QUOTES ) ); }, $found ) );
 }
 
-ck( 'five cards are closed, on the four pages that are long with them open, and each says its values in its head',
+ck( 'six cards are closed, on the four pages that are long with them open, and each says its values in its head',
 	array_filter( array_combine( $sets, array_map( static function ( $set ) use ( $pages ) { $state = closed( card( $pages[ WPCPM_Settings_Cards::group_of( $set ) ], $set ) ); return $state[0] ? $state : null; }, $sets ) ) ),
-	array( 'quiet-students' => array( true, false, 'Daily list: Off' ), 'mentor-check-profiles' => array( true, false, 'Course: ' . WPCPM_Settings::defaults()['checker_course_title'] ), 'sponsor-tools' => array( true, false, 'Shown on the Student Report Card' ), 'sponsor-tiers' => array( true, false, 'Not in use' ), 'answer-models' => array( true, false, 'Google, 2 passages' ) ) );
+	array( 'quiet-students' => array( true, false, 'Daily list: Off' ), 'mentor-check-profiles' => array( true, false, 'Course: ' . WPCPM_Settings::defaults()['checker_course_title'] ), 'sponsor-tools' => array( true, false, 'Shown on the Student Report Card' ), 'community-events' => array( true, false, 'Off' ), 'sponsor-tiers' => array( true, false, 'Not in use' ), 'answer-models' => array( true, false, 'Google, 2 passages' ) ) );
 
 $heads = array();
 foreach ( array( array( 'student_flags_mode' => 'preview', 'student_quiet_days' => 21, 'tools_students' => true, 'tools_mentors' => true, 'sponsor_tiers_live' => true, 'sponsor_tier_grace_until' => '2027-01-31' ), array( 'student_flags_mode' => 'on', 'student_quiet_days' => 7, 'tools_students' => false, 'tools_mentors' => true ), array( 'tools_students' => false, 'tools_mentors' => false ) ) as $kept ) {
@@ -476,7 +477,7 @@ preg_match( '#data-wpcpm-elsewhere="([^"]*)"#', $pages['institutions'], $elsewhe
 $elsewhere = json_decode( html_entity_decode( $elsewhere[1] ?? '', ENT_QUOTES ), true );
 ck( 'a page knows where the cards it does not draw are, by the anchors old links name, and says nothing of its own',
 	array( $elsewhere['wpcpm-areas'] ?? '', $elsewhere['cohort-planning'] ?? '', count( (array) $elsewhere ), array_key_exists( 'wpcpm-settings-school-accounts', (array) $elsewhere ) ),
-	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 21, false ) );
+	array( WPCPM_Settings_View::card_url( 'areas' ), WPCPM_Settings_View::card_url( 'mentors-on-program' ), 22, false ) );
 
 echo "=== A Save, and what its card says ===\n";
 store( array( 'students_per_mentor' => 3 ) );
@@ -634,7 +635,7 @@ foreach ( $sets as $set ) {
 
 	if ( WPCPM_Settings::get() !== $before || WPCPM_Settings_View::card_url( $set ) !== $back ) { $moved[ $set ] = $back; }
 }
-ck( 'each of the twenty-two leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 22, array() ) );
+ck( 'each of the twenty-three leaves every setting as it was, and comes back to its card', array( count( $sets ), $moved ), array( 23, array() ) );
 
 echo "=== The Mentor Status Checker's cards ===\n";
 store();

@@ -24,6 +24,7 @@ $GLOBALS['users']      = array();
 $GLOBALS['umeta']      = array();
 $GLOBALS['programs']   = array();
 $GLOBALS['events']     = true;
+$GLOBALS['community']  = false;
 $GLOBALS['tools']      = true;
 $GLOBALS['settings']   = array( 'tutor_open' => 'listed', 'tutor_accounts' => 'example-student' );
 $GLOBALS['provider']   = 'ready';
@@ -49,6 +50,7 @@ class WP_User {
 class WP_Error {
 	public function __construct( $code = '', $message = '' ) {}
 }
+function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
 function __( $s, $d = null ) { return $s; }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
@@ -123,7 +125,18 @@ class WPCPM_Call_Calendar {
 	const ARG_DAY = 'wpcpm_day';
 }
 class WPCPM_Sponsor_Event_List {
+	const BACK_STUDENT = 'student';
 	public static function shows( WP_User $viewer ): bool { $GLOBALS['probes'][] = 'events:' . $viewer->ID; return $GLOBALS['events']; }
+	public static function render( $viewer, $back ) { echo '<section id="wpcpm-sevents">offered to ' . (int) $viewer->ID . ', back to ' . $back . '</section>'; }
+}
+// The community events, off as they are on a new site; what the class itself answers is in test-community-events-view.php.
+class WPCPM_Community_Events_View {
+	public static function shows( WP_User $student, WP_User $viewer, bool $can_manage ): bool { return $GLOBALS['community'] && ( $can_manage || $student->ID === $viewer->ID ); }
+	public static function lede(): string { return 'COMMUNITY LEDE'; }
+	public static function page( WP_User $student, WP_User $viewer, bool $can_manage ): string { return '<div>community for ' . $viewer->ID . ' on the card of ' . $student->ID . '</div>'; }
+}
+class WPCPM_Report_Card_Frame {
+	public static function head( array $args ): string { return '<header>' . $args['title_html'] . '|' . $args['lede'] . '</header>'; }
 }
 class WPCPM_Sponsor_Tools {
 	const AUDIENCE_STUDENTS = 'students';
@@ -408,6 +421,30 @@ $_GET = array( 'wpcpm_view' => 'report' );
 $GLOBALS['programs'][12] = array();
 dashboard( 'forget' );
 ck( 'an unavailable report view opens the Overview', dashboard( 'view', $student, $student, false ), 'overview' );
+
+$GLOBALS['programs'][12] = array( 'status' => 'Example program' );
+$events_view = static function ( WP_User $of, WP_User $by, bool $manages ): string {
+	$draw = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_view' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$draw->setAccessible( true );
+	}
+	ob_start();
+	$draw->invoke( null, 'events', $of, $by, $manages );
+	return (string) ob_get_clean();
+};
+ck( 'the community events switched off: the Events view is its head and the program\'s own list, to the letter', $events_view( $student, $student, false ),
+	'<header>Events|Events the program\'s sponsors host for students.</header><section id="wpcpm-sevents">offered to 12, back to student</section>' );
+$GLOBALS['community'] = true;
+ck( 'switched on, the community page draws the whole view, the program\'s own list with it', $events_view( $student, $student, false ), '<header>Events|COMMUNITY LEDE</header><div>community for 12 on the card of 12</div>' );
+ck( 'for an Administrator it is told who reads and whose card it is', $events_view( $student, $admin, true ), '<header>Events|COMMUNITY LEDE</header><div>community for ' . $admin->ID . ' on the card of 12</div>' );
+$GLOBALS['events'] = false;
+dashboard( 'forget' );
+ck( 'the menu holds Events while the community page shows, with no event of the program\'s own', in_array( 'events', dashboard( 'views_for', $student, $student, false ), true ), true );
+ck( 'an Administrator has it on a student\'s card too, in its place', dashboard( 'views_for', $student, $admin, true ), array( 'overview', 'program', 'report', 'mentor', 'events', 'tools' ) );
+ck( 'another student has not', in_array( 'events', dashboard( 'views_for', $student, $other, false ), true ), false );
+$GLOBALS['community'] = false;
+dashboard( 'forget' );
+ck( 'switched off, neither has it', array( in_array( 'events', dashboard( 'views_for', $student, $student, false ), true ), in_array( 'events', dashboard( 'views_for', $student, $admin, true ), true ) ), array( false, false ) );
 
 echo $failed ? "$failed of $total checks failed\n" : "all passed ($total checks)\n";
 exit( $failed ? 1 : 0 );

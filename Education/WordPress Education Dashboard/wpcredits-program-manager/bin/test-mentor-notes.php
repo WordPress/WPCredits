@@ -306,6 +306,11 @@ $GLOBALS['uid']         = 31;
 $read();
 ck( 'another reader in the same request has a question of their own', $GLOBALS['posts_asked'], 1 );
 $GLOBALS['uid'] = $uid_before;
+$of_next = seed_note( 30, 'enrSITE0000000012', null, 'About the next student.' );
+$of      = function ( $student ) use ( $ids ) { return $ids( WPCPM_Mentor_Notes::get_notes( $student, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ) ); };
+ck( 'two students asked for in a row: each has their own notes, and one with none has none of the other\'s',
+	array( $of( $record ), $of( 'enrSITE0000000012' ), $of( 'enrSITE0000000013' ), $of( $record ) ), array( array( $named, $plain ), array( $of_next ), array(), array( $named, $plain ) ) );
+unset( $GLOBALS['posts'][ $of_next ], $GLOBALS['pmeta'][ $of_next ] );
 
 echo "\n=== The notes list ===\n";
 

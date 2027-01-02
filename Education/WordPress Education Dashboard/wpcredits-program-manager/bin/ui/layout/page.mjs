@@ -45,15 +45,16 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 // 1.32.52 has the typefaces in hub.css, whose other rules are scoped to the hub's classes.
 //
 // - Institution Dashboard: render() enqueues institution.css, open() dashboard-frame.css, the Semester reports card
-//   report-print.css.
+//   report-print.css and a student's page report-form.css.
 // - Administrator Dashboard: render() enqueues administrator.css, then open() dashboard-frame.css. The cohort timeline's
 //   view adds cohort-timeline.css, which depends on administrator.css; it is listed here, and scoped to that view.
-// - Sponsor Dashboard: render() enqueues sponsor.css, which depends on administrator.css, then open() dashboard-frame.css.
-// - Mentor Report Card: render() enqueues dashboard.css, triage.css and calendar.css, then open() dashboard-frame.css.
+// - Sponsor Dashboard: render() enqueues sponsor.css, which depends on dashboard.css, then open() dashboard-frame.css.
+// - Mentor Report Card: render() enqueues dashboard.css, then open() dashboard-frame.css; My students adds triage.css and
+//   report-form.css, Calls and Availability calendar.css.
 // - Student Report Card: render() enqueues student.css, which depends on dashboard.css (the Mentor Report Card's
-//   sheet, WPCPM_Students_Dashboard::register_assets()), so dashboard.css prints first; then calendar.css and the AI
-//   Mentor's tutor.css, then open() dashboard-frame.css. Both then list report-print.css as the Institution Dashboard
-//   does, in the same place.
+//   sheet, WPCPM_Students_Dashboard::register_assets()), so dashboard.css prints first; then open()
+//   dashboard-frame.css; My mentor adds calendar.css, My program and My report report-form.css, the AI Mentor's tutor.css.
+//   Both list report-print.css as the Institution Dashboard does, in the same place.
 const WORDPRESS = [['fixture', 'block-library.css'], ['fixture', 'global-styles.css'], ['theme', 'style.css']];
 const THEME_TAIL = [['theme', 'assets/css/dashboard.css'], ['theme', 'assets/css/faces.css']];
 // The typefaces' sheet of a theme folder, or the one that held them before theme 1.32.52.
@@ -62,23 +63,23 @@ const plugin = (...f) => f.map(x => ['plugin', x + '.css']);
 export const SURFACES = {
 	institution: {
 		label: 'Institution Dashboard', page: 'institution', live: true, view: '',
-		sheets: [...plugin('parts', 'dashboard', 'institution', 'dashboard-frame', 'report-print'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'institution', 'dashboard-frame', 'report-print', 'report-form'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	administrator: {
 		label: 'Administrator Dashboard', page: 'administrator', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'administrator', 'cohort-timeline', 'dashboard-frame'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'administrator', 'dashboard-frame', 'cohort-timeline'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	mentor: {
 		label: 'Mentor Report Card', page: 'mentor', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'triage', 'calendar', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'dashboard-frame', 'administrator-guide', 'report-print', 'triage', 'calendar', 'report-form'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	student: {
 		label: 'Student Report Card', page: 'student', live: true, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'student', 'calendar', 'tutor', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'student', 'dashboard-frame', 'administrator-guide', 'report-print', 'calendar', 'report-form', 'tutor'), ...WORDPRESS, ...THEME_TAIL],
 	},
 	sponsor: {
 		label: 'Sponsor Dashboard', page: 'sponsor', live: false, view: 'overview',
-		sheets: [...plugin('parts', 'dashboard', 'administrator', 'sponsor', 'dashboard-frame'), ...WORDPRESS, ...THEME_TAIL],
+		sheets: [...plugin('parts', 'dashboard', 'sponsor', 'dashboard-frame'), ...WORDPRESS, ...THEME_TAIL],
 	},
 };
 // What a case drawn without a surface is drawn on, when it is handed to page() directly. dump.php names a surface

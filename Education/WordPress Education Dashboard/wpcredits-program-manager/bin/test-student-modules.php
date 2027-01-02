@@ -196,6 +196,8 @@ class WPCPM_Content_Access { const META_KEY = 'wpcpm_access'; }
 class WPCPM_Settings { public static function get_value( $k, $d = '' ) { return $d; } }
 class WPCPM_Flash { public static function peek( $channel ) { return $GLOBALS['report_status'] ?? ''; } }
 class WPCPM_Student_Report_Form {
+	const STYLE = 'wpcpm-report-form';
+	public static function enqueue_style(): void { wp_enqueue_style( self::STYLE ); }
 	public static function status() { return ''; }
 	public static function fields( $track ) { return array(); }
 	public static function hours_unlogged( $s, $p ) { return false; }

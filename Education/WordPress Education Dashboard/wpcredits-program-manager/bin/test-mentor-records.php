@@ -1955,5 +1955,20 @@ foreach ( array( true, false ) as $held ) {
 	$GLOBALS['qcopies'] = array();
 }
 
+echo "\n=== A writer lets go of the answers kept in this request ===\n";
+
+// From here on WordPress says when a post was written, so the answers are kept. Another request's write does not move the
+// value this one holds.
+if ( ! function_exists( 'wp_cache_get_last_changed' ) ) {
+	function wp_cache_get_last_changed( $group ) { return '0.1 100'; }
+}
+$kept_key = 'mntLETGO000000001';
+$kept_id  = WPCPM_Mentor_Records::fill( mentor_fields( $kept_key, 0 ), 'guard' )['post_id'];
+$kept_was = WPCPM_Mentor_Records::find_by_key( $kept_key );
+$GLOBALS['pmeta'][ $kept_id ][ WPCPM_Mentor_Records::META_KEY ] = 'mntLETGO000000002';
+$kept_old = WPCPM_Mentor_Records::find_by_key( $kept_key );
+$kept_now = WPCPM_Mentor_Records::patch( $kept_id, array(), 0, 'manager' );
+ck( 'the key another request took off a record still finds it, until a writer reads the record under its lock', array( $kept_was, $kept_old, $kept_now, WPCPM_Mentor_Records::find_by_key( $kept_key ) ), array( $kept_id, $kept_id, array(), 0 ) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

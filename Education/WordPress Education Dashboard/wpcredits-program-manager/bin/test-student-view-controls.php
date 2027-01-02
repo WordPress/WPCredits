@@ -412,9 +412,10 @@ class WPCPM_Mentors_Dashboard {
 	}
 }
 
-/** Only the handle: the card enqueues the report form's stylesheet and calls nothing else. */
-class WPCPM_Call_Calendar {
-	const STYLE = 'wpcpm-call-calendar';
+/** Only its stylesheet: the card asks for it and calls nothing else. */
+class WPCPM_Student_Report_Form {
+	const STYLE = 'wpcpm-report-form';
+	public static function enqueue_style(): void { wp_enqueue_style( self::STYLE ); }
 }
 
 /** The team links and their icon. */

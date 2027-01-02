@@ -6,6 +6,8 @@
  * another dashboard's sheet and nobody saw it. Now it can't, and two things are held here:
  *
  * - what shared code prints is dressed in a sheet every dashboard loads;
+ * - the report form has a sheet of its own, asked for where the form is drawn and nowhere else, and the Sponsor
+ *   Dashboard does not load the Administrator Dashboard's;
  * - what a page downloads in styles has a limit, as sent (compressed). A change that needs more raises the number here,
  *   on purpose and in sight. When a sheet shrinks for good, lower it.
  *
@@ -60,9 +62,11 @@ $shared = array( 'parts', 'dashboard', 'dashboard-frame' );
 $pages  = array(
 	'the Administrator Dashboard'              => array( array( 'administrator' ), 72 ),
 	'the Institution Dashboard'                => array( array( 'institution' ), 74 ),
-	'the Sponsor Dashboard'                    => array( array( 'administrator', 'sponsor' ), 80 ),
-	'the Mentor Report Card, My students'      => array( array( 'triage', 'calendar' ), 86 ),
-	'the Student Report Card, the Report form' => array( array( 'student', 'calendar' ), 90 ),
+	'the Sponsor Dashboard'                    => array( array( 'sponsor' ), 74 ),
+	'the Mentor Report Card, My students'      => array( array( 'triage', 'report-form' ), 76 ),
+	'the Mentor Report Card, Calls'            => array( array( 'calendar' ), 73 ),
+	'the Student Report Card, the Report form' => array( array( 'student', 'report-form' ), 81 ),
+	'the Student Report Card, My mentor'       => array( array( 'student', 'calendar' ), 82 ),
 );
 
 echo "=== What shared code prints is dressed where every dashboard finds it ===\n";
@@ -72,7 +76,7 @@ foreach ( $shared as $name ) {
 	$everywhere = array_merge( $everywhere, plain( $name ) );
 }
 $only = array();
-foreach ( array( 'student', 'institution', 'administrator', 'sponsor', 'triage', 'calendar' ) as $name ) {
+foreach ( array( 'student', 'institution', 'administrator', 'sponsor', 'triage', 'calendar', 'report-form' ) as $name ) {
 	foreach ( array_diff( plain( $name ), $everywhere ) as $class ) {
 		$only[ $class ][] = $name . '.css';
 	}
@@ -92,6 +96,43 @@ foreach ( array( 'class-wpcpm-dashboard-card', 'class-wpcpm-dashboards', 'class-
 }
 ck( 'no class of the shared parts, the cards, the frame, the notices or a refused form waits for one dashboard\'s sheet', $astray, array() );
 ck( 'what several dashboards print stands in dashboard.css', array_values( array_diff( array( 'wpcpm-student__note', 'wpcpm-student__heading', 'wpcpm-button--secondary', 'wpcpm-overview__quiet', 'wpcpm-sponsor__state', 'wpcpm-updates', 'wpcpm-updates__item', 'wpcpm-updates__link', 'wpcpm-updates__date' ), plain( 'dashboard' ) ) ), array() );
+
+echo "\n=== One sheet per thing ===\n";
+
+// The report form, the feedback forms and the hours' box, which one sheet dresses. The three rules of a plain field
+// stand in both: the calendar's pages have fields too.
+$form  = '/^wpcpm-(?:report|hours|proofs|rating|richtext|repeat|feedback)(?:_|-|$)/';
+$named_in = static function ( $name ) use ( $form ) {
+	preg_match_all( '/\.(wpcpm-[\w-]+)/', (string) preg_replace( '/\{[^{}]*\}/', '{}', sheet( $name ) ), $found );
+	return array_values( array_unique( array_filter( $found[1], static function ( $class ) use ( $form ) { return 1 === preg_match( $form, $class ); } ) ) );
+};
+ck( 'the calendar\'s sheet dresses nothing of the report form', $named_in( 'calendar' ), array() );
+ck( 'the form\'s own does', array_values( array_intersect( array( 'wpcpm-report__group', 'wpcpm-report__teams', 'wpcpm-hours' ), $named_in( 'report-form' ) ) ), array( 'wpcpm-report__group', 'wpcpm-report__teams', 'wpcpm-hours' ) );
+
+$asks = array();
+foreach ( array_merge( (array) glob( $root . 'includes/*.php' ), (array) glob( $root . 'includes/*/*.php' ) ) as $path ) {
+	$times = substr_count( (string) file_get_contents( $path ), 'WPCPM_Student_Report_Form::enqueue_style();' );
+	if ( $times ) {
+		$asks[ basename( $path, '.php' ) ] = $times;
+	}
+}
+ksort( $asks );
+ck(
+	'it is asked for where the form, its feedback or its hours are drawn, and nowhere else',
+	$asks,
+	array(
+		'class-wpcpm-institution-student-view' => 1,
+		'class-wpcpm-mentors-dashboard'        => 1,
+		'class-wpcpm-students-dashboard'       => 2,
+		'class-wpcpm-track-builder'            => 1,
+		'class-wpcpm-track-publish-view'       => 1,
+	)
+);
+
+$sponsors = (string) file_get_contents( $root . 'includes/modules/class-wpcpm-sponsors-dashboard.php' );
+preg_match( '#assets/css/sponsor\.css\',\s*array\(([^)]*)\)#', $sponsors, $stands_on );
+ck( 'the Sponsor Dashboard\'s sheet stands on the shared one alone', trim( $stands_on[1] ?? '' ), 'WPCPM_Mentors_Dashboard::STYLE' );
+ck( 'and the page asks for no sheet of the Administrator Dashboard', substr_count( $sponsors, 'WPCPM_Administrators_Dashboard::STYLE' ), 0 );
 
 echo "\n=== What the shared scripts put on ===\n";
 
@@ -126,7 +167,7 @@ foreach ( array( 'forms', 'parts', 'dashboard-open', 'dashboard-frame', 'copy', 
 	ck( $script . '.js is there', is_file( $path ), true );
 	$puts[ $script ] = put_on( is_file( $path ) ? (string) file_get_contents( $path ) : '' );
 	foreach ( $puts[ $script ] as $class ) {
-		$at = array_filter( array( 'student', 'institution', 'administrator', 'sponsor', 'triage', 'calendar' ), static function ( $name ) use ( $class ) { return names_it( $name, $class ); } );
+		$at = array_filter( array( 'student', 'institution', 'administrator', 'sponsor', 'triage', 'calendar', 'report-form' ), static function ( $name ) use ( $class ) { return names_it( $name, $class ); } );
 		if ( $at && ! array_filter( $shared, static function ( $name ) use ( $class ) { return names_it( $name, $class ); } ) ) {
 			$late[] = $class . ', put on by ' . $script . '.js, stands only in ' . implode( ' and ', $at );
 		}
@@ -134,7 +175,7 @@ foreach ( array( 'forms', 'parts', 'dashboard-open', 'dashboard-frame', 'copy', 
 }
 ck( 'every one that has a look has it in a sheet every dashboard loads', $late, array() );
 ck( 'a class set with setAttribute() is read too: the lines of the switcher\'s list', array_values( array_intersect( array( 'wpcpm-dashboard__switcher-option', 'wpcpm-dashboard__switcher-add', 'wpcpm-dashboard__switcher-empty' ), $puts['switcher'] ) ), array( 'wpcpm-dashboard__switcher-option', 'wpcpm-dashboard__switcher-add', 'wpcpm-dashboard__switcher-empty' ) );
-ck( 'a form that is being sent is one of them', array( names_it( 'dashboard', 'is-sending' ), names_it( 'calendar', 'is-sending' ) ), array( true, false ) );
+ck( 'a form that is being sent is one of them', array( names_it( 'dashboard', 'is-sending' ), names_it( 'calendar', 'is-sending' ), names_it( 'report-form', 'is-sending' ) ), array( true, false, false ) );
 ck(
 	'its other buttons fade, the one that was pressed does not, and the pointer waits',
 	array( says( 'dashboard', '.is-sending' ), says( 'dashboard', '.is-sending button[disabled]' ), says( 'dashboard', '.is-sending input[disabled]' ), says( 'dashboard', '.is-sending button[data-wpcpm-label]' ) ),

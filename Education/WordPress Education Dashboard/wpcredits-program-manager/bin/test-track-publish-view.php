@@ -154,16 +154,16 @@ echo "== The two sheets of the Student Report Card are on Preview alone, and dre
 $with = array();
 foreach ( every_page( $ids['every'] ) as $name => $address ) {
 	open( $address );
-	if ( wp_style_is( 'wpcpm-student-dashboard' ) || wp_style_is( 'wpcpm-call-calendar' ) ) { $with[] = $name; }
+	if ( wp_style_is( 'wpcpm-student-dashboard' ) || wp_style_is( 'wpcpm-report-form' ) ) { $with[] = $name; }
 }
 open( page_of( $ids['every'], 'preview' ) );
-ck( 'Preview asks for both, and no other page for either', array( $with, wp_style_is( 'wpcpm-student-dashboard' ), wp_style_is( 'wpcpm-call-calendar' ) ), array( array( 'preview' ), true, true ) );
+ck( 'Preview asks for both, and no other page for either', array( $with, wp_style_is( 'wpcpm-student-dashboard' ), wp_style_is( 'wpcpm-report-form' ) ), array( array( 'preview' ), true, true ) );
 $html    = open( page_of( $ids['every'], 'preview' ) );
 $outside = $html;
 foreach ( array( 1, 2 ) as $one_frame ) { $outside = str_replace( element( $outside, '<div class="wpcpm-tracks-preview' ), '', $outside ); }
 ck( 'the rows and the hours box each stand in a frame of the student\'s page', array( substr_count( $html, 'wpcpm-tracks-preview' ), has( $outside, 'wpcpm-tracks-preview' ), has( $outside, 'wpcpm-proofs' ), has( $outside, 'wpcpm-hours' ) ), array( 2, false, false, false ) );
 $around  = array( 'wpcpm-frame', 'wpcpm-dashboard', 'wpcpm-administrator', 'wpcpm-administrator--tracks', 'wpcpm-ui-on' );
-ck( 'no rule of theirs meets what stands around the frame', array( 'student.css' => selectors_that_meet( 'student.css', $outside, $around ), 'calendar.css' => selectors_that_meet( 'calendar.css', $outside, $around ) ), array( 'student.css' => array(), 'calendar.css' => array() ) );
+ck( 'no rule of theirs meets what stands around the frame', array( 'student.css' => selectors_that_meet( 'student.css', $outside, $around ), 'report-form.css' => selectors_that_meet( 'report-form.css', $outside, $around ) ), array( 'student.css' => array(), 'report-form.css' => array() ) );
 
 $before = stored();
 foreach ( $ids as $id ) { open( page_of( $id, 'preview' ) ); }

@@ -236,6 +236,7 @@ class WPCPM_Institution_Agreement {
 /** Stands in for the mentors dashboard: the three display helpers and the script handle. */
 class WPCPM_Mentors_Dashboard {
 	const SCRIPT = 'wpcpm-mentor-dashboard';
+	const STYLE  = 'wpcpm-mentor-dashboard';
 	public static function avatar_url( $username, $email, $size = 64 ) {
 		$GLOBALS['avatar_emails'][] = (string) $email;
 		return '' !== trim( (string) $username ) ? 'https://wordpress.org/grav-redirect.php?user=' . rawurlencode( $username ) : '';
@@ -254,15 +255,6 @@ class WPCPM_Mentors_Dashboard {
 	}
 }
 
-/**
- * Stands in for the call calendar, which is where the report form's own stylesheet lives.
- *
- * Only the handle: the card enqueues it and never calls anything else on the class, and a
- * stand-in that did more would be testing the calendar.
- */
-class WPCPM_Call_Calendar {
-	const STYLE = 'wpcpm-call-calendar';
-}
 
 /** Stands in for the team links and their icons. */
 class WPCPM_Contribution_Teams {
@@ -1011,19 +1003,19 @@ ck( 'the script that fetches it is enqueued', in_array( WPCPM_Mentors_Dashboard:
 ck( 'and told where the route is', isset( $GLOBALS['localized']['wpcpmDashboard']['reportEndpoint'] ) ? $GLOBALS['localized']['wpcpmDashboard']['reportEndpoint'] : '', 'https://example.test/wp-json/wpcpm/v1/report/' );
 
 // The markup is the report form's own, and so are the rules for it: the disclosure, the
-// toggle, the body and every field the body arrives with are dressed by the calendar
+// toggle, the body and every field the body arrives with are dressed by the form's own
 // stylesheet. Without this the school's copy of the Student Report Card was the only
 // unstyled thing on the page.
-ck( 'the stylesheet that dresses the report is enqueued', in_array( WPCPM_Call_Calendar::STYLE, $GLOBALS['styles'], true ), true );
+ck( 'the stylesheet that dresses the report is enqueued', in_array( WPCPM_Student_Report_Form::STYLE, $GLOBALS['styles'], true ), true );
 
-$calendar_css = css_rules( 'assets/css/calendar.css' );
+$form_css = css_rules( 'assets/css/report-form.css' );
 
 foreach ( array( 'wpcpm-report__disclosure', 'wpcpm-report__toggle', 'wpcpm-report__body', 'wpcpm-report__group' ) as $class ) {
-	ck( sprintf( 'and it is the stylesheet holding .%s', $class ), has_rule( $calendar_css, $class ), true );
+	ck( sprintf( 'and it is the stylesheet holding .%s', $class ), has_rule( $form_css, $class ), true );
 }
 
 // The one place the page stylesheet may name that markup is the spacing above its own block,
-// and it names it compounded with its own class: the calendar stylesheet gives the disclosure
+// and it names it compounded with its own class: the form's stylesheet gives the disclosure
 // a margin too, and one class each would leave the winner to whichever of the two files the
 // page happened to print last. Everything else about the report stays in one file.
 preg_match_all( '/\.wpcpm-report__[a-zA-Z0-9_-]+/', $institution_css, $named );
@@ -1043,7 +1035,7 @@ $without = card( $inst_a, 10, array() );
 ck( 'a student with no report record gets no disclosure', false === strpos( $without, 'data-wpcpm-report=' ), true );
 ck( 'and is told why, in the words a school uses for it', false !== strpos( $without, 'This student has no progress record yet, so there is no Student Report Card to show.' ), true );
 ck( 'with no record kind, table or data store named', array( false !== strpos( $without, 'report record' ), false !== strpos( $without, 'program data' ), false !== strpos( $without, 'Airtable' ) ), array( false, false, false ) );
-ck( 'and a card with no report to draw loads no stylesheet for one', in_array( WPCPM_Call_Calendar::STYLE, $GLOBALS['styles'], true ), false );
+ck( 'and a card with no report to draw loads no stylesheet for one', in_array( WPCPM_Student_Report_Form::STYLE, $GLOBALS['styles'], true ), false );
 
 $GLOBALS['umeta'][10][ WPCPM_Students_Sync::META_RECORD_ID ] = $report_a;
 
@@ -1389,7 +1381,7 @@ ck( 'what was disclosed to the program, and the student\'s own address, are on n
 ), array( 0 ) );
 
 ck( 'the Student Report Card is an inner fold carrying today\'s fetch hook, its body the one the script replaces, with today\'s two sentences', has( $nc, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" data-wpcpm-report="' . $report_l . '"><summary class="wpcpm-ui-fold__head"><span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title">Student Report Card</span></span>' ) && has( $nc, '</summary><div class="wpcpm-ui-fold__body"><div data-wpcpm-report-body><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Loading…</p><noscript><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">This one needs JavaScript' ), true );
-ck( 'fetched as today: the same script, its settings and the report\'s sheet', array( $enqueue_check[1], $enqueue_check[3], in_array( 'wpcpm-call-calendar', $enqueue_check[2], true ) ), array( $enqueue_old[0], $enqueue_old[1], true ) );
+ck( 'fetched as today: the same script, its settings and the report\'s sheet', array( $enqueue_check[1], $enqueue_check[3], in_array( 'wpcpm-report-form', $enqueue_check[2], true ) ), array( $enqueue_old[0], $enqueue_old[1], true ) );
 ck( 'a student with a progress record is never told there is none (the sentence for one with none is pinned above)', array(
 	has( $new_student['no mentor'], '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">This student has no progress record yet, so there is no Student Report Card to show.</p>' ),
 	has( $new_student['no mentor'], 'no progress record yet' ),

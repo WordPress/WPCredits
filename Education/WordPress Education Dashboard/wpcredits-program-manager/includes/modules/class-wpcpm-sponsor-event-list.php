@@ -550,6 +550,51 @@ final class WPCPM_Sponsor_Event_List {
 	}
 
 	/**
+	 * The list in parts, for the page that draws it among the events of the WordPress community
+	 * (`WPCPM_Community_Events_View`): what `render()` would draw for the same person, by the same rules, the outcome of a
+	 * press taken with it.
+	 *
+	 * @param WP_User $viewer The person looking, whose page this is.
+	 * @param string  $back   Which page this is: one of the BACK_* keys.
+	 * @param bool    $large  Whether the first event is drawn large, its Join or Join the call the page's main button.
+	 * @return array{message: string, events: array[]} The outcome as markup, '' for none, and each event: title; host, ''
+	 *               for the program's own; start and end, Unix times; places, the words; joined; and as escaped markup, ''
+	 *               for what is not there, description, join, call and leave.
+	 */
+	public static function handed( WP_User $viewer, string $back, bool $large ): array {
+		list( $message, $events ) = self::drawable( $viewer ) ?? array( null, array() );
+
+		ob_start();
+		self::draw_message( $message );
+		$said = (string) ob_get_clean();
+		$zone = WPCPM_Mentor_Availability::viewer_timezone( (int) $viewer->ID );
+		$all  = array();
+
+		foreach ( $events as $event ) {
+			$facts = self::event_facts( $event, $zone );
+			$press = self::press_of( $event, $viewer );
+			$kind  = $large && array() === $all ? 'primary' : 'quiet';
+			$all[] = array(
+				'title'       => $facts['title'],
+				'host'        => WPCPM_Sponsor_Event::is_program( $event ) ? '' : $facts['host'],
+				'start'       => $facts['start'],
+				'end'         => $facts['end'],
+				'places'      => $facts['places'],
+				'joined'      => true === $press,
+				'description' => self::description_parts( $facts['description'] ),
+				'join'        => false === $press ? self::press_parts( self::ACTION_JOIN, $event, $back, $kind ) : '',
+				'call'        => true === $press ? self::call_parts( $event, $back, $kind ) : '',
+				'leave'       => true === $press ? self::press_parts( self::ACTION_LEAVE, $event, $back ) : '',
+			);
+		}
+
+		return array(
+			'message' => $said,
+			'events'  => $all,
+		);
+	}
+
+	/**
 	 * One event as a row of the parts' list: its title and its host as typed (the list breaks a word that would
 	 * overflow; `breakable()` is for a data table's cell), when it runs with each date whole, how long and the places
 	 * left (or that it is no longer offered); "You are on it." the note of a row the reader is on; its description under
@@ -640,24 +685,33 @@ final class WPCPM_Sponsor_Event_List {
 	 * @return string[] Escaped markup, a press or a link each.
 	 */
 	private static function actions_parts( WP_Post $event, $joined, $back ) {
-		$out  = array( self::press_parts( $joined ? self::ACTION_LEAVE : self::ACTION_JOIN, $event, $back ) );
-		$link = $joined ? self::call_link( $event, $back ) : '';
+		$press = self::press_parts( $joined ? self::ACTION_LEAVE : self::ACTION_JOIN, $event, $back );
 
-		if ( '' !== $link ) {
-			$out[] = WPCPM_UI::button(
-				array(
-					'label'   => self::call_words(),
-					'kind'    => 'quiet',
-					'href'    => $link,
-					'rel'     => 'noopener noreferrer',
-					'target'  => '_blank',
-					'context' => (string) $event->post_title,
-					'side'    => 'front',
-				)
-			);
-		}
+		return array_values( array_filter( array( $press, $joined ? self::call_parts( $event, $back ) : '' ) ) );
+	}
 
-		return $out;
+	/**
+	 * Join the call on the parts: a link that opens apart, as today's, named for its event to a screen reader.
+	 *
+	 * @param WP_Post $event The event.
+	 * @param string  $back  Which page this is.
+	 * @param string  $kind  The button's kind.
+	 * @return string Escaped markup, '' for an event with no call link to show.
+	 */
+	private static function call_parts( WP_Post $event, $back, string $kind = 'quiet' ): string {
+		$link = self::call_link( $event, $back );
+
+		return '' === $link ? '' : WPCPM_UI::button(
+			array(
+				'label'   => self::call_words(),
+				'kind'    => $kind,
+				'href'    => $link,
+				'rel'     => 'noopener noreferrer',
+				'target'  => '_blank',
+				'context' => (string) $event->post_title,
+				'side'    => 'front',
+			)
+		);
 	}
 
 	/**
@@ -667,9 +721,10 @@ final class WPCPM_Sponsor_Event_List {
 	 * @param string  $action ACTION_JOIN or ACTION_LEAVE.
 	 * @param WP_Post $event  The event.
 	 * @param string  $back   Which page this is.
+	 * @param string  $kind   The kind of Join's button.
 	 * @return string Escaped markup.
 	 */
-	private static function press_parts( $action, WP_Post $event, $back ) {
+	private static function press_parts( $action, WP_Post $event, $back, string $kind = 'quiet' ) {
 		$join   = self::ACTION_JOIN === $action;
 		$words  = self::press_words( $join );
 		$hidden = '';
@@ -688,7 +743,7 @@ final class WPCPM_Sponsor_Event_List {
 			. WPCPM_UI::button(
 				array(
 					'label'   => $words['label'],
-					'kind'    => $join ? 'quiet' : 'quiet-danger',
+					'kind'    => $join ? $kind : 'quiet-danger',
 					'confirm' => $words['confirm'],
 					'context' => (string) $event->post_title,
 					'side'    => 'front',
@@ -1125,7 +1180,9 @@ final class WPCPM_Sponsor_Event_List {
 
 		switch ( $key ) {
 			case self::BACK_STUDENT:
-				$page = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::view_url( WPCPM_Students_Dashboard::VIEW_EVENTS ) : '';
+				// While the events of the community share the page, the program's own have a view on it.
+				$tab  = class_exists( 'WPCPM_Community_Events_View' ) ? WPCPM_Community_Events_View::program_args() : array();
+				$page = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::view_url( WPCPM_Students_Dashboard::VIEW_EVENTS, 0, $tab ) : '';
 				break;
 			case self::BACK_MENTOR:
 				$page = class_exists( 'WPCPM_Mentors_Dashboard' ) ? WPCPM_Mentors_Dashboard::view_url( WPCPM_Mentors_Dashboard::VIEW_EVENTS ) : '';

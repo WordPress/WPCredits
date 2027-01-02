@@ -394,9 +394,9 @@ class WPCPM_Students_Dashboard {
 	public static function over( array $program ): bool { return false; }
 	public static function render_course_button( $course ) { printf( '<p class="wpcpm-student__actions"><a class="wpcpm-button" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a></p>', esc_url( $course ), 'Open your course' ); }
 }
-class WPCPM_Call_Calendar {
-	const STYLE = 'wpcpm-call-calendar';
-	public static function register_assets() { wp_register_style( self::STYLE, WPCPM_PLUGIN_URL . 'assets/css/calendar.css' ); }
+/** The dashboards' shared sheet, which the form's own stands on. */
+class WPCPM_Mentors_Dashboard {
+	const STYLE = 'wpcpm-mentor-dashboard';
 }
 class WPCPM_Mail_Templates {
 	public static function flush() {}

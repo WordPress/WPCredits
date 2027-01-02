@@ -309,6 +309,13 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-event-planner.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-event-queue.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-event-list.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-events.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-events-list.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-groups.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-events-when.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-events-art.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-events-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-community-events-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsor-report-screen.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-manager-booking.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sponsors-feed.php';
@@ -560,6 +567,10 @@ wp_clear_scheduled_hook( WPCPM_Outcome_Figures::RETRY_HOOK );
 delete_option( WPCPM_Applications_Weekly::OPT_WEEK );
 delete_option( WPCPM_Applications_Weekly::LOCK );
 wp_clear_scheduled_hook( WPCPM_Applications_Weekly::CRON );
+// The community events read from WordPress.org, the WordPress groups, and the reading that is booked twice a day.
+delete_option( WPCPM_Community_Events::OPTION );
+delete_option( WPCPM_Community_Groups::OPTION );
+wp_clear_scheduled_hook( WPCPM_Community_Events::HOOK );
 // The Countries routing map, rebuilt from the base by the next sync or by the button.
 delete_option( WPCPM_Countries::OPT_NAME );
 // The one-time repair of the sponsor accounts an older detach left holding posting

@@ -290,8 +290,8 @@ final class WPCPM_Guide_Sources {
 	 * How many versions of a post WordPress keeps (`wp_revisions_to_keep`): a guide's last ten (1.123.186).
 	 *
 	 * The guides are long and are written anew with nearly every release, and each version is kept whole. WordPress deletes
-	 * the older ones itself at the guide's next save. The FAQ and every other post keep what they kept, and so does a guide
-	 * on a site that keeps fewer.
+	 * the older ones itself at the guide's next save. The FAQ and every other post keep what they kept: a page at a guide's
+	 * address that is not published too, and a guide on a site that keeps fewer.
 	 *
 	 * @param int     $num  How many are kept; below 0 for all of them.
 	 * @param WP_Post $post The post asked about.
@@ -306,7 +306,7 @@ final class WPCPM_Guide_Sources {
 
 		$spec = self::spec_of( $post );
 
-		return null !== $spec && 'guide' === $spec['kind'] ? self::REVISIONS_KEPT : $num;
+		return null !== $spec && 'guide' === $spec['kind'] && 'publish' === $post->post_status ? self::REVISIONS_KEPT : $num;
 	}
 
 	/**

@@ -1,6 +1,6 @@
 <?php
 /**
- * The cards of the Settings page: the program's own settings, twenty-three cards with a Save each.
+ * The cards of the Settings page: the program's own settings, twenty-four cards with a Save each.
  *
  * @package WPCreditsProgramManager
  */
@@ -36,7 +36,7 @@ final class WPCPM_Settings_Cards {
 		'mentors'      => array( 'mentor-applications', 'mentors-on-program', 'mentor-check', 'mentor-check-slack', 'mentor-check-profiles', 'mentor-check-airtable' ),
 		'institutions' => array( 'school-accounts', 'agreements-reports' ),
 		'areas'        => array( 'areas' ),
-		'sponsors'     => array( 'sponsor-accounts', 'sponsor-tools', 'sponsor-tiers', 'partners-page' ),
+		'sponsors'     => array( 'sponsor-accounts', 'sponsor-tools', 'community-events', 'sponsor-tiers', 'partners-page' ),
 		'help'         => array( 'need-help', 'ai-mentor', 'answer-models' ),
 	);
 
@@ -44,7 +44,7 @@ final class WPCPM_Settings_Cards {
 	 * The cards that start closed, each with its values in its head (`phrase()`): their pages are too long with every card
 	 * open. One opens by itself when its last Save has something to say.
 	 */
-	const FOLDED = array( 'quiet-students', 'mentor-check-profiles', 'sponsor-tools', 'sponsor-tiers', 'answer-models' );
+	const FOLDED = array( 'quiet-students', 'mentor-check-profiles', 'sponsor-tools', 'community-events', 'sponsor-tiers', 'answer-models' );
 
 	/** The one setting of a card that may not be empty (`WPCPM_Settings::never_blank()`), by card: its default goes back in. */
 	const NEVER_BLANK = array(
@@ -112,6 +112,7 @@ final class WPCPM_Settings_Cards {
 			'areas'                 => __( 'Areas of responsibility', 'wpcredits-program-manager' ),
 			'sponsor-accounts'      => __( 'Sponsors\' accounts and offers', 'wpcredits-program-manager' ),
 			'sponsor-tools'         => __( 'Tools from our sponsors', 'wpcredits-program-manager' ),
+			'community-events'      => __( 'WordPress community events', 'wpcredits-program-manager' ),
 			'sponsor-tiers'         => __( 'Sponsor tiers', 'wpcredits-program-manager' ),
 			'partners-page'         => __( 'Partners page', 'wpcredits-program-manager' ),
 			'need-help'             => __( 'Need help?', 'wpcredits-program-manager' ),
@@ -207,6 +208,7 @@ final class WPCPM_Settings_Cards {
 			'agreements-reports'    => __( 'Where the agreement\'s wording is, and when semester reports are drafted.', 'wpcredits-program-manager' ),
 			'sponsor-accounts'      => __( 'What a sponsor\'s people see and keep, and the limits for logos and codes.', 'wpcredits-program-manager' ),
 			'sponsor-tools'         => __( 'Where the sponsors\' live offers are shown, each with its claim button.', 'wpcredits-program-manager' ),
+			'community-events'      => __( 'Whether students see the WordPress community\'s meetups, WordCamps and groups. Read from its public lists every day; nothing about a student is sent.', 'wpcredits-program-manager' ),
 			'sponsor-tiers'         => __( 'Whether the sponsor tiers count, and from which day.', 'wpcredits-program-manager' ),
 			'partners-page'         => __( 'The page on the site that lists the program\'s sponsors, and whether anybody can read it.', 'wpcredits-program-manager' ),
 			'need-help'             => __( 'The question box of the site. People ask in their own words and get an answer written from the guides.', 'wpcredits-program-manager' ),
@@ -297,6 +299,10 @@ final class WPCPM_Settings_Cards {
 
 		if ( WPCPM_Mentor_Checker_Cards::PROFILES === $set ) {
 			return WPCPM_Mentor_Checker_Cards::phrase( $settings );
+		}
+
+		if ( 'community-events' === $set ) {
+			return WPCPM_Community_Events_Card::phrase( $settings );
 		}
 
 		if ( 'sponsor-tiers' === $set ) {
@@ -642,6 +648,9 @@ final class WPCPM_Settings_Cards {
 				break;
 			case 'sponsor-tools':
 				self::sponsor_tools( $settings );
+				break;
+			case 'community-events':
+				WPCPM_Community_Events_Card::render_fields( $settings );
 				break;
 			case 'sponsor-tiers':
 				self::sponsor_tiers( $settings );

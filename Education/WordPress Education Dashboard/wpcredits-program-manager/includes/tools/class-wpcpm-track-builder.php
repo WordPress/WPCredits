@@ -226,13 +226,11 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 
 		// The preview draws the draft through the report form's own renderer, so it needs the sheet
 		// that dresses the form on the student's page, which nothing in wp-admin enqueues otherwise
-		// (decision 27). Registered first, as the calendar module does on `init`, so the handle
-		// resolves whichever order the modules booted in. Two selectors in those sheets are not
+		// (decision 27), and the dashboards' shared sheet it stands on. Two selectors in those sheets are not
 		// scoped to the form, `.screen-reader-text` and the `.is-sending` family, both in
 		// dashboard.css; nothing on this page carries either, so they are inert here (the T3b final review).
 		if ( WPCPM_Request::id( 'wpcpm_preview' ) > 0 ) {
-			WPCPM_Call_Calendar::register_assets();
-			wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+			WPCPM_Student_Report_Form::enqueue_style();
 		}
 	}
 

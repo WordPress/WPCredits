@@ -1,6 +1,7 @@
 <?php
 /**
- * Two rows of Site checks: whether the AI provider answers, and how the daily check of the mentors' course ended.
+ * The rows of Site checks beside the scheduled tasks: whether the AI provider answers, how the daily check of the mentors'
+ * course ended and, while they are switched on, how the community events were read.
  *
  * What is pinned here and why:
  *
@@ -12,8 +13,10 @@
  * - **A daily check is at fault when its last run failed, and when none ended well for 36 hours**, so a check that
  *   stopped without a word is seen as well. A day of 24 hours and a late run never are.
  * - **Why it failed is a sentence of this site's own**, whatever is kept.
+ * - **The community events have a row only while they are switched on**, and are at fault after two days without a good
+ *   answer, for one country as for all. The WordPress groups are one more list of theirs, read once a day.
  *
- * The drawing of the two rows in the table, and the card's number, are in bin/test-administrators-dashboard.php; the
+ * The drawing of the rows in the table, and the card's number, are in bin/test-administrators-dashboard.php; the
  * record of the daily runs is in bin/test-mentor-checker.php.
  *
  * Run from the plugin root:  php bin/test-site-checks.php
@@ -69,6 +72,16 @@ class WPCPM_Mentor_Checker_Runner {
 class WPCPM_Mentor_Checker_Cards {
 	public static function page_url() { return 'https://example.test/admin/?wpcpm_view=mentor-status-checker'; }
 }
+/** The community events, off as on a new site; the real class is checked in bin/test-community-events.php. */
+class WPCPM_Community_Events {
+	const LATE = 172800;
+	const HOOK = 'wpcpm_community_events_read';
+	public static $on     = false;
+	public static $record = array();
+	public static function on() { return self::$on; }
+	public static function record() { return self::$record; }
+}
+function wp_next_scheduled( $hook ) { return WPCPM_Community_Events::HOOK === $hook ? 9500 : false; }
 class WPCPM_Settings_View {
 	public static function card_url( $card ) { return 'https://example.test/admin/?wpcpm_view=settings#' . $card; }
 }
@@ -206,11 +219,55 @@ WPCPM_Mentor_Checker::$on           = false;
 WPCPM_Mentor_Checker_Runner::$next  = 0;
 WPCPM_Mentor_Checker_Runner::$daily = $cases['it failed, and none ended well for long'];
 $row                                = rows_now()['mentors'];
-ck( 'switched off is no fault, whatever its last run left: when that was stays, and no error', array( state_of_row( $row ), $row['last'], $row['ok'], $row['next'], $row['error'], looks_now() ), array( 'Switched off', $hours( 5 ), 0, 0, '', array( 'provider' => false, 'mentors' => false, 'failed' => false ) ) );
+ck( 'switched off is no fault, whatever its last run left: when that was stays, and no error', array( state_of_row( $row ), $row['last'], $row['ok'], $row['next'], $row['error'], looks_now() ), array( 'Switched off', $hours( 5 ), 0, 0, '', array( 'provider' => false, 'mentors' => false, 'failed' => false, 'events' => false ) ) );
+
+echo "=== The community events ===\n";
+
+ck( 'switched off they have no row, and nothing of them is read', array( array_keys( WPCPM_Site_Checks::read() ), array_keys( rows_now() ) ), array( array( 'provider', 'mentors' ), array( 'provider', 'mentors' ) ) );
+WPCPM_Community_Events::$on = true;
+$land   = static function ( $name, $at, $failed = false, $late = false ) { return array( 'name' => $name, 'at' => $at, 'failed' => $failed, 'late' => $late, 'count' => 3 ); };
+$events = array(
+	'not read yet'                        => array( 'since' => 100, 'tried' => 0, 'late' => false, 'stopped' => false, 'countries' => array(), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'all read'                            => array( 'since' => 100, 'tried' => 700, 'late' => false, 'stopped' => false, 'countries' => array( $land( 'Example Land', 700 ), $land( 'Other Land', 700 ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'no country has a current student'    => array( 'since' => 100, 'tried' => 700, 'late' => false, 'stopped' => false, 'countries' => array(), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'one gave no answer this time'        => array( 'since' => 100, 'tried' => 700, 'late' => false, 'stopped' => false, 'countries' => array( $land( 'Example Land', 400, true ), $land( 'Other Land', 700 ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'one gave none for two days'          => array( 'since' => 100, 'tried' => 700, 'late' => true, 'stopped' => false, 'countries' => array( $land( 'Example Land', 300, true, true ), $land( 'Other Land', 700 ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'two gave none, one of them never'    => array( 'since' => 100, 'tried' => 700, 'late' => true, 'stopped' => false, 'countries' => array( $land( 'Example Land', 300, true, true ), $land( 'Other Land', 0, true, true ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'the list of WordCamps gave none'      => array( 'since' => 100, 'tried' => 700, 'late' => false, 'stopped' => false, 'countries' => array( $land( 'Example Land', 700 ) ), 'camps' => $land( 'WordCamps', 400, true ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'neither list gave one'                => array( 'since' => 100, 'tried' => 700, 'late' => false, 'stopped' => false, 'countries' => array( $land( 'Example Land', 300, true ) ), 'camps' => $land( 'WordCamps', 400, true ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'the service is down, and a reading stops after three' => array( 'since' => 100, 'tried' => 700, 'late' => true, 'stopped' => false, 'countries' => array( $land( 'Example Land', 300, true, true ), $land( 'Other Land', 300, true, true ), $land( 'Third Land', 300, true, true ), $land( 'Fourth Land', 200, false, true ), $land( 'Fifth Land', 300, false, true ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'the groups gave none'                 => array( 'since' => 100, 'tried' => 700, 'late' => false, 'stopped' => false, 'countries' => array( $land( 'Example Land', 700 ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 450, true ) ),
+	'nor for two days, and WordCamps none' => array( 'since' => 100, 'tried' => 700, 'late' => true, 'stopped' => false, 'countries' => array(), 'camps' => $land( 'WordCamps', 400, true ), 'groups' => $land( 'WordPress groups', 300, true, true ) ),
+	'the readings stopped two days ago'   => array( 'since' => 100, 'tried' => 200, 'late' => true, 'stopped' => true, 'countries' => array( $land( 'Example Land', 200, false, true ) ), 'camps' => $land( 'WordCamps', 700 ), 'groups' => $land( 'WordPress groups', 250 ) ),
+	'switched on, and never read'         => array( 'since' => 100, 'tried' => 0, 'late' => true, 'stopped' => true, 'countries' => array(), 'camps' => $land( 'WordCamps', 0, false, true ), 'groups' => $land( 'WordPress groups', 0, false, true ) ),
+);
+$said = array();
+foreach ( $events as $what => $record ) {
+	WPCPM_Community_Events::$record = $record;
+	$row                            = rows_now()['events'];
+	$said[ $what ]                  = array( state_of_row( $row ), $row['last'], $row['ok'], $row['error'], looks_now()['events'] );
+}
+ck( 'how the last reading went: when, which country gave no good answer, and a look only after two days', $said, array(
+	'not read yet'                      => array( 'Not read yet', 0, 0, '', false ),
+	'all read'                          => array( '[green] Works', 700, 0, '', false ),
+	'no country has a current student'  => array( '[green] Works', 700, 0, '', false ),
+	'one gave no answer this time'      => array( 'Tries again at its next run', 700, 400, 'No good answer for Example Land.', false ),
+	'one gave none for two days'        => array( '[amber] Needs a look No good answer for 2 days.', 700, 300, 'No good answer for Example Land.', true ),
+	'two gave none, one of them never'  => array( '[amber] Needs a look No good answer for 2 days.', 700, 0, 'No good answer for 2 lists.', true ),
+	'the list of WordCamps gave none'   => array( 'Tries again at its next run', 700, 400, 'No good answer for WordCamps.', false ),
+	'neither list gave one'             => array( 'Tries again at its next run', 700, 300, 'No good answer for 2 lists.', false ),
+	'the service is down, and a reading stops after three' => array( '[amber] Needs a look No good answer for 2 days.', 700, 200, 'No good answer for 5 lists.', true ),
+	'the groups gave none'              => array( 'Tries again at its next run', 700, 450, 'No good answer for WordPress groups.', false ),
+	'nor for two days, and WordCamps none' => array( '[amber] Needs a look No good answer for 2 days.', 700, 300, 'No good answer for 2 lists.', true ),
+	'the readings stopped two days ago' => array( '[amber] Needs a look No reading for 2 days.', 200, 200, 'No good answer for Example Land.', true ),
+	'switched on, and never read'       => array( '[amber] Needs a look No reading for 2 days.', 0, 0, '', true ),
+) );
+ck( 'the row is named as its card in Settings, tells when the next one is, and leads to that card', array( $row['name'], $row['sub'], $row['next'], $row['href'] ), array( 'WordPress community events', '', 9500, 'https://example.test/admin/?wpcpm_view=settings#community-events' ) );
+WPCPM_Community_Events::$on = false;
 
 echo "=== Nothing read ===\n";
 
-ck( 'a reader that was given no checks is told of no fault, and draws no row', array( WPCPM_Site_Checks::looks( array() ), WPCPM_Site_Checks::rows( array() ) ), array( array( 'provider' => false, 'mentors' => false, 'failed' => false ), array() ) );
+ck( 'a reader that was given no checks is told of no fault, and draws no row', array( WPCPM_Site_Checks::looks( array() ), WPCPM_Site_Checks::rows( array() ) ), array( array( 'provider' => false, 'mentors' => false, 'failed' => false, 'events' => false ), array() ) );
 
 $main      = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'wpcredits-program-manager.php' );
 $uninstall = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'uninstall.php' );

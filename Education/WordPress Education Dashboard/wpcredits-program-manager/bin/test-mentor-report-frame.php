@@ -471,7 +471,7 @@ ck( 'the head holds the mentor\'s photo beside the name', has( $out, '<header cl
 ck( 'the Overview opens on what waits', has( $out, 'Waiting for you' ) );
 ck( 'no Resources column prints on the Overview', has( $out, 'wpcpm-resources' ), false );
 ck( 'no triage on the Overview', array( in_array( 'wpcpm-triage', $GLOBALS['scripts'], true ), has( $out, 'wpcpm-group' ) ), array( false, false ) );
-ck( 'nor the sheet of the calls and the report form, which nothing on the Overview wears (1.123.180)', in_array( WPCPM_Call_Calendar::STYLE, $GLOBALS['styles'], true ), false );
+ck( 'nor the sheets of the calls and of the report form, which nothing on the Overview wears', array_values( array_intersect( array( WPCPM_Call_Calendar::STYLE, WPCPM_Student_Report_Form::STYLE ), $GLOBALS['styles'] ) ), array() );
 ck( 'the page loads the forms script and its own', array( in_array( 'wpcpm-forms', $GLOBALS['scripts'], true ), in_array( 'wpcpm-mentor-dashboard', $GLOBALS['scripts'], true ) ), array( true, true ) );
 keep( 'Mentor Report Card in the frame: the Overview', $out );
 
@@ -556,7 +556,7 @@ echo "\n=== A view each ===\n";
 world( true, true );
 $students = page( 100, array( 'wpcpm_view' => 'students' ) );
 ck( 'My students holds the groups and loads the triage', array( has( $students, 'wpcpm-group' ), in_array( 'wpcpm-triage', $GLOBALS['scripts'], true ), isset( $GLOBALS['localized']['wpcpm-triage'] ) ), array( true, true, true ) );
-ck( 'and asks for the sheet a student\'s report on it is dressed by, which the theme no longer brings along (1.123.180)', in_array( WPCPM_Call_Calendar::STYLE, $GLOBALS['styles'], true ), true );
+ck( 'and asks for the report form\'s own sheet, which dresses a student\'s report on it, and not for the calendar\'s', array_values( array_intersect( array( WPCPM_Call_Calendar::STYLE, WPCPM_Student_Report_Form::STYLE ), $GLOBALS['styles'] ) ), array( WPCPM_Student_Report_Form::STYLE ) );
 ck( 'its root names the view', has( $students, 'wpcpm-mentor wpcpm-mentor--students' ) );
 ck( 'its head says what it holds', has( $students, '<h2 class="wpcpm-head__title">My students</h2>' ) && has( $students, 'Current and past students, with the notes on each.' ) );
 ck( 'Currently mentoring and Past students print, with Expand all and Collapse all', array( has( $students, 'Currently mentoring' ), has( $students, 'Past students' ), has( $students, 'Expand all' ), has( $students, 'Collapse all' ) ), array( true, true, true, true ) );

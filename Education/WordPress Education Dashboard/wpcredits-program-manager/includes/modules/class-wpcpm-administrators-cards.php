@@ -161,8 +161,8 @@ final class WPCPM_Administrators_Cards {
 	 * What the page draws, read once: what waits for somebody, which the menu counts on every view, and the parts only some
 	 * views draw.
 	 *
-	 * The parts take most of the time: they go through every mentor, school and sponsor. Every page of the dashboard used to
-	 * work all of them out to draw a menu that prints two numbers (1.123.186), so a view now says which it draws.
+	 * The parts take most of the time: they go through every mentor, school and sponsor. So a view names the parts it draws,
+	 * and the others are not read: the menu's two numbers need none of them.
 	 *
 	 * @param string[]|null $parts Names of `PARTS` to read beside what waits; null for every one, as the Overview draws them
 	 *                             and the abilities count them.
@@ -5210,7 +5210,7 @@ final class WPCPM_Administrators_Cards {
 			);
 		};
 		$checks = empty( $health['checks'] ) ? array() : WPCPM_Site_Checks::rows( (array) $health['checks'] );
-		// With the two checks in the table not every row is a sync, whoever keeps the records.
+		// With these checks in the table not every row is a sync, whoever keeps the records.
 		$sync   = $column( 'sync', self::site_keeps_all() || array() !== $checks ? __( 'Task', 'wpcredits-program-manager' ) : __( 'Sync', 'wpcredits-program-manager' ), 'text', 'row' );
 		$state  = $column( 'state', __( 'State', 'wpcredits-program-manager' ), 'text' );
 		$last   = $column( 'last', __( 'Last run', 'wpcredits-program-manager' ), 'date' );
@@ -5857,7 +5857,7 @@ final class WPCPM_Administrators_Cards {
 	public static function health_look( array $health ): array {
 		$syncs  = isset( $health['syncs'] ) ? (array) $health['syncs'] : array();
 		$checks = empty( $health['checks'] ) ? array() : WPCPM_Site_Checks::looks( (array) $health['checks'] );
-		$row    = self::syncs_row( $syncs, ! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] ), ! empty( $checks['mentors'] ) );
+		$row    = self::syncs_row( $syncs, ! isset( $health['auto_sync'] ) || ! empty( $health['auto_sync'] ), (int) ! empty( $checks['mentors'] ) + (int) ! empty( $checks['events'] ) );
 		$failed = ! empty( $checks['failed'] ) || ( isset( $syncs['outcome_figures'] ) && 'failed' === self::figures_look() );
 
 		foreach ( self::syncs_in_sight( $syncs ) as $key => $sync ) {
@@ -5945,16 +5945,16 @@ final class WPCPM_Administrators_Cards {
 	 * The rule for an audience's sync is `sync_needs_look()`, which Claude access (1.123.30) asks for each
 	 * sync too.
 	 *
-	 * The daily mentor check is one more that needs a look when `WPCPM_Site_Checks` says so. It is a scheduled task and no
-	 * sync, so beside a sync that needs one the row counts scheduled tasks; and it may be late with no error, so the row
-	 * never says then that the tasks it counts report one.
+	 * The daily mentor check is one more that needs a look when `WPCPM_Site_Checks` says so, and so is the reading of the
+	 * community events. They are scheduled tasks and no syncs, so beside a sync that needs one the row counts scheduled
+	 * tasks; and they may be late with no error, so the row never says then that the tasks it counts report one.
 	 *
 	 * @param array $syncs   `health()`'s `syncs`, each with `last` and `progress`.
 	 * @param bool  $auto    Whether Automatic sync is on.
-	 * @param bool  $mentors Whether the daily mentor check needs a look.
+	 * @param int   $checks  How many of these two checks need a look.
 	 * @return array{count: int, state: string} The badge's number and the row's phrase.
 	 */
-	private static function syncs_row( array $syncs, $auto, bool $mentors = false ) {
+	private static function syncs_row( array $syncs, $auto, int $checks = 0 ) {
 		$look    = 0;
 		$figures = '';
 
@@ -5970,15 +5970,15 @@ final class WPCPM_Administrators_Cards {
 			}
 		}
 
-		$count = $look + ( '' === $figures ? 0 : 1 ) + (int) $mentors;
+		$count = $look + ( '' === $figures ? 0 : 1 ) + $checks;
 
-		if ( empty( $syncs ) && ! $mentors ) {
+		if ( empty( $syncs ) && 0 === $checks ) {
 			$state = '';
-		} elseif ( 0 === $look && '' !== $figures && ! $mentors ) {
+		} elseif ( 0 === $look && '' !== $figures && 0 === $checks ) {
 			$state = self::figures_phrase( $figures, $auto );
 		} elseif ( self::site_keeps_all() ) {
-			$state = self::tasks_phrase( $count, (bool) $auto, '' !== $figures || $mentors );
-		} elseif ( $mentors ) {
+			$state = self::tasks_phrase( $count, (bool) $auto, '' !== $figures || $checks > 0 );
+		} elseif ( $checks > 0 ) {
 			$state = sprintf(
 				$auto
 					/* translators: %s: how many scheduled tasks need a look: the syncs that do, and the daily mentor check. */

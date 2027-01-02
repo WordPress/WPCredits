@@ -3091,6 +3091,65 @@ ck(
 	array( array(), array(), array(), array(), array(), array() )
 );
 
+// The same list in parts, for the page that draws it among the events of the WordPress community.
+/** What `handed()` gives somebody, with an outcome waiting or none; each event's markup as the presses and links in it. */
+function rc_events_handed( $uid, $signed_in, $large = false, $flash = '' ) {
+	unset( $GLOBALS['flash'][ (int) $uid ] );
+	if ( '' !== $flash ) {
+		$GLOBALS['flash'][ (int) $uid ]['sevent-list'] = $flash;
+	}
+	$GLOBALS['uid'] = (int) $signed_in;
+	WPCPM_UI::set_live( array( 'administrator', 'institution', 'report-cards' ) );
+	WPCPM_UI::enter( 'report-cards' );
+	try {
+		return WPCPM_Sponsor_Event_List::handed( $GLOBALS['users'][ (int) $uid ], 'student', $large );
+	} finally {
+		WPCPM_UI::leave();
+		WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+	}
+}
+ck(
+	'in parts, a student gets the events of the list in its order, each with its facts, the host of a sponsor\'s alone, and what they may press',
+	static function () {
+		$out = array();
+		foreach ( rc_events_handed( STUDENT, STUDENT )['events'] as $event ) {
+			$out[] = array( $event['title'], $event['host'], $event['end'] - $event['start'], $event['places'], $event['joined'], '' !== $event['description'], preg_match_all( '#>(Join|Leave|Join the call)<#', $event['join'] . $event['call'] . $event['leave'], $m ) ? implode( ', ', $m[1] ) : '' );
+		}
+		return $out;
+	},
+	array(
+		array( 'Program office hours & "more"', '', 3600, '2 places left', true, true, 'Join the call, Leave' ),
+		array( 'A full workshop', '', 5400, 'Full', false, true, '' ),
+		array( 'Exampleworkshoponappliedwebengineeringxx', 'Examplesponsorforappliedwebengineeringco', 7200, 'Open to everyone', false, true, 'Join' ),
+	)
+);
+ck(
+	'the presses are those of the list, to the letter, and the first one\'s is the page\'s main button where it is drawn large',
+	static function () {
+		$list  = rc_events_draw( STUDENT, 'student', true );
+		$small = rc_events_handed( STUDENT, STUDENT )['events'];
+		$large = rc_events_handed( STUDENT, STUDENT, true )['events'];
+		return array(
+			false !== strpos( $list, $small[0]['leave'] ) && false !== strpos( $list, $small[0]['call'] ) && false !== strpos( $list, $small[2]['join'] ),
+			false !== strpos( $large[0]['call'], 'class="wpcpm-btn"' ),
+			$large[0]['leave'] === $small[0]['leave'],
+			$large[2]['join'] === $small[2]['join'],
+		);
+	},
+	array( true, true, true, true )
+);
+ck(
+	'the outcome of a press is handed once, with no event to list too; to nobody but the person signed in, who loses none',
+	static function () {
+		$said  = WPCPM_Dashboard_Card::message( 'success', WPCPM_Sponsor_Event_List::messages()['joined'][1], 'wpcpm-sevent__message' );
+		$alone = rc_events_handed( GRADUATE, GRADUATE, false, 'joined' );
+		$other = rc_events_handed( STUDENT, MENTOR, false, 'joined' );
+		$waits = $GLOBALS['flash'][ STUDENT ]['sevent-list'] ?? '';
+		return array( rc_events_handed( STUDENT, STUDENT, false, 'joined' )['message'] === $said, $alone === array( 'message' => $said, 'events' => array() ), $other, $waits );
+	},
+	array( true, true, array( 'message' => '', 'events' => array() ), 'joined' )
+);
+
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Mentor Events: three events, long', $rc_mentor_head . $rc_open_fold( $rc_mentor_parts ), 'mentor' );
 	wpcpm_layout_keep( 'Mentor Events: three events, joined', $rc_mentor_head . $rc_open_fold( $rc_mentor_flash ), 'mentor' );

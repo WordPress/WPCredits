@@ -501,7 +501,7 @@ $btn_size   = array( 'border-radius: 2px', 'font: 600 14px/20px var( --wpcpm-f-s
 ck( 'My course: Open your course is the parts\' primary, as on the Overview', array_map( static function ( $d ) use ( $course_btn ) { return has( $course_btn, $d ); }, array_merge( $btn_size, array( 'background: var( --wpcpm-f-brand )', 'color: #ffffff' ) ) ), array_fill( 0, 6, true ) );
 ck( 'My course: Save hours is the parts\' secondary, as tall as the box beside it', array_map( static function ( $d ) use ( $save_btn ) { return has( $save_btn, $d ); }, array_merge( $btn_size, array( 'background: var( --wpcpm-f-surface )', 'color: var( --wpcpm-f-brand )' ) ) ), array_fill( 0, 6, true ) );
 ck( 'My course: on a phone the course button keeps its own width, as on the Overview', has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-student__actions .wpcpm-button {', '@media ( max-width: 600px ) {' . "\n\t.wpcpm-frame--student .wpcpm-student .wpcpm-student__actions .wpcpm-button" ), 'flex: 0 0 auto' ), true );
-// The theme sizes Save my report as it sizes the course button (17px, 15px by 32px), and the plugin's calendar.css
+// The theme sizes Save my report as it sizes the course button (17px, 15px by 32px), and the plugin's report-form.css
 // centers its row: in the frame the report's and the feedback forms' save is the parts' primary at the row's start.
 $submit_row = rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-report__submit {' );
 $submit_btn = rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-report__submit .wpcpm-button {' );

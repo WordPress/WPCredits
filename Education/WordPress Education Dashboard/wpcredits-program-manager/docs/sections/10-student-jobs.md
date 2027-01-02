@@ -11,7 +11,7 @@ The program makes your account and sends you an email, **Welcome to the WordPres
 | **Report form** | Write your report and send your feedback forms |
 | **My mentor** | Contact your mentor and book calls |
 | **AI Mentor** | Ask a chat, if the program offers it to you |
-| **Events** | Join an event, when there is one |
+| **Events** | Join an event of the program, or find one of the WordPress community |
 | **Program updates** | Read the program's news |
 | **Tools and resources** | Find the Slack channel, the guides, the tools and the offers from sponsors |
 
@@ -154,4 +154,20 @@ Tell your mentor. If you leave and want to come back, reply to the email about l
 
 - Open **Tools and resources** and press **Get my code** or **Show me the code**. The code, its instructions and a **Copy** button are under **Your codes**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
 - Open **Events** and press **Join**. You get an email with a file for your calendar.
+
+### Find a WordPress event and sign up
+
+WordPress groups all over the world hold meetups and WordCamps. When the program shows them, they are on **Events**. **Coming up** has the next ones of every kind. The other tabs have the events near your school, in its country, the WordCamps, the events online and the program's own. A tab without events is not shown, except the one for events near your school. Under the events near your school, you see up to six WordPress groups that met in the last three months. If no group is near, you see groups in the same country.
+
+1. Open **Events**, then a tab, and choose an event.
+2. Press **Sign up on WordPress.org** or **Sign up on Meetup.com**. The event's page opens in a new tab. Some events have **See the event page** instead.
+3. Sign up there.
+
+If events show a time, the line under them names the time zone. If you can book calls with your mentor, you can change it on **My mentor**, under **Show times in**.
+
+Check the event's page again before you go.
+
+If your report asks for an event you went to, paste the link of the event's page in **Report form**.
+
+**If it goes wrong:** No event near you? Look under **Online**, or find a group on [events.wordpress.org](https://events.wordpress.org/group/).
 

@@ -1886,7 +1886,7 @@
 	white-space: nowrap;
 }
 
-/* Save my report, and the feedback forms' save: the theme sizes them as it sizes the course button and calendar.css
+/* Save my report, and the feedback forms' save: the theme sizes them as it sizes the course button and report-form.css
    centers the row, so the report's one action hung in the middle at 56px. In the frame it is the parts' primary at
    the start of its row, as every other form's action. */
 .wpcpm-frame--student .wpcpm-student .wpcpm-report__submit {
@@ -2242,8 +2242,8 @@
 	align-items: baseline;
 }
 
-/* Waiting for you heads its quiet line 8px over it, as an in-card heading heads its block (design 2.11): the theme
-   prints administrator.css on every frame page, whose 12px above the quiet line goes here (Gate B, 18 Dec). */
+/* Waiting for you heads its quiet line 8px over it, as an in-card heading heads its block (design 2.11): the
+   12px dashboard.css gives the quiet line above go here (Gate B, 18 Dec). */
 .wpcpm-frame--mentor .wpcpm-report-card__waiting > .wpcpm-ui-h + .wpcpm-overview__quiet,
 .wpcpm-frame--student .wpcpm-report-card__waiting > .wpcpm-ui-h + .wpcpm-overview__quiet {
 	margin-block-start: 0;

@@ -33,6 +33,49 @@ final class WPCPM_UI {
 	/** The script's handle. */
 	const SCRIPT = 'wpcpm-parts';
 
+	/**
+	 * The plugin's sheets of the front end, by handle, in the one order a page prints them.
+	 *
+	 * Where two rules weigh the same, the one read later wins, so the order is part of how a page looks. A page has
+	 * some of these, always in this order, whichever part of it asked first (`order_styles()`): what every page has,
+	 * the parts, the dashboards' shared sheet, a dashboard's own, the frame, the sheets of single views, the public
+	 * forms, and last what stands over any page. The Help button's is the last of all: it is asked for after the
+	 * page's content, and two of its rules win over WordPress's own styles by being read after them, so nothing may
+	 * stand on it.
+	 *
+	 * A new sheet gets its place here; bin/test-sheet-order.php fails until it has one.
+	 */
+	const SHEETS = array(
+		'wpcpm-language',
+		'wpcpm-parts',
+		'wpcpm-mentor-dashboard',
+		'wpcpm-administrator-dashboard',
+		'wpcpm-institution-dashboard',
+		'wpcpm-student-dashboard',
+		'wpcpm-sponsor-dashboard',
+		'wpcpm-dashboard-frame',
+		'wpcpm-administrator-guide',
+		'wpcpm-report-print',
+		'wpcpm-tutor-transcripts',
+		'wpcpm-mentor-checker',
+		'wpcpm-cohort-timeline',
+		'wpcpm-tracks',
+		'wpcpm-emails-view',
+		'wpcpm-settings',
+		'wpcpm-triage',
+		'wpcpm-call-calendar',
+		'wpcpm-report-form',
+		'wpcpm-community-events',
+		'wpcpm-mentor-application',
+		'wpcpm-institution-application',
+		'wpcpm-sponsor-application',
+		'wpcpm-waiting',
+		'wpcpm-tutor',
+		'wpcpm-handbook',
+		'wpcpm-notices',
+		'wpcpm-help-center',
+	);
+
 	/** The compact Viewing as control's label beside its box, and its box (Task 14): `WPCPM_Dashboards::render_combo()` prints them. */
 	const VIEWING_LABEL = 'wpcpm-ui-viewing__label';
 	const VIEWING_BOX   = 'wpcpm-ui-viewing__box';
@@ -124,6 +167,49 @@ final class WPCPM_UI {
 		if ( ! wp_script_is( self::SCRIPT, 'registered' ) ) {
 			wp_register_script( self::SCRIPT, WPCPM_PLUGIN_URL . 'assets/js/parts.js', array(), WPCPM_VERSION, true );
 		}
+	}
+
+	/**
+	 * Print the page's sheets in the order of `SHEETS`: each of them that is on the page is made to depend on the one
+	 * before it. Runs last on `wp_print_styles`, when every part of the page has asked for its own and every other plugin
+	 * has taken away what it takes away.
+	 */
+	public static function order_styles(): void {
+		$styles = wp_styles();
+		$before = '';
+
+		foreach ( self::SHEETS as $handle ) {
+			if ( ! $styles->query( $handle, 'enqueued' ) || ! self::prints( $styles, $handle ) ) {
+				continue;
+			}
+
+			if ( '' !== $before && ! in_array( $before, $styles->registered[ $handle ]->deps, true ) ) {
+				$styles->registered[ $handle ]->deps[] = $before;
+			}
+
+			$before = $handle;
+		}
+	}
+
+	/**
+	 * Whether WordPress can print a sheet: it prints none whose dependency nobody registered, and nothing that stands
+	 * on such a sheet, so none of them may be named as the one before.
+	 *
+	 * @param WP_Styles $styles The page's sheets.
+	 * @param string    $handle The sheet's handle.
+	 */
+	private static function prints( $styles, string $handle ): bool {
+		if ( ! isset( $styles->registered[ $handle ] ) ) {
+			return false;
+		}
+
+		foreach ( $styles->registered[ $handle ]->deps as $needed ) {
+			if ( ! self::prints( $styles, $needed ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

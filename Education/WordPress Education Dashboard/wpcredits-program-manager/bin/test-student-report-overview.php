@@ -218,6 +218,8 @@ class WPCPM_Content_Access { const META_KEY = 'wpcpm_access'; }
 class WPCPM_Settings { public static function get_value( $k, $d = '' ) { return $d; } }
 class WPCPM_Flash { public static function peek( $channel ) { return $GLOBALS['report_status'] ?? ''; } }
 class WPCPM_Student_Report_Form {
+	const STYLE = 'wpcpm-report-form';
+	public static function enqueue_style(): void { wp_enqueue_style( self::STYLE ); }
 	public static function render( $s, $p ) { echo '<!-- report-form -->'; }
 	public static function render_hours( $s, $p ) { $GLOBALS['hours_renders'] = ( $GLOBALS['hours_renders'] ?? 0 ) + 1; if ( $GLOBALS['hours_box'] ) { echo '<!-- hours -->'; } }
 	// Every question of a track stands in a group, or the form does not draw it; one named here without a group is Project's.

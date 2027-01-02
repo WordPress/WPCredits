@@ -17,10 +17,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * of institutions that is a few hundred rows each time. One page of the Administrator Dashboard asked six hundred times, and a
  * mentor's list of 85 students forty thousand times.
  *
- * **Nothing has to empty this.** Each answer is kept with what it was worked out from, and given again only while that is the
- * same: an option's text as WordPress holds it (`option()`), the value WordPress moves at every write to a post or its fields
- * (`posts()`), or the very values it was made of (`made()`). So a nightly job or a command that writes and reads in one process
- * sees what it wrote, and nothing is kept between requests.
+ * **What this request writes, it sees.** Each answer is kept with what it was worked out from, and given again only while that
+ * is the same: an option's text as WordPress holds it (`option()`), the value WordPress moves at every write to a post or its
+ * fields (`posts()`), or the very values it was made of (`made()`). So a nightly job or a command that writes and reads in one
+ * process sees what it wrote, and nothing is kept between requests.
+ *
+ * **What another request writes meanwhile, it does not see**, as with WordPress's own copies. Where that matters, a writer under
+ * a lock or a question asked afresh lets go of the answers of `posts()` (`forget_posts()`) and reads the database itself.
  *
  * Where that cannot be told, nothing is kept and the answer is worked out each time: a filter that answers for an option, an
  * option WordPress holds nothing about, no object cache at all, as in most suites.

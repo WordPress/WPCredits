@@ -42,8 +42,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * when the disclosure is opened, through the same route and the same script the mentor's page
  * uses, and authorized there by `WPCPM_Institution_Roster::claim()` rather than by anything
  * this file can see. Grades live in it, and this is the one screen an institution meets them on.
- * It arrives with the calendar stylesheet, which is where the rules for that markup live: one
- * copy of the report's markup wants one copy of its dress, not a second in institution.css.
+ * It arrives with the report form's own stylesheet, which is where the rules for that markup live:
+ * one copy of the report's markup wants one copy of its dress, not a second in institution.css.
  *
  * **Four controls hang off the card, and none of them belongs to this file.** The single
  * student export is `WPCPM_Institution_Export`'s, drawn as a link when `decide( ACT_EXPORT )`
@@ -900,12 +900,11 @@ class WPCPM_Institution_Student_View {
 		}
 
 		// The disclosure, its toggle and every field the fetched body arrives with are the
-		// report form's own markup, and the rules for all of it live in the calendar
-		// stylesheet - the mentor's page has them because it also draws a calendar. Without
-		// this, the school's copy of the Student Report Card was the one unstyled thing on the
-		// page. None of it is copied into institution.css: two copies of a twenty-field form's
-		// layout would drift apart at the next field added to it.
-		wp_enqueue_style( WPCPM_Call_Calendar::STYLE );
+		// report form's own markup, and the rules for all of it live in the form's own sheet.
+		// Without this, the school's copy of the Student Report Card was the one unstyled thing
+		// on the page. None of it is copied into institution.css: two copies of a twenty-field
+		// form's layout would drift apart at the next field added to it.
+		WPCPM_Student_Report_Form::enqueue_style();
 
 		// Registered by the mentor dashboard and enqueued here, because this page is the only
 		// other one that fetches a report. Both are enqueued from the render rather than from
