@@ -527,14 +527,13 @@ ck( 'every ceiling goes through WPCPM_Ceiling and hashes nothing readable', arra
 ck( 'nothing here moves a file or reads a query string', preg_match( '/\$_GET|\$_FILES|wp_handle_upload|move_uploaded_file/', $src ), 0 );
 
 $institution = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php' );
-ck( 'the institution class aliases the six numbers rather than repeating them', array(
+ck( 'the institution class aliases the five numbers it names rather than repeating them', array(
 	false !== strpos( $institution, 'const MIN_SECONDS = WPCPM_Form_Guard::MIN_SECONDS;' ),
-	false !== strpos( $institution, 'const TOKEN_LIFETIME = WPCPM_Form_Guard::TOKEN_LIFETIME;' ),
 	false !== strpos( $institution, 'const PER_HOUR = WPCPM_Form_Guard::PER_HOUR;' ),
 	false !== strpos( $institution, 'const PER_DAY = WPCPM_Form_Guard::PER_DAY;' ),
 	false !== strpos( $institution, 'const MAIL_PER_DAY = WPCPM_Form_Guard::MAIL_PER_DAY;' ),
 	false !== strpos( $institution, 'const MAX_LINKS = WPCPM_Form_Guard::MAX_LINKS;' ),
-), array( true, true, true, true, true, true ) );
+), array( true, true, true, true, true ) );
 ck( 'and keeps its own dwell scope, so every token its suite mints still checks', false !== strpos( $institution, "const DWELL_SCOPE = 'wpcpm-application-dwell';" ), true );
 ck( 'the institution class holds no copy of the guard any more', preg_match( '/function (sign_token|truncate_ip|user_agent)\(/', $institution ), 0 );
 ck( 'and reaches every stage through the extraction', substr_count( $institution, 'WPCPM_Form_Guard::' ) >= 12, true );

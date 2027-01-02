@@ -858,20 +858,6 @@ class WPCPM_Sponsor_Posts {
 		}
 	}
 
-	/**
-	 * Whether an account writes posts here: a live member of a sponsor whose flag is on. A
-	 * manager is not one (the flag is about members), and neither is a detached account.
-	 *
-	 * @param int|WP_User|null $user The account; null for the current user.
-	 * @return bool
-	 */
-	public static function may_post( $user = null ) {
-		$user   = WPCPM_Roles::resolve_user( $user );
-		$record = WPCPM_Sponsor_Members::sponsor_of( $user );
-
-		return '' !== $record && self::posting_enabled( $record );
-	}
-
 	/*
 	 * The terms
 	 * --------------------------------------------------------------------

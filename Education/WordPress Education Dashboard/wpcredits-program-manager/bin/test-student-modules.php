@@ -257,7 +257,6 @@ class WPCPM_Student_Flags {
 }
 class WPCPM_Handbook_Assistant {
 	const STUDENT_GUIDE_PATH = 'student-guide';
-	public static function render_resources( $a ) { return '<section class="wpcpm-student__section wpcpm-resources--split"><!-- resources --></section>'; }
 	public static function guides() { return array( 'student' => array( 'label' => 'Student guide', 'url' => 'https://example.test/guide/', 'slack' => '', 'chat' => '' ) ); }
 }
 class WPCPM_Sponsor_Tools {
@@ -265,7 +264,6 @@ class WPCPM_Sponsor_Tools {
 	const AUDIENCE_STUDENTS = 'students';
 	public static function enabled( $audience ) { return $GLOBALS['tools_on']; }
 	public static function render( $a, $u ) { echo '<section class="wpcpm-student__section wpcpm-tools"><!-- tools --></section>'; }
-	public static function render_count_line( $u ) { echo '<p class="wpcpm-tools__count"><!-- tools-count --></p>'; }
 }
 // The AI Mentor card (bin/test-tutor.php draws the real one): what `$GLOBALS['tutor_card']` holds, '' by default as for
 // the many students the card is not for, and it keeps what it was asked about.
@@ -425,9 +423,9 @@ ck( 'each module wears its own class, and an id the anchors of mails and guides 
 	substr_count( $pages['mentor'], '<div class="wpcpm-module wpcpm-module--calls" id="wpcpm-module-calls">' ),
 ), array( 1, 1, 1 ) );
 ck( 'a manager gets no mover, no form that posts a move, and no moving script, on any view', array_map( 'has_mover', $pages ), array_fill_keys( array( 'program', 'report', 'mentor' ), array( 0, 0, false ) ) );
-ck( 'the resources and the updates are not drawn: the module is not on any view, and the frame holds the guide', array( substr_count( implode( '', $pages ), '<!-- resources -->' ), module_ids( implode( '', $pages ) ) ), array( 0, array( 'course', 'forms', 'calls' ) ) );
+ck( 'the resources and the updates are not drawn: the module is not on any view, and the frame holds the guide', array( substr_count( implode( '', $pages ), 'wpcpm-resources' ), module_ids( implode( '', $pages ) ) ), array( 0, array( 'course', 'forms', 'calls' ) ) );
 $tools_page = view_page( 'tools', array( 'wpcpm_student_view' => '30' ) );
-ck( 'on a manager\'s view of somebody else\'s card Tools and resources holds no offer, no code and no count line', array( module_ids( $tools_page ), substr_count( $tools_page, 'tools-count' ), substr_count( $tools_page, '<!-- tools -->' ), substr_count( $tools_page, 'wpcpm-student--tools' ) ), array( array(), 0, 0, 1 ) );
+ck( 'on a manager\'s view of somebody else\'s card Tools and resources holds no offer and no code', array( module_ids( $tools_page ), substr_count( $tools_page, '<!-- tools -->' ), substr_count( $tools_page, 'wpcpm-student--tools' ) ), array( array(), 0, 1 ) );
 ck( 'the forms module holds the report and the feedback forms', 1 === preg_match( '/id="wpcpm-module-forms">.*?<!-- report-form -->.*?<!-- feedback -->/s', $pages['report'] ), true );
 ck( 'the Report form view asks the report form for the proof list', $GLOBALS['report_proofs'], true );
 ck( 'the Overview leaves the old updated fact and the old line out', array( substr_count( $html, 'Last updated 2 hours ago.' ), substr_count( $html, 'wpcpm-dashboard__updated' ) ), array( 0, 0 ) );

@@ -25,14 +25,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **A country with no contact is not an error.** On 2 September 2026, 138 of the 196
  * countries carried a contact and 58 did not, three of which an institution names
- * (Nigeria, Thailand, Cambodia). `gaps()` lists them for the manager screen; `routing()`
- * answers null for them; `name_of()` still resolves them, because an institution in
+ * (Nigeria, Thailand, Cambodia). `routing()` answers null for them; `name_of()` still resolves them, because an institution in
  * Nigeria is still in Nigeria.
  *
  * **Why `manager` is a record ID.** The list came from a table whose contact was a link, and a
  * link's value is a record ID; its address and its booking link came beside it, its name did not.
- * Inventing a name from the address is worse than showing the address, so `contact_of()` is what a
- * screen should print: a name where the row holds one, the address otherwise, and never a record ID.
+ * Inventing a name from the address is worse than showing the address, and a record ID is never
+ * printed.
  */
 class WPCPM_Countries {
 
@@ -159,104 +158,6 @@ class WPCPM_Countries {
 		$row = self::row( $record_id );
 
 		return ( null === $row || ! self::has_contact( $row ) ) ? null : $row;
-	}
-
-	/**
-	 * What to print for a country's contact.
-	 *
-	 * The name when the row holds one, otherwise the address, otherwise nothing.
-	 * Screens go through this rather than reading `manager` directly, because
-	 * that column holds a Team record ID (see the class docblock) and a record ID on a
-	 * queue row tells a program manager nothing.
-	 *
-	 * @param string $record_id Countries record ID.
-	 * @return string
-	 */
-	public static function contact_of( $record_id ) {
-		$row = self::row( $record_id );
-
-		if ( null === $row ) {
-			return '';
-		}
-
-		if ( '' !== $row['manager'] && ! WPCPM_Mentors_Sync::is_record_id( $row['manager'] ) ) {
-			return $row['manager'];
-		}
-
-		return $row['email'];
-	}
-
-	/**
-	 * The program manager's name for one country, or '' when the site cannot name them.
-	 *
-	 * `contact_of()` answers with the name when the row holds one and with the address
-	 * otherwise, and no row holds one: read on the live site on 5 November 2026, all 141
-	 * country rows that have a contact hold a Team record ID in that column, so `contact_of()`
-	 * answers with an address every time. An address is the right answer for a manager screen,
-	 * which is what that method is for. It is not what belongs in a message to a channel.
-	 *
-	 * The name comes from the account instead. The country contacts are the program's own
-	 * Administrators, so each of those addresses belongs to an account on this site: all 141
-	 * resolved on the same read, and so did every Confirmed institution's country.
-	 *
-	 * Nothing is guessed and nothing is half-answered. A country with no contact, an address
-	 * with no account, and an account with no display name all answer '', and the caller leaves
-	 * its line out rather than printing an address or a record ID where a person belongs.
-	 *
-	 * @param string $record_id Countries record ID.
-	 * @return string
-	 */
-	public static function manager_name_of( $record_id ) {
-		$contact = trim( (string) self::contact_of( $record_id ) );
-
-		if ( '' === $contact ) {
-			return '';
-		}
-
-		// A name the row holds needs no account behind it.
-		if ( false === strpos( $contact, '@' ) ) {
-			return $contact;
-		}
-
-		if ( ! function_exists( 'get_user_by' ) ) {
-			return '';
-		}
-
-		$user = get_user_by( 'email', $contact );
-
-		if ( ! $user || ! isset( $user->display_name ) ) {
-			return '';
-		}
-
-		return trim( (string) $user->display_name );
-	}
-
-	/**
-	 * Every country with nobody to route to, by name.
-	 *
-	 * A list for the manager screen, never a reason to refuse anything: an institution
-	 * in one of these countries still applies, still confirms and still gets accounts.
-	 * It just has no program manager named against it yet.
-	 *
-	 * @return array<string, array> Record ID => row, sorted by country name.
-	 */
-	public static function gaps() {
-		$gaps = array();
-
-		foreach ( self::all() as $record_id => $row ) {
-			if ( ! self::has_contact( $row ) ) {
-				$gaps[ $record_id ] = $row;
-			}
-		}
-
-		uasort(
-			$gaps,
-			static function ( $a, $b ) {
-				return strnatcasecmp( $a['name'], $b['name'] );
-			}
-		);
-
-		return $gaps;
 	}
 
 	/**

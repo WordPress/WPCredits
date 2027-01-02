@@ -274,17 +274,6 @@ final class WPCPM_Mentor_Directory {
 	}
 
 	/**
-	 * When the stored list was read, as a Unix time, or 0 with none.
-	 *
-	 * @return int
-	 */
-	public static function read_at() {
-		$stored = get_option( self::OPTION );
-
-		return ( is_array( $stored ) && isset( $stored['read'] ) ) ? (int) $stored['read'] : 0;
-	}
-
-	/**
 	 * The filter's answer: the list once there is one, and the value given until then.
 	 *
 	 * @param mixed $given What the filter was called with (null, by the contract).

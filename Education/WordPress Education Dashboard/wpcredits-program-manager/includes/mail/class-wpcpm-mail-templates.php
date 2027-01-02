@@ -610,24 +610,6 @@ final class WPCPM_Mail_Templates {
 	}
 
 	/**
-	 * Whether an email goes out as an Administrator edited it: the registry holds it, and it has
-	 * an edit that fits, the text `text_of()` gives. In 1.122.22 the mail layer asked it of every
-	 * email it sent, to send an edited subject as plain text. Since 1.122.23 every email the
-	 * registry holds goes out with a plain-text subject, edited or not (`WPCPM_Mail::hand_off()`
-	 * asks `get()`), and nothing in the plugin asks this; it stays for code outside the plugin that
-	 * does, as the 1.122.22 changelog names it.
-	 *
-	 * @param string $id The email's id in the catalog.
-	 * @return bool False for an email sent as shipped, an edit set aside, and an id the registry
-	 *              does not hold, the signature and footer's included.
-	 */
-	public static function sent_as_edited( $id ) {
-		$entry = self::get( (string) $id );
-
-		return null !== $entry && null !== self::fitting_edit( (string) $id, $entry );
-	}
-
-	/**
 	 * An email's edit while it fits the email (`misfit()`), the one `text_of()` sends.
 	 *
 	 * @param string $id    The email's id, or `FOOTER`.
@@ -1289,25 +1271,6 @@ final class WPCPM_Mail_Templates {
 			'by'     => $edit['by'],
 			'at'     => $edit['at'],
 		);
-	}
-
-	/**
-	 * What a state is called on the Emails pages.
-	 *
-	 * @param array $state What `state()` answered.
-	 * @return string
-	 */
-	public static function state_label( array $state ) {
-		switch ( isset( $state['state'] ) ? $state['state'] : '' ) {
-			case self::STATE_EDITED:
-				return __( 'Edited', 'wpcredits-program-manager' );
-			case self::STATE_CHANGED:
-				return __( 'Edited, and the shipped text has changed since', 'wpcredits-program-manager' );
-			case self::STATE_SET_ASIDE:
-				return (string) $state['reason'];
-		}
-
-		return __( 'Shipped text', 'wpcredits-program-manager' );
 	}
 
 	/*

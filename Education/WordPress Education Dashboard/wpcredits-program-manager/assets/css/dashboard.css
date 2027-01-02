@@ -48,8 +48,6 @@
 
 /* Muted text inherits the theme's color and is dimmed, rather than being set to
    a fixed gray that may match the background. */
-.wpcpm-muted,
-.wpcpm-dashboard__intro,
 .wpcpm-dashboard__empty,
 .wpcpm-dashboard__updated,
 .wpcpm-dashboard__switcher-note,
@@ -61,10 +59,6 @@
 
 .wpcpm-dashboard__title {
 	margin: 0 0 0.5em;
-}
-
-.wpcpm-dashboard__intro {
-	margin: 0.15em 0 0;
 }
 
 /* Profile photos, from wordpress.org where a profile is known. */
@@ -487,14 +481,6 @@
 
 .wpcpm-mentee__body {
 	padding: 1.25em;
-}
-
-/* Enough to identify a student while collapsed. */
-.wpcpm-mentee__preview {
-	display: block;
-	flex-basis: 100%;
-	font-size: 0.88em;
-	opacity: 0.72;
 }
 
 .wpcpm-dashboard__bulk {
@@ -967,24 +953,6 @@
 	min-width: 0;
 }
 
-.wpcpm-edit {
-	flex: 0 0 auto;
-	margin-inline-start: 0;
-	text-align: end;
-}
-
-/* Opened, the form needs the width of the cell rather than the width of the word
-   "Edit", and its contents read left to right like every other form. */
-.wpcpm-edit[open] {
-	flex-basis: 100%;
-	text-align: start;
-}
-
-.wpcpm-edit[open] .wpcpm-edit__toggle {
-	display: block;
-	text-align: end;
-}
-
 /* ==========================================================================
    The contribution team's icon, in the row label
 
@@ -1193,7 +1161,6 @@ button.wpcpm-tools__code {
 }
 
 .wpcpm-tools__warning,
-.wpcpm-tools__count,
 .wpcpm-tools__when,
 .wpcpm-tools__audience {
 	opacity: 0.75;

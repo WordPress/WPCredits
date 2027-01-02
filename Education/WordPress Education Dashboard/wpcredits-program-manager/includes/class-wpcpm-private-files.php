@@ -61,12 +61,6 @@ class WPCPM_Private_Files {
 	/** The per-site key that encrypts stored files. Not autoloaded, never printed. */
 	const OPT_KEY = WPCPM_Secret::OPT_KEY;
 
-	/** Authenticated encryption: a tampered file fails to decrypt rather than decrypting wrongly. */
-	const CIPHER = WPCPM_Secret::CIPHER;
-
-	/** One byte of format version at the head of every stored file, so the format can change. */
-	const FORMAT = WPCPM_Secret::FORMAT;
-
 	/**
 	 * The extensions this store will write, by name.
 	 *

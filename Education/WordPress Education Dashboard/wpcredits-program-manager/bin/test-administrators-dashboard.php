@@ -641,7 +641,6 @@ class WPCPM_Manager_Booking {
 	public static function url_for( $user_id ) { return ''; }
 }
 class WPCPM_Countries {
-	public static function contact_of( $country ) { return 'recCOUNTRY0000001' === (string) $country ? 'Ana Manager' : ''; }
 	// The name the countries map holds for a record, which the answers table prints before the one stored.
 	public static function name_of( $country ) { return 'recCOUNTRY0000001' === (string) $country ? 'Poland' : ''; }
 }
@@ -1030,9 +1029,6 @@ class WPCPM_Updates {
 class WPCPM_Handbook_Assistant {
 	// The Administrators' entry, as the menu reads it: the handbook and the program's Slack channel.
 	public static function guides() { return array( 'administrator' => array( 'label' => 'WordPress Credits handbook', 'url' => 'https://make.wordpress.org/community/handbook/education/credits/', 'slack' => 'https://wordpress.slack.com/archives/C0959D2M3T8', 'chat' => 'Ask in the WordPress Credits Slack channel' ) ); }
-	// Prints nothing while the suite sets `resources_quiet`, as the Tools stand-in below does with
-	// `tools_quiet`: the page's heading over the two sections is printed only over something.
-	public static function render_resources( $audience = '', $extra = '' ) { $GLOBALS['resources'][] = $audience; return empty( $GLOBALS['resources_quiet'] ) ? '<section class="wpcpm-handbook__resources" data-audience="' . esc_attr( $audience ) . '"></section>' : ''; }
 }
 class WPCPM_Sponsor_Tools {
 	const AUDIENCE_MANAGERS = 'managers';
@@ -3143,7 +3139,6 @@ $GLOBALS['uid']       = 3;
 $GLOBALS['manage']    = array( 3 );
 $GLOBALS['flash']     = array( 'institutions' => 'app-approved' );
 $GLOBALS['prompted']  = array();
-$GLOBALS['resources'] = array();
 $GLOBALS['tools']     = array();
 $GLOBALS['reviews']   = array();
 $out = WPCPM_Administrators_Dashboard::render( array( 'title' => 'Today' ) );
@@ -3152,7 +3147,6 @@ $out = WPCPM_Administrators_Dashboard::render( array( 'title' => 'Today' ) );
 // same state, which the head and the menu read.
 $overview_asked = array(
 	'tools'     => $GLOBALS['tools'],
-	'resources' => $GLOBALS['resources'],
 	'reviews'   => $GLOBALS['reviews'],
 );
 $out_counts     = WPCPM_Administrators_Cards::counts( WPCPM_Administrators_Cards::collect() );
@@ -4372,13 +4366,11 @@ ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are
 // sponsor offer waiting for review the fixture read above is put back for it, and a student waiting to graduate
 // (1.123.93) is added.
 $GLOBALS['tools']     = array();
-$GLOBALS['resources'] = array();
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_REFERENCE;
 $out_ref              = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 $reference_asked      = array(
 	'tools'     => $GLOBALS['tools'],
-	'resources' => $GLOBALS['resources'],
 );
 $GLOBALS['offer_reviews'] = array( array( 'id' => 931, 'record' => 'recSPN00000000001', 'company' => 'TEST Sponsor', 'title' => 'A year of hosting', 'change' => 'new', 'by' => 'Member One', 'at' => time() - 600, 'fields' => array() ) );
 $GLOBALS['unlinked']      = pending_unlinked();
@@ -4524,14 +4516,14 @@ foreach ( $page_cards as $anchor ) {
 }
 ck( 'every card is drawn once across the Overview, with every queue holding something, Site checks and the Reference view, in this page\'s shape, its anchor on its section, and none in the Sponsor Dashboard\'s', array( $shaped, substr_count( $out_full . $out_checks . $out_ref, '<details id=' ), substr_count( $out_full . $out_checks . $out_ref, 'wpcpm-sponsor__card' ) ), array( array_fill_keys( $page_cards, 1 ), 0, 0 ) );
 // The same two views once the record is in charge, as far as the Mentor impact card goes: its reader answers totals.
-$kept_tools                 = array( $GLOBALS['tools'], $GLOBALS['resources'] );
+$kept_tools                 = $GLOBALS['tools'];
 $GLOBALS['mentor_impact']   = $mi;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_REFERENCE;
 $out_ref_impact             = WPCPM_Administrators_Dashboard::render( array() );
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
 $out_impact                 = WPCPM_Administrators_Dashboard::render( array() );
 unset( $GLOBALS['mentor_impact'] );
-list( $GLOBALS['tools'], $GLOBALS['resources'] ) = $kept_tools;
+$GLOBALS['tools'] = $kept_tools;
 ck( 'with totals to draw, the Reference view draws the Mentor impact card once, in this page\'s shape, right after Mentor engagement and before the tools, and the Overview never draws it', array(
 	substr_count( $out_ref_impact, '<section class="wpcpm-administrator__card" id="wpcpm-mentor-impact"><details class="wpcpm-administrator__disclosure wpcpm-group wpcpm-group__disclosure"' ),
 	in_order( $out_ref_impact, array( 'id="wpcpm-sponsors"', 'id="wpcpm-programs"', 'id="wpcpm-mentor-engagement"', 'id="wpcpm-mentor-impact"', 'id="wpcpm-tools"' ) ),
@@ -4554,7 +4546,6 @@ ck(
 );
 // The Tools section and the resources moved to the Reference view: the Overview asks for neither.
 ck( 'the Tools section is drawn on the Reference view alone, for the manager viewing, as the managers audience', array( $overview_asked['tools'], $reference_asked['tools'] ), array( array(), array( array( 'managers', $GLOBALS['uid'] ) ) ) );
-ck( 'and neither view asks for the resources, which the menu carries since 1.123.71', array( $overview_asked['resources'], $reference_asked['resources'] ), array( array(), array() ) );
 ck( 'the agreement reviews were drawn once each', $overview_asked['reviews'], array( 601, 602 ) );
 ck( 'the stylesheet is registered from assets/css/administrator.css', isset( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ] ) && false !== strpos( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ]['src'], 'assets/css/administrator.css' ), true );
 ck( 'and render() switched it on', ! empty( $GLOBALS['styles'][ WPCPM_Administrators_Dashboard::STYLE ]['on'] ), true );
@@ -5028,13 +5019,13 @@ unset( $GLOBALS['tools_quiet'], $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG 
 // With nothing after the cards the view ends with its last card, its group, the Reference view's box
 // and the page's wrapper, then the frame's main area, its body and the frame.
 $frame_close = '</div></div></div>';
-ck( 'on the Reference view the Tools section sits under a heading for a screen reader, From our sponsors, printed once and only over it; no Resources column, and the page asks for none; the Overview prints neither', array(
+ck( 'on the Reference view the Tools section sits under a heading for a screen reader, From our sponsors, printed once and only over it; no Resources column; the Overview prints neither', array(
 	substr_count( $out_ref, '<h2 class="screen-reader-text">From our sponsors</h2>' ),
 	has( $out_nothing_after, 'From our sponsors' ),
 	ends_with( $out_nothing_after, '</section></div></div></div>' . $frame_close ),
-	array( has( $out_ref, 'wpcpm-handbook__resources' ), in_array( 'administrator', $GLOBALS['resources'] ?? array(), true ) ),
+	has( $out_ref, 'wpcpm-handbook__resources' ),
 	array( has( $out, 'From our sponsors' ), has( $out, 'id="wpcpm-tools"' ) ),
-), array( 1, false, true, array( false, false ), array( false, false ) ) );
+), array( 1, false, true, false, array( false, false ) ) );
 
 /**
  * The cards a page draws, in the order it draws them.

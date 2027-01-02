@@ -52,13 +52,12 @@ class WPCPM_Students_Dashboard {
 	const META_CHEERED = 'wpcpm_graduation_cheered';
 
 	/** The modules. The constants are the keys of the `wpcpm-module-<key>` anchors, so they never change. */
-	const MODULE_START   = 'start';
-	const MODULE_UPDATES = 'updates';
-	const MODULE_COURSE  = 'course';
-	const MODULE_FORMS   = 'forms';
-	const MODULE_CALLS   = 'calls';
-	const MODULE_TOOLS   = 'tools';
-	const MODULE_TUTOR   = 'tutor';
+	const MODULE_START  = 'start';
+	const MODULE_COURSE = 'course';
+	const MODULE_FORMS  = 'forms';
+	const MODULE_CALLS  = 'calls';
+	const MODULE_TOOLS  = 'tools';
+	const MODULE_TUTOR  = 'tutor';
 
 	/** The views and the arguments their addresses carry. */
 	const VIEW_ARG       = 'wpcpm_view';
@@ -3315,37 +3314,6 @@ class WPCPM_Students_Dashboard {
 
 		wp_safe_redirect( $page );
 		exit;
-	}
-
-	/**
-	 * Add a toolbar link.
-	 *
-	 * @param WP_Admin_Bar $admin_bar Admin bar.
-	 */
-	public static function admin_bar_link( $admin_bar ) {
-		if ( ! $admin_bar instanceof WP_Admin_Bar ) {
-			return;
-		}
-
-		$is_student = self::card_gate( 'S7' );
-
-		if ( ! $is_student && ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-			return;
-		}
-
-		$page = self::page_url();
-
-		if ( '' === $page ) {
-			return;
-		}
-
-		$admin_bar->add_node(
-			array(
-				'id'    => 'wpcpm-my-program',
-				'title' => __( 'Student Report Card', 'wpcredits-program-manager' ),
-				'href'  => $page,
-			)
-		);
 	}
 
 	/**

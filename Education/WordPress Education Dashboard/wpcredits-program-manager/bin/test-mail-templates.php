@@ -1185,11 +1185,11 @@ foreach ( $was_shipped as $id => $edit ) {
 	$GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'][ $id ] = array( 'subject' => $edit['subject'], 'body' => $edit['body'], 'by' => 7, 'at' => 1, 'shipped' => md5( 'the text 1.123.26 shipped' ) );
 	$stored_state                                                         = WPCPM_Mail_Templates::state( $id );
 	$sent                                                                 = WPCPM_Mail_Templates::render( $id, array( 'site_name' => 'WordPress Credits' ) + $edit['values'] );
-	$kept_edits[ $id ]                                                    = array( $stored_state['state'], $stored_state['reason'], WPCPM_Mail_Templates::sent_as_edited( $id ), false !== strpos( str_replace( "\r\n", "\n", $sent['body'] ), $edit['says'] ) );
+	$kept_edits[ $id ]                                                    = array( $stored_state['state'], $stored_state['reason'], WPCPM_Mail_Templates::text_of( $id )['subject'] === $edit['subject'], false !== strpos( str_replace( "\r\n", "\n", $sent['body'] ), $edit['says'] ) );
 	unset( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'][ $id ] );
 
 	$saved                      = WPCPM_Mail_Templates::save( $id, $edit['subject'], $edit['body'], 7 );
-	$kept_edits[ $id ]['saved'] = array( $saved, WPCPM_Mail_Templates::state( $id )['state'], WPCPM_Mail_Templates::sent_as_edited( $id ) );
+	$kept_edits[ $id ]['saved'] = array( $saved, WPCPM_Mail_Templates::state( $id )['state'], WPCPM_Mail_Templates::text_of( $id )['subject'] === $edit['subject'] );
 	WPCPM_Mail_Templates::restore( $id );
 }
 ck(
@@ -1676,7 +1676,7 @@ function save_mentor( $subject, $body ) {
 	return is_wp_error( $saved ) ? $saved->get_error_message() : $saved;
 }
 
-ck( 'with no edit, an email is shipped text and goes out as shipped', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], WPCPM_Mail_Templates::state_label( WPCPM_Mail_Templates::state( 'invite-mentor' ) ), WPCPM_Mail_Templates::text_of( 'invite-mentor' ) ), array( 'shipped', 'Shipped text', array( 'subject' => $shipped['subject'], 'body' => $shipped['body'] ) ) );
+ck( 'with no edit, an email is shipped text and goes out as shipped', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], WPCPM_Mail_Templates::text_of( 'invite-mentor' ) ), array( 'shipped', array( 'subject' => $shipped['subject'], 'body' => $shipped['body'] ) ) );
 
 $good_body = "Welcome, mentor.\n\n{set_password_link}\n\nWe <3 our mentors & their students.";
 $refusals  = array(
@@ -1724,9 +1724,8 @@ $edit = WPCPM_Mail_Templates::edit( 'invite-mentor' );
 ck( 'as WordPress\'s cleaner keeps it, with who saved it, when, and the fingerprint of the shipped text it was made from', array( $edit['subject'], $edit['body'], $edit['by'], $edit['at'] >= $before, $edit['shipped'] === md5( $shipped['subject'] . "\n\n" . $shipped['body'] ) ), array( '[{site_name}] Hi &lt;3', "Welcome, mentor.\n\n{set_password_link}\n\nWe &lt;3 our mentors &amp; their students.", 7, true, true ) );
 ck( 'in one option, not loaded on every page', array( array_keys( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'] ), $GLOBALS['autoload'][ WPCPM_Mail_Templates::OPTION ] ), array( array( 'invite-mentor' ), false ) );
 ck( 'the fingerprint is built in the site\'s own language, whatever the Administrator reads', $GLOBALS['locales'], array( 'en_US', 'restored' ) );
-ck( 'the email is Edited, and goes out as edited, what was typed read back as typed, ending with a line break as its shipped body does', array( WPCPM_Mail_Templates::state_label( WPCPM_Mail_Templates::state( 'invite-mentor' ) ), WPCPM_Mail_Templates::render( 'invite-mentor', array( 'site_name' => 'WordPress Credits', 'set_password_link' => 'LINK' ) ) ), array( 'Edited', array( 'subject' => '[WordPress Credits] Hi <3', 'body' => "Welcome, mentor.\r\n\r\nLINK\r\n\r\nWe <3 our mentors & their students.\r\n" ) ) );
+ck( 'the email is Edited, and goes out as edited, what was typed read back as typed, ending with a line break as its shipped body does', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], WPCPM_Mail_Templates::render( 'invite-mentor', array( 'site_name' => 'WordPress Credits', 'set_password_link' => 'LINK' ) ) ), array( 'edited', array( 'subject' => '[WordPress Credits] Hi <3', 'body' => "Welcome, mentor.\r\n\r\nLINK\r\n\r\nWe <3 our mentors & their students.\r\n" ) ) );
 ck( 'its edit is the mentor invitation\'s alone', WPCPM_Mail_Templates::text_of( 'invite-student' )['subject'], WPCPM_Mail_Templates::get( 'invite-student' )['subject'] );
-ck( 'and sent_as_edited(), which nothing in the plugin asks since 1.122.23, still says which email goes out as edited', array( WPCPM_Mail_Templates::sent_as_edited( 'invite-mentor' ), WPCPM_Mail_Templates::sent_as_edited( 'invite-student' ), WPCPM_Mail_Templates::sent_as_edited( 'call-booked' ) ), array( true, false, false ) );
 
 // An edit saved before 1.122.23 keeps working. One of the low codes, written while `{codes_left}` was
 // a number, still fits and is sent as edited, its count counted words now, as the guide and the
@@ -1761,17 +1760,17 @@ ck(
 // An update that changes the shipped text an edit was made from: the edit is still sent, and the
 // state says the shipped text has changed since. The stored fingerprint stands in for an older text.
 $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-mentor']['shipped'] = md5( 'the text an earlier version shipped' );
-ck( 'when the shipped text has changed since the edit, the edit is still sent and the state says so', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], WPCPM_Mail_Templates::state_label( WPCPM_Mail_Templates::state( 'invite-mentor' ) ), WPCPM_Mail_Templates::text_of( 'invite-mentor' )['subject'] ), array( 'changed', 'Edited, and the shipped text has changed since', '[{site_name}] Hi <3' ) );
+ck( 'when the shipped text has changed since the edit, the edit is still sent and the state says so', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], WPCPM_Mail_Templates::text_of( 'invite-mentor' )['subject'] ), array( 'changed', '[{site_name}] Hi <3' ) );
 
 // An edit an update no longer fits, as one stored before the update is left: set aside, and the
 // shipped text sent.
 $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-mentor']['body'] = $edit['body'] . ' About {topic}.';
 ck( 'an edit that uses a placeholder the email no longer has is set aside, says why, and the shipped text is sent', array( WPCPM_Mail_Templates::state( 'invite-mentor' ), WPCPM_Mail_Templates::text_of( 'invite-mentor' ) ), array( array( 'state' => 'set-aside', 'reason' => 'Edit set aside: it uses {topic}, which this email no longer has.', 'by' => 7, 'at' => $edit['at'] ), array( 'subject' => $shipped['subject'], 'body' => $shipped['body'] ) ) );
 $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-mentor']['body'] = 'Welcome, mentor. Sign in when you can.';
-ck( 'and so is one without the set-password link, which never goes out without it', array( WPCPM_Mail_Templates::state_label( WPCPM_Mail_Templates::state( 'invite-mentor' ) ), false !== strpos( WPCPM_Mail_Templates::render( 'invite-mentor', array( 'set_password_link' => 'LINK' ) )['body'], 'LINK' ) ), array( 'Edit set aside: it lacks {set_password_link}, which this email needs.', true ) );
+ck( 'and so is one without the set-password link, which never goes out without it', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['reason'], false !== strpos( WPCPM_Mail_Templates::render( 'invite-mentor', array( 'set_password_link' => 'LINK' ) )['body'], 'LINK' ) ), array( 'Edit set aside: it lacks {set_password_link}, which this email needs.', true ) );
 $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-mentor']['subject'] = 'Your link: {set_password_link}';
 $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates']['invite-mentor']['body']    = "Welcome, mentor.\n\n{set_password_link}";
-ck( 'and so is one whose subject holds the set-password link, so no subject carries the key: the shipped subject is sent', array( WPCPM_Mail_Templates::state_label( WPCPM_Mail_Templates::state( 'invite-mentor' ) ), WPCPM_Mail_Templates::render( 'invite-mentor', array( 'site_name' => 'WordPress Credits', 'set_password_link' => 'LINK' ) )['subject'] ), array( 'Edit set aside: its subject uses {set_password_link}, which goes in the body.', '[WordPress Credits] Your mentor account is ready' ) );
+ck( 'and so is one whose subject holds the set-password link, so no subject carries the key: the shipped subject is sent', array( WPCPM_Mail_Templates::state( 'invite-mentor' )['reason'], WPCPM_Mail_Templates::render( 'invite-mentor', array( 'site_name' => 'WordPress Credits', 'set_password_link' => 'LINK' ) )['subject'] ), array( 'Edit set aside: its subject uses {set_password_link}, which goes in the body.', '[WordPress Credits] Your mentor account is ready' ) );
 
 // An edit whose every word is an optional placeholder can fill to nothing, or to a value that
 // `sanitize_text_field()` removes whole, such as a tag: the mail layer sends no email without a
@@ -1907,7 +1906,7 @@ function save_footer( $body ) {
 }
 
 ck( 'the footer\'s save is refused for a placeholder it does not have, for words WordPress would take, and past 10,000 characters', array( save_footer( "Thanks.\n{student_name}" ), save_footer( 'Kids <12 free, adults >18 pay' ), save_footer( str_repeat( 'f', 10001 ) ) ), array( 'Nothing was saved: {student_name} is not a placeholder of this email.', WPCPM_Typed_Text::loss_message( 'Signature and footer' ), 'Nothing was saved: the signature and footer is longer than 10,000 characters.' ) );
-ck( 'an edited footer is stored on its own and ends every email', array( save_footer( "Kind regards,\n{site_name}" ), array_keys( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'] ), WPCPM_Mail_Templates::add_footer( 'Hi.', null, 'call-booked' ), WPCPM_Mail_Templates::state_label( WPCPM_Mail_Templates::state( WPCPM_Mail_Templates::FOOTER ) ) ), array( true, array(), "Hi.\n\n-- \nKind regards,\nWordPress Credits", 'Edited' ) );
+ck( 'an edited footer is stored on its own and ends every email', array( save_footer( "Kind regards,\n{site_name}" ), array_keys( $GLOBALS['opts'][ WPCPM_Mail_Templates::OPTION ]['templates'] ), WPCPM_Mail_Templates::add_footer( 'Hi.', null, 'call-booked' ), WPCPM_Mail_Templates::state( WPCPM_Mail_Templates::FOOTER )['state'] ), array( true, array(), "Hi.\n\n-- \nKind regards,\nWordPress Credits", 'edited' ) );
 ck( 'an empty footer is refused, since every email ends with it, and the one saved stays; a footer whose every line is left out adds nothing, not even the "-- " line', array( save_footer( '' ), save_footer( " \n " ), WPCPM_Mail_Templates::add_footer( 'Hi.', null, 'call-booked' ), save_footer( '{dashboard_link}' ), WPCPM_Mail_Templates::add_footer( 'Hi.', null, 'institution-applied' ) ), array( 'Nothing was saved: the signature and footer is empty.', 'Nothing was saved: the signature and footer is empty.', "Hi.\n\n-- \nKind regards,\nWordPress Credits", true, 'Hi.' ) );
 ck( 'Restore the original brings the shipped footer back', array( WPCPM_Mail_Templates::restore( WPCPM_Mail_Templates::FOOTER ), WPCPM_Mail_Templates::state( WPCPM_Mail_Templates::FOOTER )['state'], false !== strpos( WPCPM_Mail_Templates::add_footer( 'Hi.', null, 'call-booked' ), 'WordPress Credits, WordPress Education' ) ), array( true, 'shipped', true ) );
 

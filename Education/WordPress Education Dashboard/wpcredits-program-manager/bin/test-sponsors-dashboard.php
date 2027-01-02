@@ -382,10 +382,6 @@ class WPCPM_Handbook_Assistant {
 	public static function page_url() { return (string) ( $GLOBALS['ask_url'] ?? '' ); }
 	// The real one prints a fresh nonce; a fixed one here, so a check can find it in the box.
 	public static function nonce_field() { return '<input type="hidden" name="wpcpm_ask_nonce" value="n0nce" />'; }
-	public static function render_resources( $audience = '', $extra = '', $columns = 2 ) {
-		$GLOBALS['resources'][] = $audience . ':' . (int) $columns;
-		return '<section class="wpcpm-student__section wpcpm-handbook__resources" data-audience="' . $audience . '">' . $extra . '</section>';
-	}
 }
 /**
  * Extended with page_url() beyond the brief's own stand-in: WPCPM_Dashboards::links() (loaded
@@ -966,7 +962,7 @@ ck( 'the refusal stands under the page\'s own top bar when the theme leaves the 
 $GLOBALS['uid'] = 0; $GLOBALS['logged_in'] = false;
 ck( 'and so does a visitor\'s, with the way to sign in and no account menu', wpcpm_test_frame_notice( $notice_draw, 'sponsor', 'Sponsor Dashboard', 'Sign in to see the Sponsor Dashboard.', false ), array() );
 $GLOBALS['logged_in'] = true;
-$GLOBALS['uid'] = 5; $GLOBALS['resources'] = array(); $GLOBALS['styles'] = array(); $GLOBALS['scripts'] = array();
+$GLOBALS['uid'] = 5; $GLOBALS['styles'] = array(); $GLOBALS['scripts'] = array();
 $D::register();
 $out = $D::render();
 // The launch switch is off and A has no tier, no mentor and no card this suite draws on the Overview:
@@ -1047,7 +1043,7 @@ ck( 'nor is a page of it: asked for one while the switch is off, the page is the
 // 1.111.0: the site is the record, so no sentence names program records a sponsor's words are written to.
 ck( 'no view\'s sentence names program records', strpos( $all_off, 'program records' ), false );
 // The Resources block went with the help under the strip (1.123.78): its links are the menu's.
-ck( 'the Resources block is drawn on no view: the page never asks the Handbook Assistant for it', array( $GLOBALS['resources'], strpos( $all_off, 'wpcpm-handbook__resources' ), strpos( $all_off, 'wpcpm-resources' ) ), array( array(), false, false ) );
+ck( 'the Resources block is drawn on no view', array( strpos( $all_off, 'wpcpm-handbook__resources' ), strpos( $all_off, 'wpcpm-resources' ) ), array( false, false ) );
 ck( 'the Overview head shows the site\'s logo, never Airtable\'s URL', false !== strpos( heads_of( $out ), '<img class="wpcpm-sponsor__logo-image" src="https://example.test/uploads/501.png"' ) && false === strpos( $all_off, 'airtableusercontent' ), true );
 // The head is the company's name, the thanks and New offer; the website, the contact person and the
 // address are the profile card's (1.123.78), on Your company, as the Institution Dashboard keeps an
@@ -1705,18 +1701,6 @@ ck( 'on a phone the chevron stands at the row\'s end, the title giving it room; 
 ), array( 'margin-inline-start: auto;', 'flex: 1 1 0; min-width: 0;', true, 'display: none;' ) );
 $noted = array_intersect_key( sheet_rules( 'sponsor.css' ), array_flip( array( '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsorship__funded', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-inline-form', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-reports__list', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__pair', '|.wpcpm-sponsor__card .wpcpm-student__note + .wpcpm-sponsor-badge__label' ) ) );
 ck( 'on Your sponsorship, what follows a note has room above it: the line on what is funded, the button to the contact, the first report, the badges, the label of the badge\'s code', array_values( $noted ), array_fill( 0, 5, 'margin-top: 1em;' ) );
-$student_raw = (string) file_get_contents( __DIR__ . '/../assets/css/student.css' );
-ck( 'and the resources in thirds, the theme\'s three tracks, stacked under 600px by the rule for halves that follows them, the program contact in a column of its own without the line and the room that set it apart under the guide\'s buttons', array(
-	$student_sheet['|.wpcpm-resources--split-3'] ?? null,
-	$student_sheet['( max-width: 600px )|.wpcpm-resources--split'] ?? null,
-	(int) strpos( $student_raw, '.wpcpm-resources--split-3 {' ) > 0 && strpos( $student_raw, '.wpcpm-resources--split-3 {' ) < strpos( $student_raw, 'Halves do not fit; they stack' ),
-	$institution_sheet['|.wpcpm-resources__col--contact > .wpcpm-resources__contact'] ?? null,
-), array(
-	'grid-template-columns: repeat( 3, minmax( 0, 1fr ) );',
-	'grid-template-columns: 1fr;',
-	true,
-	'border-top: 0; margin-top: 0; padding-top: 0;',
-) );
 // The Usage card's table has seven columns, more than a phone is wide: open at 390px it took the page
 // to 595px (1.123.16). Since 1.123.17 it sits in a box of its own, as the Administrator Dashboard's
 // tables with column headers do since 1.122.35: on a phone the box, not the table, scrolls sideways,
@@ -2606,7 +2590,6 @@ echo "\n=== The frame and its menu (1.123.78) ===\n";
 $GLOBALS['uid']       = 5;
 $GLOBALS['get']       = array();
 $GLOBALS['manage']    = array( 1 );
-$GLOBALS['resources'] = array();
 /**
  * The frame's items in a piece of a page, by each item's words, in order: its address, whether it is
  * marked current by its class (`marked`) and by `aria-current="page"` (`current`), and the words of its

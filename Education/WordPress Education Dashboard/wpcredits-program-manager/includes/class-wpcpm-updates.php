@@ -29,19 +29,16 @@ if ( ! defined( 'ABSPATH' ) ) {
  * future caller that builds the list a different way. An access list with one enforcement point
  * fails silently and completely; this one fails closed.
  *
- * **Private posts reach the Administrator Dashboard's column alone** (1.123.19). The biweekly
+ * **Private posts reach the Administrator Dashboard's list alone** (1.123.19). The biweekly
  * site update is a private post at the Administrators level, so that Jetpack never emails or
- * syndicates it; that column lists it for an Administrator who may read it, and every other
- * card lists published posts only, as before.
+ * syndicates it; that list shows it to an Administrator who may read it, and every other
+ * dashboard lists published posts only.
  */
 class WPCPM_Updates {
 
 	/**
-	 * How many links the column shows.
-	 *
-	 * A column beside the Resources buttons, not an archive. The newest few are what somebody
-	 * glancing at their Report Card has not read yet; everything older is what the category
-	 * archive is for.
+	 * How many posts `posts()` answers when it is asked for no number: the newest few are what somebody
+	 * has not read yet; everything older is what the category archive is for.
 	 */
 	const LIMIT = 5;
 
@@ -89,10 +86,10 @@ class WPCPM_Updates {
 			'student'       => WPCPM_Roles::ROLE_STUDENT,
 			'mentor'        => WPCPM_Roles::ROLE_MENTOR,
 			'institution'   => WPCPM_Roles::ROLE_INSTITUTION,
-			// The Administrator Dashboard's column: a manager's own level and the public posts,
+			// The Administrator Dashboard's list: a manager's own level and the public posts,
 			// never every level, which is what the viewer fallback below would give a manager.
 			'administrator' => WPCPM_Roles::ROLE_ADMIN,
-			// The fifth audience: the Sponsor Dashboard's own column (design spec of 4 September
+			// The fifth audience: the Sponsor Dashboard's own list (design spec of 4 September
 			// 2026, section 5.4).
 			'sponsor'       => WPCPM_Roles::ROLE_SPONSOR,
 		);
@@ -104,7 +101,7 @@ class WPCPM_Updates {
 		$levels = array( 'public', $map[ $audience ] );
 
 		// Students and mentors also read the shared level sponsor posts default to (Phase S3):
-		// an announcement or a guide posted once reaches both columns.
+		// an announcement or a guide posted once reaches both lists.
 		if ( in_array( $audience, array( 'student', 'mentor' ), true ) ) {
 			$levels[] = WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS;
 		}
@@ -115,7 +112,7 @@ class WPCPM_Updates {
 	/**
 	 * The post statuses a card lists, given whose card it is.
 	 *
-	 * Private as well as published on the Administrator Dashboard's column, where the biweekly
+	 * Private as well as published on the Administrator Dashboard's list, where the biweekly
 	 * site update is listed (owner, 21 October 2026); published alone everywhere else, so a
 	 * private post never reaches a student's, mentor's, institution's or sponsor's card, even
 	 * when an Administrator is the one looking at it.
@@ -129,7 +126,7 @@ class WPCPM_Updates {
 
 	/**
 	 * Updates to show, newest first: published ones, and private ones on the Administrator
-	 * Dashboard's column.
+	 * Dashboard's list.
 	 *
 	 * A private post passes a third gate there: `read_post`, which is core's own answer to
 	 * whether this reader may open a private post (`read_private_posts`, or being its author).
@@ -250,82 +247,5 @@ class WPCPM_Updates {
 		}
 
 		return 'private' !== $post->post_status || current_user_can( 'read_post', $post->ID );
-	}
-
-	/**
-	 * The "Updates" half of the Resources section.
-	 *
-	 * Built from the same `wpcpm-student__*` classes as everything else on the card, so the
-	 * theme dresses it without being told about it.
-	 *
-	 * @param string $audience `student` or `mentor`, deciding whose announcements are listed.
-	 * @return string
-	 */
-	public static function render_column( $audience = '' ) {
-		// One more than are shown, which is what says whether there is anything past the column
-		// without a second query - and says it about posts *this* reader may see. The term's own
-		// count includes levels they cannot read, so it would offer "All updates" to somebody
-		// whose archive holds exactly what they are already looking at.
-		$posts = self::posts( self::LIMIT + 1, $audience );
-		$more  = count( $posts ) > self::LIMIT;
-		$posts = array_slice( $posts, 0, self::LIMIT );
-
-		$out  = '<div class="wpcpm-resources__col wpcpm-resources__col--updates">';
-		$out .= sprintf(
-			'<h3 class="wpcpm-student__heading">%s</h3>',
-			esc_html__( 'Program updates and announcements', 'wpcredits-program-manager' )
-		);
-
-		if ( ! $posts ) {
-			// Said rather than left blank: an empty half-column under a heading reads as
-			// something that failed to load.
-			$out .= sprintf(
-				'<p class="wpcpm-student__note wpcpm-updates__empty">%s</p>',
-				esc_html__( 'Nothing new right now.', 'wpcredits-program-manager' )
-			);
-
-			return $out . '</div>';
-		}
-
-		$out .= '<ul class="wpcpm-updates">';
-
-		// The title alone, as every other link in the column: core puts "Private: " before a
-		// private post's title, and only Administrators are ever shown one here. Taken off again
-		// below, so no other title on the page loses the prefix.
-		$plain_title = static function () {
-			return '%s';
-		};
-
-		add_filter( 'private_title_format', $plain_title );
-
-		foreach ( $posts as $post ) {
-			$out .= sprintf(
-				'<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="%1$s">%2$s</a>'
-					. '<span class="wpcpm-updates__date">%3$s</span></li>',
-				esc_url( (string) get_permalink( $post ) ),
-				esc_html( get_the_title( $post ) ),
-				esc_html( get_the_date( '', $post ) )
-			);
-		}
-
-		remove_filter( 'private_title_format', $plain_title );
-
-		$out .= '</ul>';
-
-		if ( $more ) {
-			$term = self::term();
-			$link = $term ? get_term_link( $term ) : '';
-
-			// Core answers a WP_Error when it cannot build the link, and a link to nowhere is not worth offering.
-			if ( is_string( $link ) && '' !== $link ) {
-				$out .= sprintf(
-					'<p class="wpcpm-student__note"><a class="wpcpm-updates__more" href="%1$s">%2$s</a></p>',
-					esc_url( $link ),
-					esc_html__( 'All updates', 'wpcredits-program-manager' )
-				);
-			}
-		}
-
-		return $out . '</div>';
 	}
 }

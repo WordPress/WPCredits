@@ -250,52 +250,6 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
-	 * Add a persistent link to the mentor page in the admin bar.
-	 *
-	 * The redirects cover arriving; this covers getting back, from anywhere on the
-	 * site. Shown to program managers too, since they can inspect the page.
-	 *
-	 * @param WP_Admin_Bar $admin_bar Admin bar instance.
-	 */
-	public static function admin_bar_link( $admin_bar ) {
-		if ( ! $admin_bar instanceof WP_Admin_Bar ) {
-			return;
-		}
-
-		// Anyone with a list of their own gets the link, including an
-		// administrator who also mentors; a manager who mentors nobody is only ever
-		// looking at someone else's.
-		$is_mentor  = self::mentor_gate( 'M7' );
-		$can_manage = current_user_can( WPCPM_Roles::CAP_MANAGE );
-
-		if ( ! $is_mentor && ! $can_manage ) {
-			return;
-		}
-
-		$page = self::page_url();
-
-		if ( '' === $page ) {
-			return;
-		}
-
-		$admin_bar->add_node(
-			array(
-				'id'    => 'wpcpm-my-students',
-				// Named for the page it opens, the way the student side's link is. A mentor
-				// following "My Students" and landing on "Mentor Report Card" has to work
-				// out for themselves that they are in the right place.
-				'title' => __( 'Mentor Report Card', 'wpcredits-program-manager' ),
-				'href'  => $page,
-				'meta'  => array(
-					'title' => $is_mentor
-						? __( 'The students assigned to you', 'wpcredits-program-manager' )
-						: __( 'Inspect any mentor\'s students', 'wpcredits-program-manager' ),
-				),
-			)
-		);
-	}
-
-	/**
 	 * Register the shortcode, the block and the stylesheet.
 	 */
 	public static function register() {
@@ -371,10 +325,10 @@ class WPCPM_Mentors_Dashboard {
 	 * as data rather than scraped out of the markup so that changing a column's wording does not
 	 * quietly change which pile a student lands in.
 	 *
-	 * Which mentor's list this is comes from `current_mentor()`, the same answer the render
-	 * uses. The theme used to work it out for itself and the two disagreed for an administrator
-	 * who also mentors - the rows are joined on Airtable record ID, so nothing matched and every
-	 * row lost its end date and note count. There is only one answer now, by construction.
+	 * Which mentor's list this is comes from the page, the same answer the render uses. The theme
+	 * used to work it out for itself and the two disagreed for an administrator who also mentors -
+	 * the rows are joined on Airtable record ID, so nothing matched and every row lost its end date
+	 * and note count. There is only one answer now, by construction.
 	 *
 	 * @param int $mentor_id Mentor whose list is on screen.
 	 * @return array
@@ -537,7 +491,7 @@ class WPCPM_Mentors_Dashboard {
 	 */
 	public static function triage_facts( array $mentee, string $today ): array {
 		$record = isset( $mentee['record_id'] ) ? (string) $mentee['record_id'] : '';
-		// One read of the notes gives both their count and the newest date (count_notes() counts this same list).
+		// One read of the notes gives both their count and the newest date.
 		$list   = '' !== $record ? (array) WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ) : array();
 		$notes  = count( $list );
 		$origin = strtotime( $today . ' 00:00:00 UTC' );
@@ -2177,26 +2131,6 @@ class WPCPM_Mentors_Dashboard {
 			echo self::roster_parts() ? WPCPM_UI::inner_close() : '</details>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static closing markup.
 			echo '</section>';
 		}
-	}
-
-	/**
-	 * Which mentor's list to show, for the current request.
-	 *
-	 * Public API, and the only supported answer to the question. A theme dressing this
-	 * page has to be handed data for the same mentor the page is rendering, and while
-	 * this was private the theme reimplemented it - with a role-only mentor test, which
-	 * silently disagreed for an administrator who also mentors. The sync never gives an
-	 * administrator the Mentor role, so the plugin resolved them to themselves and the
-	 * copy resolved them to whichever mentor sorted first.
-	 *
-	 * @return WP_User|null
-	 */
-	public static function current_mentor() {
-		if ( ! is_user_logged_in() ) {
-			return null;
-		}
-
-		return self::resolve_mentor( wp_get_current_user(), current_user_can( WPCPM_Roles::CAP_MANAGE ) );
 	}
 
 	/**

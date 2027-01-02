@@ -3003,7 +3003,7 @@ ck(
 	static function () {
 		$typed = str_repeat( 'Q&A ', 499 ) . 'Q&A';
 		$trip  = member_round_trip( KEPT_PLAN_REP, TYPED_OTHER, 'Q&A for everyone', $typed );
-		return array( 1999, $trip['planned'], mb_strlen( $trip['description'] ), $trip['maxlength'], mb_strlen( $trip['box_description'] ), mb_strlen( $trip['box_description'] ) <= $trip['maxlength'], $trip['box_description'] === $typed, WPCPM_Sponsor_Event::typed_length( $trip['description'] ), $trip['posted_back'], $trip['kept'] );
+		return array( 1999, $trip['planned'], mb_strlen( $trip['description'] ), $trip['maxlength'], mb_strlen( $trip['box_description'] ), mb_strlen( $trip['box_description'] ) <= $trip['maxlength'], $trip['box_description'] === $typed, WPCPM_Typed_Text::typed_length( $trip['description'] ), $trip['posted_back'], $trip['kept'] );
 	},
 	array( 1999, 'sevent-sent', 3999, 2000, 1999, true, true, 1999, 'sevent-unchanged', true )
 );
@@ -3222,7 +3222,7 @@ ck(
 		$got         = array();
 		foreach ( array( KEPT_PLAN_REP, MANAGER ) as $uid ) {
 			$trip  = member_round_trip( $uid, TYPED_OTHER, 'Planned again', 'Planned again.', array( 'post_title' => held_as_before( $title, false, $uid ), 'post_content' => held_as_before( $description, true, $uid ) ) );
-			$got[] = array( $trip['planned'], WPCPM_Sponsor_Event::typed_length( $trip['title'] ), mb_strlen( $trip['box_title'] ), $trip['title_maxlength'], WPCPM_Sponsor_Event::typed_length( $trip['description'] ), mb_strlen( $trip['box_description'] ), $trip['maxlength'], $trip['posted_back'], $trip['kept'] );
+			$got[] = array( $trip['planned'], WPCPM_Typed_Text::typed_length( $trip['title'] ), mb_strlen( $trip['box_title'] ), $trip['title_maxlength'], WPCPM_Typed_Text::typed_length( $trip['description'] ), mb_strlen( $trip['box_description'] ), $trip['maxlength'], $trip['posted_back'], $trip['kept'] );
 		}
 		$trip  = member_round_trip( KEPT_PLAN_REP, TYPED_OTHER, 'Two lines', "First line, Q&A.\r\nSecond line." );
 		$got[] = array( $trip['planned'], $trip['title_maxlength'], $trip['maxlength'] );
@@ -3272,7 +3272,7 @@ ck(
 						$kept   = kept_for( KEPT_PLAN_REP );
 						$drawn  = rows_of( draw( TYPED_OTHER, KEPT_PLAN_REP ), 'wpcpm-sevent-' . $id );
 						$shown  = 'description' === $box ? area_text( $drawn[ $box ] ) : box_text( $drawn[ $box ] );
-						$rows[] = array( $left[0], is_array( $kept ) ? WPCPM_Sponsor_Event::typed_length( $kept['values'][ $box ] ) : null, $shown === $typed );
+						$rows[] = array( $left[0], is_array( $kept ) ? WPCPM_Typed_Text::typed_length( $kept['values'][ $box ] ) : null, $shown === $typed );
 					}
 					WPCPM_Sponsor_Event::cancel( $id, KEPT_PLAN_REP );
 					$got[ $box ] = array( mb_strlen( (string) $back[ $box ] ), mb_strlen( $edited ), $rows );

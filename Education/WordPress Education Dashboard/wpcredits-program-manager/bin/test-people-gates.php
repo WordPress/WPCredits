@@ -71,11 +71,6 @@ class WP_User {
 	public function exists() { return $this->ID > 0; }
 }
 
-class WP_Admin_Bar {
-	public $nodes = array();
-	public function add_node( $node ) { $this->nodes[] = $node; }
-}
-
 /** Thrown in place of `exit` after a redirect. */
 class Redirected extends Exception {}
 
@@ -551,8 +546,8 @@ $mentor_page  = 'https://example.test/page-702/';
 $student_accounts = array( 51, 52, 53, 54, 55, 61, 62, 63, 64, 65, 68 );
 $mentor_accounts  = array( 51, 52, 53, 54, 55, 61, 62, 63, 64, 65, 68 );
 
-$student_gates = array( 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11' );
-$mentor_gates  = array( 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10' );
+$student_gates = array( 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S8', 'S9', 'S10', 'S11' );
+$mentor_gates  = array( 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M8', 'M9', 'M10' );
 
 // ---- The table ------------------------------------------------------------------------------
 
@@ -567,7 +562,6 @@ $table = array(
 	'S4'  => 'card',
 	'S5'  => 'card',
 	'S6'  => 'card',
-	'S7'  => 'card',
 	'S8'  => 'card',
 	'S9'  => 'card',
 	'S10' => 'card',
@@ -578,7 +572,6 @@ $table = array(
 	'M4'  => 'mentor',
 	'M5'  => 'mentor',
 	'M6'  => 'mentor',
-	'M7'  => 'mentor',
 	'M8'  => 'mentor',
 	'M9'  => 'mentor',
 	'M10' => 'mentor',
@@ -591,7 +584,7 @@ foreach ( $table as $gate => $rule ) {
 	ck( 'decides( ' . $gate . ' ) in site mode', gates( 'decides', $gate ), true );
 }
 
-ck( 'the table holds 21 gates and no other', class_exists( 'WPCPM_People_Gates' ) ? array_keys( ( new ReflectionClass( 'WPCPM_People_Gates' ) )->getReflectionConstant( 'GATES' )->getValue() ) : null, array_keys( $table ) );
+ck( 'the table holds 19 gates and no other', class_exists( 'WPCPM_People_Gates' ) ? array_keys( ( new ReflectionClass( 'WPCPM_People_Gates' ) )->getReflectionConstant( 'GATES' )->getValue() ) : null, array_keys( $table ) );
 ck( 'rule( S99 ) is empty', gates( 'rule', 'S99' ), '' );
 ck( 'decides( S99 ) is false in site mode', gates( 'decides', 'S99' ), false );
 ck( 'card_gate( S99, 51 ) answers is_student( 51 )', ask_student( 'S99', 51 ), WPCPM_Students_Dashboard::is_student( 51 ) );
@@ -795,14 +788,12 @@ $expected = array(
 	'class-wpcpm-students-dashboard.php:resolve_student:S4',
 	'class-wpcpm-ability-answers.php:student_card:S4',
 	'class-wpcpm-students-dashboard.php:should_route:S6',
-	'class-wpcpm-students-dashboard.php:admin_bar_link:S7',
 	'class-wpcpm-student-flags.php:is_followed:S8',
 	'class-wpcpm-student-flags.php:may_say_talked:S9',
 	'class-wpcpm-mentor-calls.php:bounce:S10',
 	'class-wpcpm-sponsors-dashboard.php:should_route:M4',
 	'class-wpcpm-institutions-dashboard.php:should_route:M5',
 	'class-wpcpm-mentor-availability.php:user_can_edit:M6',
-	'class-wpcpm-mentors-dashboard.php:admin_bar_link:M7',
 	'class-wpcpm-mentors-dashboard.php:requested_mentor:M8',
 	'class-wpcpm-mentors-dashboard.php:resolve_mentor:M8',
 	'class-wpcpm-mentors-dashboard.php:openable_mentors:M8',
@@ -813,7 +804,7 @@ $expected = array(
 );
 sort( $expected );
 
-ck( 'each of the 30 places that ask passes the gate of its own row, and the narrowing of the mentors a page opens passes M8', $passed, $expected );
+ck( 'each of the 28 places that ask passes the gate of its own row, and the narrowing of the mentors a page opens passes M8', $passed, $expected );
 
 // ---- Site mode, every gate ----------------------------------------------------------------------
 
@@ -956,17 +947,6 @@ ck( 'S6: 53 is not routed', call_private( 'WPCPM_Students_Dashboard', 'should_ro
 ck( 'S6: 54 is not routed (a role and a stamp, no enrollment)', call_private( 'WPCPM_Students_Dashboard', 'should_route', array( 54 ) ), false );
 ck( 'S6: the active flag still narrows: 52 flagged 0 with no role is not routed', ( static function () { $GLOBALS['umeta'][52]['wpcpm_student_active'] = '0'; $r = call_private( 'WPCPM_Students_Dashboard', 'should_route', array( 52 ) ); $GLOBALS['umeta'][52]['wpcpm_student_active'] = '1'; return $r; } )(), false );
 
-// S7: the admin bar link for 52.
-act_as( 52 );
-$bar = new WP_Admin_Bar();
-WPCPM_Students_Dashboard::admin_bar_link( $bar );
-ck( 'S7: the admin bar link for 52', array_map( static function ( $node ) { return $node['id']; }, $bar->nodes ), array( 'wpcpm-my-program' ) );
-act_as( 53 );
-$bar = new WP_Admin_Bar();
-WPCPM_Students_Dashboard::admin_bar_link( $bar );
-ck( 'S7: none for 53', $bar->nodes, array() );
-act_as( 0 );
-
 // S8: 52 is followed while the flag is 1, and the flag still decides.
 ck( 'S8: is_followed( 52 ) with the active flag at 1', WPCPM_Student_Flags::is_followed( 52 ), true );
 $GLOBALS['umeta'][52]['wpcpm_student_active'] = '0';
@@ -1003,21 +983,6 @@ $GLOBALS['institution_members'] = array();
 ck( 'M6: 62 cannot edit their schedule', WPCPM_Mentor_Availability::user_can_edit( 62, 62 ), false );
 ck( 'M6: 61 can edit theirs', WPCPM_Mentor_Availability::user_can_edit( 61, 61 ), true );
 ck( 'M6: 68 can edit theirs', WPCPM_Mentor_Availability::user_can_edit( 68, 68 ), true );
-
-// M7: no link for 63; one for 61.
-act_as( 63 );
-$bar = new WP_Admin_Bar();
-WPCPM_Mentors_Dashboard::admin_bar_link( $bar );
-ck( 'M7: no link for 63', $bar->nodes, array() );
-act_as( 61 );
-$bar = new WP_Admin_Bar();
-WPCPM_Mentors_Dashboard::admin_bar_link( $bar );
-ck( 'M7: a link for 61', count( $bar->nodes ), 1 );
-act_as( 68 );
-$bar = new WP_Admin_Bar();
-WPCPM_Mentors_Dashboard::admin_bar_link( $bar );
-ck( 'M7: a link for 68', count( $bar->nodes ), 1 );
-act_as( 0 );
 
 // M8: an Administrator cannot open 62's page; mentor_card() is null for 62.
 act_as( 90 );

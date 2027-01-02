@@ -12,10 +12,7 @@
 .wpcpm-timeline-view,
 .wpcpm-timeline,
 .wpcpm-timeline-stats,
-.wpcpm-timeline-outlook,
-.wpcpm-timeline-intakes,
-.wpcpm-timeline-chip,
-.wpcpm-timeline-table {
+.wpcpm-timeline-intakes {
 	--wpcpm-tl-ink: var( --wpc-ink, #1e1e1e );
 	--wpcpm-tl-ink-70: var( --wpc-ink-70, #40464d );
 	--wpcpm-tl-ink-60: var( --wpc-ink-60, #656a71 );
@@ -26,11 +23,8 @@
 	--wpcpm-tl-starting: var( --wpc-brand, #3858e9 );
 	--wpcpm-tl-review: #0d9488;
 	--wpcpm-tl-review-hatch: #5fbfb5;
-	/* The review teal as text: #0d9488 is 3.7:1 on white, too light for 12px words; this is 5.5:1. */
-	--wpcpm-tl-review-ink: #0f766e;
 	--wpcpm-tl-ok: var( --wpc-green, #008030 );
 	--wpcpm-tl-ok-tint: var( --wpc-green-tint, #ebffed );
-	--wpcpm-tl-ok-border: var( --wpc-green-border, #8ac894 );
 	--wpcpm-tl-tight: var( --wpc-amber, #926300 );
 	--wpcpm-tl-tight-tint: var( --wpc-amber-tint, #fff7e1 );
 	--wpcpm-tl-tight-border: var( --wpc-amber-border, #d0b481 );
@@ -58,12 +52,6 @@
 /* The line that says what Finishing leaves out, over the months, as the line over a list stands. */
 .wpcpm-timeline-view__section > .wpcpm-ui-intro--muted + .wpcpm-ui-table {
 	margin-top: var( --wpcpm-f-gap );
-}
-
-.wpcpm-timeline-view__heading {
-	font-size: 1.125em;
-	line-height: 1.4;
-	margin: 0 0 12px;
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -171,55 +159,9 @@
 /* The outlook                                                                                   */
 /* -------------------------------------------------------------------------------------------- */
 
-.wpcpm-timeline-outlook {
-	align-items: flex-start;
-	border: 1px solid;
-	border-radius: var( --wpcpm-tl-radius );
-	display: flex;
-	gap: 12px;
-	margin: 0 0 8px;
-	padding: 14px 16px;
-}
-
-.wpcpm-timeline-outlook p {
-	margin: 0;
-}
-
 /* The mentors on the way, a line of words under the outlook, in its column. */
 .wpcpm-ui-intro.wpcpm-timeline-coming {
 	margin: 12px 0 0;
-}
-
-.wpcpm-timeline-outlook .wpcpm-timeline-icon {
-	flex: none;
-	margin-top: 1px;
-}
-
-.wpcpm-timeline-outlook--ok {
-	background: var( --wpcpm-tl-ok-tint );
-	border-color: var( --wpcpm-tl-ok-border );
-}
-
-.wpcpm-timeline-outlook--ok .wpcpm-timeline-icon {
-	color: var( --wpcpm-tl-ok );
-}
-
-.wpcpm-timeline-outlook--tight {
-	background: var( --wpcpm-tl-tight-tint );
-	border-color: var( --wpcpm-tl-tight-border );
-}
-
-.wpcpm-timeline-outlook--tight .wpcpm-timeline-icon {
-	color: var( --wpcpm-tl-tight );
-}
-
-.wpcpm-timeline-outlook--short {
-	background: var( --wpcpm-tl-short-tint );
-	border-color: var( --wpcpm-tl-short-border );
-}
-
-.wpcpm-timeline-outlook--short .wpcpm-timeline-icon {
-	color: var( --wpcpm-tl-short );
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -546,8 +488,7 @@
 	color: var( --wpcpm-tl-tight );
 }
 
-.wpcpm-timeline__flag > svg,
-.wpcpm-timeline-chip > svg {
+.wpcpm-timeline__flag > svg {
 	display: none;
 }
 
@@ -669,103 +610,6 @@
 	.wpcpm-timeline__seg--review {
 		background: repeating-linear-gradient( 45deg, CanvasText 0, CanvasText 2px, Canvas 2px, Canvas 6px );
 	}
-}
-
-/* -------------------------------------------------------------------------------------------- */
-/* The month table                                                                               */
-/* -------------------------------------------------------------------------------------------- */
-
-.wpcpm-timeline-table {
-	overflow-x: auto;
-	position: relative;
-}
-
-.wpcpm-timeline-table:focus-visible {
-	outline: 2px solid var( --wpcpm-tl-starting );
-	outline-offset: 2px;
-}
-
-.wpcpm-timeline-table table {
-	border-collapse: collapse;
-	min-width: 720px;
-	width: 100%;
-}
-
-.wpcpm-timeline-table th,
-.wpcpm-timeline-table td {
-	border-bottom: 1px solid var( --wpcpm-tl-line );
-	font-size: 14px;
-	padding: 10px 12px;
-	text-align: left;
-	white-space: nowrap;
-}
-
-.wpcpm-timeline-table thead th {
-	color: var( --wpcpm-tl-ink-60 );
-	font-size: 12px;
-	font-weight: 600;
-}
-
-.wpcpm-timeline-table tbody th {
-	font-weight: 600;
-}
-
-.wpcpm-timeline-table .is-num {
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-}
-
-.wpcpm-timeline-table thead th:nth-child( n + 2 ):nth-child( -n + 7 ) {
-	text-align: right;
-}
-
-.wpcpm-timeline-table__more {
-	color: var( --wpcpm-tl-review-ink );
-	font-size: 12px;
-	font-weight: 600;
-}
-
-.wpcpm-timeline-table__balance--short {
-	color: var( --wpcpm-tl-short );
-	font-weight: 600;
-}
-
-.wpcpm-timeline-table__balance--tight {
-	color: var( --wpcpm-tl-tight );
-	font-weight: 600;
-}
-
-.wpcpm-timeline-chip {
-	align-items: center;
-	border: 1px solid transparent;
-	border-radius: 2px;
-	display: inline-flex;
-	font-size: 12px;
-	font-weight: 500;
-	gap: 0;
-	letter-spacing: 0.06em;
-	line-height: 18px;
-	padding: 1px 8px;
-	text-transform: uppercase;
-	white-space: nowrap;
-}
-
-.wpcpm-timeline-chip--ok {
-	background: var( --wpcpm-tl-ok-tint );
-	border-color: transparent;
-	color: var( --wpcpm-tl-ok );
-}
-
-.wpcpm-timeline-chip--tight {
-	background: var( --wpcpm-tl-tight-tint );
-	border-color: var( --wpcpm-tl-tight-border );
-	color: var( --wpcpm-tl-tight );
-}
-
-.wpcpm-timeline-chip--short {
-	background: var( --wpcpm-tl-short-tint );
-	border-color: var( --wpcpm-tl-short-border );
-	color: var( --wpcpm-tl-short );
 }
 
 /* -------------------------------------------------------------------------------------------- */

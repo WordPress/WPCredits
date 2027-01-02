@@ -30,8 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **Dated in UTC.** A note's date is the post's, in UTC (`post_date_gmt`), with the site's own beside it as
  * core keeps it. The import gives the date a note was written; a note added on the site is dated now.
  *
- * **Where it came from.** An imported note keeps its source (`META_SOURCE`), so a second run of the import
- * asks `has_source()` and writes nothing twice.
+ * **Where it came from.** An imported note keeps its source (`META_SOURCE`).
  *
  * Private everywhere: no public URL, no admin list, no REST route, and a note names the people a school
  * talks with, so the privacy guard holds the type to `private` (`WPCPM_Privacy_Guard::private_post_types()`)
@@ -74,11 +73,11 @@ class WPCPM_Institution_Talk_Notes {
 	/**
 	 * The status a note is written in until every meta of it is (Task 18 fix round 1): a note is committed by its
 	 * status, the one update that moves it to `POST_STATUS` coming last, so a request killed half way leaves a draft
-	 * no reader lists, `has_source()` does not find and `rekey()` does not move, and the next add writes a whole one.
+	 * no reader lists and `rekey()` does not move, and the next add writes a whole one.
 	 */
 	const UNFINISHED_STATUS = 'draft';
 
-	/** The statuses a note is found in by `has_source()` and `rekey()`: every one but an unfinished draft and an auto-draft. */
+	/** The statuses a note is found in by `rekey()`: every one but an unfinished draft and an auto-draft. */
 	const FOUND_STATUSES = array( 'publish', 'private', 'pending', 'future', 'trash' );
 
 	/** The statuses a note is read in: every one but the trash, an unfinished draft and an auto-draft. */
@@ -298,65 +297,6 @@ class WPCPM_Institution_Talk_Notes {
 	}
 
 	/**
-	 * Whether a note with this source is kept, in any status: the import's check before it writes one.
-	 *
-	 * @param string $source A source as `add()` was given it.
-	 * @return bool False for an empty source.
-	 */
-	public static function has_source( $source ) {
-		$source = is_scalar( $source ) ? trim( (string) $source ) : '';
-
-		if ( '' === $source ) {
-			return false;
-		}
-
-		$found = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				'post_status'      => self::FOUND_STATUSES,
-				'meta_key'         => self::META_SOURCE,
-				'meta_value'       => $source,
-				'fields'           => 'ids',
-				'numberposts'      => 1,
-				'suppress_filters' => true,
-				'cache_results'    => false,
-			)
-		);
-
-		return ! empty( $found );
-	}
-
-	/**
-	 * The text of the note with this source, as it was kept: the import's check that a cell brought once has not
-	 * changed shape since (Task 18 fix round 1).
-	 *
-	 * @param string $source A source as `add()` was given it.
-	 * @return string|null The text, or null when no finished note has this source.
-	 */
-	public static function text_of_source( $source ) {
-		$source = is_scalar( $source ) ? trim( (string) $source ) : '';
-
-		if ( '' === $source ) {
-			return null;
-		}
-
-		$found = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				'post_status'      => self::FOUND_STATUSES,
-				'meta_key'         => self::META_SOURCE,
-				'meta_value'       => $source,
-				'fields'           => 'ids',
-				'numberposts'      => 1,
-				'suppress_filters' => true,
-				'cache_results'    => false,
-			)
-		);
-
-		return empty( $found ) ? null : (string) get_post_meta( (int) reset( $found ), self::META_TEXT, true );
-	}
-
-	/**
 	 * Move every note of a key to another, in any status: a lead's notes to the record it became.
 	 *
 	 * Safe to repeat: it moves what is still under `$from`, so a promotion that stops after it and goes on moves only
@@ -400,8 +340,7 @@ class WPCPM_Institution_Talk_Notes {
 
 	/**
 	 * Move every note of a key to WordPress's Trash, which keeps each one's status to restore: a lead deleted takes its
-	 * notes with it (the owner's wave of release 2, X4). In the Trash a note is read by no one, and `has_source()` still
-	 * finds it, so an import does not bring it back.
+	 * notes with it (the owner's wave of release 2, X4). In the Trash a note is read by no one.
 	 *
 	 * @param string $key A lead key.
 	 * @return int How many notes went to the Trash.

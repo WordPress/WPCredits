@@ -572,12 +572,6 @@ if ( ! class_exists( 'WPCPM_Countries' ) ) {
 			if ( ! isset( $all[ $id ] ) || ( '' === $all[ $id ]['manager'] && '' === $all[ $id ]['email'] ) ) { return null; }
 			return $all[ $id ];
 		}
-		public static function contact_of( $id ) {
-			$all = self::all();
-			if ( ! isset( $all[ $id ] ) ) { return ''; }
-			return ( '' !== $all[ $id ]['manager'] && ! WPCPM_Mentors_Sync::is_record_id( $all[ $id ]['manager'] ) ) ? $all[ $id ]['manager'] : $all[ $id ]['email'];
-		}
-		public static function gaps() { return array_filter( self::all(), function ( $r ) { return '' === $r['manager'] && '' === $r['email']; } ); }
 		/** The countries by record ID, as the real one hands them to the approval: ID => name. */
 		public static function options() { return array_map( static function ( $r ) { return $r['name']; }, self::all() ); }
 		public static function refresh( $airtable = null ) { $GLOBALS['calls'][] = array( 'WPCPM_Countries::refresh' ); return true; }
@@ -1227,10 +1221,6 @@ if ( ! class_exists( 'WPCPM_Institution_Application' ) ) {
 		public static function pending_ids( $limit = 0 ) {
 			$found = self::application_ids( array( self::STATE_NEW, self::STATE_HELD, self::STATE_INFO ) );
 			return (int) $limit > 0 ? array_slice( $found, 0, (int) $limit ) : $found;
-		}
-
-		public static function pending_count( $limit = 0 ) {
-			return count( self::pending_ids( $limit ) );
 		}
 	}
 }

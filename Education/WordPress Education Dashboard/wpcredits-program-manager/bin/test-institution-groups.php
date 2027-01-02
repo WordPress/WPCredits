@@ -239,7 +239,7 @@ hold(
 $later_choices = WPCPM_Institution_Groups::choices( OLD_ROW );
 ck( 'the list offers the institution once, as its record, when a record carries a kept name', array( $later_choices[ COLLEGE ] ?? null, isset( $later_choices['name:Example City College'] ) ), array( 'Example City College', false ) );
 ck( 'the department\'s card shows the record', WPCPM_Institution_Groups::stored_of( CITY_ARTS ), COLLEGE );
-ck( 'and the record lists the department', WPCPM_Institution_Groups::members( COLLEGE ), array( COLLEGE, CITY_ARTS ) );
+ck( 'and the record lists the department', WPCPM_Institution_Groups::links( WPCPM_Institutions_Index::rows() )[ COLLEGE ]['departments'] ?? null, array( CITY_ARTS ) );
 hold( $rows );
 
 echo "\n=== The map of the index ===\n";
@@ -250,20 +250,14 @@ ck( 'map() is of_rows() of the index', WPCPM_Institution_Groups::map(), $map );
 ck( 'key_of() a department', WPCPM_Institution_Groups::key_of( ARTS ), COLLEGE );
 ck( 'key_of() a record the index does not hold is the ID itself', WPCPM_Institution_Groups::key_of( NOT_HELD ), NOT_HELD );
 ck( 'key_of() nothing is nothing', WPCPM_Institution_Groups::key_of( '' ), '' );
-ck( 'name_of() a department is its institution\'s name', WPCPM_Institution_Groups::name_of( ARTS, 'x' ), 'Example College' );
-ck( 'name_of() a record that stands alone is the name handed over', WPCPM_Institution_Groups::name_of( COLLEGE, 'As the caller has it' ), 'As the caller has it' );
-ck( 'name_of() a record the index does not hold is the name handed over', WPCPM_Institution_Groups::name_of( NOT_HELD, 'Example Elsewhere' ), 'Example Elsewhere' );
-ck( 'members(): the institution\'s own record first, then by name', WPCPM_Institution_Groups::members( COLLEGE ), array( COLLEGE, NAMELESS, ARTS ) );
-ck( 'members() of a kept name', WPCPM_Institution_Groups::members( 'name:example city college' ), array( CITY_ARTS, CITY_SCI ) );
-ck( 'members() of a record that stands alone is itself', WPCPM_Institution_Groups::members( OLD_ROW ), array( OLD_ROW ) );
-ck( 'members() of nothing known', WPCPM_Institution_Groups::members( NOT_HELD ), array() );
-$links = method_exists( 'WPCPM_Institution_Groups', 'links' ) ? WPCPM_Institution_Groups::links( WPCPM_Institutions_Index::rows() ) : array();
+$links = WPCPM_Institution_Groups::links( WPCPM_Institutions_Index::rows() );
 ck( 'links(): every record of the rows, in their order', array_keys( $links ), array_keys( WPCPM_Institutions_Index::rows() ) );
 $same = true;
 foreach ( $links as $id => $link ) {
-	$same = $same && WPCPM_Institution_Groups::stored_of( $id ) === $link['part_of'] && array_values( array_diff( WPCPM_Institution_Groups::members( $id ), array( (string) $id ) ) ) === $link['departments'];
+	$parts = array_keys( array_filter( $map, static function ( $entry ) use ( $id ) { return $entry['part'] && (string) $id === $entry['key']; } ) );
+	$same  = $same && WPCPM_Institution_Groups::stored_of( $id ) === $link['part_of'] && count( $parts ) === count( $link['departments'] ) && array() === array_diff( $parts, $link['departments'] );
 }
-ck( 'links(): of each, what stored_of() says it is part of and what members() says is part of it, in one pass', array( $same, $links[ COLLEGE ] ?? null, $links[ CITY_SCI ] ?? null, $links[ ITSELF ] ?? null ), array( true, array( 'part_of' => '', 'departments' => array( NAMELESS, ARTS ) ), array( 'part_of' => 'name:Example City College', 'departments' => array() ), array( 'part_of' => '', 'departments' => array() ) ) );
+ck( 'links(): of each, what stored_of() says it is part of and the records the map gives its key, by name, in one pass', array( $same, $links[ COLLEGE ] ?? null, $links[ CITY_SCI ] ?? null, $links[ ITSELF ] ?? null ), array( true, array( 'part_of' => '', 'departments' => array( NAMELESS, ARTS ) ), array( 'part_of' => 'name:Example City College', 'departments' => array() ), array( 'part_of' => '', 'departments' => array() ) ) );
 ck( 'links(): what is no row is left out, and no rows are no links', array( WPCPM_Institution_Groups::links( array( COLLEGE => 'not a row' ) ), WPCPM_Institution_Groups::links( array() ) ), array( array(), array() ) );
 ck( 'stored_of() a department of a record', WPCPM_Institution_Groups::stored_of( ARTS ), COLLEGE );
 ck( 'stored_of() a department of a kept name is the name as kept', WPCPM_Institution_Groups::stored_of( CITY_SCI ), 'name:Example City College' );

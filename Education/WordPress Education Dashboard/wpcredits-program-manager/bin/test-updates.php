@@ -1,6 +1,6 @@
 <?php
 /**
- * The Updates column, and who is allowed to see which update.
+ * The program's updates, and who is allowed to see which.
  *
  * The access matrix is the whole point of this file. Every post in the Updates category carries
  * a "Program access" level, and getting the gate wrong in either direction is serious: too tight
@@ -27,7 +27,6 @@ $GLOBALS['users'] = array();
 $GLOBALS['caps']  = array();
 $GLOBALS['uid']   = 0;
 $GLOBALS['terms'] = array();
-$GLOBALS['filters'] = array();
 
 class WP_Error {
 	private $code, $message;
@@ -64,20 +63,7 @@ function esc_attr( $s ) { return esc_html( $s ); }
 function esc_url( $s ) { return $s; }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
-// A small filter registry, so the column's own `private_title_format` filter really runs and
-// really comes off again: core prefixes a private post's title with "Private: ", and the
-// Administrator Dashboard's column prints the title alone.
-function apply_filters( $t, $v, ...$args ) {
-	foreach ( $GLOBALS['filters'][ $t ] ?? array() as $f ) { $v = $f( $v, ...$args ); }
-	return $v;
-}
-function add_filter( $t, $f, $priority = 10, $accepted = 1 ) { $GLOBALS['filters'][ $t ][] = $f; return true; }
-function remove_filter( $t, $f, $priority = 10 ) {
-	foreach ( $GLOBALS['filters'][ $t ] ?? array() as $i => $g ) {
-		if ( $g === $f ) { unset( $GLOBALS['filters'][ $t ][ $i ] ); return true; }
-	}
-	return false;
-}
+function apply_filters( $t, $v, ...$args ) { return $v; }
 function add_action() {} function register_post_meta() {}
 function add_meta_box() {} function wp_nonce_field() {} function selected( $a, $b, $e = true ) { return ''; }
 function wp_enqueue_style() {} function is_admin() { return false; }
@@ -125,26 +111,6 @@ function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['pmeta'][
 // filter asks it before the access level (SURFACES-2).
 function is_post_publicly_viewable( $post = null ) { $post = get_post( $post ); return $post instanceof WP_Post && 'post' === $post->post_type && 'publish' === $post->post_status; }
 function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = $value; return true; }
-function get_permalink( $post = null ) {
-	$post = get_post( $post );
-	return $post ? 'https://example.test/?p=' . $post->ID : '';
-}
-// As core's get_the_title() on the front end: a private post's title goes through
-// `private_title_format`, "Private: %s" unless something filters it.
-function get_the_title( $post = null ) {
-	$post = get_post( $post );
-
-	if ( ! $post ) { return ''; }
-
-	if ( 'private' === $post->post_status ) {
-		return sprintf( apply_filters( 'private_title_format', 'Private: %s', $post ), $post->post_title );
-	}
-
-	return $post->post_title;
-}
-function get_the_date( $format = '', $post = null ) { $post = get_post( $post ); return $post ? $post->post_date : ''; }
-function get_term_link( $term ) { return $GLOBALS['term_link_error'] ?? 'https://example.test/category/' . ( is_object( $term ) ? $term->slug : $term ) . '/'; }
-
 function get_term_by( $field, $value, $taxonomy = 'category' ) {
 	foreach ( $GLOBALS['terms'] as $term ) {
 		if ( 'slug' === $field && $term->slug === $value ) { return $term; }
@@ -267,17 +233,6 @@ $GLOBALS['terms'] = array();
 ck( 'no category means no term', WPCPM_Updates::term(), null );
 ck( 'and no posts, rather than every post on the site', WPCPM_Updates::posts(), array() );
 
-// A missing category must not take the column down with it, or a site that has not made one
-// gets a Report Card with half a section on it.
-$column = WPCPM_Updates::render_column();
-ck( 'the column still renders, with the empty line',
-    array(
-        false !== strpos( $column, 'Program updates and announcements' ),
-        false !== strpos( $column, 'Nothing new right now.' ),
-        false !== strpos( $column, '<ul' ),
-    ),
-    array( true, true, false ) );
-
 $GLOBALS['terms'] = array( new WP_Term( 7, 'Updates', 'updates', 5 ) );
 
 echo "\n=== Who sees which level ===\n";
@@ -351,7 +306,7 @@ ck( 'the WP_Post stub declares post_author with core\'s default, so the read abo
 unset( $GLOBALS['posts'][400], $GLOBALS['pmeta'][400], $GLOBALS['users'][15], $GLOBALS['caps'][15] );
 ck( 'and the two ids are the posts this check means', array( get_post( 102 )->post_title, get_post( 101 )->post_title ), array( 'Students post', 'Everyone post' ) );
 
-echo "\n=== What the column lists ===\n";
+echo "\n=== What each list holds ===\n";
 
 foreach ( array( 'student', 'mentor', 'institution' ) as $who ) {
 	$GLOBALS['uid'] = $people[ $who ]['id'];
@@ -373,7 +328,7 @@ foreach ( array( 'student', 'mentor', 'institution' ) as $who ) {
 		sort( $wants );
 	}
 
-	ck( sprintf( 'the %s column lists only their own and the public one', $who ),
+	ck( sprintf( 'the %s list holds only their own and the public one', $who ),
 	    $titles,
 	    $wants );
 }
@@ -387,25 +342,9 @@ foreach ( WPCPM_Updates::posts( 10 ) as $post ) {
 
 ck( 'a logged-out visitor gets the public one and nothing else', $titles, array( 'Everyone post' ) );
 
-// Rendered, not just queried: a gate that holds in `posts()` and leaks in the markup is still
-// a leak.
-$GLOBALS['uid'] = $people['student']['id'];
-$column         = WPCPM_Updates::render_column();
-
-ck( 'and the rendered column leaks no title it should not',
-    array(
-        false !== strpos( $column, 'Everyone post' ),
-        false !== strpos( $column, 'Students post' ),
-        false !== strpos( $column, 'Mentors post' ),
-        false !== strpos( $column, 'Institutions post' ),
-        false !== strpos( $column, 'Administrators post' ),
-        false !== strpos( $column, 'Students and mentors post' ),
-    ),
-    array( true, true, false, false, false, true ) );
-
 echo "\n=== Whose card it is, not who is looking ===\n";
 
-// The bug this section exists for: a program manager may read every level, so a column that
+// The bug this section exists for: a program manager may read every level, so a list that
 // asked only `can_view()` listed mentor announcements on the Student Report Card and student
 // ones on the Mentor Report Card whenever a manager looked at either.
 $GLOBALS['uid'] = $people['manager']['id'];
@@ -428,19 +367,10 @@ foreach ( array( 'student' => 'Students post', 'mentor' => 'Mentors post' ) as $
 	    $titles, $wants );
 }
 
-// The Administrator Dashboard's own column: a manager's own level and the public posts,
-// exactly as `levels_for()` now maps it. Read through the rendered markup rather than
-// `posts()`, the way the leak check above does, because a leak in the column is the failure
-// that matters.
-$column = WPCPM_Updates::render_column( 'administrator' );
-
+// The Administrator Dashboard's own list: a manager's own level and the public posts, exactly as
+// `levels_for()` now maps it.
 ck( 'a manager on the administrator card sees the administrator view',
-    array(
-        false !== strpos( $column, 'Everyone post' ),
-        false !== strpos( $column, 'Students post' ),
-        false !== strpos( $column, 'Administrators post' ),
-    ),
-    array( true, false, true ) );
+    array_map( static function ( $post ) { return $post->post_title; }, WPCPM_Updates::posts( 20, 'administrator' ) ), array( 'Administrators post', 'Everyone post' ) );
 
 // The fifth audience `levels_for()` maps (design spec of 4 September 2026, section 5.3), read
 // directly through reflection since the method stays private - nothing outside this class
@@ -457,7 +387,7 @@ ck( 'the sponsor audience maps to the sponsor level',
 
 // The sixth level `levels_for()` now adds (Sponsors module Phase S3): a sponsor's guide or a
 // program-wide announcement posted once at the shared level reaches both the student and the
-// mentor column, and reaches no other column.
+// mentor list, and reaches no other list.
 ck( 'the student audience lists the shared level after its own', $levels_for->invoke( null, 'student' ), array( 'public', WPCPM_Roles::ROLE_STUDENT, WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS ) );
 ck( 'so does the mentor audience', $levels_for->invoke( null, 'mentor' ), array( 'public', WPCPM_Roles::ROLE_MENTOR, WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS ) );
 ck( 'and the institution, administrator and sponsor audiences do not', array( $levels_for->invoke( null, 'institution' ), $levels_for->invoke( null, 'administrator' ), $levels_for->invoke( null, 'sponsor' ) ), array( array( 'public', WPCPM_Roles::ROLE_INSTITUTION ), array( 'public', WPCPM_Roles::ROLE_ADMIN ), array( 'public', WPCPM_Roles::ROLE_SPONSOR ) ) );
@@ -484,73 +414,21 @@ echo "\n=== The list's shape ===\n";
 
 $GLOBALS['uid'] = $people['manager']['id'];
 
-// Eight public posts on top of the five above, so the manager has thirteen and the column has
-// to choose.
+// Eight public posts on top of the six above, so the manager has fourteen and the list has to
+// choose.
 for ( $i = 1; $i <= 8; $i++ ) {
 	seed_post( 200 + $i, 'Filler ' . $i, sprintf( '2026-08-%02d 10:00:00', $i ), 'public' );
 }
 
-$column = WPCPM_Updates::render_column();
-
-ck( 'the column shows the limit and no more',
-    substr_count( $column, 'wpcpm-updates__item' ), WPCPM_Updates::LIMIT );
-ck( 'newest first',
-    false !== strpos( $column, 'Filler 8' ) && false === strpos( $column, 'Filler 1' ), true );
-ck( 'and offers the archive when there is more', false !== strpos( $column, 'All updates' ), true );
-
-// Core answers a WP_Error for a term whose link it cannot build, and one cast to a string is a fatal error.
-$GLOBALS['term_link_error'] = new WP_Error( 'invalid_term', 'Empty Term.' );
-
-try {
-	$column = WPCPM_Updates::render_column();
-	$drawn  = array( substr_count( $column, 'wpcpm-updates__item' ), false !== strpos( $column, 'All updates' ) );
-} catch ( Throwable $thrown ) {
-	$drawn = $thrown->getMessage();
-}
-
-ck( 'an archive whose link cannot be built is not offered, and the column is still drawn', $drawn, array( WPCPM_Updates::LIMIT, false ) );
-
-unset( $GLOBALS['term_link_error'] );
-
-// The "All updates" link must follow what *this* reader can see, not the term's own count -
-// which includes levels they may not read.
-$GLOBALS['posts'] = array();
-$GLOBALS['pmeta'] = array();
-seed_post( 300, 'The only one', '2026-08-01 10:00:00', 'public' );
-seed_post( 301, 'Not for students', '2026-08-02 10:00:00', WPCPM_Roles::ROLE_ADMIN );
-
-$GLOBALS['uid'] = $people['student']['id'];
-$column         = WPCPM_Updates::render_column();
-
-ck( 'a reader who can see everything they are allowed to is offered no archive',
-    array(
-        substr_count( $column, 'wpcpm-updates__item' ),
-        false !== strpos( $column, 'All updates' ),
-    ),
-    array( 1, false ) );
-
-echo "\n=== Escaping ===\n";
-
-$GLOBALS['posts'] = array();
-$GLOBALS['pmeta'] = array();
-seed_post( 400, 'Bread & <script>alert(1)</script>', '2026-08-01 10:00:00', 'public' );
-
-$GLOBALS['uid'] = $people['manager']['id'];
-$column         = WPCPM_Updates::render_column();
-
-ck( 'a title is escaped, not printed',
-    array(
-        false !== strpos( $column, '<script>' ),
-        false !== strpos( $column, '&lt;script&gt;' ),
-        false !== strpos( $column, 'Bread &amp; ' ),
-    ),
-    array( false, true, true ) );
+ck( 'the list holds as many as it is asked for and no more, the newest first',
+    array_map( static function ( $post ) { return $post->post_title; }, WPCPM_Updates::posts( 3 ) ), array( 'Filler 8', 'Filler 7', 'Filler 6' ) );
+ck( 'and five when nobody says how many', array( WPCPM_Updates::LIMIT, count( WPCPM_Updates::posts() ) ), array( 5, 5 ) );
 
 echo "\n=== Private posts, on the Administrator Dashboard only ===\n";
 
 // The biweekly site update is a private post at the Administrators level (owner, 21 October
 // 2026): never published, so Jetpack never emails or syndicates it, and listed in the
-// Administrator Dashboard's column for the Administrators who may read it. Every other card,
+// Administrator Dashboard's list for the Administrators who may read it. Every other card,
 // and the viewer's own view, lists published posts alone, as before.
 $GLOBALS['posts'] = array();
 $GLOBALS['pmeta'] = array();
@@ -565,7 +443,7 @@ $GLOBALS['users'][16] = new WP_User( 16, 'administrator' );
 $GLOBALS['caps'][16]  = array( WPCPM_Roles::CAP_MANAGE, 'read_private_posts' );
 
 /**
- * The titles a card lists for the current reader, in the column's order.
+ * The titles a card lists for the current reader, in the list's order.
  *
  * @param string $audience Whose card.
  * @return string[]
@@ -582,20 +460,8 @@ function titles_for( $audience ) {
 
 $GLOBALS['uid'] = 16;
 
-ck( 'an Administrator\'s column lists the private updates with the published ones, newest first', titles_for( 'administrator' ), array( 'Site update', 'Private at the public level', 'Announcement' ) );
+ck( 'an Administrator\'s list holds the private updates with the published ones, newest first, and neither a private post in another category nor a draft in this one', titles_for( 'administrator' ), array( 'Site update', 'Private at the public level', 'Announcement' ) );
 ck( 'and asks for published and private posts, and nothing else', $GLOBALS['last_statuses'], array( 'publish', 'private' ) );
-
-$column = WPCPM_Updates::render_column( 'administrator' );
-
-ck( 'the rendered column links the private update by its title alone, without core\'s "Private: "',
-    array(
-        false !== strpos( $column, '>Site update</a>' ),
-        false !== strpos( $column, 'Private: ' ),
-        false !== strpos( $column, 'https://example.test/?p=501' ),
-    ),
-    array( true, false, true ) );
-ck( 'and takes its title filter off again, so every other title on the page keeps core\'s prefix', array( get_the_title( 501 ), get_the_title( 500 ) ), array( 'Private: Site update', 'Announcement' ) );
-ck( 'a private post in another category, and a draft in this one, are not listed', array( false !== strpos( $column, 'Private elsewhere' ), false !== strpos( $column, 'Draft update' ) ), array( false, false ) );
 
 foreach ( array( 'student', 'mentor', 'institution', 'sponsor', '' ) as $audience ) {
 	ck( sprintf( 'the %s keeps published posts alone, for an Administrator too', '' === $audience ? 'viewer\'s own view' : $audience . ' card' ), in_array( 'Site update', titles_for( $audience ), true ) || in_array( 'Private at the public level', titles_for( $audience ), true ), false );

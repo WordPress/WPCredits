@@ -492,45 +492,6 @@ final class WPCPM_People {
 	}
 
 	/**
-	 * How many students hold each state, the copies' statuses read as states. From the record: every live
-	 * enrollment of the list view (`WPCPM_People_Views::list_view()`, built when none is stored) counted by its state;
-	 * the record counts enrollments, held by an account or an address, where the copies count the accounts that hold
-	 * a program row.
-	 *
-	 * @param string $source A source, '' to follow the setting.
-	 * @return array<string,int> State => count, in `WPCPM_Enrollment_States::states()`' order; a status no state
-	 *                           holds is counted by none.
-	 */
-	public static function counts_by_state( $source = '' ): array {
-		if ( self::SOURCE_RECORD === self::source( $source ) ) {
-			$counts = array_fill_keys( array_keys( WPCPM_Enrollment_States::states() ), 0 );
-
-			foreach ( self::listed_enrollments() as $row ) {
-				$state = isset( $row['state'] ) && is_string( $row['state'] ) ? $row['state'] : '';
-
-				if ( array_key_exists( $state, $counts ) ) {
-					++$counts[ $state ];
-				}
-			}
-
-			return array_filter( $counts );
-		}
-
-		$tracks = self::track_statuses();
-		$counts = array_fill_keys( array_keys( WPCPM_Enrollment_States::states() ), 0 );
-
-		foreach ( WPCPM_Students_Sync::counts_copy() as $status => $count ) {
-			$state = WPCPM_Enrollment_States::from_airtable( (string) $status, $tracks );
-
-			if ( array_key_exists( $state, $counts ) ) {
-				$counts[ $state ] += (int) $count;
-			}
-		}
-
-		return array_filter( $counts );
-	}
-
-	/**
 	 * How many students hold each status, as `WPCPM_Students_Sync::counts_by_status()` answers. From the record:
 	 * every live enrollment of the list view counted under the words its state says in Airtable
 	 * (`WPCPM_Enrollment_States::airtable_words()`, an enrolled one under its track's own status), in the order the

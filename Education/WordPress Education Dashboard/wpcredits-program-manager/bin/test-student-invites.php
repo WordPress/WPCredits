@@ -57,7 +57,14 @@ ck( 'Invited: who was, with the day, and a second one to send', array_map( stati
 ) );
 ck( 'sorted by the day, the last invited first', array_column( rows_in( page( array( 'wpcpm_students_invite' => 'sent', 'wpcpm_students_sort' => 'invited', 'wpcpm_students_dir' => 'desc' ) ) ), 0 ), array( 'Example Ida Wyższa Szkoła Górnołąćka', 'Example Cid Wyższa Szkoła Górnołąćka' ) );
 ck( 'a choice the field does not have narrows nothing', array( count( rows_in( page( array( 'wpcpm_students_invite' => 'maybe' ) ) ) ), count( rows_in( page( array( 'wpcpm_students_invite' => array( 'never' ) ) ) ) ) ), array( 7, 7 ) );
-ck( 'the rows the file is made of hold the same people', array_column( View::rows( 'all', '', array( 'invite' => 'sent' ) ), 'name' ), array( 'Example Cid', 'Example Ida' ) );
+// The file's cells, as handle_csv() makes them of the address's choices; the second column is the student.
+$privately = static function ( $name, ...$args ) {
+	$method = new ReflectionMethod( View::class, $name );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	return $method->invoke( null, ...$args );
+};
+View::forget();
+ck( 'the rows the file is made of hold the same people', array_column( array_slice( $privately( 'matrix', $privately( 'picked', 'all', '', array( 'invite' => 'sent' ) ) ), 1 ), 1 ), array( 'Example Cid', 'Example Ida' ) );
 ck( 'the file keeps the choice', has( $never, '<input type="hidden" name="wpcpm_students_invite" value="never" />' ), true );
 $none = page( array( 'wpcpm_students_invite' => 'never', 'wpcpm_students_find' => 'nobody' ) );
 ck( 'nobody left: no bar and no button', array( boxes( $none ), has( $none, 'method="post"' ), has( plain( $none ), 'No student matches.' ) ), array( array(), false, true ) );

@@ -57,9 +57,6 @@ final class WPCPM_Institution_Talks_Bulk {
 	/** How many changes a page of the list draws. */
 	const SHOWN = 20;
 
-	/** The fields of the card a change can hold. */
-	const FIELDS = array( 'assigned', 'follow_up' );
-
 	/** The lock of one change, over its post ID: its save and its undo wait for each other. */
 	const LOCK = 'talks_bulk_undo_';
 
@@ -288,7 +285,7 @@ final class WPCPM_Institution_Talks_Bulk {
 	 * What a school has now in some fields.
 	 *
 	 * @param array    $facts  `WPCPM_Institution_Talks::facts()`.
-	 * @param string[] $fields Some of `FIELDS`.
+	 * @param string[] $fields Some of `assigned` and `follow_up`.
 	 * @return array Field => value: `assigned` an int, `follow_up` text.
 	 */
 	private static function values( array $facts, array $fields ) {

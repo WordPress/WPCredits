@@ -294,16 +294,6 @@ final class WPCPM_UI {
 	}
 
 	/**
-	 * A topic chip (design 2.2).
-	 *
-	 * @param string $words The words.
-	 * @return string Escaped markup.
-	 */
-	public static function chip( string $words ): string {
-		return '<span class="wpcpm-ui-chip">' . esc_html( $words ) . '</span>';
-	}
-
-	/**
 	 * An in-card heading (design 2.11).
 	 *
 	 * @param string $text  The words.

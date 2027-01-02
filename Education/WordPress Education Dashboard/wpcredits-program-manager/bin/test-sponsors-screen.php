@@ -1023,7 +1023,7 @@ eval( $wpcpm_test_posts_source );
  * other method is the real one, the category a renamed sponsor carries to and the posts the tier
  * ladder's run puts to sleep among them. The real methods reach the real reads, never these two: the
  * real class calls `self::posting_enabled()`, which binds to the class read in above, so its
- * `apply_caps()`, `may_post()` and `render()` read the real flags option and never
+ * `apply_caps()` and `render()` read the real flags option and never
  * $GLOBALS['posting_off'].
  */
 class WPCPM_Sponsor_Posts extends WPCPM_Test_Real_Sponsor_Posts {
@@ -3389,7 +3389,7 @@ foreach ( array(
 }
 ck( 'a name is required: blank, missing or longer than 200 characters, it refuses the Add, as does a status that is not one of the five, and nothing is written; a name too long says so', array( $outcomes, count( WPCPM_Sponsors_Index::rows() ) - $count, count( $GLOBALS['audit'] ) - $audit_before ), array( array( 'sponsor-rejected', 'sponsor-rejected', 'name-too-long', 'sponsor-rejected', 'sponsor-rejected' ), 0, 0 ) );
 $r = post( array( 'wpcpm_name' => str_repeat( 'L', 200 ), 'wpcpm_status' => 'Paused' ), array( $module, 'handle_add' ) );
-ck( 'while two hundred characters is a name, and a status the manager chose is kept', array( isset( $r[2] ) ? $r[2] : $r, count( WPCPM_Sponsors_Index::rows() ) - $count, WPCPM_Sponsors_Index::status_counts() ), array( 'sponsor-added', 1, array( 'In review' => 1, 'Paused' => 1 ) ) );
+ck( 'while two hundred characters is a name, and a status the manager chose is kept', array( isset( $r[2] ) ? $r[2] : $r, count( WPCPM_Sponsors_Index::rows() ) - $count, array_count_values( array_column( WPCPM_Sponsors_Index::rows(), 'status' ) ) ), array( 'sponsor-added', 1, array( 'In review' => 1, 'Paused' => 1 ) ) );
 // A list of mentors posted to Add, as a hand-made form could: the picker is the Edit form's.
 $before = array_keys( WPCPM_Sponsors_Index::rows() );
 $r      = post( array( 'wpcpm_name' => 'Mentored Example', 'wpcpm_mentors' => array( '', 'recSEED0000000011' ) ), array( $module, 'handle_add' ) );

@@ -824,7 +824,6 @@ ck( 'X4: the lead\'s name is left for the Partnerships view to say', $GLOBALS['u
 ck( 'X4: in words, once', array( WPCPM_Institution_Talks::take_deleted(), WPCPM_Institution_Talks::take_deleted() ), array( 'The lead ' . $x4_name . ' was deleted.', '' ) );
 ck( 'X4: a lead in the Trash has no card and no facts, is in no list, and its notes are read by no one', array( draw( 7, $x4 ), WPCPM_Institution_Talks::facts( $x4 ), array_key_exists( $x4, WPCPM_Institution_Talks::all_facts() ), WPCPM_Institution_Talk_Notes::for_key( $x4 ) ), array( '', null, false, array() ) );
 ck( 'X4: its name is free again: name_taken() does not see it, and Add a lead with that name works', array( WPCPM_Institution_Leads::name_taken( $x4_name ), WPCPM_Institution_Leads::matching( $x4_name, 'sters@example.test' ), is_wp_error( WPCPM_Institution_Leads::add( array( 'name' => $x4_name ), 7, false ) ) ), array( '', array(), false ) );
-ck( 'X4: the import\'s own search by source still sees it, so a second import does not bring it back; its notes\' sources too', array( WPCPM_Institution_Leads::by_source( 'outreach:recEXA0000000X401' ) ), array( $x4 ) );
 ck( 'X4: a deleted lead\'s post refuses a press again, as gone', array( post_as( 7, 'handle_delete', delete_form( $x4_asked ) ), flash_of( 7 )['text'] ?? null ), array( $x4_back, 'That lead is not in Partnerships any more.' ) );
 
 // The refusals, each writing nothing.

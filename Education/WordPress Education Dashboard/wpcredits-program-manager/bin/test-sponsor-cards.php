@@ -1032,7 +1032,7 @@ $held_html   = card( 'WPCPM_Sponsor_Profile', $A, $context );
 $held_box    = description_box( $held_html );
 $held_max    = preg_match( '#<textarea id="wpcpm-profile-description" name="wpcpm_description" rows="3" maxlength="(\d+)"[^>]*>#', $held_html, $held_m ) ? (int) $held_m[1] : 0;
 $held_again  = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_description' => (string) $held_box ), array( 'WPCPM_Sponsor_Profile', 'handle_save' ) );
-$held_count  = WPCPM_Sponsor_Event::typed_length( WPCPM_Sponsors_Index::row( $A )['description'] );
+$held_count  = WPCPM_Typed_Text::typed_length( WPCPM_Sponsors_Index::row( $A )['description'] );
 WPCPM_Sponsors_Index::patch( $A, array( 'description' => 'Nothing held here.' ) );
 $plain_max   = preg_match( '#<textarea id="wpcpm-profile-description" name="wpcpm_description" rows="3" maxlength="(\d+)"[^>]*>#', card( 'WPCPM_Sponsor_Profile', $A, $context ), $plain_m ) ? (int) $plain_m[1] : 0;
 ck( 'a description box that draws a ">" as `&gt;` raises its maxlength by three for each: stored from 300 characters typed, counted 293 and drawn at 302, it has a maxlength of 309, and posts back unchanged; with nothing held the box keeps 300', array(
@@ -1233,7 +1233,7 @@ $old_saved   = WPCPM_Sponsors_Index::row( $A );
 $old_fields  = end( $GLOBALS['audit'] )['data']['fields'];
 $old_edited  = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_anything' => browser_lines( $old_box ) . ' More.' ), array( 'WPCPM_Sponsor_Profile', 'handle_save' ) );
 ck( 'an Anything else stored longer than 4,000 before is measured only once it is changed: posted back unedited it changes nothing, a save of the website beside it saves the website alone, and an edit still too long is refused', array(
-	WPCPM_Sponsor_Event::typed_length( $old_text ) > 4000,
+	WPCPM_Typed_Text::typed_length( $old_text ) > 4000,
 	$old_box === $old_text,
 	$old_again,
 	array( $old_website, $old_saved['website'], $old_saved['anything'] === $old_text, $old_fields ),

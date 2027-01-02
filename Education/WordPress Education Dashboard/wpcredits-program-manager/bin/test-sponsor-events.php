@@ -1403,12 +1403,12 @@ ck(
 	'typed_length() counts what the box counted: an entity as the one character it stands for, once and no deeper, a line break once however it is posted, and a letter with accents once',
 	static function () {
 		return array(
-			WPCPM_Sponsor_Event::typed_length( 'Why 2 &lt; 3, and &quot;Q&amp;A&quot;' ),
-			WPCPM_Sponsor_Event::typed_length( 'it&#039;s' ),
-			WPCPM_Sponsor_Event::typed_length( '&amp;lt;' ),
-			WPCPM_Sponsor_Event::typed_length( "one\r\ntwo\nthree\rfour" ),
-			WPCPM_Sponsor_Event::typed_length( "\xC5\xBB\xC3\xB3\xC5\x82\xC4\x87" ),
-			WPCPM_Sponsor_Event::typed_length( '' ),
+			WPCPM_Typed_Text::typed_length( 'Why 2 &lt; 3, and &quot;Q&amp;A&quot;' ),
+			WPCPM_Typed_Text::typed_length( 'it&#039;s' ),
+			WPCPM_Typed_Text::typed_length( '&amp;lt;' ),
+			WPCPM_Typed_Text::typed_length( "one\r\ntwo\nthree\rfour" ),
+			WPCPM_Typed_Text::typed_length( "\xC5\xBB\xC3\xB3\xC5\x82\xC4\x87" ),
+			WPCPM_Typed_Text::typed_length( '' ),
 		);
 	},
 	array( 20, 4, 4, 18, 4, 0 )
@@ -1418,11 +1418,11 @@ ck(
 	static function () {
 		$stored = str_repeat( 'Q&amp;A ', 499 ) . 'Q&amp;A';
 		return array(
-			WPCPM_Sponsor_Event::typed_length( 'Q&amp;A with our team' ) === mb_strlen( 'Q&A with our team' ),
-			WPCPM_Sponsor_Event::typed_length( 'Ages &gt; 5 welcome' ) === mb_strlen( 'Ages > 5 welcome' ),
-			WPCPM_Sponsor_Event::typed_length( 'Q&amp;A first: is 2 &lt; 3? &quot;Yes&quot;' ) === mb_strlen( 'Q&A first: is 2 < 3? "Yes"' ),
+			WPCPM_Typed_Text::typed_length( 'Q&amp;A with our team' ) === mb_strlen( 'Q&A with our team' ),
+			WPCPM_Typed_Text::typed_length( 'Ages &gt; 5 welcome' ) === mb_strlen( 'Ages > 5 welcome' ),
+			WPCPM_Typed_Text::typed_length( 'Q&amp;A first: is 2 &lt; 3? &quot;Yes&quot;' ) === mb_strlen( 'Q&A first: is 2 < 3? "Yes"' ),
 			mb_strlen( $stored ),
-			WPCPM_Sponsor_Event::typed_length( $stored ),
+			WPCPM_Typed_Text::typed_length( $stored ),
 		);
 	},
 	array( true, true, true, 3999, 1999 )
@@ -2321,7 +2321,7 @@ ck(
 		$after  = $read();
 		$done   = WPCPM_Sponsor_Event::return_with_note( $s2, MANAGER, $posted );
 		$kept   = meta( $s2, '_wpcpm_sevent_decision' )['note'];
-		return array( mb_strlen( $typed ), $over, $after === $before, $done, mb_strlen( $kept ) > 2000, WPCPM_Sponsor_Event::typed_length( $kept ), str_replace( "\r\n", "\n", wp_specialchars_decode( $kept, ENT_QUOTES ) ) === $typed );
+		return array( mb_strlen( $typed ), $over, $after === $before, $done, mb_strlen( $kept ) > 2000, WPCPM_Typed_Text::typed_length( $kept ), str_replace( "\r\n", "\n", wp_specialchars_decode( $kept, ENT_QUOTES ) ) === $typed );
 	},
 	array( 2000, 'note_long', true, true, true, 2000, true )
 );

@@ -170,16 +170,6 @@ final class WPCPM_Mentor_Application_Queue {
 	}
 
 	/**
-	 * The states a row is decided in and listed under Recently decided for, until retention deletes
-	 * it: filed as spam, and declined.
-	 *
-	 * @return string[]
-	 */
-	public static function decided_states() {
-		return WPCPM_Mentor_Application::decided_states();
-	}
-
-	/**
 	 * The tab's six views, slug => the states each lists and its label, in the bar's order: the
 	 * queue itself, the two kinds of row in it a person may look for, then the three the queue has let
 	 * go of, the selected ones waiting for the course, the ones made mentors (1.122.33) and the lapsed

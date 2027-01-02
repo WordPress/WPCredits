@@ -89,7 +89,7 @@ class WPCPM_Institution_Leads {
 	/** What a lead key starts with, the talks' own prefix. */
 	const KEY_PREFIX = WPCPM_Institution_Talks::LEAD_PREFIX;
 
-	/** The record's key a promoted lead's source is kept under, so `by_source()` still finds the school. */
+	/** The record's key a promoted lead's source is kept under. */
 	const RECORD_SOURCE = 'lead_source';
 
 	/** The agreement's status a promoted lead's index row starts with, as an approved application's does. */
@@ -148,12 +148,9 @@ class WPCPM_Institution_Leads {
 	/**
 	 * The status a lead is written in until every meta of it is (Task 18 fix round 1): a lead is committed by its
 	 * status, the one update that moves it to `POST_STATUS` coming last, so a request killed half way leaves a draft
-	 * that no reader lists, `by_source()` and `name_taken()` do not find, and the next add writes a whole one.
+	 * that no reader lists and `name_taken()` does not find, and the next add writes a whole one.
 	 */
 	const UNFINISHED_STATUS = 'draft';
-
-	/** The statuses `by_source()` finds a lead in: every one but an unfinished draft and an auto-draft. */
-	const FOUND_STATUSES = array( 'publish', 'private', 'pending', 'future', 'trash' );
 
 	/** The statuses a lead is read in: every one but the trash, an unfinished draft and an auto-draft. */
 	const READ_STATUSES = array( 'publish', 'private', 'pending', 'future' );
@@ -679,50 +676,6 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * The school an imported row became: the lead that came from it, or the record it was promoted into.
-	 *
-	 * @param string $source A source as `add()` was given it.
-	 * @return string A lead key or a record ID; '' for none and for an empty source.
-	 */
-	public static function by_source( $source ) {
-		$source = is_scalar( $source ) ? trim( (string) $source ) : '';
-
-		if ( '' === $source ) {
-			return '';
-		}
-
-		$found = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				'post_status'      => self::FOUND_STATUSES,
-				'meta_key'         => self::META_SOURCE,
-				'meta_value'       => $source,
-				'fields'           => 'ids',
-				'numberposts'      => 1,
-				'suppress_filters' => true,
-			)
-		);
-
-		if ( ! empty( $found ) ) {
-			return self::key( (int) reset( $found ) );
-		}
-
-		$records = array_keys( WPCPM_Institutions_Index::rows() );
-
-		if ( empty( $records ) ) {
-			return '';
-		}
-
-		foreach ( WPCPM_Institution_Record::answers_for( array_map( 'strval', $records ) ) as $record_id => $answers ) {
-			if ( isset( $answers[ self::RECORD_SOURCE ] ) && is_scalar( $answers[ self::RECORD_SOURCE ] ) && (string) $answers[ self::RECORD_SOURCE ] === $source ) {
-				return (string) $record_id;
-			}
-		}
-
-		return '';
-	}
-
-	/**
 	 * The school in the talks with this name: a lead's or an institution's, the space around it trimmed and
 	 * the case ignored.
 	 *
@@ -1103,7 +1056,7 @@ class WPCPM_Institution_Leads {
 	 * Delete a closed lead (the owner's wave of release 2, X4): the lead and each of its notes go to WordPress's Trash
 	 * (`wp_trash_post()`, which keeps each post's status to restore), under the lead's lock; nothing is deleted for good
 	 * here, WordPress empties its Trash in its own time, and nothing is sent to Airtable. In the Trash a lead is in no
-	 * list, count or search and its name is free again; `by_source()` still finds it, so an import does not bring it back.
+	 * list, count or search and its name is free again.
 	 *
 	 * **Two presses.** The first, without the confirmation, deletes nothing and answers the question and the confirmation
 	 * (`delete_token()`) its second press posts; the confirmation is of the lead as it is now, its fields, its notes and

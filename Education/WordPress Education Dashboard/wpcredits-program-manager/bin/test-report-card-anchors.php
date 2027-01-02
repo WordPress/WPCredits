@@ -479,7 +479,6 @@ class WPCPM_Handbook_Assistant {
 	public static function user_can_ask() { return false; }
 	public static function page_url() { return 'https://example.test/help/'; }
 	public static function nonce_field() { return ''; }
-	public static function render_resources( $audience, $extra = '' ) { return ''; }
 }
 
 class WPCPM_Updates {
@@ -508,7 +507,6 @@ class WPCPM_Sponsor_Tools {
 	public static function enabled( $audience ) { return (bool) $GLOBALS['tools_on']; }
 	public static function offers_for( $audience, $viewer ) { return $GLOBALS['offers']; }
 	public static function render( $audience, $viewer ) { echo '<section id="wpcpm-tools"><!-- tools --></section>'; }
-	public static function render_count_line( $user ) {}
 }
 
 class WPCPM_Tutor {

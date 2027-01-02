@@ -1250,7 +1250,7 @@ final class WPCPM_Student_Registration_Process {
 	 * it), so two sends of one registration send one email and make one token. Then, in this order:
 	 *
 	 * 1. Another unconfirmed registration of the address holds a link that still works
-	 *    (`WPCPM_Student_Registration::has_live_link()`): nothing is sent, so a form sent again and again with somebody's
+	 *    (`WPCPM_Student_Registration::covering_until()`): nothing is sent, so a form sent again and again with somebody's
 	 *    address sends that address one email. This one keeps no link of its own and ends by itself.
 	 * 2. The site's mail ceiling, as for the other emails of a registration (`WPCPM_Form_Guard::claim_mail()`: the
 	 *    day's, and the address's own across the forms): spent, nothing is sent.

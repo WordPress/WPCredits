@@ -369,12 +369,6 @@ class WPCPM_Track_Store {
 		return self::$tracks[ $post_id ]['cap'] ?? -1;
 	}
 
-	// As the real one: the record of the switch a track made to its definition before the
-	// hand-written forms were removed. The screen asks it nothing, which a switched fixture shows.
-	public static function switched( $post_id ) {
-		return ! empty( self::$tracks[ $post_id ]['switched'] );
-	}
-
 	/** No question of these tracks left a published copy. */
 	public static function once_published( $post_id ) {
 		return array_map( static function ( $spec ) { return (string) ( $spec['type'] ?? '' ); }, self::published( $post_id )['questions'] ?? array() );
@@ -5182,8 +5176,7 @@ echo "\n=== Every track runs from its definition: no switch, no refresh, no read
 // ran. Every track is edited, previewed and published the same way; what stays the four original
 // tracks' own is that Unpublish is never drawn for them, nor Delete once they are published (the
 // design's decision 38). The fixtures are the tracks a site can hold today: one of the four switched
-// on 22 September 2026, which the store's record of the switch says (`switched()`, which the screen
-// never asks), one published on a site that never switched, two never published, as a seed stays
+// on 22 September 2026, which its log says, one published on a site that never switched, two never published, as a seed stays
 // when the request seeding it died before publishing it or when WordPress refused its publishing at
 // the upgrade, and two of somebody's own.
 $today_url     = 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder';
@@ -5213,7 +5206,6 @@ WPCPM_Track_Store::$tracks = array(
 	41 => array(
 		'definition' => array( 'key' => '150h', 'status' => 'In Sensei', 'label' => 'WordPress Credits Program 150h', 'course_url' => '', 'questions' => array( 'Hours' => array( 'type' => 'number', 'label' => 'Hours', 'group' => 'hours' ) ) ),
 		'state'      => 'published',
-		'switched'   => true,
 		'log'        => array( array( 'at' => 1788000000, 'by' => 7, 'did' => 'publish' ), array( 'at' => 1788000100, 'by' => 7, 'did' => 'switch_definition' ) ),
 		'published'  => array( 'key' => '150h' ),
 	),

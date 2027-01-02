@@ -410,12 +410,15 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 
 echo "\n=== The card on Overview ===\n";
 
+// As Overview draws it: the applications to decide, and none of the others.
+$to_decide = static function () { return App::listed( App::open_states() ); };
+
 $ids  = several();
-$card = drawn( static function () { View::render_card( View::needing() ); } );
-ck( 'those that need somebody, the longest wait first, each with where it is and its one button', array( array_column( array_map( static function ( $post ) { return array( $post->ID ); }, View::needing() ), 0 ), has( plain( $card ), '4 waiting' ), substr_count( $card, '>Review<' ), has( plain( $card ), 'Applied December 10, 2026' ), has( $card, 'id="wpcpm-mentor-applications"' ), has( $card, 'admin.php?page=wpcpm-mentors' ) ), array( array( $ids['Ben'], $ids['Cora'], $ids['Dag'], $ids['Ana'] ), true, 4, true, true, false ) );
+$card = drawn( static function () use ( $to_decide ) { View::render_card( $to_decide() ); } );
+ck( 'those that need somebody, the longest wait first, each with where it is and its one button', array( array_column( array_map( static function ( $post ) { return array( $post->ID ); }, $to_decide() ), 0 ), has( plain( $card ), '4 waiting' ), substr_count( $card, '>Review<' ), has( plain( $card ), 'Applied December 10, 2026' ), has( $card, 'id="wpcpm-mentor-applications"' ), has( $card, 'admin.php?page=wpcpm-mentors' ) ), array( array( $ids['Ben'], $ids['Cora'], $ids['Dag'], $ids['Ana'] ), true, 4, true, true, false ) );
 ck( 'and how long each waits, in the words of every card', array( substr_count( plain( $card ), ' waiting' ) - 1, has( plain( $card ), 'Applied December 10, 2026 ' . WPCPM_Dashboard_Card::waited( strtotime( '2026-12-10 10:00:00 UTC' ) ) ) ), array( 4, true ) );
 for ( $i = 0; $i < 8; $i++ ) { applied( 'Kim' . $i, 'new', '2026-12-2' . $i ); }
-$card = drawn( static function () { View::render_card( View::needing() ); } );
+$card = drawn( static function () use ( $to_decide ) { View::render_card( $to_decide() ); } );
 ck( 'more than ten: ten, how many there are, and the way to them all', array( substr_count( $card, '>Review<' ), has( plain( $card ), 'The 10 that have waited longest, of 12.' ), has( plain( $card ), 'Show all 12' ) ), array( 10, true, true ) );
 
 echo "\n=== Who and when ===\n";
@@ -425,7 +428,7 @@ $GLOBALS['manage'] = array( 11 );
 ck( 'only who manages the program', page(), '' );
 $GLOBALS['manage'] = array( 9 );
 $GLOBALS['settings']['people_on_site'] = false;
-ck( 'and only once the site keeps the record', array( View::shown(), page(), View::needing() ), array( false, '', array() ) );
+ck( 'and only once the site keeps the record', array( View::shown(), page() ), array( false, '' ) );
 
 echo "\n=== One word for one thing ===\n";
 $ids = several();

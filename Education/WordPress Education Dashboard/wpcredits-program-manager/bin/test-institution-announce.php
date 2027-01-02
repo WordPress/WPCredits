@@ -70,14 +70,9 @@ class WPCPM_Mentors_Sync {
 
 /**
  * The Administrator an institution is assigned to (Institutions off Airtable, R1), at the reads the assignment
- * makes: the institution's record, the account and its capability, and the booking link. The Countries table
- * names somebody else for every country here, and the announcement never reads it.
+ * makes: the institution's record, the account and its capability, and the booking link. The list of countries
+ * stands for nothing here: the announcement never reads it, so a read of it would end the suite.
  */
-class WPCPM_Countries {
-	public static function manager_name_of( $record_id ) {
-		return 'Country Contact';
-	}
-}
 class WPCPM_Roles {
 	const CAP_MANAGE = 'wpcpm_manage_program';
 }

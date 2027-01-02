@@ -5,7 +5,7 @@
  *
  * What is pinned here and why:
  *
- * - **The public face:** `render()`, `rows()`, `counts()` and `shown()`, a final class, no hook and no `init()`; the
+ * - **The public face:** `render()`, `matrix()` and `shown()`, a final class, no hook and no `init()`; the
  *   view's name and its two arguments.
  * - **Three pages (1.123.145):** Mentors, Figures and Areas, a row of links under the head, each at an address of its own
  *   (`wpcpm_page`). Mentors is shown first, for a page that is not there, and whenever the address holds one of the
@@ -276,7 +276,7 @@ $public = array_map(
 	$class->getMethods( ReflectionMethod::IS_PUBLIC )
 );
 sort( $public );
-ck( 'a final class with its public methods, all static: the file\'s three beside the view\'s four', array( $class->isFinal(), $public ), array( true, array( 'counts', 'handle_csv', 'init', 'matrix', 'render', 'rows', 'shown' ) ) );
+ck( 'a final class with its public methods, all static: the file\'s two beside the view\'s three', array( $class->isFinal(), $public ), array( true, array( 'handle_csv', 'init', 'matrix', 'render', 'shown' ) ) );
 ck( 'the view\'s name and its arguments', array( WPCPM_Mentor_Impact_View::VIEW, WPCPM_Mentor_Impact_View::ARG_SHOW, WPCPM_Mentor_Impact_View::ARG_FIND, $class->getConstant( 'ARG_PAGE' ) ), array( 'mentor-impact', 'wpcpm_impact_show', 'wpcpm_impact_find', 'wpcpm_page' ) );
 $source = (string) file_get_contents( $view_file );
 ck( 'it hooks the file\'s handler alone, writes nothing and asks no network', array( substr_count( $source, 'add_action(' ), preg_match( '/add_filter\(|update_(option|post_meta|user_meta)\(|set_transient\(|wp_(insert|update|delete)_post\(|wp_remote_/', $source ) ), array( 1, 0 ) );
@@ -338,7 +338,6 @@ ck( 'a page named by its own address is that page; one that is not there, an emp
 ck( 'any of the list\'s arguments opens Mentors, whatever page is named beside it', array_map( static function ( $arg ) { return array( page_shown( draw( array( $arg => '1' ) ) ), page_shown( draw( array( $arg => '1', 'wpcpm_page' => 'figures' ) ) ) ); }, array( 'wpcpm_impact_show', 'wpcpm_impact_find', 'wpcpm_impact_sort', 'wpcpm_impact_dir', 'wpcpm_impact_page', 'wpcpm_impact_rows' ) ), array_fill( 0, 6, array( 'Mentors', 'Mentors' ) ) );
 ck( 'the list\'s own addresses are the ones they were: none names a page', preg_match( '#wpcpm_page=#', (string) preg_replace( '#<nav class="wpcpm-ui-pages".*?</nav>#s', '', $page ) ), 0 );
 ck( 'the filter and its counts, All current', filter_counts( $page ), array( 'all' => array( 'All', '5' ), 'with' => array( 'With students', '2' ), 'without' => array( 'Without a student', '2' ), 'over' => array( 'More than five students', '1' ), 'graduate' => array( 'With a graduate', '2' ), 'inactive' => array( 'Inactive', '1' ) ) );
-ck( 'counts(): the six by key', WPCPM_Mentor_Impact_View::counts( $GLOBALS['report']['rows'] ), array( 'all' => 5, 'with' => 2, 'without' => 2, 'over' => 1, 'graduate' => 2, 'inactive' => 1 ) );
 ck( 'two tables, each on its page with its caption: the mentors and the areas', array( has( $page, '<caption class="screen-reader-text">Mentors</caption>' ), has( $areas, '<caption class="screen-reader-text">Contribution areas</caption>' ) ), array( true, true ) );
 // The owner, 30 Dec 2026: "Mentor impact figures page design needs to be improved". Eighteen numbers of one size became
 // three questions: does each student have a mentor, do the mentors have students, what has come of it. A number whose
@@ -392,9 +391,19 @@ ck( 'the bar is the one div the filter sits in', array( substr_count( $page, '<d
 
 // ------------------------------------------------------------------ the filter and find
 echo "--- the filter and find\n";
-ck( 'each filter its rows', array_map( static function ( $show ) { return array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], $show, '' ), 'key' ); }, array( 'all', 'with', 'without', 'over', 'graduate', 'inactive', 'nonsense' ) ), array( array( 'mP', 'mQ', 'mR', 'mS', 'mT' ), array( 'mP', 'mQ' ), array( 'mS', 'mT' ), array( 'mP' ), array( 'mQ', 'mR' ), array( 'mR' ), array( 'mP', 'mQ', 'mR', 'mS', 'mT' ) ) );
-ck( 'find: a name, accents and case aside; never a key', array( array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'all', 'padure <b>inalta' ), 'key' ), WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'all', 'mQ' ) ), array( array( 'mP' ), array() ) );
-ck( 'find: part of a name, and with a filter', array( array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'all', 'MENTOR' ), 'key' ), array_column( WPCPM_Mentor_Impact_View::rows( $GLOBALS['report']['rows'], 'inactive', ' mentor ' ), 'key' ) ), array( array( 'mQ', 'mR', 'mT' ), array( 'mR' ) ) );
+// The names the list shows for a choice of the filter and the words typed.
+$listed = static function ( $show, $find = '' ) { return array_column( table_rows( draw( array( 'wpcpm_impact_show' => $show, 'wpcpm_impact_find' => $find ) ) ), 0 ); };
+ck( 'each filter its rows', array_map( $listed, array( 'all', 'with', 'without', 'over', 'graduate', 'inactive', 'nonsense' ) ), array(
+	array( 'Pădure <b>Înaltă</b>', 'Made-up Mentor', 'Another Mentor', 'mS', 'Quiet Mentor' ),
+	array( 'Pădure <b>Înaltă</b>', 'Made-up Mentor' ),
+	array( 'mS', 'Quiet Mentor' ),
+	array( 'Pădure <b>Înaltă</b>' ),
+	array( 'Made-up Mentor', 'Another Mentor' ),
+	array( 'Another Mentor' ),
+	array( 'Pădure <b>Înaltă</b>', 'Made-up Mentor', 'Another Mentor', 'mS', 'Quiet Mentor' ),
+) );
+ck( 'find: a name, accents and case aside; never a key', array( $listed( 'all', 'PADURE' ), $listed( 'all', 'mQ' ), $listed( 'all', 'mS' ) ), array( array( 'Pădure <b>Înaltă</b>' ), array(), array() ) );
+ck( 'find: part of a name, and with a filter', array( $listed( 'all', 'MENTOR' ), $listed( 'inactive', ' mentor ' ) ), array( array( 'Made-up Mentor', 'Another Mentor', 'Quiet Mentor' ), array( 'Another Mentor' ) ) );
 $shown = draw( array( 'wpcpm_impact_show' => 'graduate' ) );
 ck( 'a filter asked for: its rows, the choice current and no other choice, the row of pages as it was', array( array_column( table_rows( $shown ), 0 ), array( substr_count( $shown, 'aria-current="page" data-wpcpm-filter=' ), has( $shown, 'aria-current="page" data-wpcpm-filter="graduate"' ), has( $page, 'aria-current="page" data-wpcpm-filter="all"' ) ), pages_row( $shown ) === pages_row( $page ) ), array( array( 'Made-up Mentor', 'Another Mentor' ), array( 1, true, true ), true ) );
 ck( 'a filter that is none of the six is All', array( table_rows( draw( array( 'wpcpm_impact_show' => 'nonsense' ) ) ) === table_rows( $page ), has( draw( array( 'wpcpm_impact_show' => array( 'with' ) ) ), 'name="wpcpm_impact_show" value="all"' ) ), array( true, true ) );

@@ -132,10 +132,6 @@ class WPCPM_Institution_Application {
 
 		return $open < 1 ? array() : range( 1, $open );
 	}
-
-	public static function pending_count( $limit = 0 ) {
-		return count( self::pending_ids( $limit ) );
-	}
 }
 
 // The applications card's two lists are the real class's, over the IDs above, with what it asks of WordPress.

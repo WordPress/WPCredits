@@ -144,8 +144,6 @@ $parts_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/parts
 // it over there; the boxes read the same both ways (the outside review of the small release, 29 December 2026).
 ck( 'each icon carries its own name, so the sheet can turn the arrow over in a right-to-left language', 1 === preg_match( '/\.wpcpm-ui-on \.wpcpm-status__icon--arrow:dir\(\s*rtl\s*\)\s*\{[^}]*transform:\s*scaleX\(\s*-1\s*\);[^}]*\}/', (string) file_get_contents( __DIR__ . '/../assets/css/parts.css' ) ), true );
 ck( 'the sheet draws the blue tag and the icon', array( 1 === preg_match( '/\.wpcpm-ui-on \.wpcpm-status--blue\s*\{[^}]*background:\s*var\(\s*--wpcpm-f-brand-tint\s*\);[^}]*border-color:\s*var\(\s*--wpcpm-f-brand-border\s*\);[^}]*color:\s*var\(\s*--wpcpm-f-brand\s*\);/', $parts_css ), 1 === preg_match( '/\.wpcpm-ui-on \.wpcpm-status__icon\s*\{[^}]*margin-inline-end:\s*4px;[^}]*vertical-align:\s*-3px;/', $parts_css ) ), array( true, true ) );
-ck( 'chip', WPCPM_UI::chip( 'Design' ), '<span class="wpcpm-ui-chip">Design</span>' );
-ck( 'chip escapes its words', WPCPM_UI::chip( 'A & B' ), '<span class="wpcpm-ui-chip">A &amp; B</span>' );
 ck( 'heading defaults to h4', WPCPM_UI::heading( 'Who is it for' ), '<h4 class="wpcpm-ui-h">Who is it for</h4>' );
 ck( 'heading with a level and an id', WPCPM_UI::heading( 'Who', 'h3', 'who-1' ), '<h3 class="wpcpm-ui-h" id="who-1">Who</h3>' );
 ck( 'heading falls back to h4 for a non-heading', WPCPM_UI::heading( 'Who', 'script' ), '<h4 class="wpcpm-ui-h">Who</h4>' );

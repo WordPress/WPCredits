@@ -89,16 +89,6 @@ final class WPCPM_Track_Store {
 	const OPT_SKIPPED = 'wpcpm_tracks_skipped';
 
 	/**
-	 * The saved definition's fingerprint when one of the four original tracks switched from its
-	 * hand-written form to its definition (the design's decision 3.5).
-	 *
-	 * The record of the migration: the live site's four switched on 22 September 2026, and their
-	 * logs say so too (`switch_definition`). The switch and its way back are gone with the
-	 * hand-written forms, so nothing decides anything by it; `switched()` answers it.
-	 */
-	const META_SWITCHED = '_wpcpm_track_switched';
-
-	/**
 	 * The track a copy was made from.
 	 *
 	 * Post meta rather than a property, because `TRACK_PROPERTIES` does not know it and
@@ -814,17 +804,6 @@ final class WPCPM_Track_Store {
 		$changes = array_intersect( array_column( self::log_entries( $post_id ), 'did' ), array( 'publish', 'unpublish' ) );
 
 		return md5( ( null === $post ? '' : $post->post_status ) . '|' . count( $changes ) . '|' . get_post_meta( (int) $post_id, self::META_PUBLISHED, true ) );
-	}
-
-	/**
-	 * Whether a track was switched from its hand-written form to its definition, before the forms
-	 * were removed: the migration's record (`META_SWITCHED`).
-	 *
-	 * @param int $post_id The track.
-	 * @return bool
-	 */
-	public static function switched( $post_id ) {
-		return '' !== (string) get_post_meta( (int) $post_id, self::META_SWITCHED, true );
 	}
 
 	/**

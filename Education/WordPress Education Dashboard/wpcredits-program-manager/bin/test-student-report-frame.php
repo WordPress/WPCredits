@@ -252,7 +252,6 @@ class WPCPM_Handbook_Assistant {
 	const ARG                 = 'wpcpm_ask';
 	const MAX_LENGTH          = 300;
 	const STUDENT_GUIDE_PATH  = 'student-guide';
-	public static function render_resources( $a, $extra = '' ) { return '<section class="wpcpm-resources--split"><!-- resources --></section>'; }
 	public static function guides() {
 		return array(
 			'student' => array(
@@ -278,7 +277,6 @@ class WPCPM_Sponsor_Tools {
 		}
 		echo '<section class="wpcpm-student__section wpcpm-tools" id="wpcpm-tools"><!-- tools --></section>';
 	}
-	public static function render_count_line( $u ) { echo '<p class="wpcpm-tools__count"><!-- tools-count --></p>'; }
 }
 class WPCPM_Sponsor_Event { public static function open_for( $viewer ) { return array(); } }
 class WPCPM_Sponsor_Event_List {
@@ -421,7 +419,7 @@ $expect = array(
 	'ai-mentor' => array( 'ids' => array( 'tutor' ), 'in' => array( '<!-- tutor -->' => true ), 'lede' => '', 'title' => 'AI Mentor' ),
 	'events'    => array( 'ids' => array(), 'in' => array( 'id="wpcpm-sevents"' => true, '<!-- calendar -->' => false ), 'lede' => 'Events the program\'s sponsors host for students.', 'title' => 'Events' ),
 	// Tools and resources (1.123.149), at the address the Tools view had: the student's rows, then the sponsors' offers.
-	'tools'     => array( 'ids' => array( 'tools' ), 'in' => array( '>Slack</h3>' => true, '>Guides and answers</h3>' => true, '>Tools</h3>' => true, 'https://example.test/team-matcher/' => true, '<!-- tools -->' => true, 'tools-count' => false ), 'lede' => 'Where to ask, what to read and what you can use.', 'title' => 'Tools and resources' ),
+	'tools'     => array( 'ids' => array( 'tools' ), 'in' => array( '>Slack</h3>' => true, '>Guides and answers</h3>' => true, '>Tools</h3>' => true, 'https://example.test/team-matcher/' => true, '<!-- tools -->' => true ), 'lede' => 'Where to ask, what to read and what you can use.', 'title' => 'Tools and resources' ),
 );
 foreach ( $expect as $view => $want ) {
 	$html = page( 30, false, array( 'wpcpm_view' => $view ) );
@@ -434,7 +432,7 @@ foreach ( $expect as $view => $want ) {
 		$in[ $needle ] = has( $html, $needle );
 	}
 	ck( "$view: what it holds", $in, $want['in'] );
-	ck( "$view: no mover, no moving script, no resources box", array( has( $html, 'wpcpm_student_module_move' ), has( $html, 'wpcpm-module__mover' ), in_array( 'wpcpm-modules', $GLOBALS['enqueued'], true ), has( $html, '<!-- resources -->' ) ), array( false, false, false, false ) );
+	ck( "$view: no mover, no moving script, no resources box", array( has( $html, 'wpcpm_student_module_move' ), has( $html, 'wpcpm-module__mover' ), in_array( 'wpcpm-modules', $GLOBALS['enqueued'], true ), has( $html, 'wpcpm-resources' ) ), array( false, false, false, false ) );
 	ck( "$view: the Overview's rows are not drawn", has( $html, 'Waiting for you' ), false );
 }
 $html = page( 30, false, array( 'wpcpm_view' => 'program' ) );
@@ -510,7 +508,7 @@ $html                = page( 30, false, array( 'wpcpm_view' => 'ai-mentor' ) );
 ck( 'AI Mentor for a reader the card is not for', array( root( $html ), has( $html, '<!-- tutor -->' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false ) );
 $GLOBALS['tutor_on'] = true;
 $html                = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'tools' ) );
-ck( 'an Administrator gets the student\'s rows of Tools and resources, with no offer, no code and no count, the guide keeping the student', array( root( $html ), has( $html, 'tools-count' ), has( $html, '<!-- tools -->' ), module_ids( $html ), has( $html, 'https://example.test/team-matcher/' ), substr_count( $html, 'https://example.test/student-guide/?wpcpm_student_view=30' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', false, false, array(), true, 2 ) );
+ck( 'an Administrator gets the student\'s rows of Tools and resources, with no offer and no code, the guide keeping the student', array( root( $html ), has( $html, '<!-- tools -->' ), module_ids( $html ), has( $html, 'https://example.test/team-matcher/' ), substr_count( $html, 'https://example.test/student-guide/?wpcpm_student_view=30' ) ), array( 'wpcpm-student--tools wpcpm-ui-on', false, array(), true, 2 ) );
 $html = page( 1, true, array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'events' ) );
 ck( 'and Events', array( root( $html ), has( $html, 'wpcpm-sevents' ) ), array( 'wpcpm-student--overview wpcpm-ui-on', false ) );
 $GLOBALS['program'] = array();
@@ -666,7 +664,7 @@ ck( 'owned, the page names itself with the one H1 of the head', array( substr_co
 echo "\n=== The source ===\n";
 $source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
 $render = substr( $source, (int) strpos( $source, 'public static function render( $atts' ), 9000 );
-ck( 'render() no longer enqueues the moving script or asks the arrows\' question', array( has( $render, 'SCRIPT_MODULES' ), has( $render, 'render_mover' ), has( $render, 'render_resources' ) ), array( false, false, false ) );
+ck( 'render() no longer enqueues the moving script or asks the arrows\' question', array( has( $render, 'SCRIPT_MODULES' ), has( $render, 'render_mover' ) ), array( false, false ) );
 ck( 'the handler of the old form, the order and its keys are gone', array( is_callable( array( 'WPCPM_Students_Dashboard', 'handle_move' ) ), is_callable( array( 'WPCPM_Students_Dashboard', 'module_order' ) ), is_callable( array( 'WPCPM_Students_Dashboard', 'moved_among' ) ) ), array( false, false, false ) );
 
 echo "\n=== The drawings, for the layout harness ===\n";

@@ -2227,7 +2227,7 @@ ck( 'never a turn\'s text, a source, a tool row, the box or the script',
     array( substr_count( $line, 'Question' ), substr_count( $line, 'Answer' ), substr_count( $line, 'Student guide' ), substr_count( $line, 'tool-row-body' ), substr_count( $line, 'textarea' ), $GLOBALS['assets']['enqueued'], $GLOBALS['assets']['localized'] ),
     array( 0, 0, 0, 0, 0, array(), array() ) );
 ck( 'and a manager who is listed is no different: the line is about the student, never a chat as them',
-    array( is_callable( array( 'WPCPM_Tutor', 'is_listed' ) ) && WPCPM_Tutor::is_listed( $GLOBALS['users'][4] ), card( 1, 4, true ) === $line ), array( true, true ) );
+    array( in_array( strtolower( $GLOBALS['users'][4]->user_login ), WPCPM_Tutor::accounts(), true ), card( 1, 4, true ) === $line ), array( true, true ) );
 WPCPM_Tutor_Store::add( 2, 'rec0000000000000B', WPCPM_Tutor_Store::ROLE_STUDENT, 'Before the list changed' );
 ck( 'an unlisted student with a message kept: the line, in the singular, linking their own record',
     card( 2, 4, true ), '<p class="wpcpm-student__note wpcpm-tutor__count">1 AI Mentor message in the last 90 days. <a href="https://example.test/administrator-dashboard/?wpcpm_view=ai-mentor&#038;wpcpm_tutor_record=rec0000000000000B">Read the transcript</a></p>' );

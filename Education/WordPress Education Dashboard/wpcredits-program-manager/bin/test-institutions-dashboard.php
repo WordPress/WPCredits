@@ -782,11 +782,6 @@ if ( ! class_exists( 'WPCPM_Handbook_Assistant' ) ) {
 				),
 			);
 		}
-		public static function render_resources( $audience = '', $extra = '' ) {
-			$GLOBALS['resources'][] = (string) $audience;
-
-			return '<section class="wpcpm-handbook__resources" data-audience="' . $audience . '">' . $extra . '</section>';
-		}
 	}
 }
 
@@ -1844,10 +1839,9 @@ $GLOBALS['manage'][]   = 12;
 $GLOBALS['booking']    = array( 12 => 'https://calendly.com/example/intro' );
 $GLOBALS['kept']       = array( $krakow => array( 'assigned' => 12 ) );
 
-$GLOBALS['resources'] = array();
 $out = render_as( 4, array( 'wpcpm_institution_view' => $krakow ) );
 
-ck( 'the Resources section is no longer drawn: the menu replaces it', array( $GLOBALS['resources'], false !== strpos( $out, 'wpcpm-handbook__resources' ) ), array( array(), false ) );
+ck( 'the Resources section is no longer drawn: the menu replaces it', strpos( $out, 'wpcpm-handbook__resources' ), false );
 ck( 'Help names the guide, the channel, how to join Slack and the assigned Administrator\'s address', array( help_labels( $out ), menu_url( $out, 'Write to the program' ) ), array( array( 'Institution guide', '#wpcredits on Slack', 'Join the WordPress Slack', 'Write to the program' ), 'mailto:ola@example.org' ) );
 ck( 'and nothing of the Countries table\'s contact for the country', array(
 	false !== strpos( $out, 'Old Contact' ),

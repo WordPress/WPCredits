@@ -5,7 +5,7 @@
  *
  * What is pinned here and why:
  *
- * - **The public face:** `render()`, `rows()`, `counts()` and `forget()`, a final class, no hook and no `init()`; the
+ * - **The public face:** `render()`, `counts()` and `forget()`, a final class, no hook and no `init()`; the
  *   four private names of the view and its three states, equal to the dashboard's own where it defines them.
  * - **The lede and the filter** count from the list view: the active mentors and those of them with no current student
  *   (the lede's two counts), Active, Inactive and All, which a search never narrows. A mentor's current students are the
@@ -1091,6 +1091,14 @@ function draw( array $get = array(), $viewer = 7, $on_site = true, ?array $frame
 	return (string) ob_get_clean();
 }
 
+/** The rows the list holds for a state, a find and a narrowing, by name: what the page sorts and draws, and the file holds. */
+function held_rows( $show, $find = '', array $narrow = array() ) {
+	$picked = new ReflectionMethod( 'WPCPM_Mentors_View', 'picked' );
+	if ( PHP_VERSION_ID < 80100 ) { $picked->setAccessible( true ); }
+
+	return array_column( $picked->invoke( null, $show, $find, $narrow ), 'row' );
+}
+
 function view_rows( $show = 'active', $find = '', array $narrow = array() ) {
 	if ( ! class_exists( 'WPCPM_Mentors_View' ) ) {
 		return array( array( 'no class' => 1 ) );
@@ -1098,7 +1106,7 @@ function view_rows( $show = 'active', $find = '', array $narrow = array() ) {
 
 	WPCPM_Mentors_View::forget();
 
-	return WPCPM_Mentors_View::rows( $show, $find, $narrow );
+	return held_rows( $show, $find, $narrow );
 }
 
 /** The names of a table's column headings, a heading that sorts read from its plain words. */
@@ -1260,9 +1268,9 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are render, rows, counts and forget, the file\'s two, and what the bar, the invitations, the cards and the mentor\'s own page ask', $methods, array( 'address_from', 'counts', 'current', 'forget', 'handle_csv', 'hours_cell', 'hours_column', 'init', 'invited_last', 'keys', 'list_url', 'render', 'rows', 'spoken', 'state_tag' ) );
+	ck( 'the public methods are render, counts and forget, the file\'s two, and what the bar, the invitations, the cards and the mentor\'s own page ask', $methods, array( 'address_from', 'counts', 'current', 'forget', 'handle_csv', 'hours_cell', 'hours_column', 'init', 'invited_last', 'keys', 'list_url', 'render', 'spoken', 'state_tag' ) );
 	$signature = array();
-	foreach ( array( 'render', 'rows', 'counts' ) as $name ) {
+	foreach ( array( 'render', 'counts' ) as $name ) {
 		$params = array();
 		foreach ( $class->getMethod( $name )->getParameters() as $param ) {
 			$params[] = ( $param->getType() ? $param->getType() . ' ' : '' ) . '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
@@ -1270,11 +1278,10 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 		$signature[ $name ] = array( $params, (string) $class->getMethod( $name )->getReturnType() );
 	}
 	ck(
-		'render( array $frame = array() ): void, rows( $show = \'active\', $find = \'\', array $narrow = array() ): array, counts(): array',
+		'render( array $frame = array() ): void, counts(): array',
 		$signature,
 		array(
 			'render' => array( array( "array \$frame = array (\n)" ), 'void' ),
-			'rows'   => array( array( "\$show = 'active'", "\$find = ''", "array \$narrow = array (\n)" ), 'array' ),
 			'counts' => array( array(), 'array' ),
 		)
 	);
@@ -1387,10 +1394,10 @@ ck( 'All: three rows, the Arabic name after the Latin ones; the removed mentor i
 $unknown = draw( array( 'wpcpm_mentors_show' => 'everyone' ) );
 ck( 'an unknown show is active', array( names_of( $unknown ), preg_match( '#aria-current="page" data-wpcpm-filter="active"#', $unknown ), 1 === preg_match( '#name="wpcpm_mentors_show" value="active"#', $unknown ) ), array( array( 'Pădure Înaltă', 'Źdźbło Łąkowe' ), 1, true ) );
 
-// ------------------------------------------------------------------ rows() and counts()
+// ------------------------------------------------------------------ the rows and counts()
 echo "--- rows and counts\n";
 ck(
-	'rows() shapes each mentor: key, name, state, country, since (an int), current',
+	'a row of each mentor: key, name, state, country, since (an int), current',
 	view_rows( 'all' ),
 	array(
 		array( 'key' => $m1, 'name' => 'Pădure Înaltă', 'state' => 'active', 'country' => 'Romania', 'since' => 1798423200, 'current' => 2 ),
@@ -1430,7 +1437,7 @@ $counts_after = array( 'after' );
 if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 	WPCPM_Mentors_View::forget();
 	$counts_plain = WPCPM_Mentors_View::counts();
-	WPCPM_Mentors_View::rows( 'all', 'PADURE' );
+	held_rows( 'all', 'PADURE' );
 	$counts_after = WPCPM_Mentors_View::counts();
 }
 ck( 'counts() is the same after a find, and is the filter\'s', array( $counts_after, $counts_plain['active'] ?? 0 ), array( $counts_plain, 2 ) );
@@ -1493,9 +1500,9 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 	ob_start();
 	WPCPM_Mentors_View::render( array() );
 	$drawn_queries = $GLOBALS['wpdb']->queries;
-	WPCPM_Mentors_View::rows( 'all' );
+	held_rows( 'all' );
 	WPCPM_Mentors_View::counts();
-	WPCPM_Mentors_View::rows( 'inactive' );
+	held_rows( 'inactive' );
 	ob_end_clean();
 }
 ck( 'a drawing, two row reads and the counts read the list view once, and no record at a time', array( $GLOBALS['opt_reads'][ WPCPM_People_Views::OPT_LIST ] ?? 0, $GLOBALS['queries'], $GLOBALS['meta_reads'], $GLOBALS['meta_primed'] ), array( 1, array(), array(), array() ) );
@@ -1509,9 +1516,9 @@ $GLOBALS['meta_reads']  = array();
 $GLOBALS['meta_primed'] = array();
 if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 	WPCPM_Mentors_View::forget();
-	WPCPM_Mentors_View::rows( 'all', 'PADURE' );
-	WPCPM_Mentors_View::rows( 'all', 'nobody' );
-	WPCPM_Mentors_View::rows( 'active', 'padure-example' );
+	held_rows( 'all', 'PADURE' );
+	held_rows( 'all', 'nobody' );
+	held_rows( 'active', 'padure-example' );
 }
 ck( 'a find primes the mentor posts\' meta once, for all three live mentors, and reads only the profile', array( count( $GLOBALS['meta_primed'] ), array_map( 'count', array_column( $GLOBALS['meta_primed'], 1 ) ), array_unique( $GLOBALS['meta_reads'] ) ), array( 1, array( 3 ), array( WPCPM_Mentor_Records::META_PROFILE ) ) );
 ck( 'and a find that holds a username reads each live mentor\'s profile, not each mentor\'s whole record', count( array_filter( $GLOBALS['meta_reads'], static function ( $key ) { return WPCPM_Mentor_Records::META_PROFILE === $key; } ) ) > 0, true );
@@ -1612,7 +1619,7 @@ ck( 'a stored row with only its key is drawn under All by its key, "Not recorded
 ck( 'a stored row with only its key counts in All only', array( $odd_counts['all'] ?? null, $odd_counts['active'] ?? null, $odd_counts['inactive'] ?? null, in_array( $sk3, names_of( $odd_active ), true ) ), array( 8, 6, 1, false ) );
 ck( 'the idle count: a mentor with exactly one current student (its enrollment\'s mentor padded) is not idle', array( $odd_counts['idle'] ?? null, false !== strpos( $odd_active, '<p class="wpcpm-head__lede">6 active mentors; 4 with no current student.</p>' ) ), array( 4, true ) );
 ck( 'exactly one current student is drawn "1", the padded country ID is drawn "Not recorded" and never as the ID, the padded name is trimmed', array( $odd_rows['Padded Person'] ?? null, false === strpos( $odd_all, $country_id ) ), array( array( 'Padded Person', 'Not recorded', 'Not recorded', '1', 'No account', 'Active' ), true ) );
-ck( 'rows() keeps the padded country as stored and counts the padded enrollment', array_values( array_filter( view_rows( 'all' ), static function ( $row ) use ( $sk2 ) { return $sk2 === $row['key']; } ) ), array( array( 'key' => $sk2, 'name' => '  Padded Person  ', 'state' => 'active', 'country' => ' ' . $country_id . ' ', 'since' => 0, 'current' => 1 ) ) );
+ck( 'the list keeps the padded country as stored and counts the padded enrollment', array_values( array_filter( view_rows( 'all' ), static function ( $row ) use ( $sk2 ) { return $sk2 === $row['key']; } ) ), array( array( 'key' => $sk2, 'name' => '  Padded Person  ', 'state' => 'active', 'country' => ' ' . $country_id . ' ', 'since' => 0, 'current' => 1 ) ) );
 ck( 'a padded name is found by its words', array_column( view_rows( 'all', 'padded person' ), 'key' ), array( $sk2 ) );
 ck( 'a stored address with capitals is found by its lower-case form, and by its upper-case form', array( array_column( view_rows( 'all', 'mixed.case@example' ), 'key' ), array_column( view_rows( 'all', 'MIXED.CASE@EXAMPLE.ORG' ), 'key' ) ), array( array( $sk1 ), array( $sk1 ) ) );
 ck( 'a name and a country that hold markup print escaped, never as markup', array(
@@ -1776,7 +1783,7 @@ ck( 'by country: its name, a country not recorded last both ways, equal countrie
 ck( 'by current students, as numbers (0, 0, 1, 2, 3), equal numbers in name order both ways', array( $letters( array( 'wpcpm_mentors_sort' => 'current' ) ), $letters( array( 'wpcpm_mentors_sort' => 'current', 'wpcpm_mentors_dir' => 'desc' ) ) ), array( 'BDCEA', 'AECBD' ) );
 ck( 'a sort the list does not have, a direction that is none, an array: the list as it opens, or the sort ascending', array( $letters( array( 'wpcpm_mentors_sort' => 'email' ) ), $letters( array( 'wpcpm_mentors_sort' => 'country', 'wpcpm_mentors_dir' => 'sideways' ) ), $letters( array( 'wpcpm_mentors_sort' => array( 'country' ) ) ) ), array( 'ABCDE', 'AEBCD', 'ABCDE' ) );
 $_GET = array( 'wpcpm_mentors_sort' => 'current', 'wpcpm_mentors_dir' => 'desc' );
-ck( 'the public rows() are not sorted by the address: by name, as before', $letters_of( class_exists( 'WPCPM_Mentors_View' ) ? WPCPM_Mentors_View::rows( 'all' ) : array() ), 'ABCDE' );
+ck( 'the rows the list holds are not sorted by the address: by name, as before', $letters_of( class_exists( 'WPCPM_Mentors_View' ) ? held_rows( 'all' ) : array() ), 'ABCDE' );
 $_GET = array();
 
 /** Each heading that sorts: its name => its address, its classes, the cell's aria-sort and the link's name. */

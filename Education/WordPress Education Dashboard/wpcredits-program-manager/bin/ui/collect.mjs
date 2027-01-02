@@ -102,7 +102,7 @@ export function collect(W) {
     }
     out.heads.push(head);
   }
-  for (const t of all('.wpcpm-status, .wpcpm-ui-chip, .wpcpm-p-tag, .wpcpm-inst-mark, .wpcpm-people__mark, .wpcpm-sreg-outcome strong, .wpcpm-card__age')) {
+  for (const t of all('.wpcpm-status, .wpcpm-p-tag, .wpcpm-inst-mark, .wpcpm-people__mark, .wpcpm-sreg-outcome strong, .wpcpm-card__age')) {
     const c = getComputedStyle(t);
     out.tags.push({ el: desc(t), look: `${px(c.fontSize)}/${c.fontWeight} ${c.textTransform} r${px(c.borderTopLeftRadius)} h${box(t).h}` });
   }

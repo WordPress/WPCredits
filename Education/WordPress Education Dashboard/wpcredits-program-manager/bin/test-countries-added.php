@@ -76,7 +76,7 @@ ck( 'until an Administrator moves it to another, as any country', WPCPM_Institut
 ck( 'moving it back to the region it was added with leaves no move behind', array( WPCPM_Institution_Areas::clean_regions( array( 'move_country' => $key, 'move_region' => 'africa' ), array( $key => 'middle-east' ) ), WPCPM_Institution_Areas::clean_regions( array( 'move_country' => $key, 'move_region' => 'europe' ), array() ) ), array( array(), array( $key => 'europe' ) ) );
 $GLOBALS['settings'] = array();
 ck( 'the list the site was given is not touched, and what is added is not loaded on every page', array( count( $GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ]['rows'] ), $GLOBALS['autoload'][ WPCPM_Countries_Added::OPTION ] ), array( 3, false ) );
-ck( 'nobody is its contact', array( WPCPM_Countries::routing( $key ), WPCPM_Countries::contact_of( $key ) ), array( null, '' ) );
+ck( 'nobody is its contact', WPCPM_Countries::routing( $key ), null );
 
 echo "=== One that is there already ===\n";
 foreach ( array( 'Djibouti', 'djibouti', ' DJIBOUTI ', 'portugal', 'São Tomé & Príncipe', 'Bosnia & Herzegovina', 'Bosnia-Herzegovina' ) as $again ) {

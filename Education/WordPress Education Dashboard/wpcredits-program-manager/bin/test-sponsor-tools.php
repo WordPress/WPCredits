@@ -11,7 +11,7 @@
  *   nothing to share refused, and while the tiers' switch is on a student on a track with a
  *   partner refused any other sponsor's offer, before the pool is asked (1.114.0).
  * - The section is drawn on the person's own card and never on somebody else's view of it: the
- *   caller passes the viewer, and a manager gets one muted count line instead.
+ *   caller passes the viewer.
  * - The switches, the sort (sponsor name, then title), the empty-pool rule per viewer, "Your
  *   codes" listing a claim from an ended offer, and the claim form appearing only when
  *   may_claim() says yes.
@@ -643,10 +643,6 @@ ck( 'the switch off lists no offer and no claim form, and keeps the codes alread
 ck( 'and draws nothing for somebody who holds none', section( 'students', 21 ), '' );
 $GLOBALS['settings']['tools_students'] = true;
 ck( 'a person with nothing open and nothing claimed gets no section at all', section( 'students', 21 ), '' );
-ob_start(); WPCPM_Sponsor_Tools::render_count_line( $GLOBALS['users'][20] ); $line = ob_get_clean();
-ck( 'the manager\'s view of a student is one muted line with the count', $line, '<p class="wpcpm-tools__count wpcpm-student__note">3 tools claimed</p>' );
-ob_start(); WPCPM_Sponsor_Tools::render_count_line( $GLOBALS['users'][21] ); $none = ob_get_clean();
-ck( 'and nothing for somebody with no claim', $none, '' );
 
 echo "\n=== Mentors and managers ===\n";
 ck( 'mentors see nothing until the program switches them on', section( 'mentors', 30 ), '' );
@@ -790,9 +786,8 @@ $GLOBALS['track_partners']                 = array();
 echo "\n=== The call sites ===\n";
 $students = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php' );
 $own      = strpos( $students, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, \$viewer, \$level )" );
-$count    = strpos( $students, 'WPCPM_Sponsor_Tools::render_count_line( $student )' );
 ck( 'the Student Report Card draws the section as a module of its own (1.95.12)', $own > strpos( $students, 'case self::MODULE_TOOLS:' ) && $own < strpos( $students, 'private static function render_switcher(' ), true );
-ck( 'on the student\'s own card only, and no count line for a manager viewing somebody else', false === $count && false !== strpos( $students, '$viewer->ID === $student->ID' ), true );
+ck( 'on the student\'s own card only', false !== strpos( $students, '$viewer->ID === $student->ID' ), true );
 $tools = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php' );
 ck( 'the Student Report Card\'s partnership line and this section read a student\'s track by one rule, the course a student waiting to graduate took, so the two name the same partners, and neither reads it of the status alone',
 	array(
@@ -803,11 +798,11 @@ ck( 'the Student Report Card\'s partnership line and this section read a student
 	array( 1, 1, 0 ) );
 $mentors = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php' );
 $call    = strpos( $mentors, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, \$viewer, \$level )" );
-ck( 'the Mentor Report Card draws it on its Tools from our sponsors view, for the mentor themself, and no Resources column prints (the guide and the updates are in its menu)', $call > strpos( $mentors, 'case self::VIEW_TOOLS:' ) && $call < strpos( $mentors, 'private static function render_students(' ) && false === strpos( $mentors, "WPCPM_Handbook_Assistant::render_resources( 'mentor' )" ) && false !== strpos( $mentors, '$viewer->ID === $mentor->ID' ), true );
+ck( 'the Mentor Report Card draws it on its Tools from our sponsors view, for the mentor themself', $call > strpos( $mentors, 'case self::VIEW_TOOLS:' ) && $call < strpos( $mentors, 'private static function render_students(' ) && false !== strpos( $mentors, '$viewer->ID === $mentor->ID' ), true );
 $admin = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-dashboard.php' );
 $acall = strpos( $admin, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MANAGERS, \$viewer )" );
 $agroups = strpos( $admin, "'id'    => 'reference'," );
-ck( 'the Administrator Dashboard draws it on its Reference view, after that view\'s cards in their group, last: the Resources column after it is gone (1.123.71)', false !== $agroups && $acall > $agroups && false === strpos( $admin, 'render_resources(' ), true );
+ck( 'the Administrator Dashboard draws it on its Reference view, after that view\'s cards in their group', false !== $agroups && $acall > $agroups, true );
 ck( 'every call site is guarded by class_exists(), so a dashboard renders without the Sponsors module', array( substr_count( $students, "class_exists( 'WPCPM_Sponsor_Tools' )" ) >= 1, substr_count( $mentors, "class_exists( 'WPCPM_Sponsor_Tools' )" ) >= 1, substr_count( $admin, "class_exists( 'WPCPM_Sponsor_Tools' )" ) >= 1 ), array( true, true, true ) );
 
 echo "\n=== House rules ===\n";

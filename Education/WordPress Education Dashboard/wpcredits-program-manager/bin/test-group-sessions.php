@@ -1692,7 +1692,6 @@ WPCPM_Flash::keep(
 );
 $pin_planner_refused = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } );
 unset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ] );
-$pin_panel_empty   = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } );
 
 $pin_post               = new WP_Post();
 $pin_post->ID           = 9101;
@@ -1707,23 +1706,28 @@ update_post_meta( 9101, WPCPM_Mentor_Calls::META_MENTOR, 20 );
 update_post_meta( 9101, WPCPM_Mentor_Calls::META_CAPACITY, 5 );
 WPCPM_Mentor_Calls::add_attendee( 9101, 31, 'recSTUDENT0000001' );
 
-$pin_panel_one = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } );
+// What a mentor does with each session they have, as the calendar's rows draw it: who has joined, the note, the change and the cancel.
+$all_controls = static function () {
+	foreach ( WPCPM_Group_Sessions::for_mentor( 20 ) as $session ) {
+		WPCPM_Group_Sessions::render_mentor_controls( $session, WPCPM_Mentor_Calls::details( $session ) );
+	}
+};
+$pin_controls = next_page( 20, true, $all_controls );
 
 ck( 'the mentor planner on the old branch stays byte for byte', md5( $pin_planner_clean ), '5858048756dfc78703714395a5e64100' );
 ck( 'the refused mentor planner on the old branch stays byte for byte', md5( $pin_planner_refused ), '41a1bfeaa18338c1db9b026f6558b07b' );
-ck( 'the empty mentor panel on the old branch stays byte for byte', md5( $pin_panel_empty ), '1f42f5d53d260e93fb04c9052ec4c8b7' );
-ck( 'the mentor panel with one session on the old branch stays byte for byte', md5( $pin_panel_one ), 'b24cf77ae201df3484c718adb2aee2fa' );
+ck( 'a session\'s controls on the old branch stay byte for byte', md5( $pin_controls ), '58c2ed9eec0808d8d43fcf46603ee84e' );
 
 // Entering report-cards while off, or entering another live surface, still keeps the old branch byte for byte.
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 WPCPM_UI::enter( 'report-cards' );
 ck( 'entering report-cards while off keeps the planner byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } ) ), '5858048756dfc78703714395a5e64100' );
-ck( 'entering report-cards while off keeps the panel byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } ) ), 'b24cf77ae201df3484c718adb2aee2fa' );
+ck( 'entering report-cards while off keeps the controls byte for byte', md5( next_page( 20, true, $all_controls ) ), '58c2ed9eec0808d8d43fcf46603ee84e' );
 WPCPM_UI::leave();
 
 WPCPM_UI::enter( 'institution' );
 ck( 'another live surface still keeps the planner byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_planner( $parts_mentor ); } ) ), '5858048756dfc78703714395a5e64100' );
-ck( 'another live surface still keeps the panel byte for byte', md5( next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } ) ), 'b24cf77ae201df3484c718adb2aee2fa' );
+ck( 'another live surface still keeps the controls byte for byte', md5( next_page( 20, true, $all_controls ) ), '58c2ed9eec0808d8d43fcf46603ee84e' );
 WPCPM_UI::leave();
 
 // Turn report-cards on and enter it.
@@ -1917,17 +1921,9 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 }
 unset( $GLOBALS['umeta'][20][ WPCPM_Flash::META ] );
 
-// Mentor panel on parts: empty, then lone session + series.
+// The controls on the parts: a lone session somebody has joined, and a series of two nobody has.
 $GLOBALS['posts'] = array();
 $GLOBALS['pmeta'] = array();
-$parts_panel_empty = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } );
-ck( 'parts mentor panel empty draws shared heading and empty line',
-	array(
-		false !== strpos( $parts_panel_empty, '<h3 class="wpcpm-ui-h">Group sessions</h3>' ),
-		false !== strpos( $parts_panel_empty, '<p class="wpcpm-ui-list__empty">No sessions planned.</p>' ),
-	),
-	array( true, true ) );
-
 $GLOBALS['posts'][9101] = $pin_post;
 update_post_meta( 9101, WPCPM_Mentor_Calls::META_START, strtotime( '2030-05-06 14:00:00 UTC' ) );
 update_post_meta( 9101, WPCPM_Mentor_Calls::META_END, strtotime( '2030-05-06 15:00:00 UTC' ) );
@@ -1950,28 +1946,22 @@ foreach ( array( 9102 => '2030-05-13', 9103 => '2030-05-20' ) as $sid => $sdate 
 	update_post_meta( $sid, WPCPM_Group_Sessions::META_SERIES, 9102 );
 }
 
-$parts_panel_full = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } );
-ck( 'parts mentor panel draws lone sessions and series using shared list, rows, inner folds and quiet-danger cancel',
+$parts_controls = next_page( 20, true, $all_controls );
+ck( 'parts session controls: the note, with who reads it, only where somebody has joined; the change and the quiet-danger cancel on every session; no empty id, and none on a nonce',
 	array(
-		false !== strpos( $parts_panel_full, 'wpcpm-ui-list wpcpm-ui-list--under' ),
-		false !== strpos( $parts_panel_full, 'wpcpm-ui-list__row' ),
-		false !== strpos( $parts_panel_full, 'Example office hour' ),
-		false !== strpos( $parts_panel_full, 'Example weekly series' ),
-		false !== strpos( $parts_panel_full, '2 sessions, May 13, 2030 to May 20, 2030' ),
-		substr_count( $parts_panel_full, 'Add a note for everybody on this session' ),
-		substr_count( $parts_panel_full, '-hint">' . esc_html( WPCPM_Mentor_Notes::readers_line() ) . '</p>' ),
-		substr_count( $parts_panel_full, 'Change this session' ),
-		substr_count( $parts_panel_full, 'Cancel the session' ),
-		substr_count( $parts_panel_full, 'wpcpm-btn--quiet wpcpm-btn--danger' ),
-		substr_count( $parts_panel_full, 'id="_wpnonce"' ),
-		false !== strpos( $parts_panel_full, 'value="nonce_' ),
+		substr_count( $parts_controls, 'Add a note for everybody on this session' ),
+		substr_count( $parts_controls, '-hint">' . esc_html( WPCPM_Mentor_Notes::readers_line() ) . '</p>' ),
+		substr_count( $parts_controls, 'Change this session' ),
+		substr_count( $parts_controls, 'Cancel the session' ),
+		substr_count( $parts_controls, 'wpcpm-btn--quiet wpcpm-btn--danger' ),
+		substr_count( $parts_controls, 'id="_wpnonce"' ),
+		false !== strpos( $parts_controls, 'value="nonce_' ),
+		false === strpos( $parts_controls, 'id=""' ),
 	),
-	array( true, true, true, true, true, 1, 1, 3, 3, 3, 0, true ) );
-ck( 'parts mentor panel preserves the session count, places and whole dates', array( false !== strpos( $parts_panel_full, '>3</span>' ), substr_count( $parts_panel_full, 'places taken' ), false !== strpos( $parts_panel_full, 'wpcpm-ui-whole' ) ), array( true, 3, true ) );
-ck( 'parts mentor panel preserves relative times beside whole moments', array( substr_count( $parts_panel_full, 'wpcpm-ui-whole' ), false !== strpos( $parts_panel_full, 'in 2 hours' ) ), array( 6, true ) );
-ck( 'parts session cancellation preserves its busy words', array( false !== strpos( $parts_panel_full, 'data-wpcpm-busy="Canceling…"' ), false !== strpos( $parts_panel_full, 'wpcpm-btn--quiet wpcpm-btn--danger' ) ), array( true, true ) );
-ck( 'parts mentor panel forms keep the hidden action, id and nonce action on note, edit and cancel',
-	$parts_form_contracts( $parts_panel_full ),
+	array( 1, 1, 3, 3, 3, 0, true, true ) );
+ck( 'parts session cancellation preserves its busy words', array( false !== strpos( $parts_controls, 'data-wpcpm-busy="Canceling…"' ), false !== strpos( $parts_controls, 'wpcpm-btn--quiet wpcpm-btn--danger' ) ), array( true, true ) );
+ck( 'parts session controls keep the hidden action, id and nonce action on note, edit and cancel',
+	$parts_form_contracts( $parts_controls ),
 	array(
 		array( 'action' => WPCPM_Group_Sessions::ACTION_NOTE, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_NOTE . '_9101', 'session' => '9101' ),
 		array( 'action' => WPCPM_Group_Sessions::ACTION_EDIT, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_EDIT . '_9101', 'session' => '9101' ),
@@ -1983,28 +1973,11 @@ ck( 'parts mentor panel forms keep the hidden action, id and nonce action on not
 	) );
 ck( 'parts edit form marks What it is about Optional with no required attribute',
 	array(
-		false !== strpos( $parts_panel_full, 'for="wpcpm-session-9101-topic">What it is about <span class="wpcpm-ui-field__need">Optional</span></label>' ),
-		1 === preg_match( '/<textarea[^>]*id="wpcpm-session-9101-topic"[^>]*\brequired\b/', $parts_panel_full ),
+		false !== strpos( $parts_controls, 'for="wpcpm-session-9101-topic">What it is about <span class="wpcpm-ui-field__need">Optional</span></label>' ),
+		1 === preg_match( '/<textarea[^>]*id="wpcpm-session-9101-topic"[^>]*\brequired\b/', $parts_controls ),
 	),
 	array( true, false ) );
-ck( 'parts mentor panel gives every session a row with a whole-date name, facts and no empty id',
-	array(
-		substr_count( $parts_panel_full, 'class="wpcpm-ui-list__row' ),
-		false === strpos( $parts_panel_full, '<span class="wpcpm-ui-list__name"></span>' ),
-		false === strpos( $parts_panel_full, '<span class="wpcpm-ui-list__facts"></span>' ),
-		false === strpos( $parts_panel_full, 'id=""' ),
-		substr_count( $parts_panel_full, 'class="wpcpm-ui-list__more"' ),
-	),
-	array( 3, true, true, true, 3 ) );
-ck( 'parts mentor panel prints a series topic once rather than per session',
-	array(
-		substr_count( $parts_panel_full, '<p class="wpcpm-ui-note">Example weekly series</p>' ),
-		substr_count( $parts_panel_full, '<p class="wpcpm-ui-list__note">Example weekly series</p>' ),
-		substr_count( $parts_panel_full, '<p class="wpcpm-ui-list__note">Example office hour</p>' ),
-	),
-	array( 1, 0, 1 ) );
-
-// A session with no topic prints no topic note, and three attendees raise the edit form's places floor to 3.
+// Three attendees raise the edit form's places floor to 3.
 $no_topic               = new WP_Post();
 $no_topic->ID           = 9104;
 $no_topic->post_type    = WPCPM_Mentor_Calls::POST_TYPE;
@@ -2020,19 +1993,10 @@ update_post_meta( 9104, WPCPM_Mentor_Calls::META_CAPACITY, 5 );
 WPCPM_Mentor_Calls::add_attendee( 9104, 31, 'recSTUDENT0000001' );
 WPCPM_Mentor_Calls::add_attendee( 9104, 32, 'recSTUDENT0000002' );
 WPCPM_Mentor_Calls::add_attendee( 9104, 33, 'recSTUDENT0000003' );
-$parts_panel_no_topic = next_page( 20, true, static function () use ( $parts_mentor ) { WPCPM_Group_Sessions::render_mentor_panel( $parts_mentor ); } );
-ck( 'parts mentor panel prints no topic note when the session has no topic',
-	array(
-		false === strpos( $parts_panel_no_topic, 'wpcpm-ui-note' ),
-		false === strpos( $parts_panel_no_topic, 'wpcpm-ui-list__note' ),
-	),
-	array( true, true ) );
+$parts_controls_three = next_page( 20, true, $all_controls );
 ck( 'parts edit form holds the places floor at the number of attendees already on the session',
-	1 === preg_match( '/<input[^>]*id="wpcpm-session-9104-capacity"[^>]*\bmin="3"/', $parts_panel_no_topic ),
+	1 === preg_match( '/<input[^>]*id="wpcpm-session-9104-capacity"[^>]*\bmin="3"/', $parts_controls_three ),
 	true );
-if ( function_exists( 'wpcpm_layout_keep' ) ) {
-	wpcpm_layout_keep( 'Group sessions: parts, mentor panel with series and lone session', $parts_panel_full, 'mentor/calls' );
-}
 
 WPCPM_UI::leave();
 WPCPM_UI::set_live( array( 'administrator', 'institution' ) );

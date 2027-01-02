@@ -245,12 +245,16 @@ $GLOBALS['manage'] = false;
 $GLOBALS['me'] = 8;
 ck( 'a non-manager cannot request another mentor', WPCPM_Mentors_Dashboard::requested_mentor(), 0 );
 $GLOBALS['site'] = false;
-ck( 'a mentor still resolves to their own card', WPCPM_Mentors_Dashboard::current_mentor(), $other );
+// The mentor the page shows, as its drawing asks.
+$resolve = new ReflectionMethod( 'WPCPM_Mentors_Dashboard', 'resolve_mentor' );
+if ( PHP_VERSION_ID < 80100 ) { $resolve->setAccessible( true ); }
+$shown_mentor = static function () use ( $resolve ) { return $resolve->invoke( null, wp_get_current_user(), current_user_can( WPCPM_Roles::CAP_MANAGE ) ); };
+ck( 'a mentor still resolves to their own card', $shown_mentor(), $other );
 $GLOBALS['manage'] = true;
 $GLOBALS['me'] = 1;
-ck( 'an Administrator resolves the selected mentor', WPCPM_Mentors_Dashboard::current_mentor(), $mentor );
+ck( 'an Administrator resolves the selected mentor', $shown_mentor(), $mentor );
 $_GET = array( 'wpcpm_mentor' => '999' );
-ck( 'an invalid selection keeps the existing fallback', WPCPM_Mentors_Dashboard::current_mentor(), $mentor );
+ck( 'an invalid selection keeps the existing fallback', $shown_mentor(), $mentor );
 
 echo $failed ? "$failed of $checks checks failed\n" : "all passed ($checks checks)\n";
 exit( $failed ? 1 : 0 );

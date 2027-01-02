@@ -47,9 +47,6 @@ class WPCPM_Two_Factor {
 	/** The provider an account is nudged towards, once it has been set up. */
 	const PROVIDER_TOTP = 'Two_Factor_Totp';
 
-	/** Single-use codes, the way back in when the phone is gone. */
-	const PROVIDER_BACKUP = 'Two_Factor_Backup_Codes';
-
 	/**
 	 * Register the policy, if there is a plugin to lay it over.
 	 */

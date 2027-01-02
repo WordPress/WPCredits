@@ -286,8 +286,7 @@ final class WPCPM_Students_View {
 	}
 
 	/**
-	 * The enrollments shown: those of a filter, then those the narrowing keeps, then those that match the words asked
-	 * for, by name.
+	 * The list's rows a filter, a narrowing and a find keep, as the list view holds them, in the order they are shown.
 	 *
 	 * @param string $show   A filter's key; anything else is `current`.
 	 * @param string $find   Words, an address, a WordPress.org username or a record's ID; '' for none.
@@ -295,29 +294,9 @@ final class WPCPM_Students_View {
 	 *                       `country` (the Countries record ID of the student's institution), each compared trimmed and
 	 *                       exactly, `none` for the enrollments with none; `admin` (an Administrator's account ID: the
 	 *                       students of the schools that Administrator's talks count as theirs; anything else finds
-	 *                       nobody); `invite` (`WPCPM_Student_Invites`: never invited, or invited); `from` and `to` (start days, `Y-m-d`, both included: while either is asked an
-	 *                       enrollment with no start day is left out; a day that is none narrows nothing). '' or missing
-	 *                       for no narrowing.
-	 * @return array[] Each: key, name, track (its name), state, institution (its name), mentor (their name), start (the
-	 *                 day as stored), hours (in words), unconfirmed (whether a waiting enrollment came from a
-	 *                 registration whose address nobody confirmed). Empty values are ''.
-	 */
-	public static function rows( $show = 'current', $find = '', array $narrow = array() ): array {
-		$out = array();
-
-		foreach ( self::picked( $show, $find, $narrow ) as $row ) {
-			$out[] = self::shaped( $row );
-		}
-
-		return $out;
-	}
-
-	/**
-	 * The list's rows a filter, a narrowing and a find keep, as the list view holds them, in the order they are shown.
-	 *
-	 * @param string $show   See `rows()`.
-	 * @param string $find   See `rows()`.
-	 * @param array  $narrow See `rows()`.
+	 *                       nobody); `invite` (`WPCPM_Student_Invites`: never invited, or invited); `from` and `to`
+	 *                       (start days, `Y-m-d`, both included: while either is asked an enrollment with no start day
+	 *                       is left out; a day that is none narrows nothing). '' or missing for no narrowing.
 	 * @return array[] Rows of the list view.
 	 */
 	private static function picked( $show, $find, array $narrow ): array {
@@ -656,7 +635,7 @@ final class WPCPM_Students_View {
 	/**
 	 * A value of the narrowing, trimmed.
 	 *
-	 * @param array  $narrow The narrowing given to `rows()`.
+	 * @param array  $narrow The narrowing given to `picked()`.
 	 * @param string $name   `track`, `institution` or `mentor`.
 	 * @return string '' for none asked.
 	 */
@@ -871,7 +850,9 @@ final class WPCPM_Students_View {
 	 * @param array $row  A row of the list view, or an enrollment.
 	 * @param bool  $full False for the file and the page to check, which hold neither the hours nor the address note:
 	 *                    neither is worked out.
-	 * @return array See `rows()`.
+	 * @return array key, name, track (its name), state, institution (its name), mentor (their name), start (the day as
+	 *               stored), hours (in words), unconfirmed (whether a waiting enrollment came from a registration whose
+	 *               address nobody confirmed). Empty values are ''.
 	 */
 	public static function shaped( array $row, bool $full = true ): array {
 		$key    = (string) $row['key'];
@@ -1593,7 +1574,7 @@ final class WPCPM_Students_View {
 	/**
 	 * The table, an enrollment a row, each heading a link that sorts the list, and under it the paging line.
 	 *
-	 * @param array[]  $rows    The page's rows, as `rows()` shapes them, each with its `waits()`.
+	 * @param array[]  $rows    The page's rows, as `shaped()` shapes them, each with its `waits()`.
 	 * @param array    $chosen  `list_state()`.
 	 * @param array    $page    `WPCPM_List_State::slice()`: the page drawn, the pages and the rows the choices leave.
 	 * @param callable $address The list's address for some `WPCPM_List_State::args()`, not escaped.

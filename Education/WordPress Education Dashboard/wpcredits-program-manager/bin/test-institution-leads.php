@@ -598,7 +598,6 @@ ck(
 	array( 'Example Polytechnic', 'Example City', 'recCTY0000000PL01', 'Poland', '', 'Example Contact, Second Contact', 'contact@polytechnic.example', 'https://helpdesk.example/conversation/1', 'An Earlier Owner', '2026-10-01', 'Send the deck', '2026-11-04', '40', '2027-02-01', 'outreach:recOUT00000000001', '' )
 );
 ck( 'a private post', array( $GLOBALS['posts'][5]->post_type, $GLOBALS['posts'][5]->post_status ), array( 'wpcpm_inst_lead', 'private' ) );
-ck( 'found by its source', array( WPCPM_Institution_Leads::by_source( 'outreach:recOUT00000000001' ), WPCPM_Institution_Leads::by_source( 'outreach:recOUT00000000099' ), WPCPM_Institution_Leads::by_source( '' ) ), array( 'lead-5', '', '' ) );
 
 $GLOBALS['mails'] = array();
 $by_owner = WPCPM_Institution_Leads::add( array( 'name' => 'Example Academy', 'country' => 'recCTY0000000PL01' ), 11 );
@@ -774,7 +773,7 @@ ck( 'the history rows are the new record\'s, with one talks_stage row on top', a
 ck( 'the stage row says from Lead, to the stage', array( $moved[0]['data'] ?? null, $moved[0]['message'] ?? null, $moved[0]['subject'] ?? null, $moved[0]['actor'] ?? null ), array( array( 'from' => 'Lead', 'to' => 'First Contact Made' ), 'The stage of the partnership moved from Lead to First Contact Made.', $new, 7 ) );
 ck( 'a moved row is about the record now', array( $moved[1]['institution'] ?? null, $moved[1]['subject'] ?? null ), array( $new, $new ) );
 ck( 'and the lead has none', WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 ), array() );
-ck( 'the lead is gone', array( WPCPM_Institution_Leads::get( 'lead-5' ), isset( $GLOBALS['posts'][5] ), WPCPM_Institution_Leads::by_source( 'outreach:recOUT00000000001' ) ), array( null, false, $new ) );
+ck( 'the lead is gone', array( WPCPM_Institution_Leads::get( 'lead-5' ), isset( $GLOBALS['posts'][5] ) ), array( null, false ) );
 ck( 'facts() of the record read it as an institution', array( WPCPM_Institution_Talks::facts( $new )['lead'] ?? null, WPCPM_Institution_Talks::facts( $new )['stage'] ?? null, WPCPM_Institution_Talks::facts( $new )['assigned'] ?? null, WPCPM_Institution_Talks::facts( $new )['next_step'] ?? null ), array( false, 'First Contact Made', 12, 'Call the dean' ) );
 ck( 'no assignment email went with the promotion', count( $GLOBALS['mails'] ), 1 );
 ck( 'the name is an institution\'s now', WPCPM_Institution_Leads::name_taken( 'Example Polytechnic' ), $new );
@@ -1026,14 +1025,14 @@ for ( $at = 1; $at <= 4; $at++ ) {
 	}
 	$GLOBALS['kill_after'] = null;
 	$listed                = array_values( array_filter( WPCPM_Institution_Leads::all(), static function ( $lead ) use ( $name ) { return $lead['name'] === $name; } ) );
-	$seen                  = array( $died, $listed, WPCPM_Institution_Leads::by_source( 'kill:' . $at ), WPCPM_Institution_Leads::name_taken( $name ) );
+	$seen                  = array( $died, $listed, WPCPM_Institution_Leads::name_taken( $name ) );
 	$again                 = WPCPM_Institution_Leads::add( array( 'name' => $name, 'source' => 'kill:' . $at ), 7, false );
-	$killed[]              = array_merge( $seen, array( is_string( $again ) && WPCPM_Institution_Leads::is_key( $again ), WPCPM_Institution_Leads::by_source( 'kill:' . $at ) === $again, count( array_filter( WPCPM_Institution_Leads::all(), static function ( $lead ) use ( $name ) { return $lead['name'] === $name; } ) ) ) );
+	$killed[]              = array_merge( $seen, array( is_string( $again ) && WPCPM_Institution_Leads::is_key( $again ), count( array_filter( WPCPM_Institution_Leads::all(), static function ( $lead ) use ( $name ) { return $lead['name'] === $name; } ) ) ) );
 }
 ck(
-	'killed after the insert and after each meta: nothing is listed, the source and the name are not found, and the rerun adds one whole lead',
+	'killed after the insert and after each meta: nothing is listed, the name is not found, and the rerun adds one whole lead',
 	$killed,
-	array_fill( 0, 4, array( true, array(), '', '', true, true, 1 ) )
+	array_fill( 0, 4, array( true, array(), '', true, 1 ) )
 );
 ck( 'an unfinished draft is no lead to get(), and uninstall still deletes it', array( WPCPM_Institution_Leads::get( 'lead-' . ( (int) substr( (string) $whole, 5 ) + 1 ) ), count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_inst_lead' === $p->post_type && 'draft' === $p->post_status; } ) ) ), array( null, 4 ) );
 
@@ -1201,7 +1200,7 @@ foreach ( array( WPCPM_Institution_Leads::META_FIELDS, WPCPM_Institution_Leads::
 	$GLOBALS['meta_fails_key'] = $o7_key;
 	$o7_lead                   = WPCPM_Institution_Leads::add( array( 'name' => 'Example O7 Lead', 'source' => 'o7:' . $o7_key ), 7, false );
 	$GLOBALS['meta_fails_key'] = '';
-	ck( "o7_lead_{$o7_key}: a lead whose {$o7_key} write is refused is not kept: the refusal, no post left, the name free, the source not found", array( said( $o7_lead ), $o7_leads() - $o7_before, WPCPM_Institution_Leads::name_taken( 'Example O7 Lead' ), WPCPM_Institution_Leads::by_source( 'o7:' . $o7_key ) ), array( array( 'wpcpm_lead_write', 'The lead could not be kept. Try again in a while.' ), 0, '', '' ) );
+	ck( "o7_lead_{$o7_key}: a lead whose {$o7_key} write is refused is not kept: the refusal, no post left, the name free", array( said( $o7_lead ), $o7_leads() - $o7_before, WPCPM_Institution_Leads::name_taken( 'Example O7 Lead' ) ), array( array( 'wpcpm_lead_write', 'The lead could not be kept. Try again in a while.' ), 0, '' ) );
 }
 
 $trashed = WPCPM_Institution_Leads::add( array( 'name' => 'Example Trashed School' ), 7, false );

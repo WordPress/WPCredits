@@ -32,15 +32,6 @@ class WP_Error {
 	public function get_error_message() { return $this->message; }
 }
 
-function get_user_by( $by, $value ) {
-	if ( 'email' !== $by ) { return false; }
-	$by_email = isset( $GLOBALS['accounts_by_email'] ) ? (array) $GLOBALS['accounts_by_email'] : array();
-	if ( ! isset( $by_email[ $value ] ) ) { return false; }
-	$u = new stdClass();
-	$u->display_name = $by_email[ $value ];
-	return $u;
-}
-
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
@@ -170,6 +161,11 @@ function rec( $id, array $fields ) {
 	return array( 'id' => $id, 'createdTime' => '2026-01-01T00:00:00.000Z', 'fields' => $fields );
 }
 
+/** The record IDs of the countries `routing()` answers nobody for, in the order they are stored. */
+function without_contact() {
+	return array_values( array_filter( array_keys( WPCPM_Countries::all() ), static function ( $id ) { return null === WPCPM_Countries::routing( $id ); } ) );
+}
+
 $empty_shape = array( 'v' => 1, 'read' => 0, 'rows' => array() );
 
 /* ---- the stored shape --------------------------------------------------- */
@@ -183,8 +179,6 @@ ck( 'read() is the empty shape when nothing is stored', WPCPM_Countries::read(),
 ck( 'all() is empty', WPCPM_Countries::all(), array() );
 ck( 'name_of() is empty for any ID', WPCPM_Countries::name_of( 'recAAAAAAAAAAAAAA' ), '' );
 ck( 'routing() is null', WPCPM_Countries::routing( 'recAAAAAAAAAAAAAA' ), null );
-ck( 'contact_of() is empty', WPCPM_Countries::contact_of( 'recAAAAAAAAAAAAAA' ), '' );
-ck( 'gaps() is empty, not an error', WPCPM_Countries::gaps(), array() );
 ck( 'options() is empty', WPCPM_Countries::options(), array() );
 
 $GLOBALS['opts']['wpcpm_countries'] = array( 'v' => 0, 'read' => 5, 'rows' => array( 'recAAAAAAAAAAAAAA' => array( 'name' => 'Old', 'manager' => '', 'email' => '', 'calendly' => '' ) ) );
@@ -233,7 +227,7 @@ $kept = serialize( $GLOBALS['opts']['wpcpm_countries'] );
 
 /* ---- the readers -------------------------------------------------------- */
 
-echo "\n=== name_of(), routing(), contact_of(), gaps(), options() ===\n";
+echo "\n=== name_of(), routing(), options() ===\n";
 
 ck( 'name_of() resolves a country with a contact', WPCPM_Countries::name_of( 'recAAAAAAAAAAAAAA' ), 'Turkey' );
 ck( 'and one without', WPCPM_Countries::name_of( 'recBBBBBBBBBBBBBB' ), 'Singapore' );
@@ -249,37 +243,7 @@ ck( 'even though name_of() still resolves it', WPCPM_Countries::name_of( 'recBBB
 ck( 'routing() is null for an unknown ID', WPCPM_Countries::routing( 'recZZZZZZZZZZZZZZ' ), null );
 ck( 'a contact with no address yet still routes', is_array( WPCPM_Countries::routing( 'recCCCCCCCCCCCCCC' ) ), true );
 
-ck( 'contact_of() prints the address when the contact is a record ID', WPCPM_Countries::contact_of( 'recAAAAAAAAAAAAAA' ), 'manager.one@example.test' );
-ck( 'and the name when the base supplied one', WPCPM_Countries::contact_of( 'recFFFFFFFFFFFFFF' ), 'Manager Two' );
-ck( 'and nothing when there is neither', WPCPM_Countries::contact_of( 'recCCCCCCCCCCCCCC' ), '' );
-ck( 'never a record ID', WPCPM_Mentors_Sync::is_record_id( WPCPM_Countries::contact_of( 'recAAAAAAAAAAAAAA' ) ), false );
-
-echo "\n=== manager_name_of(): a person's name, never an address (WPCredits#282) ===\n";
-
-// The accounts the addresses belong to. On the live site every country contact is an
-// Administrator here, which is why the name can be read off the account at all.
-$GLOBALS['accounts_by_email'] = array(
-	'manager.one@example.test' => 'Manager One',
-);
-
-ck( 'an address resolves to the account\'s display name', WPCPM_Countries::manager_name_of( 'recAAAAAAAAAAAAAA' ), 'Manager One' );
-ck( 'a name the base supplied needs no account', WPCPM_Countries::manager_name_of( 'recFFFFFFFFFFFFFF' ), 'Manager Two' );
-ck( 'a country with no contact answers nothing', WPCPM_Countries::manager_name_of( 'recCCCCCCCCCCCCCC' ), '' );
-ck( 'a country nothing holds answers nothing', WPCPM_Countries::manager_name_of( 'recZZZZZZZZZZZZZZ' ), '' );
-
-$GLOBALS['accounts_by_email'] = array();
-ck( 'an address with no account answers nothing rather than the address', WPCPM_Countries::manager_name_of( 'recAAAAAAAAAAAAAA' ), '' );
-
-$GLOBALS['accounts_by_email'] = array( 'manager.one@example.test' => '   ' );
-ck( 'an account with a blank display name answers nothing too', WPCPM_Countries::manager_name_of( 'recAAAAAAAAAAAAAA' ), '' );
-$GLOBALS['accounts_by_email'] = array();
-
-$GLOBALS['accounts_by_email'] = array();
-
-
-ck( 'gaps() lists the two countries with no contact, keyed by record ID and in name order',
-    array_keys( WPCPM_Countries::gaps() ),
-    array( 'recBBBBBBBBBBBBBB', 'recEEEEEEEEEEEEEE' ) );
+ck( 'the countries with nobody to route to are the two with no contact, and no other', without_contact(), array( 'recBBBBBBBBBBBBBB', 'recEEEEEEEEEEEEEE' ) );
 ck( 'options() lists every country by name, sorted',
     WPCPM_Countries::options(),
     array(
@@ -323,17 +287,12 @@ keep_countries( $rows );
 
 ck( 'every country is in the map', count( WPCPM_Countries::all() ), count( $countries ) );
 ck( 'which is the count the fixture records', count( WPCPM_Countries::all() ), isset( $counts['countries'] ) ? $counts['countries'] : null );
-ck( 'the countries with no contact are the gaps', count( WPCPM_Countries::gaps() ), isset( $counts['countries_without_contact'] ) ? $counts['countries_without_contact'] : null );
-ck( 'options() offers every one of them, gaps included', count( WPCPM_Countries::options() ), count( $countries ) );
+ck( 'the countries with nobody to route to are those with no contact', count( without_contact() ), isset( $counts['countries_without_contact'] ) ? $counts['countries_without_contact'] : null );
+ck( 'options() offers every one of them, with a contact or without', count( WPCPM_Countries::options() ), count( $countries ) );
 
 $sorted = WPCPM_Countries::options();
 natcasesort( $sorted );
 ck( 'in name order', array_values( WPCPM_Countries::options() ), array_values( $sorted ) );
-
-$gap_names = array_values( array_map( static function ( $row ) { return $row['name']; }, WPCPM_Countries::gaps() ) );
-$expected  = $gap_names;
-natcasesort( $expected );
-ck( 'and gaps() is in name order too', $gap_names, array_values( $expected ) );
 
 // Every country an institution names.
 $used       = array();
@@ -392,8 +351,8 @@ foreach ( WPCPM_Countries::all() as $row ) {
 echo "\n=== Nothing reads the Countries table's contact any more (Institutions off Airtable, R1) ===\n";
 
 /**
- * The calls a source tree makes to the three readers of the Countries table's person of contact, read off the
- * code itself and not off its comments: `WPCPM_Countries::routing(`, `::contact_of(` and `::manager_name_of(`.
+ * The calls a source tree makes to the reader of the Countries table's person of contact, read off the code
+ * itself and not off its comments: `WPCPM_Countries::routing(`.
  *
  * @param string $dir The plugin's includes folder.
  * @return array<string, string[]> File name => the methods it calls.
@@ -427,7 +386,7 @@ function countries_contact_calls( $dir ) {
 				continue;
 			}
 
-			if ( in_array( $tokens[ $i + 2 ][1], array( 'routing', 'contact_of', 'manager_name_of' ), true ) && '(' === $tokens[ $i + 3 ] ) {
+			if ( 'routing' === $tokens[ $i + 2 ][1] && '(' === $tokens[ $i + 3 ] ) {
 				$found[ $file->getFilename() ][] = $tokens[ $i + 2 ][1];
 			}
 		}

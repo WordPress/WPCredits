@@ -665,25 +665,6 @@ final class WPCPM_Sponsor_Tools {
 	}
 
 	/**
-	 * The one muted line a manager sees on somebody else's card. Nothing when the count is 0.
-	 *
-	 * @param WP_User $person Whose card it is.
-	 */
-	public static function render_count_line( WP_User $person ) {
-		$n = WPCPM_Sponsor_Claims::count_for_user( $person->ID );
-
-		if ( $n < 1 ) {
-			return;
-		}
-
-		printf(
-			'<p class="wpcpm-tools__count wpcpm-student__note">%s</p>',
-			/* translators: %d: how many tools the student claimed. */
-			esc_html( sprintf( _n( '%d tool claimed', '%d tools claimed', $n, 'wpcredits-program-manager' ), $n ) )
-		);
-	}
-
-	/**
 	 * The one flash message on the section, if the channel is holding one: toned, announced as a
 	 * status, or as an alert for a refusal, and focused when the page loads (1.123.58, SPA-16), the
 	 * way every dashboard prints an outcome (`WPCPM_Dashboard_Card::message()`).

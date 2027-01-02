@@ -13,7 +13,7 @@
  *   `rank()`, `next()`, `labels()`, `label()` and the per-field accessors all read that one
  *   table, and an unknown tier reads as `MENTOR`, the ladder's floor, so every gate fails closed
  *   rather than open.
- * - `includes()` against the full `KEYS` x `BENEFITS` matrix: mentor has nothing, and each tier
+ * - `includes()` against the full matrix of `KEYS` and benefits: mentor has nothing, and each tier
  *   above it has exactly what the matrix below spells out, the logo and the description every
  *   tier's from Supporter up, since the Partners page lists each of them in one format. A benefit
  *   `includes()` does not recognize answers false from its own default branch, never a fatal.
@@ -261,22 +261,25 @@ ck( "listing(): a Friend by name, every tier above in one format, by logo; rank(
 // level: no prominence, no top placement and no line naming what a sponsor funds or which track it
 // partners. The three listing kinds that ranked them, and the benefit that put a tier on top, are gone.
 ck( 'the listing kinds are a name and a logo alone, and no benefit places a tier on top',
-	array( defined( $T . '::LISTING_FUNDED' ), defined( $T . '::LISTING_TOP' ), defined( $T . '::LISTING_TRACK' ), in_array( 'top_placement', $T::BENEFITS, true ), $T::includes( $T::PARTNER, 'top_placement' ) ),
-	array( false, false, false, false, false )
+	array( defined( $T . '::LISTING_FUNDED' ), defined( $T . '::LISTING_TOP' ), defined( $T . '::LISTING_TRACK' ), $T::includes( $T::PARTNER, 'top_placement' ) ),
+	array( false, false, false, false )
 );
 
 echo "\n=== includes(): the benefit matrix ===\n";
 
+// Every benefit includes() answers for.
+$benefits = array( 'logo', 'description', 'funded_line', 'badge', 'events', 'launch_communications', 'track', 'exclusive_offers', 'report_program', 'report_cost_line', 'report_track' );
+
 $matrix = array();
 foreach ( $T::KEYS as $tier ) {
 	$row = array();
-	foreach ( $T::BENEFITS as $benefit ) {
+	foreach ( $benefits as $benefit ) {
 		$row[ $benefit ] = $T::includes( $tier, $benefit );
 	}
 	$matrix[ $tier ] = $row;
 }
 $expected_matrix = array(
-	$T::MENTOR    => array_fill_keys( $T::BENEFITS, false ),
+	$T::MENTOR    => array_fill_keys( $benefits, false ),
 	$T::SUPPORTER => array(
 		'logo'                   => true,
 		'description'            => true,
@@ -318,7 +321,7 @@ $expected_matrix = array(
 	),
 	// Every benefit: the Partners page prints a logo, the name and a description for every tier
 	// from Supporter up, a Partner's among them.
-	$T::PARTNER   => array_fill_keys( $T::BENEFITS, true ),
+	$T::PARTNER   => array_fill_keys( $benefits, true ),
 );
 ck( 'includes(): every benefit for every tier', $matrix, $expected_matrix );
 

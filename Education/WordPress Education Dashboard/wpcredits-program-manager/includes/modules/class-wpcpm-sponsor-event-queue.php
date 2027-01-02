@@ -114,13 +114,6 @@ final class WPCPM_Sponsor_Event_Queue {
 	const DESCRIPTION_SHOWN = 300;
 
 	/**
-	 * The classes of the program's own plan and change forms: the card's own form class, which the
-	 * decide row's rules take, and the planner's two, whose rules lay out the planner's rows these
-	 * forms are drawn with, on this page as on the Sponsor Dashboard.
-	 */
-	const PROGRAM_FORM = 'wpcpm-sponsor-post__form wpcpm-sponsor__form wpcpm-sevent__form';
-
-	/**
 	 * The outcomes of the program's own plan and change a manager puts right by pressing again, whose
 	 * form comes back with what was typed, the title and the description exactly as typed
 	 * (`WPCPM_Sponsor_Event_Planner::keep_typed()`): the form's own refusal, and the store's

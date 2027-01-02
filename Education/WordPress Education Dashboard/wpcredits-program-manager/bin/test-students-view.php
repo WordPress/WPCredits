@@ -6,7 +6,7 @@
  *
  * What is pinned here and why:
  *
- * - **The public face:** `render()`, `rows()`, `counts()`, `queue_url()`, `address_from()`, `forget()`, `init()` and
+ * - **The public face:** `render()`, `shaped()`, `counts()`, `queue_url()`, `address_from()`, `forget()`, `init()` and
  *   `handle_csv()`, a final class, one hook (the CSV's); its private names; no write, no request, no post form and no
  *   Airtable anywhere in its file. The invitations it shows on request are `WPCPM_Student_Invites`', whose suite is
  *   bin/test-student-invites.php.
@@ -915,6 +915,14 @@ function draw( array $get = array(), $viewer = 7, $on_site = true, ?array $frame
 	return (string) ob_get_clean();
 }
 
+/** The rows the list holds for a filter, a find and a narrowing, by name, each as the page draws it. */
+function held_rows( $show, $find = '', array $narrow = array() ) {
+	$picked = new ReflectionMethod( 'WPCPM_Students_View', 'picked' );
+	if ( PHP_VERSION_ID < 80100 ) { $picked->setAccessible( true ); }
+
+	return array_map( static function ( $row ) { return WPCPM_Students_View::shaped( $row ); }, $picked->invoke( null, $show, $find, $narrow ) );
+}
+
 function view_rows( $show = 'current', $find = '', array $narrow = array() ) {
 	if ( ! class_exists( 'WPCPM_Students_View' ) ) {
 		return array( array( 'no class' => 1 ) );
@@ -922,7 +930,7 @@ function view_rows( $show = 'current', $find = '', array $narrow = array() ) {
 
 	WPCPM_Students_View::forget();
 
-	return WPCPM_Students_View::rows( $show, $find, $narrow );
+	return held_rows( $show, $find, $narrow );
 }
 
 /** The cells of a table's body rows, as the words a reader reads, a row's box left out. */
@@ -1003,9 +1011,9 @@ if ( class_exists( 'WPCPM_Students_View' ) ) {
 		$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 	}
 	sort( $methods );
-	ck( 'the public methods are render, rows, shaped, keys, counts, queue_url, invited_last, address_from and forget, init and handle_csv', $methods, array( 'address_from', 'counts', 'forget', 'handle_csv', 'init', 'invited_last', 'keys', 'queue_url', 'render', 'rows', 'shaped' ) );
+	ck( 'the public methods are render, shaped, keys, counts, queue_url, invited_last, address_from and forget, init and handle_csv', $methods, array( 'address_from', 'counts', 'forget', 'handle_csv', 'init', 'invited_last', 'keys', 'queue_url', 'render', 'shaped' ) );
 	$signature = array();
-	foreach ( array( 'render', 'rows', 'counts' ) as $name ) {
+	foreach ( array( 'render', 'counts' ) as $name ) {
 		$params = array();
 		foreach ( $class->getMethod( $name )->getParameters() as $param ) {
 			$params[] = ( $param->getType() ? $param->getType() . ' ' : '' ) . '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
@@ -1013,11 +1021,10 @@ if ( class_exists( 'WPCPM_Students_View' ) ) {
 		$signature[ $name ] = array( $params, (string) $class->getMethod( $name )->getReturnType() );
 	}
 	ck(
-		'render( array $frame = array() ): void, rows( $show = \'current\', $find = \'\', array $narrow = array() ): array, counts(): array',
+		'render( array $frame = array() ): void, counts(): array',
 		$signature,
 		array(
 			'render' => array( array( "array \$frame = array (\n)" ), 'void' ),
-			'rows'   => array( array( "\$show = 'current'", "\$find = ''", "array \$narrow = array (\n)" ), 'array' ),
 			'counts' => array( array(), 'array' ),
 		)
 	);
@@ -1154,14 +1161,14 @@ ck( 'each filter shows its own enrollments', array( first_words( draw( array( 'w
 $unknown = draw( array( 'wpcpm_students_show' => 'everyone' ) );
 ck( 'an unknown show is current', array( first_words( $unknown ), preg_match( '#aria-current="page" data-wpcpm-filter="current"#', $unknown ), 1 === preg_match( '#name="wpcpm_students_show" value="current"#', $unknown ) ), array( array( 'Pădure Înaltă', 'Student D', 'Student E' ), 1, true ) );
 
-// ------------------------------------------------------------------ rows() and counts()
+// ------------------------------------------------------------------ the rows and counts()
 echo "--- rows and counts\n";
 $expected_rows = array(
 	array( 'key' => 'enrSITE0000000101', 'name' => 'Pădure Înaltă', 'track' => 'Track A', 'state' => 'enrolled', 'institution' => 'School A', 'mentor' => 'Źdźbło Łąkowe', 'start' => '2026-09-01', 'hours' => '12 of 150', 'unconfirmed' => false ),
 	array( 'key' => 'enrSITE0000000104', 'name' => 'Student D', 'track' => 'Track A', 'state' => 'paused', 'institution' => 'School A', 'mentor' => 'Mentor B', 'start' => '2026-09-01', 'hours' => '30.5 of 150', 'unconfirmed' => false ),
 	array( 'key' => 'enrSITE0000000105', 'name' => 'Student E', 'track' => 'Track B', 'state' => 'pending', 'institution' => 'School B', 'mentor' => 'Źdźbło Łąkowe', 'start' => '2026-09-01', 'hours' => '8 h', 'unconfirmed' => false ),
 );
-ck( 'rows() shapes each enrollment: key, name, track, state, institution, mentor, start, hours, unconfirmed', view_rows(), $expected_rows );
+ck( 'shaped() gives each enrollment of the list its key, name, track, state, institution, mentor, start, hours, unconfirmed', view_rows(), $expected_rows );
 ck( 'the default is Current, and an unknown show is Current', array( array_column( view_rows(), 'key' ), array_column( view_rows( 'nobody' ), 'key' ) ), array( array( 'enrSITE0000000101', 'enrSITE0000000104', 'enrSITE0000000105' ), array( 'enrSITE0000000101', 'enrSITE0000000104', 'enrSITE0000000105' ) ) );
 ck( 'no row carries the address or the username out', array_values( array_unique( array_merge( ...array_map( 'array_keys', view_rows( 'all' ) ) ) ) ), array( 'key', 'name', 'track', 'state', 'institution', 'mentor', 'start', 'hours', 'unconfirmed' ) );
 ck( 'the order is by name without regard to accents, then by key', array_column( view_rows( 'all' ), 'name' ), array( 'Pădure Înaltă', 'Student B', 'Student C', 'Student D', 'Student E', 'Student F', 'Student G', 'Student H', 'Student I', 'Student K' ) );
@@ -1348,7 +1355,7 @@ $GLOBALS['audit_reads'] = array();
 draw( array( 'wpcpm_students_show' => 'all' ) );
 view_rows( 'current' );
 ck( 'a drawing of All reads it for the same two, and Current reads none', $GLOBALS['audit_reads'], array( array( 'enrSITE0000000102', 'enrSITE0000000103' ) ) );
-ck( 'rows() says which waiting row the switch made', array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ) );
+ck( 'the rows say which waiting row the switch made', array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ) );
 // An address the person confirmed is said by the history, whoever made the enrollment, and the row and the page say nothing.
 $GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) );
 ck( 'one made from a registration, whose address was confirmed first, does not say it', array( array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), substr_count( draw( array( 'wpcpm_students_show' => 'registered' ) ), 'Address not confirmed' ) ), array( array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ), 1 ) );
@@ -1476,9 +1483,9 @@ if ( class_exists( 'WPCPM_Students_View' ) ) {
 	$GLOBALS['uid'] = 7;
 	ob_start();
 	WPCPM_Students_View::render( array() );
-	WPCPM_Students_View::rows( 'all' );
+	held_rows( 'all' );
 	WPCPM_Students_View::counts();
-	WPCPM_Students_View::rows( 'left', 'student' );
+	held_rows( 'left', 'student' );
 	ob_end_clean();
 }
 ck( 'a drawing, two row reads and the counts read the list view once, the institutions\' index once, and no record at a time', array( $GLOBALS['opt_reads'][ WPCPM_People_Views::OPT_LIST ] ?? 0, $GLOBALS['index_reads'], $GLOBALS['meta_reads'] ), array( 1, 1, array() ) );
@@ -1842,7 +1849,7 @@ ck( 'by mentor: their name without regard to accents, no mentor last both ways',
 ck( 'by the start day: a day with a time is its day, no day last both ways', array( $letters( array( 'wpcpm_students_sort' => 'started' ) ), $letters( array( 'wpcpm_students_sort' => 'started', 'wpcpm_students_dir' => 'desc' ) ) ), array( 'EBADC', 'ADBEC' ) );
 ck( 'by hours, as numbers (7.5, 40, 40, 100), no hours last both ways', array( $letters( array( 'wpcpm_students_sort' => 'hours' ) ), $letters( array( 'wpcpm_students_sort' => 'hours', 'wpcpm_students_dir' => 'desc' ) ) ), array( 'BAEDC', 'DAEBC' ) );
 ck( 'a sort the list does not have, a direction that is none, an array: the list as it opens, or the sort ascending', array( $letters( array( 'wpcpm_students_sort' => 'email' ) ), $letters( array( 'wpcpm_students_sort' => 'track', 'wpcpm_students_dir' => 'sideways' ) ), $letters( array( 'wpcpm_students_sort' => array( 'track' ), 'wpcpm_students_dir' => array( 'desc' ) ) ) ), array( 'ABCDE', 'BDAEC', 'ABCDE' ) );
-ck( 'the public rows() are not sorted by the address: by name, as before', array_column( view_rows( 'current' ), 'name' ), array( 'Student A', 'Student B', 'Student C', 'Student D', 'Student E' ) );
+ck( 'the rows the list holds are not sorted by the address: by name, as before', array_column( view_rows( 'current' ), 'name' ), array( 'Student A', 'Student B', 'Student C', 'Student D', 'Student E' ) );
 
 /** Each heading that sorts: its name => its address, its classes and the cell's aria-sort. */
 function headings_of( $html ) {
@@ -2146,7 +2153,7 @@ foreach ( $base_students as $one ) {
 	if ( '' === trim( $one['institution'] ) || in_array( trim( $one['institution'] ), $held, true ) ) { $expect[] = $one['key']; }
 }
 sort( $expect );
-$got = array_column( WPCPM_Students_View::rows( 'all', '', array( 'admin' => 'none' ) ), 'key' );
+$got = array_column( held_rows( 'all', '', array( 'admin' => 'none' ) ), 'key' );
 sort( $got );
 ck( 'Not assigned holds the students of the schools nobody is assigned to, and those of no school, and is a choice of the field', array( $got, count( $expect ) > 0, 1 === preg_match( '#<option value="none"[^>]*selected[^>]*>Not assigned</option>#', $nobody ) ), array( $expect, true, true ) );
 

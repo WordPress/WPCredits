@@ -1678,7 +1678,7 @@ $flagged = WPCPM_Institution_Agreement::inspect_pdf( pdf_bytes( "5 0 obj<</OpenA
 
 ck( 'the other five are flags and never a refusal', $flagged['ok'], true );
 ck( 'and every one of them is named, in the order the constant lists them', $flagged['flags'], array( '/JavaScript', '/JS', '/OpenAction', '/AA', '/EmbeddedFile' ) );
-ck( 'the flag names are the ones a reviewer would search for', WPCPM_Institution_Agreement::SCAN_FLAGS, array( '/JavaScript', '/JS', '/OpenAction', '/AA', '/EmbeddedFile' ) );
+ck( 'the flag names are the ones a reviewer would search for', WPCPM_Pdf_Check::SCAN_FLAGS, array( '/JavaScript', '/JS', '/OpenAction', '/AA', '/EmbeddedFile' ) );
 
 $lookalikes = WPCPM_Institution_Agreement::inspect_pdf( pdf_bytes( "5 0 obj<</S/JScript/X/AArgh/Y/Launcher>>endobj\n" ) );
 
@@ -1693,7 +1693,7 @@ $scan = WPCPM_Institution_Agreement::inspect_pdf( $bomb );
 // docblock, the panel and the reviewer's checklist all call the scan a courtesy.
 ck( 'a stream that would inflate past the budget is skipped rather than read', $scan['ok'], true );
 ck( 'and nothing was flagged from it', $scan['flags'], array() );
-ck( 'the budget is the one the constants name', array( WPCPM_Institution_Agreement::SCAN_MAX_STREAM, WPCPM_Institution_Agreement::SCAN_MAX_TOTAL, WPCPM_Institution_Agreement::SCAN_MAX_STREAMS ), array( 2097152, 8388608, 200 ) );
+ck( 'the budget is the one the constants name', array( WPCPM_Pdf_Check::SCAN_MAX_STREAM, WPCPM_Pdf_Check::SCAN_MAX_TOTAL, WPCPM_Pdf_Check::SCAN_MAX_STREAMS ), array( 2097152, 8388608, 200 ) );
 
 ck( 'an empty file is nothing to report rather than a crash', WPCPM_Institution_Agreement::inspect_pdf( '' ), array( 'ok' => true, 'reason' => '', 'flags' => array() ) );
 

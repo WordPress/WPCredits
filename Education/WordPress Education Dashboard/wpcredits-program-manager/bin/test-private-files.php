@@ -145,7 +145,7 @@ $raw = file_get_contents( WPCPM_Private_Files::base() . $stored['path'] );
 ck( 'no plaintext byte reached the disk', false === strpos( $raw, 'signed by a rector' ), true );
 ck( 'nor the PDF header, which is what a scanner would look for', false === strpos( $raw, '%PDF' ), true );
 ck( 'the stored file is longer than the plaintext by the version, nonce and tag', strlen( $raw ), strlen( $pdf ) + 29 );
-ck( 'and starts with the format version', ord( $raw[0] ), WPCPM_Private_Files::FORMAT );
+ck( 'and starts with the format version', ord( $raw[0] ), WPCPM_Secret::FORMAT );
 
 /* ---- the key ------------------------------------------------------------ */
 

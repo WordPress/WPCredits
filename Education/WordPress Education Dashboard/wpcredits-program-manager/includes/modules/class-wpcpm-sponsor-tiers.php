@@ -89,14 +89,6 @@ final class WPCPM_Sponsor_Tiers {
 	const EVENT_LAUNCH           = 'launch_communications';
 
 	/**
-	 * Every benefit `includes()` answers for. Asking about one not listed here gets `false`
-	 * from `includes()`'s own default branch, never a fatal.
-	 *
-	 * @var string[]
-	 */
-	const BENEFITS = array( 'logo', 'description', 'funded_line', 'badge', 'events', 'launch_communications', 'track', 'exclusive_offers', 'report_program', 'report_cost_line', 'report_track' );
-
-	/**
 	 * The ladder, cell by cell: every tier's label, how the Partners page lists it, its cap on posts
 	 * (`null` reads as any number), whether it carries a badge, which sections of the annual program
 	 * report it is named in, which events it is invited to, and whether it carries a Track Builder
@@ -291,7 +283,7 @@ final class WPCPM_Sponsor_Tiers {
 	 * false, so a gate asking about something new fails closed until this method is taught it.
 	 *
 	 * @param string $tier    One of KEYS, or anything else.
-	 * @param string $benefit One of the BENEFITS values.
+	 * @param string $benefit A benefit's name, as the cases below spell it.
 	 * @return bool
 	 */
 	public static function includes( $tier, $benefit ) {

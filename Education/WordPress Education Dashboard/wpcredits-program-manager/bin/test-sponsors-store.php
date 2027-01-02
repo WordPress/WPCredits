@@ -12,7 +12,7 @@
  * - `insert()` is the one write path: it creates a post for a key nothing holds yet, or replaces
  *   the row of the post that already carries the key. The slug is set once, from the name, and a
  *   later insert() over the same key never moves it, however the name changes.
- * - `rows()`, `row()`, `has()`, `approved()` and `status_counts()` read the store built from a
+ * - `rows()`, `row()`, `has()` and `approved()` read the store built from a
  *   single `get_posts()` call, cached for the request and dropped by `forget()`, which every
  *   writer calls, so a read right after a write never sees the row it replaced. `rows()` shapes
  *   each row it reads, so a row an older release stored carries every key `empty_row()` names,
@@ -719,7 +719,7 @@ ck( 'rows() is keyed by key in post ID order, every key present and typed',
 $ok4 = WPCPM_Sponsors_Index::insert( array_merge( WPCPM_Sponsors_Index::empty_row(), array( 'record_id' => $KEY_WEGLOT, 'name' => 'Weglot SAS', 'status' => 'Approved' ) ) );
 $ok5 = WPCPM_Sponsors_Index::insert( array_merge( WPCPM_Sponsors_Index::empty_row(), array( 'record_id' => $KEY_DREAMHOST, 'name' => 'Dream Host', 'status' => 'In review' ) ) );
 
-ck( 'row(), has(), approved() and status_counts() read the store',
+ck( 'row(), has(), approved() and rows() read the store',
 	array(
 		$ok4,
 		$ok5,
@@ -727,7 +727,7 @@ ck( 'row(), has(), approved() and status_counts() read the store',
 		WPCPM_Sponsors_Index::has( $KEY_WEGLOT ),
 		WPCPM_Sponsors_Index::has( 'recSEED0000000499' ),
 		array_keys( WPCPM_Sponsors_Index::approved() ),
-		WPCPM_Sponsors_Index::status_counts(),
+		array_count_values( array_column( WPCPM_Sponsors_Index::rows(), 'status' ) ),
 	),
 	array(
 		true,

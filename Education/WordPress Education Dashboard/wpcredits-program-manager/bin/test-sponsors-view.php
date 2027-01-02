@@ -158,7 +158,9 @@ echo "\n=== The addresses other places have ===\n";
 
 here();
 ck( 'the old screen\'s lists open what they held', array( drawn( array( 'wpcpm_sponsors_account' => 'none' ) ), drawn( array( 'wpcpm_sponsors_show' => 'all', 'wpcpm_sponsors_account' => 'never' ) ), drawn( array( 'wpcpm_sponsors_show' => 'all', 'wpcpm_sponsors_account' => 'sent' ) ) ), array( array( 'alder', 'cedar', 'dogwood', 'elm', 'fir', 'gorse', 'hazel', 'iris' ), array( 'olive', 'nettle' ), array( 'birch', 'olive' ) ) );
-ck( 'the list\'s address for another place to link to', array( View::list_url(), View::list_url( array( 'show' => 'all', 'account' => 'never' ) ), View::list_url( array( 'agreement' => 'waiting', 'admin' => '7' ) ) ), array( HERE, HERE . '&wpcpm_sponsors_show=all&wpcpm_sponsors_account=never', HERE . '&wpcpm_sponsors_agreement=waiting&wpcpm_sponsors_admin=7' ) );
+$address = new ReflectionMethod( View::class, 'address' );
+if ( PHP_VERSION_ID < 80100 ) { $address->setAccessible( true ); }
+ck( 'the list\'s address, with its choices', array( $address->invoke( null, array() ), $address->invoke( null, array( 'show' => 'all', 'account' => 'never' ) ), $address->invoke( null, array( 'agreement' => 'waiting', 'admin' => '7' ) ) ), array( HERE, HERE . '&wpcpm_sponsors_show=all&wpcpm_sponsors_account=never', HERE . '&wpcpm_sponsors_agreement=waiting&wpcpm_sponsors_admin=7' ) );
 ck( 'a company, one of its reports and Add a sponsor open the company\'s page in the list\'s place', array( page( array( 'wpcpm_sponsor' => key_of( 'birch' ) ) ), page( array( 'wpcpm_sreport' => '12' ) ), page( array( 'wpcpm_sponsors_add' => '1' ) ) ), array( '<!--company ' . key_of( 'birch' ) . '-->', '<!--company -->', '<!--add-->' ) );
 ck( 'nothing is drawn for somebody who does not manage the program', page( array(), 201 ), '' );
 

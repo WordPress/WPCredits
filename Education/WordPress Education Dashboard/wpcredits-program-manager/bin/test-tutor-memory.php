@@ -519,6 +519,15 @@ function mem( $method, ...$args ) {
 	return WPCPM_Tutor_Memory::$method( ...$args );
 }
 
+/** The daily job's retention and clean-up, counted back from `$now`; 0 is the suite's clock. */
+function daily_purge( $now = 0 ) {
+	$method = new ReflectionMethod( 'WPCPM_Tutor_Memory', 'purge_daily' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+	return $method->invoke( null, $now );
+}
+
 function make_user( $id, $login, array $roles, array $caps = array(), $email = '' ) {
 	$u               = new WP_User( $id );
 	$u->user_login   = $login;
@@ -1211,15 +1220,10 @@ add_turn( 2, 'recSTUDENT0000002', 'Turn at 91 days', 'Reply at 91 days', gmdate(
 mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Kept profile' ), 'shaky' => array(), 'preferences' => array(), 'blockers' => array() ) );
 mem( 'save_profile', 2, 'recSTUDENT0000002', array( 'mastered' => array( 'Expired profile' ), 'shaky' => array(), 'preferences' => array(), 'blockers' => array() ) );
 
-$purged = mem( 'purge', $p_now );
-ck( 'purge deletes profile 90 days after last turn and keeps profile with turn at exactly 90 days',
+$purged = daily_purge( $p_now );
+ck( 'daily purge deletes profile 90 days after last turn and keeps profile with turn at exactly 90 days',
 	array( $purged >= 2, mem( 'get_profile', 1 )['mastered'] ?? null, mem( 'get_profile', 2 )['mastered'] ?? null ),
 	array( true, array( 'Kept profile' ), array() ) );
-$daily_ret_rm = new ReflectionMethod( 'WPCPM_Tutor_Memory', 'purge_daily' );
-if ( PHP_VERSION_ID < 80100 ) {
-	$daily_ret_rm->setAccessible( true );
-}
-$daily_ret_rm->invoke( null, $p_now );
 $s1_sums = mem( 'summaries', 1 );
 ck( 'daily purge removes summaries older than 90 days and keeps 90-day boundary and newer',
 	is_array( $s1_sums ) ? array_column( $s1_sums, 'body' ) : null,
@@ -1232,7 +1236,7 @@ add_turn( 2, 'recSTUDENT0000002', 'Old consolidated turn', 'Old reply', $old_tur
 script( says( '{"profile":{"mastered":["Old consolidated"],"shaky":[],"preferences":[],"blockers":[]},"summary":"Old session."}' ) );
 mem( 'consolidate' );
 WPCPM_Tutor_Store::purge( $p_now );
-$purged_after_store = mem( 'purge', $p_now );
+$purged_after_store = daily_purge( $p_now );
 ck( 'profile is still purged 90 days after last turn even if Tutor_Store::purge() already removed the turns',
 	array( $purged_after_store >= 1, mem( 'get_profile', 2 )['mastered'] ?? null ),
 	array( true, array() ) );
@@ -1628,8 +1632,8 @@ fresh_tables();
 mem( 'save_summary', 1, 'recSTUDENT0000001', gmdate( 'Y-m-d', $now - 95 * DAY_IN_SECONDS ), 'Expired summary.' );
 add_turn( 1, 'recSTUDENT0000001', 'Recent turn', 'Reply', gmdate( 'Y-m-d H:i:s', $now ) );
 script( says( '{"profile":{"mastered":["After purge"],"shaky":[],"preferences":[],"blockers":[]},"summary":"Should wait."}' ) );
-$GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply ) use ( $now, $daily_ret_rm ) {
-	$daily_ret_rm->invoke( null, $now );
+$GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply ) use ( $now ) {
+	daily_purge( $now );
 	return $reply;
 };
 mem( 'consolidate' );
@@ -3093,7 +3097,7 @@ mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-01-01', 'Old summary kept on 
 $GLOBALS['wpdb']->read_fail = static function ( $sql ) {
 	return has( $sql, 'SELECT DISTINCT user_id FROM wp_wpcpm_tutor_memory' );
 };
-$purge_read_fail = mem( 'purge', $now + 200 * DAY_IN_SECONDS );
+$purge_read_fail = daily_purge( $now + 200 * DAY_IN_SECONDS );
 $GLOBALS['wpdb']->read_fail = null;
 ck( 'failed purge inventory read changes nothing and returns false',
 	array( $purge_read_fail, mem( 'get_profile', 1 )['mastered'] ?? null, count( mem( 'summaries', 1 ) ) ),
@@ -3177,7 +3181,7 @@ ck( 'eraser on failed DELETE returns items_removed false, items_retained true, d
 	),
 	array( false, true, true, array( 'AI Mentor memory could not be erased. Run the erasure again.' ), 3 ) );
 
-// Daily purge counts rows only after COMMIT succeeds, and skips busy accounts without deleting their rows.
+// Daily purge counts rows only after COMMIT succeeds.
 fresh_tables();
 mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Purge commit fail' ) ) );
 mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-01-01', 'Old purge summary.' );
@@ -3194,16 +3198,6 @@ $purge_cfail_count = $purge_daily_rm->invoke( null, $now + 200 * DAY_IN_SECONDS 
 $GLOBALS['wpdb']->before = null;
 ck( 'daily purge counts zero rows when COMMIT fails and leaves all rows stored',
 	array( $purge_cfail_count, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ) ),
-	array( 0, 3 ) );
-
-fresh_tables();
-mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Busy purge account' ) ) );
-mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-01-01', 'Busy purge summary.' );
-$busy_purge_lock   = WPCPM_Lock::take( 'wpcpm_tutor_memory_lock_1', 60 );
-$purge_busy_count  = mem( 'purge', $now + 200 * DAY_IN_SECONDS );
-WPCPM_Lock::release( 'wpcpm_tutor_memory_lock_1', $busy_purge_lock );
-ck( 'purge skips an account whose lock stays held and leaves its rows untouched',
-	array( $purge_busy_count, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ) ),
 	array( 0, 3 ) );
 
 // delete_rows() takes the account lock and waits up to ACCOUNT_LOCK_TTL when held; if still held it returns false and leaves rows untouched.
@@ -3244,19 +3238,6 @@ $GLOBALS['opts']['settings']['tutor_accounts'] = "student-one\nstudent-two";
 ck( 'account deleted mid-commit leaves zero memory rows and consolidation returns zero',
 	array( $done_mid_del, $rows_mid_del ),
 	array( 0, array() ) );
-
-// Deleted account with only a cursor row left behind is cleaned up by the very next daily purge.
-fresh_tables();
-mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Hooks' ) ) );
-mem( 'forget_all', 1 );
-$saved_u1_cur = $GLOBALS['users'][1];
-unset( $GLOBALS['users'][1] );
-mem( 'purge', $now );
-$cursor_orphan_rows = $GLOBALS['wpdb']->get_results( 'SELECT kind FROM wp_wpcpm_tutor_memory WHERE user_id = 1', ARRAY_A );
-$GLOBALS['users'][1] = $saved_u1_cur;
-ck( 'daily purge removes a cursor-only orphan row belonging to a deleted account immediately',
-	$cursor_orphan_rows,
-	array() );
 
 echo "\n=== Run lock renewal across clean-up and ineligible accounts ===\n";
 
@@ -3504,24 +3485,6 @@ $GLOBALS['users'][1]->display_name = $orig_dn_1;
 ck( 'stored day summary is filtered against current identity tokens before going to the consolidation provider',
 	array( count( $GLOBALS['seen'] ), has( $GLOBALS['seen'][0]['prompt'] ?? '', 'Zelda' ), has( $GLOBALS['seen'][0]['prompt'] ?? '', 'set up a local site.' ) ),
 	array( 1, false, true ) );
-
-// Clean-up re-checks eligibility under the account lock and leaves a re-listed account untouched.
-fresh_tables();
-mem( 'save_profile', 2, 'recSTUDENT0000002', array( 'mastered' => array( 'Keep if relisted' ) ) );
-mem( 'save_summary', 2, 'recSTUDENT0000002', '2026-12-06', 'Keep summary if relisted.' );
-$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-one';
-$GLOBALS['wpdb']->before = static function ( $op, $arg ) {
-	if ( 'query' === $op && has( $arg, 'INSERT IGNORE INTO wp_options' ) && has( $arg, 'wpcpm_tutor_memory_lock_2' ) ) {
-		$GLOBALS['wpdb']->before = null;
-		$GLOBALS['opts']['settings']['tutor_accounts'] = "student-one\nstudent-two";
-	}
-};
-mem( 'purge', $now );
-$GLOBALS['wpdb']->before = null;
-$GLOBALS['opts']['settings']['tutor_accounts'] = "student-one\nstudent-two";
-ck( 'clean-up re-checks eligibility under the account lock and leaves a re-listed account untouched',
-	array( mem( 'get_profile', 2 )['mastered'] ?? null, mem( 'latest_summary', 2 )['body'] ?? null ),
-	array( array( 'Keep if relisted' ), 'Keep summary if relisted.' ) );
 
 echo "\n=== Filter updates: school words, personal WordPress.com sites, code names, dates with times, leading dots, and first-sentence limit ===\n";
 
@@ -4052,72 +4015,7 @@ ck( 'losing the run lock during the pre-call snapshot stops before the model cal
 	array( $pre_model_stolen, $done_pre_model_lost, count( $GLOBALS['seen'] ), $GLOBALS['opts'][ WPCPM_Tutor_Memory::LOCK ] ?? '' ),
 	array( true, 0, 0, $successor_run_val ) );
 
-echo "\n=== Caller-safe public purge and daily retention transaction ownership ===\n";
-
-foreach ( array( 'retention', 'orphan', 'pending', 'ineligible' ) as $ambient_mode ) {
-	fresh_tables();
-	$restore_account_one();
-	mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Hooks' ) ) );
-	mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-01-01', 'Worked on hooks.' );
-	$GLOBALS['wpdb']->mysql_nested     = true;
-	$GLOBALS['wpdb']->tx               = false;
-	$GLOBALS['wpdb']->implicit_commits = 0;
-
-	if ( 'orphan' === $ambient_mode ) {
-		unset( $GLOBALS['users'][1] );
-	} elseif ( 'pending' === $ambient_mode ) {
-		$GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
-			if ( 'query' === $kind && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) ) {
-				return false;
-			}
-		};
-		mem( 'forget_account', 1 );
-		$GLOBALS['wpdb']->before = null;
-		unset( $GLOBALS['users'][1] );
-	} elseif ( 'ineligible' === $ambient_mode ) {
-		$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-two';
-	}
-
-	$GLOBALS['wpdb']->query( 'CREATE TABLE IF NOT EXISTS caller_purge_work ( id INTEGER PRIMARY KEY, body TEXT )' );
-	$GLOBALS['wpdb']->query( 'DELETE FROM caller_purge_work' );
-	$GLOBALS['wpdb']->query( 'START TRANSACTION' );
-	$GLOBALS['wpdb']->query( "INSERT INTO caller_purge_work ( id, body ) VALUES ( 1, 'CALLER_UNCOMMITTED' )" );
-	$q_before_ambient = count( $GLOBALS['wpdb']->queries );
-	$ambient_res      = mem( 'purge', $now + 200 * DAY_IN_SECONDS );
-	$ambient_sql      = array_slice( $GLOBALS['wpdb']->queries, $q_before_ambient );
-	$ambient_controls = array_values(
-		array_filter(
-			$ambient_sql,
-			static function ( $sql ) {
-				return 1 === preg_match( '/^(START|BEGIN|COMMIT|ROLLBACK)/i', $sql );
-			}
-		)
-	);
-	$ambient_implicit = $GLOBALS['wpdb']->implicit_commits;
-	$ambient_rollback = $GLOBALS['wpdb']->query( 'ROLLBACK' );
-	$ambient_left     = (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM caller_purge_work' );
-	$GLOBALS['wpdb']->mysql_nested     = false;
-	$GLOBALS['wpdb']->implicit_commits = 0;
-	$restore_account_one();
-	ck( 'public purge (' . $ambient_mode . ') issues no transaction control and preserves caller rollback',
-		array( false !== $ambient_res, $ambient_controls, $ambient_implicit, false !== $ambient_rollback, $ambient_left ),
-		array( true, array(), 0, true, 0 ) );
-}
-
-fresh_tables();
-$restore_account_one();
-mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Failed delete purge' ) ) );
-mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-01-01', 'Old summary.' );
-$GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
-	if ( 'query' === $kind && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) ) {
-		return false;
-	}
-};
-$purge_del_fail = mem( 'purge', $now + 200 * DAY_IN_SECONDS );
-$GLOBALS['wpdb']->before = null;
-ck( 'public purge reports false when DELETE fails and leaves rows untouched',
-	array( $purge_del_fail, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ) ),
-	array( false, 3 ) );
+echo "\n=== The daily purge owns its transaction ===\n";
 
 // Scheduled run_purge() uses the daily transaction-owning entry and rolls back on COMMIT failure.
 fresh_tables();
@@ -4233,7 +4131,7 @@ $GLOBALS['wpdb']->before = null;
 $GLOBALS['wpdb']->after  = null;
 $GLOBALS['wpdb']->query( 'ROLLBACK' );
 mem( 'reset' );
-mem( 'purge', $now );
+daily_purge( $now );
 $rows_after_orphan_recovery = count( $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_wpcpm_tutor_memory WHERE user_id = 1', ARRAY_A ) );
 $restore_account_one();
 ck( 'fresh request orphan sweep recovers rows left after a failed rollback',
@@ -4267,7 +4165,7 @@ ck( 'direct forget_account defers on broken transaction state without deleting a
 
 echo "\n=== Throwing cleanup DELETE releases account lock and preserves pending deletion ===\n";
 
-foreach ( array( 'save_profile', 'save_summary', 'forget_item', 'forget_all', 'consolidate', 'cleanup', 'purge', 'purge_daily' ) as $throw_op ) {
+foreach ( array( 'save_profile', 'save_summary', 'forget_item', 'forget_all', 'consolidate', 'cleanup', 'purge_daily' ) as $throw_op ) {
 	fresh_tables();
 	$restore_account_one();
 	mem( 'forgotten_hash', 'Initialize' );
@@ -4289,7 +4187,7 @@ foreach ( array( 'save_profile', 'save_summary', 'forget_item', 'forget_all', 'c
 			|| ( 'forget_all' === $throw_op && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) )
 			|| ( 'consolidate' === $throw_op && has( $sql, 'UPDATE wp_wpcpm_tutor_memory' ) && has( $sql, "kind = 'profile'" ) )
 			|| ( 'cleanup' === $throw_op && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) )
-			|| ( in_array( $throw_op, array( 'purge', 'purge_daily' ), true ) && 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' === $sql );
+			|| ( 'purge_daily' === $throw_op && 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' === $sql );
 		if ( $hit ) {
 			$throw_del_fired = true;
 			$delete_account_one();
@@ -4316,8 +4214,6 @@ foreach ( array( 'save_profile', 'save_summary', 'forget_item', 'forget_all', 'c
 				$clean_rm->setAccessible( true );
 			}
 			$throw_ret = $clean_rm->invoke( null );
-		} elseif ( 'purge' === $throw_op ) {
-			$throw_ret = mem( 'purge', $now + 200 * DAY_IN_SECONDS );
 		} elseif ( 'purge_daily' === $throw_op ) {
 			$throw_ret = $purge_daily_rm->invoke( null, $now + 200 * DAY_IN_SECONDS );
 		} else {
@@ -4337,10 +4233,6 @@ foreach ( array( 'save_profile', 'save_summary', 'forget_item', 'forget_all', 'c
 	$pending_after_throw_retry = $deleting_prop->getValue();
 	$held_after_throw_retry    = $held_prop->getValue();
 	$restore_account_one();
-
-	if ( 'purge' === $throw_op ) {
-		ck( 'public purge reports false when a newly requested final deletion drain fails', $throw_ret, false );
-	}
 
 	ck( 'throwing cleanup DELETE in ' . $throw_op . ' releases lock bookkeeping, keeps pending flag, and lets forget_account retry to zero rows',
 		array(
@@ -4442,10 +4334,11 @@ ck( 'finish_account_lock wraps drain and lock release in try/finally with no bar
 	),
 	array( true, true ) );
 
-echo "\n=== Public purge DELETE-only invalidation and daily kept-account retention ===\n";
+echo "\n=== The daily purge during a model call, and the old summaries of kept accounts ===\n";
 
-// Live-ineligible clean-up during an in-flight consolidation model call: public purge deletes
-// all rows in one DELETE (no cursor UPDATE or INSERT) and drops the stale reply.
+// An account off the list during a consolidation's model call, and on it again before the answer: the daily
+// purge takes its notes and moves the cursor on, so the answer is dropped. Where the cursor cannot be read or
+// moved the notes stay too, and the answer is written.
 foreach ( array( 'healthy', 'cursor_update_false', 'cursor_read_error' ) as $pi_fault ) {
 	fresh_tables();
 	$restore_account_one();
@@ -4455,10 +4348,8 @@ foreach ( array( 'healthy', 'cursor_update_false', 'cursor_read_error' ) as $pi_
 	script( says( '{"profile":{"mastered":["Exam anxiety"],"shaky":[],"preferences":[],"blockers":[]},"summary":"Discussed exam anxiety."}' ) );
 	$pi_purge_res = null;
 	$pi_mid_kinds = array();
-	$pi_sql       = array();
-	$GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply ) use ( $pi_fault, &$pi_purge_res, &$pi_mid_kinds, &$pi_sql ) {
+	$GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply ) use ( $pi_fault, &$pi_purge_res, &$pi_mid_kinds ) {
 		$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-two';
-		$q_start = count( $GLOBALS['wpdb']->queries );
 		if ( 'cursor_update_false' === $pi_fault ) {
 			$GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
 				if ( 'query' === $kind && has( $sql, 'UPDATE wp_wpcpm_tutor_memory' ) && has( $sql, "kind = 'cursor'" ) ) {
@@ -4470,10 +4361,9 @@ foreach ( array( 'healthy', 'cursor_update_false', 'cursor_read_error' ) as $pi_
 				return has( $sql, 'SELECT * FROM wp_wpcpm_tutor_memory' ) && has( $sql, "kind = 'cursor'" );
 			};
 		}
-		$pi_purge_res              = mem( 'purge' );
+		$pi_purge_res              = daily_purge();
 		$GLOBALS['wpdb']->before   = null;
 		$GLOBALS['wpdb']->read_fail = null;
-		$pi_sql                    = array_slice( $GLOBALS['wpdb']->queries, $q_start );
 		$pi_mid_kinds              = array_column(
 			$GLOBALS['wpdb']->get_results( 'SELECT kind FROM wp_wpcpm_tutor_memory WHERE user_id = 1 ORDER BY id', ARRAY_A ),
 			'kind'
@@ -4483,37 +4373,21 @@ foreach ( array( 'healthy', 'cursor_update_false', 'cursor_read_error' ) as $pi_
 	};
 	$pi_done           = mem( 'consolidate' );
 	$GLOBALS['tapped'] = $base_taps;
-	$pi_non_deletes    = array_values(
-		array_filter(
-			$pi_sql,
-			static function ( $q ) {
-				return has( $q, 'wp_wpcpm_tutor_memory' ) && 1 === preg_match( '/^(UPDATE|INSERT|REPLACE)/i', $q );
-			}
-		)
-	);
-	$pi_deletes        = array_values(
-		array_filter(
-			$pi_sql,
-			static function ( $q ) {
-				return has( $q, 'DELETE FROM wp_wpcpm_tutor_memory' );
-			}
-		)
-	);
-	$pi_cursor_first   = array( 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ) === $pi_deletes;
-	ck( 'live-ineligible public purge (' . $pi_fault . ') deletes all rows atomically without UPDATE/INSERT and drops in-flight answer',
+	$pi_healthy        = 'healthy' === $pi_fault;
+	ck( 'daily purge of an account off the list during the model call (' . $pi_fault . ') ' . ( $pi_healthy ? 'takes its notes and drops the in-flight answer' : 'leaves every row it cannot take whole' ),
 		array(
 			$pi_purge_res,
 			$pi_mid_kinds,
-			$pi_non_deletes,
-			$pi_cursor_first,
 			$pi_done,
 			mem( 'get_profile', 1 )['mastered'] ?? null,
-			mem( 'summaries', 1 ),
+			array_column( mem( 'summaries', 1 ), 'body' ),
 		),
-		array( 3, array(), array(), true, 0, array(), array() ) );
+		$pi_healthy
+			? array( 0, array( 'cursor' ), 0, array(), array() )
+			: array( 0, array( 'profile', 'cursor', 'summary' ), 1, array( 'Exam anxiety' ), array( 'Discussed exam anxiety.' ) ) );
 }
 
-// A failed whole-account DELETE stops the account without changing any memory row and reports failure.
+// A failed DELETE leaves every memory row of the account, and the run counts none.
 foreach ( array( 'ineligible', 'expired' ) as $cur_fail_mode ) {
 	fresh_tables();
 	$restore_account_one();
@@ -4522,57 +4396,22 @@ foreach ( array( 'ineligible', 'expired' ) as $cur_fail_mode ) {
 	if ( 'ineligible' === $cur_fail_mode ) {
 		$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-two';
 	}
-	$q_cur_fail = count( $GLOBALS['wpdb']->queries );
 	$GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
-		if ( 'query' === $kind && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' )  ) {
+		if ( 'query' === $kind && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) ) {
 			return false;
 		}
 	};
-	$cur_fail_res = mem( 'purge', 'expired' === $cur_fail_mode ? $now + 200 * DAY_IN_SECONDS : $now );
+	$cur_fail_res = daily_purge( 'expired' === $cur_fail_mode ? $now + 200 * DAY_IN_SECONDS : $now );
 	$GLOBALS['wpdb']->before = null;
-	$cur_fail_sql = array_slice( $GLOBALS['wpdb']->queries, $q_cur_fail );
-	$cur_fail_other_dels = array_values(
-		array_filter(
-			$cur_fail_sql,
-			static function ( $q ) {
-				return has( $q, 'DELETE FROM wp_wpcpm_tutor_memory' ) && 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' !== $q;
-			}
-		)
-	);
 	$cur_fail_rows = count( $GLOBALS['wpdb']->get_results( 'SELECT id FROM wp_wpcpm_tutor_memory WHERE user_id = 1', ARRAY_A ) );
 	$restore_account_one();
-	ck( 'public purge (' . $cur_fail_mode . ') stops account and reports false when whole-account DELETE fails',
-		array( $cur_fail_res, $cur_fail_other_dels, $cur_fail_rows ),
-		array( false, array(), 3 ) );
+	ck( 'daily purge (' . $cur_fail_mode . ') counts nothing and leaves every row when the DELETE fails',
+		array( $cur_fail_res, $cur_fail_rows ),
+		array( 0, 3 ) );
 }
 
-// Whole-account deletion during consolidation bypasses a profile-specific DELETE fault and drops the in-flight answer.
-fresh_tables();
-$restore_account_one();
-mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Exam anxiety' ) ) );
-mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-12-06', 'Discussed exam anxiety.' );
-add_turn( 1, 'recSTUDENT0000001', 'New lesson about hooks', 'Reply', '2026-12-06 10:00:00' );
-script( says( '{"profile":{"mastered":["Exam anxiety"],"shaky":[],"preferences":[],"blockers":[]},"summary":"Discussed exam anxiety."}' ) );
-$prof_fail_res = null;
-$GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply ) use ( &$prof_fail_res ) {
-	$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-two';
-	$GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
-		if ( 'query' === $kind && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) && has( $sql, "kind = 'profile'" ) ) {
-			return false;
-		}
-	};
-	$prof_fail_res           = mem( 'purge' );
-	$GLOBALS['wpdb']->before = null;
-	$GLOBALS['opts']['settings']['tutor_accounts'] = "student-one\nstudent-two";
-	return $reply;
-};
-$prof_fail_done    = mem( 'consolidate' );
-$GLOBALS['tapped'] = $base_taps;
-ck( 'whole-account DELETE bypasses a profile-specific fault and invalidates the in-flight answer',
-	array( $prof_fail_res, $prof_fail_done, count( $GLOBALS['wpdb']->get_results( "SELECT id FROM wp_wpcpm_tutor_memory WHERE user_id = 1 AND kind = 'cursor'", ARRAY_A ) ) ),
-	array( 3, 0, 0 ) );
-
-// Public purge deletes expired profile accounts atomically and leaves expired summaries inside kept accounts to the daily run.
+// One daily purge: an expired account goes whole in one DELETE, and a kept account loses its expired summary inside a
+// transaction, the cursor's generation moved on before the first DELETE.
 fresh_tables();
 $restore_account_one();
 mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Kept account' ) ) );
@@ -4581,49 +4420,34 @@ add_turn( 1, 'recSTUDENT0000001', 'Recent turn', 'Reply', '2026-12-06 10:00:00' 
 mem( 'save_profile', 2, 'recSTUDENT0000002', array( 'mastered' => array( 'Expired account' ) ) );
 mem( 'save_summary', 2, 'recSTUDENT0000002', '2026-01-01', 'Expired summary on expired account.' );
 add_turn( 2, 'recSTUDENT0000002', 'Old turn', 'Reply', '2026-01-01 10:00:00' );
-$q_split = count( $GLOBALS['wpdb']->queries );
-$split_pub_res = mem( 'purge', $now );
-$split_pub_sql = array_slice( $GLOBALS['wpdb']->queries, $q_split );
-$split_pub_non_dels = array_values(
+$q_daily_bump   = count( $GLOBALS['wpdb']->queries );
+$daily_kept_res = daily_purge( $now );
+$daily_kept_sql = array_values(
 	array_filter(
-		$split_pub_sql,
+		array_slice( $GLOBALS['wpdb']->queries, $q_daily_bump ),
 		static function ( $q ) {
-			return has( $q, 'wp_wpcpm_tutor_memory' ) && 1 === preg_match( '/^(UPDATE|INSERT|REPLACE)/i', $q );
+			return has( $q, 'wp_wpcpm_tutor_memory' ) && 1 === preg_match( '/^(DELETE|UPDATE|INSERT|REPLACE)/i', $q );
 		}
 	)
 );
-$split_pub_dels = array_values(
+$daily_whole_dels = array_values(
 	array_filter(
-		$split_pub_sql,
+		$daily_kept_sql,
 		static function ( $q ) {
-			return has( $q, 'DELETE FROM wp_wpcpm_tutor_memory' );
+			return has( $q, 'user_id = 2' ) || has( $q, 'recSTUDENT0000002' );
 		}
 	)
 );
-$split_pub_order_ok = array( 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 2' ) === $split_pub_dels;
-ck( 'public purge removes expired account atomically with DELETE only and leaves kept account expired summary to daily run',
-	array(
-		$split_pub_res,
-		$split_pub_non_dels,
-		$split_pub_order_ok,
-		mem( 'get_profile', 2 )['mastered'] ?? null,
-		mem( 'summaries', 2 ),
-		count( mem( 'summaries', 1 ) ),
-		mem( 'get_profile', 1 )['mastered'] ?? null,
-	),
-	array( 3, array(), true, array(), array(), 1, array( 'Kept account' ) ) );
-
-// Daily purge removes the kept account's expired summary inside its transaction with the generation bump before the first DELETE.
-$q_daily_bump = count( $GLOBALS['wpdb']->queries );
-$daily_kept_res = $purge_daily_rm->invoke( null, $now );
-$daily_kept_sql = array_slice( $GLOBALS['wpdb']->queries, $q_daily_bump );
+ck( 'daily purge removes an expired account with one DELETE and no other write, and keeps the other account',
+	array( $daily_whole_dels, mem( 'get_profile', 2 )['mastered'] ?? null, mem( 'summaries', 2 ), mem( 'get_profile', 1 )['mastered'] ?? null ),
+	array( array( 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 2' ), array(), array(), array( 'Kept account' ) ) );
 $daily_update_idx = null;
 $daily_delete_idx = null;
 foreach ( $daily_kept_sql as $idx => $q ) {
 	if ( null === $daily_update_idx && has( $q, 'UPDATE wp_wpcpm_tutor_memory' ) && has( $q, "kind = 'cursor'" ) ) {
 		$daily_update_idx = $idx;
 	}
-	if ( null === $daily_delete_idx && has( $q, 'DELETE FROM wp_wpcpm_tutor_memory' ) ) {
+	if ( null === $daily_delete_idx && has( $q, 'DELETE FROM wp_wpcpm_tutor_memory WHERE id IN' ) ) {
 		$daily_delete_idx = $idx;
 	}
 }
@@ -4634,9 +4458,9 @@ ck( 'daily purge removes kept account expired summary and bumps cursor generatio
 		mem( 'get_profile', 1 )['mastered'] ?? null,
 		null !== $daily_update_idx && null !== $daily_delete_idx && $daily_update_idx < $daily_delete_idx,
 	),
-	array( 1, array(), array( 'Kept account' ), true ) );
+	array( 4, array(), array( 'Kept account' ), true ) );
 
-// Backlogged summary retention while profile is kept during an in-flight consolidation model call (daily run and public purge).
+// Backlogged summary retention while profile is kept during an in-flight consolidation model call.
 foreach ( array( 'healthy', 'activity_read_error', 'cursor_update_false' ) as $ret_fault ) {
 	fresh_tables();
 	$restore_account_one();
@@ -4694,54 +4518,6 @@ foreach ( array( 'healthy', 'activity_read_error', 'cursor_update_false' ) as $r
 			array( $ret_hits, $ret_mid_count, $ret_deletes, count( $ret_mid_sums ) ),
 			array( 1, 0, array(), 1 ) );
 	}
-}
-
-// Public purge leaves kept-account backlogged summary retention untouched across healthy and faulted runs during consolidation.
-foreach ( array( 'healthy', 'activity_read_error', 'cursor_update_false' ) as $pub_ret_fault ) {
-	fresh_tables();
-	$restore_account_one();
-	mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Hooks' ) ) );
-	mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-01-01', 'Old hooks summary.' );
-	add_turn( 1, 'recSTUDENT0000001', 'Old hooks lesson', 'Reply', '2026-01-01 10:00:00' );
-	add_turn( 1, 'recSTUDENT0000001', 'Recent filters lesson', 'Reply', '2026-12-06 10:00:00' );
-	script( says( '{"profile":{"mastered":["Hooks"],"shaky":[],"preferences":[],"blockers":[]},"summary":"Old hooks summary."}' ) );
-	$pub_ret_count = null;
-	$pub_ret_sums  = null;
-	$pub_ret_sql   = array();
-	$GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply ) use ( $pub_ret_fault, &$pub_ret_count, &$pub_ret_sums, &$pub_ret_sql ) {
-		$q_start = count( $GLOBALS['wpdb']->queries );
-		if ( 'cursor_update_false' === $pub_ret_fault ) {
-			$GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
-				if ( 'query' === $kind && has( $sql, 'UPDATE wp_wpcpm_tutor_memory' ) && has( $sql, "kind = 'cursor'" ) ) {
-					return false;
-				}
-			};
-		} elseif ( 'activity_read_error' === $pub_ret_fault ) {
-			$GLOBALS['wpdb']->read_fail = static function ( $sql ) {
-				return has( $sql, 'SELECT MAX( created_gmt ) FROM wp_wpcpm_tutor_turns' );
-			};
-		}
-		$pub_ret_count              = mem( 'purge' );
-		$GLOBALS['wpdb']->before    = null;
-		$GLOBALS['wpdb']->read_fail = null;
-		$pub_ret_sql                = array_slice( $GLOBALS['wpdb']->queries, $q_start );
-		$pub_ret_sums               = mem( 'summaries', 1 );
-		return $reply;
-	};
-	mem( 'consolidate' );
-	$GLOBALS['tapped'] = $base_taps;
-	$pub_ret_writes    = array_values(
-		array_filter(
-			$pub_ret_sql,
-			static function ( $q ) {
-				return has( $q, 'wp_wpcpm_tutor_memory' ) && 1 === preg_match( '/^(DELETE|UPDATE|INSERT|REPLACE)/i', $q );
-			}
-		)
-	);
-	$want_pub_ret = 'activity_read_error' === $pub_ret_fault ? false : 0;
-	ck( 'public purge (' . $pub_ret_fault . ') leaves kept-account expired summary to daily run with no writes',
-		array( $pub_ret_count, $pub_ret_writes, count( $pub_ret_sums ) ),
-		array( $want_pub_ret, array(), 1 ) );
 }
 
 // Fresh-orphan pass_over_ineligible opens no transaction and preserves caller rollback.
@@ -4878,8 +4654,17 @@ foreach ( array( 'summary_only', 'kept_profile', 'cursor_read_failure' ) as $cur
 		array( 'cursor_read_failure' === $cursor_case ? 0 : 1, 0, 0, 'cursor_read_failure' === $cursor_case ? 1 : 0, 'cursor_read_failure' === $cursor_case ) );
 }
 
-echo "\n=== Atomic public account deletion and retry ===\n";
-foreach ( array( 'ineligible', 'orphan', 'expired_with_turns', 'expired_no_turns' ) as $atomic_mode ) {
+echo "\n=== A whole account goes or stays as one, and goes on the next run ===\n";
+// The run counts what its retention takes: not the rows of a deleted account, nor the notes of one off the list,
+// which the clean-up before it takes, leaving that account its cursor.
+$atomic_whole = 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1';
+$atomic_wants = array(
+	'ineligible'         => array( 1, array( $atomic_whole . " AND kind IN ( 'profile', 'summary' )", $atomic_whole ) ),
+	'orphan'             => array( 0, array( $atomic_whole ) ),
+	'expired_with_turns' => array( 3, array( $atomic_whole ) ),
+	'expired_no_turns'   => array( 3, array( $atomic_whole ) ),
+);
+foreach ( $atomic_wants as $atomic_mode => $atomic_want ) {
 	foreach ( array( 'cursor', 'profile', 'summary' ) as $atomic_fault ) {
 		fresh_tables();
 		$restore_account_one();
@@ -4908,24 +4693,24 @@ foreach ( array( 'ineligible', 'orphan', 'expired_with_turns', 'expired_no_turns
 				}
 			}
 		};
-		$atomic_result = mem( 'purge', $now );
+		$atomic_result = daily_purge( $now );
 		$GLOBALS['wpdb']->before = null;
-		ck( 'public purge ' . $atomic_mode . '/' . $atomic_fault . ' failure preserves every row with one checked statement',
-			array( $atomic_result, $atomic_deletes, $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_wpcpm_tutor_memory ORDER BY id', ARRAY_A ) ),
-			array( false, array( 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ), $atomic_before ) );
+		ck( 'daily purge ' . $atomic_mode . '/' . $atomic_fault . ' failure preserves every row',
+			array( $atomic_result, array_values( array_unique( $atomic_deletes ) ), $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_wpcpm_tutor_memory ORDER BY id', ARRAY_A ) ),
+			array( 0, $atomic_want[1], $atomic_before ) );
 		$atomic_retry_start = count( $GLOBALS['wpdb']->queries );
-		$atomic_retry = mem( 'purge', $now );
+		$atomic_retry = daily_purge( $now );
 		$atomic_retry_sql = array_values( array_filter( array_slice( $GLOBALS['wpdb']->queries, $atomic_retry_start ), static function ( $sql ) {
 			return has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' );
 		} ) );
-		ck( 'public purge ' . $atomic_mode . '/' . $atomic_fault . ' clean retry removes all rows in one statement',
+		ck( 'daily purge ' . $atomic_mode . '/' . $atomic_fault . ' clean retry removes all rows',
 			array( $atomic_retry, $atomic_retry_sql, $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_wpcpm_tutor_memory', ARRAY_A ) ),
-			array( 3, array( 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ), array() ) );
+			array( $atomic_want[0], $atomic_want[1], array() ) );
 	}
 }
 $now = $boundary_now;
 
-echo "\n=== Public purge error reporting and pending deletion ===\n";
+echo "\n=== The daily purge after a failed account and on a broken transaction ===\n";
 fresh_tables();
 $restore_account_one();
 mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Ineligible account' ) ) );
@@ -4936,41 +4721,20 @@ $GLOBALS['wpdb']->before = static function ( $kind, $sql ) {
 		return false;
 	}
 };
-$both_loops_result = mem( 'purge', $now + 200 * DAY_IN_SECONDS );
+$both_loops_result = daily_purge( $now + 200 * DAY_IN_SECONDS );
 $GLOBALS['wpdb']->before = null;
-ck( 'public purge processes expired eligible accounts after an ineligible account fails and reports false',
+ck( 'daily purge goes on to the expired eligible accounts after an ineligible account fails',
 	array( $both_loops_result, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory WHERE user_id = 2' ) ),
-	array( false, 2, 0 ) );
+	array( 2, 2, 0 ) );
 fresh_tables();
 $restore_account_one();
+mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Broken transaction' ) ) );
 $txb_prop->setValue( null, true );
-$broken_entry_result = mem( 'purge' );
+$q_broken_entry = count( $GLOBALS['wpdb']->queries );
+$broken_entry_result = daily_purge( $now + 200 * DAY_IN_SECONDS );
+$broken_entry_sql    = array_slice( $GLOBALS['wpdb']->queries, $q_broken_entry );
 $txb_prop->setValue( null, false );
-ck( 'public purge reports false on a broken transaction at entry', $broken_entry_result, false );
-foreach ( array( 'success', 'false' ) as $pending_fault ) {
-	fresh_tables();
-	$restore_account_one();
-	mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Pending account' ) ) );
-	mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-12-06', 'Pending summary.' );
-	$deleting_prop->setValue( null, array( 1 => true ) );
-	$pending_deletes = 0;
-	$GLOBALS['wpdb']->before = static function ( $kind, $sql ) use ( $pending_fault, &$pending_deletes ) {
-		if ( 'query' === $kind && has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' ) ) {
-			++$pending_deletes;
-			if ( 'false' === $pending_fault || $pending_deletes > 1 ) {
-				return false;
-			}
-		}
-	};
-	$pending_result = mem( 'purge' );
-	$GLOBALS['wpdb']->before = null;
-	ck( 'public purge pending account ' . $pending_fault . ' reports the checked deletion and clears only a successful pending flag',
-		array( $pending_result, $deleting_prop->getValue(), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory' ), 'success' === $pending_fault ? $pending_deletes : 0 ),
-		array( 'success' === $pending_fault ? 3 : false, 'success' === $pending_fault ? array() : array( 1 => true ), 'success' === $pending_fault ? 0 : 3, 'success' === $pending_fault ? 1 : 0 ) );
-	mem( 'forget_account', 1 );
-}
-$restore_account_one();
-
+ck( 'daily purge runs nothing on a broken transaction at entry', array( $broken_entry_result, $broken_entry_sql ), array( 0, array() ) );
 echo "\n=== Reentrant account deletion drains ===\n";
 foreach ( array( 'erase', 'delete_rows', 'forget_account' ) as $drain_entry ) {
 	foreach ( array( 'success', 'false', 'throw', 'primary_false' ) as $drain_fault ) {
@@ -5029,20 +4793,21 @@ WPCPM_Tutor_Memory::for_tests(
 		}
 	}
 );
-$eligibility_result = mem( 'purge', $now + 100 * DAY_IN_SECONDS );
-ck( 'public purge revisits an expired account re-listed during the first loop lock wait',
+$eligibility_result = daily_purge( $now + 100 * DAY_IN_SECONDS );
+ck( 'daily purge revisits an expired account re-listed during the first loop lock wait',
 	array( $eligibility_flipped, $eligibility_result, (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory' ), $held_prop->getValue(), WPCPM_Lock::until( mem( 'account_lock_name', 1 ) ) ),
 	array( true, 2, 0, array(), 0 ) );
 WPCPM_Tutor_Memory::for_tests( static function () use ( &$now ) { return $now; }, static function ( $us ) {} );
 
-echo "\n=== Pending account deletion statement counts ===\n";
-foreach ( array( 'loop1', 'loop2' ) as $pending_loop ) {
-	foreach ( array( 'success', 'oneshot', 'persistent' ) as $pending_mode ) {
+echo "\n=== A pending account deletion, carried out by the daily purge ===\n";
+// Asked for before the run, or after its clean-up and before its retention.
+foreach ( array( 'clean-up', 'retention' ) as $pending_loop ) {
+	foreach ( array( 'success', 'failure' ) as $pending_mode ) {
 		fresh_tables();
 		$restore_account_one();
 		mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Hooks' ) ) );
 		mem( 'save_summary', 1, 'recSTUDENT0000001', '2026-12-06', 'Hooks summary.' );
-		$pending_triggered = 'loop1' === $pending_loop;
+		$pending_triggered = 'clean-up' === $pending_loop;
 		if ( $pending_triggered ) {
 			$deleting_prop->setValue( null, array( 1 => true ) );
 		} else {
@@ -5054,31 +4819,23 @@ foreach ( array( 'loop1', 'loop2' ) as $pending_loop ) {
 				return false;
 			};
 		}
-		$pending_attempts = 0;
-		$GLOBALS['wpdb']->before = static function ( $kind, $sql ) use ( $pending_mode, &$pending_attempts ) {
-			if ( 'query' === $kind && 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' === $sql ) {
-				++$pending_attempts;
-				if ( 'persistent' === $pending_mode || ( 'oneshot' === $pending_mode && 1 === $pending_attempts ) ) {
-					return false;
-				}
+		$GLOBALS['wpdb']->before = static function ( $kind, $sql ) use ( $pending_mode ) {
+			if ( 'failure' === $pending_mode && 'query' === $kind && 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' === $sql ) {
+				return false;
 			}
 		};
-		$pending_answer = mem( 'purge' );
+		daily_purge();
 		$GLOBALS['wpdb']->read_fail = null;
 		$pending_ok = 'success' === $pending_mode;
-		ck( 'public purge ' . $pending_loop . ' pending ' . $pending_mode . ' uses one DELETE and reports its count or failure',
-			array( $pending_triggered, $pending_answer, $pending_attempts, $deleting_prop->getValue(), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory' ), $held_prop->getValue(), WPCPM_Lock::until( mem( 'account_lock_name', 1 ) ) ),
-			array( true, $pending_ok ? 3 : false, 1, $pending_ok ? array() : array( 1 => true ), $pending_ok ? 0 : 3, array(), 0 ) );
+		ck( 'daily purge ' . $pending_loop . ' pending ' . $pending_mode . ( $pending_ok ? ' removes every row' : ' keeps every row, and the deletion pending' ),
+			array( $pending_triggered, $deleting_prop->getValue(), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory' ), $held_prop->getValue(), WPCPM_Lock::until( mem( 'account_lock_name', 1 ) ) ),
+			array( true, $pending_ok ? array() : array( 1 => true ), $pending_ok ? 0 : 3, array(), 0 ) );
 		$GLOBALS['wpdb']->before = null;
 		if ( ! $pending_ok ) {
-			$pending_retry_start = count( $GLOBALS['wpdb']->queries );
-			$pending_retry = mem( 'purge' );
-			$pending_retry_deletes = array_values( array_filter( array_slice( $GLOBALS['wpdb']->queries, $pending_retry_start ), static function ( $sql ) {
-				return has( $sql, 'DELETE FROM wp_wpcpm_tutor_memory' );
-			} ) );
-			ck( 'public purge ' . $pending_loop . ' pending ' . $pending_mode . ' retries once on the next call',
-				array( $pending_retry, $pending_retry_deletes, $deleting_prop->getValue(), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory' ), $held_prop->getValue(), WPCPM_Lock::until( mem( 'account_lock_name', 1 ) ) ),
-				array( 3, array( 'DELETE FROM wp_wpcpm_tutor_memory WHERE user_id = 1' ), array(), 0, array(), 0 ) );
+			daily_purge();
+			ck( 'daily purge ' . $pending_loop . ' pending ' . $pending_mode . ' is carried out on the next run',
+				array( $deleting_prop->getValue(), (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_memory' ), $held_prop->getValue(), WPCPM_Lock::until( mem( 'account_lock_name', 1 ) ) ),
+				array( array(), 0, array(), 0 ) );
 		}
 	}
 }

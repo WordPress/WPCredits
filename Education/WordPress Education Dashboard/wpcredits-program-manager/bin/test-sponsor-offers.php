@@ -1103,12 +1103,12 @@ ck( 'code_for() reads it from their own record', WPCPM_Sponsor_Claims::code_for(
 // FSUIT-6: the one ownership check the function has. Written so that replacing the guard with
 // a default index of 0 fails here, which is what the whole battery used to miss.
 ck( 'and nothing for somebody who never claimed', WPCPM_Sponsor_Claims::code_for( 23, WPCPM_Sponsor_Offers::read( $a1 ) ), '' );
-$GLOBALS['opts'][ WPCPM_Sponsor_Claims::LOCK_PREFIX . $a1 ] = time();
+$GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $a1 ] = time();
 ck( 'a held lock turns a new claimant away with "reload", and takes nothing', array( err_of( WPCPM_Sponsor_Claims::claim( $a1, $GLOBALS['users'][23] ) ), WPCPM_Sponsor_Codes::counts( $a1 )['available'] ), array( 'wpcpm_claim_busy', 2 ) );
-$GLOBALS['opts'][ WPCPM_Sponsor_Claims::LOCK_PREFIX . $a1 ] = time() - WPCPM_Sponsor_Claims::LOCK_TIMEOUT - 1;
+$GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $a1 ] = time() - WPCPM_Sponsor_Codes::LOCK_TIMEOUT - 1;
 $stale = WPCPM_Sponsor_Claims::claim( $a1, $GLOBALS['users'][23] );
 ck( 'a lock older than the timeout belonged to a dead request and is taken over', array( $stale['new'], $stale['code'] ), array( true, 'MORE-2' ) );
-ck( 'the lock is released after the claim', isset( $GLOBALS['opts'][ WPCPM_Sponsor_Claims::LOCK_PREFIX . $a1 ] ), false );
+ck( 'the lock is released after the claim', isset( $GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $a1 ] ), false );
 ck( 'a person may_claim() refuses gets the one refusal, and nothing moves', array( err_of( WPCPM_Sponsor_Claims::claim( $a1, $GLOBALS['users'][21] ) ), WPCPM_Sponsor_Codes::counts( $a1 )['available'] ), array( 'wpcpm_claim_refused', 1 ) );
 ck( 'an offer that is not one is refused the same way', err_of( WPCPM_Sponsor_Claims::claim( 424242, $GLOBALS['users'][20] ) ), 'wpcpm_claim_refused' );
 $last = WPCPM_Sponsor_Claims::claim( $a1, $GLOBALS['users'][24] );
@@ -1149,7 +1149,7 @@ $s2 = WPCPM_Sponsor_Claims::claim( $b1, $GLOBALS['users'][23] );
 ck( 'everyone gets the same link, and each claim is in the ledger once', array( $s1['code'], $s2['code'], $s1['index'], count( WPCPM_Sponsor_Codes::claims( $b1 ) ) ), array( 'https://cirrus-example.example/checkout?code=WPCREDITS', 'https://cirrus-example.example/checkout?code=WPCREDITS', WPCPM_Sponsor_Codes::SHARED_INDEX, 2 ) );
 ck( 'no low-stock mail for a shared offer', count( array_filter( $GLOBALS['sent'], static function ( $m ) { return 'offer-low-stock' === $m[2]; } ) ), 0 );
 ck( 'a manager frees a person from a shared claim too', array( WPCPM_Sponsor_Claims::void_claim( $b1, 20, 1 ), WPCPM_Sponsor_Codes::claims( $b1 )[0]['v'] > 0, WPCPM_Sponsor_Claims::has_claimed( 20, $b1 ) ), array( true, true, false ) );
-ck( 'count_for_user() counts what stands', array( WPCPM_Sponsor_Claims::count_for_user( 20 ), WPCPM_Sponsor_Claims::count_for_user( 22 ), WPCPM_Sponsor_Claims::count_for_user( 21 ) ), array( 1, 1, 0 ) );
+ck( 'claims_of() holds what stands', array( count( WPCPM_Sponsor_Claims::claims_of( 20 ) ), count( WPCPM_Sponsor_Claims::claims_of( 22 ) ), count( WPCPM_Sponsor_Claims::claims_of( 21 ) ) ), array( 1, 1, 0 ) );
 
 echo "\n=== Usage: numbers, never names ===\n";
 WPCPM_Sponsor_Offers::create( $A, array( 'title' => '=SUM(1)', 'kind' => 'shared', 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 10, 'expires' => '' ) );
@@ -1526,7 +1526,7 @@ $GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $a1 ] = time();
 $pool_name = WPCPM_Sponsor_Codes::option_name( $a1 );
 WPCPM_Sponsor_Offers::delete_all();
 WPCPM_Sponsor_Claims::delete_all();
-ck( 'uninstall forgets every claim, every pool and every lock', array( isset( $GLOBALS['umeta'][22][ WPCPM_Sponsor_Claims::META_CLAIMS ] ), isset( $GLOBALS['opts'][ $pool_name ] ), count( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $k ) { return 0 === strpos( $k, WPCPM_Sponsor_Claims::LOCK_PREFIX ); } ) ) ), array( false, false, 0 ) );
+ck( 'uninstall forgets every claim, every pool and every lock', array( isset( $GLOBALS['umeta'][22][ WPCPM_Sponsor_Claims::META_CLAIMS ] ), isset( $GLOBALS['opts'][ $pool_name ] ), count( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $k ) { return 0 === strpos( $k, WPCPM_Sponsor_Codes::LOCK_PREFIX ); } ) ) ), array( false, false, 0 ) );
 
 echo "\n=== House rules ===\n";
 // The Administrator guide says no tier caps live offers, and no guide names a cap by tier.

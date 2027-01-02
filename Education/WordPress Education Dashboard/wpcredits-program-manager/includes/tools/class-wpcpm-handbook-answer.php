@@ -80,17 +80,6 @@ class WPCPM_Handbook_Answer {
 	/** The most characters of a fallback passage's excerpt. */
 	const EXCERPT_CHARS = 240;
 
-	/** Transient keeping, for twelve hours, which provider set up offers the model, keyed by its name. */
-	const MODEL_CHECK = WPCPM_AI_Call::MODEL_CHECK;
-
-	/**
-	 * How long a model lookup the provider refused or could not answer, busy, unreachable or failing with
-	 * no status, is kept, in seconds:
-	 * a quarter of an hour, so page views do not each wait on the request, and a passing outage or a key
-	 * put right at the provider does not hold answers back for twelve hours.
-	 */
-	const MODEL_RETRY = WPCPM_AI_Call::MODEL_RETRY;
-
 	/**
 	 * The most tokens each reply may take. Gemini's Flash models think before they answer, and the
 	 * thinking counts against the ceiling, so a tight one cuts the JSON off.
@@ -101,9 +90,6 @@ class WPCPM_Handbook_Answer {
 	/** The most search words the words call may give, and the most characters of each. */
 	const WORDS      = 12;
 	const WORD_CHARS = 40;
-
-	/** The model when the setting names none. */
-	const DEFAULT_MODEL = WPCPM_AI_Call::DEFAULT_MODEL;
 
 	/**
 	 * The failures that mean no question can reach a model yet: no provider set up, the model not offered,
@@ -118,9 +104,6 @@ class WPCPM_Handbook_Answer {
 	 * only when that call failed with one of these, so no call that may have gone out escapes the limits.
 	 */
 	const NOT_SENT = array( 'wpcpm_handbook_provider', 'wpcpm_handbook_model', 'prompt_prevented', 'wpcpm_handbook_lookup', 'wpcpm_handbook_client' );
-
-	/** What a lookup of the model found, as the model check keeps it and `provider_state()` says it. */
-	const STATES = WPCPM_AI_Call::STATES;
 
 	/**
 	 * Transient prefix of an answer kept for a reload (`kept_key()`): the account, then a keyed hash of
@@ -1192,19 +1175,6 @@ class WPCPM_Handbook_Answer {
 	 */
 	private static function provider() {
 		return WPCPM_AI_Call::provider();
-	}
-
-	/**
-	 * Whether a question can reach a model: AI support on, the AI Client present, a provider set up in
-	 * Settings > Connectors, and the model offered by one of them.
-	 *
-	 * The model check answers for twelve hours, so no view of a screen asks the provider anything
-	 * inside them: only when there is no check for the model is the provider asked for its models.
-	 *
-	 * @return bool
-	 */
-	public static function provider_ready() {
-		return 'ready' === self::provider_state();
 	}
 
 	/**

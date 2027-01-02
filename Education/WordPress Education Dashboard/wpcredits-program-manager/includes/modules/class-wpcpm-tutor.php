@@ -383,16 +383,6 @@ final class WPCPM_Tutor {
 	}
 
 	/**
-	 * Whether an account's login is in **AI Mentor for these accounts**, without regard to case.
-	 *
-	 * @param WP_User $user The account.
-	 * @return bool
-	 */
-	public static function is_listed( WP_User $user ): bool {
-		return in_array( strtolower( trim( (string) $user->user_login ) ), self::accounts(), true );
-	}
-
-	/**
 	 * Whether an account manages the program, so it uses the AI Mentor as itself: its own conversation,
 	 * its own day's messages, and never a student's history.
 	 *

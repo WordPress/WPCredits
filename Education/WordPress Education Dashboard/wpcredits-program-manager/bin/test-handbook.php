@@ -498,12 +498,17 @@ function set_providers( array $providers ) {
 	}
 
 	$GLOBALS['ai_lookups'] = array();
-	delete_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+	delete_transient( WPCPM_AI_Call::MODEL_CHECK );
+}
+
+/** Whether a question can reach a model: what the kept check says, or a fresh lookup when there is none. */
+function reaches_a_model() {
+	return 'ready' === WPCPM_Handbook_Answer::provider_state();
 }
 
 /** The check of the model as it is kept, less when it was made (bin/test-ai-call.php). */
 function check_kept() {
-	$kept = get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+	$kept = get_transient( WPCPM_AI_Call::MODEL_CHECK );
 	return is_array( $kept ) ? array_diff_key( $kept, array( 'at' => 1 ) ) : $kept;
 }
 
@@ -1111,12 +1116,12 @@ echo "\n=== Whether the provider is ready ===\n";
 // anything, and the stand-in records both.
 set_providers( array() );
 ck( 'with no provider in Connectors it is not ready, nothing is looked up, and no provider is named',
-    array( WPCPM_Handbook_Answer::provider_ready(), $GLOBALS['ai_lookups'], WPCPM_Handbook_Answer::provider_label() ),
+    array( reaches_a_model(), $GLOBALS['ai_lookups'], WPCPM_Handbook_Answer::provider_label() ),
     array( false, array(), '' ) );
 
 set_providers( array( 'google' => array( 'key' => false, 'models' => array( $model ) ) ) );
 ck( 'nor with a provider whose connector has no key, which is told without asking it anything',
-    array( WPCPM_Handbook_Answer::provider_ready(), $GLOBALS['ai_lookups'], WPCPM_Handbook_Answer::provider_label() ),
+    array( reaches_a_model(), $GLOBALS['ai_lookups'], WPCPM_Handbook_Answer::provider_label() ),
     array( false, array(), '' ) );
 
 // The key's other two places, as core reads them: the connector's environment variable and its constant.
@@ -1138,23 +1143,23 @@ ck( 'the provider set up is named without its models being looked up, before any
 
 set_providers( array( 'google' => array( 'models' => array( 'gemini-pro-latest' ) ) ) );
 ck( 'a provider that does not offer the model the setting names is not ready, looked up once by that name',
-    array( WPCPM_Handbook_Answer::provider_ready(), $GLOBALS['ai_lookups'] ),
+    array( reaches_a_model(), $GLOBALS['ai_lookups'] ),
     array( false, array( array( 'getProviderModel', 'google', $model ) ) ) );
-WPCPM_Handbook_Answer::provider_ready();
+reaches_a_model();
 ck( 'and that answer is kept too: asked again, nothing is looked up again, and the provider set up is still named',
     array( count( $GLOBALS['ai_lookups'] ), WPCPM_Handbook_Answer::provider_label() ), array( 1, 'Google' ) );
 
 set_providers( $google );
 ck( 'with a provider that offers it, it is ready, the model is the setting, and the provider is named as Connectors names it',
-    array( WPCPM_Handbook_Answer::provider_ready(), WPCPM_Handbook_Answer::model(), WPCPM_Handbook_Answer::provider_label() ),
+    array( reaches_a_model(), WPCPM_Handbook_Answer::model(), WPCPM_Handbook_Answer::provider_label() ),
     array( true, $model, 'Google' ) );
 ck( 'the check is kept for twelve hours, keyed by the model\'s name, and holds which provider offers it and nothing of the key',
-    array( $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null, check_kept(), false !== strpos( serialize( get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), 'test-key-value' ) ),
+    array( $GLOBALS['ttl'][ WPCPM_AI_Call::MODEL_CHECK ] ?? null, check_kept(), false !== strpos( serialize( get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), 'test-key-value' ) ),
     array( 12 * HOUR_IN_SECONDS, array( 'model' => $model, 'provider' => 'google', 'state' => 'ready', 'status' => 0 ), false ) );
 
 $lookups = $GLOBALS['ai_lookups'];
-WPCPM_Handbook_Answer::provider_ready();
-WPCPM_Handbook_Answer::provider_ready();
+reaches_a_model();
+reaches_a_model();
 WPCPM_Handbook_Answer::provider_label();
 
 ck( 'and inside them no view asks the provider anything: no model lookup, and no availability check either',
@@ -1163,14 +1168,14 @@ ck( 'and inside them no view asks the provider anything: no model lookup, and no
 $settings['handbook_model'] = 'gemini-flash-lite-latest';
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
 ck( 'the check is the model\'s: another model is looked up afresh, and not offered here',
-    array( WPCPM_Handbook_Answer::provider_ready(), end( $GLOBALS['ai_lookups'] ) ),
+    array( reaches_a_model(), end( $GLOBALS['ai_lookups'] ) ),
     array( false, array( 'getProviderModel', 'google', 'gemini-flash-lite-latest' ) ) );
 $settings['handbook_model'] = $model;
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
-ck( 'and back on the first model it is ready again', array( WPCPM_Handbook_Answer::provider_ready() ), array( true ) );
+ck( 'and back on the first model it is ready again', array( reaches_a_model() ), array( true ) );
 
 $GLOBALS['ai_supported'] = false;
-ck( 'with AI support switched off on the site it is not ready', array( WPCPM_Handbook_Answer::provider_ready() ), array( false ) );
+ck( 'with AI support switched off on the site it is not ready', array( reaches_a_model() ), array( false ) );
 $GLOBALS['ai_supported'] = true;
 
 set_providers( array(
@@ -1178,12 +1183,12 @@ set_providers( array(
 	'google' => array( 'models' => array( $model ) ),
 ) );
 ck( 'of two providers that offer the model, the first in the registry\'s order is the one used',
-    array( WPCPM_Handbook_Answer::provider_ready(), WPCPM_Handbook_Answer::provider_label() ), array( true, 'Another provider' ) );
+    array( reaches_a_model(), WPCPM_Handbook_Answer::provider_label() ), array( true, 'Another provider' ) );
 
 set_providers( array( 'google' => array( 'models' => array( $model ), 'fails' => new WordPress\AiClient\Providers\Http\Exception\NetworkException( 'Could not resolve host' ) ) ) );
-WPCPM_Handbook_Answer::provider_ready();
+reaches_a_model();
 ck( 'a lookup the provider could not answer is kept a quarter of an hour, not twelve: not ready, and no view inside it asks again',
-    array( WPCPM_Handbook_Answer::provider_ready(), count( $GLOBALS['ai_lookups'] ), $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null, WPCPM_Handbook_Answer::MODEL_RETRY ),
+    array( reaches_a_model(), count( $GLOBALS['ai_lookups'] ), $GLOBALS['ttl'][ WPCPM_AI_Call::MODEL_CHECK ] ?? null, WPCPM_AI_Call::MODEL_RETRY ),
     array( false, 1, 15 * MINUTE_IN_SECONDS, 900 ) );
 
 // The first provider unreachable and the second offering the model: the second answers, and is kept.
@@ -1192,7 +1197,7 @@ set_providers( array(
 	'other'  => array( 'models' => array( $model ) ),
 ) );
 ck( 'with the first provider unreachable, the next that offers the model is used and kept, and named',
-    array( WPCPM_Handbook_Answer::provider_ready(), count( $GLOBALS['ai_lookups'] ), WPCPM_Handbook_Answer::provider_ready(), count( $GLOBALS['ai_lookups'] ), WPCPM_Handbook_Answer::provider_label() ),
+    array( reaches_a_model(), count( $GLOBALS['ai_lookups'] ), reaches_a_model(), count( $GLOBALS['ai_lookups'] ), WPCPM_Handbook_Answer::provider_label() ),
     array( true, 2, true, 2, 'Another provider' ) );
 
 /* ---- a key changed, and a key revoked ---- */
@@ -1231,14 +1236,14 @@ foreach ( array(
 
 	if ( $case[0] ) {
 		$GLOBALS['opts']['connectors_ai_google_api_key'] = 'test-key-value';
-		WPCPM_Handbook_Answer::provider_ready();
+		reaches_a_model();
 	} else {
-		set_transient( WPCPM_Handbook_Answer::MODEL_CHECK, $no_one, 12 * HOUR_IN_SECONDS );
+		set_transient( WPCPM_AI_Call::MODEL_CHECK, $no_one, 12 * HOUR_IN_SECONDS );
 	}
 
-	$kept = false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+	$kept = false !== get_transient( WPCPM_AI_Call::MODEL_CHECK );
 	$case[1]();
-	$forgotten[ $what ] = $kept && false === get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+	$forgotten[ $what ] = $kept && false === get_transient( WPCPM_AI_Call::MODEL_CHECK );
 }
 
 ck( 'a key pasted, removed or added in Connectors forgets the model check',
@@ -1250,12 +1255,12 @@ $GLOBALS['actions'] = array();
 // model, so no view asks; the question's own call finds the key refused, every provider is asked again,
 // and the refusal is kept, so the next question reads it from the check.
 set_providers( $google );
-WPCPM_Handbook_Answer::provider_ready();
+reaches_a_model();
 $GLOBALS['ai_providers']['google']['fails'] = new WordPress\AiClient\Providers\Http\Exception\ClientException( 'API key not valid', 401 );
 $GLOBALS['ai_lookups'] = array();
 
 ck( 'with the key revoked at the provider, the check still answers every view, and nothing is asked',
-    array( WPCPM_Handbook_Answer::provider_ready(), WPCPM_Handbook_Answer::provider_label(), $GLOBALS['ai_lookups'] ), array( true, 'Google', array() ) );
+    array( reaches_a_model(), WPCPM_Handbook_Answer::provider_label(), $GLOBALS['ai_lookups'] ), array( true, 'Google', array() ) );
 
 script();
 $revoked = asked( $question, 15 );
@@ -1269,10 +1274,10 @@ script();
 $read_revoked = asked( $question, 15 );
 
 ck( 'and the next question reads the refusal from the check: the refused sentence again, with nothing asked of the provider',
-    array( $read_revoked['text'], $GLOBALS['ai_lookups'], WPCPM_Handbook_Answer::provider_ready(), $GLOBALS['ai_lookups'] ),
+    array( $read_revoked['text'], $GLOBALS['ai_lookups'], reaches_a_model(), $GLOBALS['ai_lookups'] ),
     array( $refused, array(), false, array() ) );
 ck( 'a refusal is kept a quarter of an hour, as a provider that did not answer is: a key fixed at the provider is tried again soon, with nothing to clear by hand',
-    array( $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null ), array( WPCPM_Handbook_Answer::MODEL_RETRY ) );
+    array( $GLOBALS['ttl'][ WPCPM_AI_Call::MODEL_CHECK ] ?? null ), array( WPCPM_AI_Call::MODEL_RETRY ) );
 
 /* ---- a lookup that fails with no status ---- */
 
@@ -1290,7 +1295,7 @@ foreach ( array(
 	script();
 	$no_status = asked( $question, 15 );
 	$stored    = check_kept();
-	$kept_for  = $GLOBALS['ttl'][ WPCPM_Handbook_Answer::MODEL_CHECK ] ?? null;
+	$kept_for  = $GLOBALS['ttl'][ WPCPM_AI_Call::MODEL_CHECK ] ?? null;
 	$looked    = count( $GLOBALS['ai_lookups'] );
 
 	script();
@@ -1298,9 +1303,9 @@ foreach ( array(
 
 	ck( sprintf( '%s at the lookup: kept as unreachable with no status for a quarter of an hour, the sentence that the answer could not be written, nothing counted', $what ),
 	    array( $no_status['text'], count( $no_status['sources'] ), get_transient( WPCPM_Handbook_Answer::person_key( 15 ) ), $stored, $kept_for ),
-	    array( $could_not, 3, false, array( 'model' => $model, 'provider' => '', 'state' => 'unreachable', 'status' => 0 ), WPCPM_Handbook_Answer::MODEL_RETRY ) );
+	    array( $could_not, 3, false, array( 'model' => $model, 'provider' => '', 'state' => 'unreachable', 'status' => 0 ), WPCPM_AI_Call::MODEL_RETRY ) );
 	ck( sprintf( 'and %s read back from the check: the same sentence, no lookup, and the state is unreachable, never "not offered"', $what ),
-	    array( $again['text'], count( $GLOBALS['ai_lookups'] ) - $looked, WPCPM_Handbook_Answer::provider_state(), WPCPM_Handbook_Answer::provider_ready() ),
+	    array( $again['text'], count( $GLOBALS['ai_lookups'] ) - $looked, WPCPM_Handbook_Answer::provider_state(), reaches_a_model() ),
 	    array( $could_not, 0, 'unreachable', false ) );
 }
 
@@ -1371,8 +1376,8 @@ set_providers( array( 'google' => array( 'models' => array( 'gemini-pro-latest' 
 WPCPM_Handbook_Answer::provider_state();
 $GLOBALS['ai_lookups'] = array();
 
-ck( 'provider_ready() is provider_state() said "ready", and neither asks again inside the twelve hours',
-    array( WPCPM_Handbook_Answer::provider_ready(), WPCPM_Handbook_Answer::provider_state(), $GLOBALS['ai_lookups'] ), array( false, 'not_offered', array() ) );
+ck( 'and provider_state() does not ask again inside the twelve hours',
+    array( WPCPM_Handbook_Answer::provider_state(), $GLOBALS['ai_lookups'] ), array( 'not_offered', array() ) );
 
 /* ---- the limits -------------------------------------------------------------------------------------- */
 
@@ -1989,23 +1994,9 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
 $js = file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/handbook.js' );
 ck( 'the panel opens from any element carrying the agreed attribute',
     array( false !== strpos( $js, 'data-wpcpm-handbook-open' ) ), array( true ) );
-$prompt = WPCPM_Handbook_Assistant::render_resources( 'mentor' );
+/* ---- the guides and who may ask ------------------------------------------ */
 
-ck( 'the Resources section carries it too',
-    array( false !== strpos( $prompt, 'data-wpcpm-handbook-open' ) ), array( true ) );
-// The same classes the course and report buttons wear, so the theme's treatment of those
-// covers this one rather than there being a second kind of button on the same card.
-ck( 'and wears the same button classes as the other actions on the card',
-    array( false !== strpos( $prompt, 'wpcpm-button wpcpm-button--secondary' ) ), array( true ) );
-ck( 'and is a Resources section labelled "Need help?"',
-    array( false !== strpos( $prompt, 'Need help?' ), false !== strpos( $prompt, 'Resources' ) ), array( true, true ) );
-
-// Where it appears on the student side is decided by the audience setting, asserted in its
-// own section further down rather than here.
-
-/* ---- the guide buttons --------------------------------------------------- */
-
-echo "\n=== The guide beside it ===\n";
+echo "\n=== The guides beside it ===\n";
 
 $settings                    = WPCPM_Settings::defaults();
 $settings['handbook_access'] = 'program';
@@ -2013,114 +2004,6 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
 $GLOBALS['uid'] = 2;
 set_providers( $google );
 
-$student_section = WPCPM_Handbook_Assistant::render_resources( 'student' );
-$mentor_section  = WPCPM_Handbook_Assistant::render_resources( 'mentor' );
-
-ck( 'the student card links the Student guide',
-    array(
-        false !== strpos( $student_section, 'Student guide' ),
-        false !== strpos( $student_section, 'handbook/education/credits/student-guide/' ),
-    ),
-    array( true, true ) );
-ck( 'the mentor card links the Mentor guide',
-    array(
-        false !== strpos( $mentor_section, 'Mentor guide' ),
-        false !== strpos( $mentor_section, 'handbook/education/credits/mentor-guide/' ),
-    ),
-    array( true, true ) );
-ck( 'and neither shows the other\'s',
-    array(
-        false !== strpos( $student_section, 'Mentor guide' ),
-        false !== strpos( $mentor_section, 'Student guide' ),
-    ),
-    array( false, false ) );
-
-// The guide comes first, which is the point of the order: it is the thing to read, and the
-// assistant is what you use when it has not answered your question.
-ck( 'the guide is before "Need help?"',
-    array( strpos( $mentor_section, 'Mentor guide' ) < strpos( $mentor_section, 'Need help?' ) ),
-    array( true ) );
-
-// The Slack channel, before the guide, as Slack's own logo and no words of ours.
-ck( 'the student card links the program\'s Slack channel',
-    array(
-        false !== strpos( $student_section, 'wordpress.slack.com/archives/C0959D2M3T8' ),
-        false !== strpos( $student_section, 'class="wpcpm-resources__slack"' ),
-    ),
-    array( true, true ) );
-
-// The channel the student card links is the program's own, the one the institution, Administrator
-// and sponsor entries link, so the logo's name for a screen reader is the one name they all use.
-ck( 'the student card\'s logo link is named for the program\'s channel, not for a channel of the students\'',
-    array(
-        false !== strpos( $student_section, 'aria-label="Ask in the WordPress Credits Slack channel"' ),
-        false !== strpos( $student_section, 'students Slack channel' ),
-    ),
-    array( true, false ) );
-
-// A link and not a button: none of the `wpcpm-button` classes, so nothing the theme or the
-// plugin draws borders and fills with can reach it. Pinned here because the class list is the
-// whole mechanism - one stray `wpcpm-button` and the box is back.
-ck( 'the logo is a bare link, not a button',
-    array(
-        false !== strpos( $student_section, 'wpcpm-resources__slack" href' ),
-        (bool) preg_match( '/class="wpcpm-button[^"]*"[^>]*wordpress\.slack\.com/', $student_section ),
-        (bool) preg_match( '/wordpress\.slack\.com[^>]*class="wpcpm-button/', $student_section ),
-    ),
-    array( true, false, false ) );
-ck( 'the mentor card links the mentors channel, a different one',
-    array(
-        false !== strpos( $mentor_section, 'wordpress.slack.com/archives/C09KYQLS7F1' ),
-        false !== strpos( $mentor_section, 'C0959D2M3T8' ),
-    ),
-    array( true, false ) );
-ck( 'Slack comes before the guide',
-    array( strpos( $mentor_section, 'slack.com' ) < strpos( $mentor_section, 'Mentor guide' ) ),
-    array( true ) );
-
-// Artwork with no text of ours needs a name, or a screen reader announces "link" and nothing
-// else.
-ck( 'the logo link is named for a screen reader',
-    array(
-        false !== strpos( $mentor_section, 'aria-label="Ask in the mentors Slack channel"' ),
-        false !== strpos( $mentor_section, 'aria-hidden="true"' ),
-    ),
-    array( true, true ) );
-
-// Slack's logo is licensed only while it looks like the logo, so it keeps its own colors
-// rather than inheriting the button's text color the way every other icon here does.
-ck( 'the logo keeps Slack\'s own colours and its viewBox',
-    array(
-        false !== strpos( $mentor_section, '#36C5F0' ),
-        false !== strpos( $mentor_section, '#E01E5A' ),
-        false !== strpos( $mentor_section, 'currentColor' ),
-        false !== strpos( $mentor_section, 'viewBox="0 0 622.3 254.4"' ),
-    ),
-    array( true, true, false, true ) );
-
-// Every drawable element of the published file, not just its paths. The wordmark's "l" is a
-// `<rect>` and its "k" a `<polygon>`; an embed that keeps only the eleven paths renders as
-// "s ac", which looks close enough to right to ship unnoticed.
-$logo = WPCPM_Icons::slack_logo( 24 );
-
-ck( 'the whole lockup is embedded, wordmark included',
-    array(
-        substr_count( $logo, '<path' ),
-        substr_count( $logo, '<rect' ),
-        substr_count( $logo, '<polygon' ),
-    ),
-    array( 11, 1, 1 ) );
-
-// Scaled from the lockup's own 622.3 × 254.4, so it is never stretched.
-ck( 'the lockup is asked for by height and keeps its proportions',
-    array(
-        false !== strpos( $logo, 'width="59" height="24"' ),
-        false !== strpos( WPCPM_Icons::slack_logo( 48 ), 'width="117" height="48"' ),
-    ),
-    array( true, true ) );
-
-// The height of the buttons beside it - their 1px border, 15px padding and 24px line, twice
-// over - so the three read as one row rather than a logo tucked in beside two big buttons.
 // The Student Report Card's course and report form are two sections now, not one holding two
 // buttons. Asserted on the source because rendering that page needs the whole student record;
 // this suite already guards the card's copy the same way, and the alternative is no cover at all.
@@ -2162,177 +2045,23 @@ ck( 'the example question is neutral, not mentor-flavoured',
     ),
     array( true, false, true ) );
 
-ck( 'the card asks for it at the buttons\' own height',
-    array(
-        false !== strpos( $mentor_section, 'height="56"' ),
-        false !== strpos( $mentor_section, 'width="137"' ),
-    ),
-    array( true, true ) );
-
-// Two halves of one section: updates on the left, resources on the right. Asserted here as
-// well as in bin/test-updates.php because it is this function that composes them, and a
-// Resources section that quietly stopped calling the Updates column would still pass every
-// assertion above it.
-ck( 'the section is split into two columns',
-    array(
-        false !== strpos( $mentor_section, 'wpcpm-resources--split' ),
-        false !== strpos( $mentor_section, 'wpcpm-resources__col--help' ),
-        false !== strpos( $mentor_section, 'wpcpm-resources__col--updates' ),
-        substr_count( $mentor_section, '<section' ),
-    ),
-    array( true, true, true, 1 ) );
-
-// Ordered in the markup rather than turned around in CSS, so the order a screen reader hears
-// is the order the page shows. A rewrite that moved the columns back into visual order only
-// would pass every other assertion here.
-ck( 'both halves are headed, and the updates half comes first',
-    array(
-        false !== strpos( $mentor_section, '>Resources</h3>' ),
-        false !== strpos( $mentor_section, '>Program updates and announcements</h3>' ),
-        strpos( $mentor_section, '>Program updates and announcements</h3>' ) < strpos( $mentor_section, '>Resources</h3>' ),
-    ),
-    array( true, true, true ) );
-
-// The student card gets the same split. Its updates are its own - the column reads the access
-// level on each post rather than being told who is looking.
-ck( 'the student card is split the same way',
-    array(
-        false !== strpos( $student_section, 'wpcpm-resources__col--updates' ),
-        false !== strpos( $student_section, '>Program updates and announcements</h3>' ),
-    ),
-    array( true, true ) );
-
-// The Sponsor Dashboard's own variant (the design the owner approved on 27 September 2026): the
-// section sits below the cards there, as a strip of three columns, the program contact the third
-// rather than the last block of the help column. Asked for by that page alone, so every other
-// caller keeps its two columns, and an extra block stays the help column's last. The section keeps
-// the two-column modifier beside its own, so what the theme draws between columns, and how it
-// stacks them on a narrow screen, holds for three. There it follows the page's groups, each an h2,
-// so it opens with an h2 of its own, for a screen reader only, and its columns' h3 headings read as
-// its own rather than as the last group's.
-$sponsor_three   = WPCPM_Handbook_Assistant::render_resources( 'sponsor', '<div class="wpcpm-resources__contact">Ola</div>', 3 );
-$institution_two = WPCPM_Handbook_Assistant::render_resources( 'institution', '<div class="wpcpm-resources__contact">Ola</div>' );
-$three_no_extra  = WPCPM_Handbook_Assistant::render_resources( 'sponsor', '', 3 );
-$contact_column  = '<div class="wpcpm-resources__col wpcpm-resources__col--contact"><div class="wpcpm-resources__contact">Ola</div></div></section>';
-ck( 'the sponsor\'s section in three columns: the updates, the resources, then the program contact in a column of its own',
-    array(
-        0 === strpos( $sponsor_three, '<section class="wpcpm-student__section wpcpm-handbook__resources wpcpm-resources--split wpcpm-resources--split-3"><h2 class="screen-reader-text">Updates and resources</h2><div class="wpcpm-resources__col wpcpm-resources__col--updates">' ),
-        strpos( $sponsor_three, 'wpcpm-resources__col--updates' ) < strpos( $sponsor_three, 'wpcpm-resources__col--help' ) && strpos( $sponsor_three, 'wpcpm-resources__col--help' ) < strpos( $sponsor_three, 'wpcpm-resources__col--contact' ),
-        substr( $sponsor_three, -strlen( $contact_column ) ) === $contact_column,
-        substr_count( $sponsor_three, 'Ola' ),
-        substr_count( $sponsor_three, 'class="wpcpm-resources__col wpcpm-resources__col--' ),
-        substr_count( $sponsor_three, '<section' ),
-        false !== strpos( $sponsor_three, 'Sponsor guide' ) && false !== strpos( $sponsor_three, 'Need help?' ),
-    ),
-    array( true, true, true, 1, 3, 1, true ) );
-ck( 'every other caller keeps the two columns: an institution\'s contact is the help column\'s last block, and a mentor\'s section has no third column and no heading of its own',
-    array(
-        0 === strpos( $institution_two, '<section class="wpcpm-student__section wpcpm-handbook__resources wpcpm-resources--split"><div class="wpcpm-resources__col wpcpm-resources__col--updates">' ),
-        array( strpos( $institution_two, '<h2' ), strpos( $mentor_section, '<h2' ), strpos( $three_no_extra, '<h2' ) ),
-        substr( $institution_two, -strlen( '<div class="wpcpm-resources__contact">Ola</div></div></section>' ) ),
-        array( strpos( $institution_two, 'wpcpm-resources--split-3' ), strpos( $institution_two, 'wpcpm-resources__col--contact' ), substr_count( $institution_two, 'class="wpcpm-resources__col wpcpm-resources__col--' ) ),
-        array( strpos( $mentor_section, 'wpcpm-resources--split-3' ), strpos( $mentor_section, 'wpcpm-resources__col--contact' ), substr_count( $mentor_section, 'class="wpcpm-resources__col wpcpm-resources__col--' ) ),
-    ),
-    array( true, array( false, false, false ), '<div class="wpcpm-resources__contact">Ola</div></div></section>', array( false, false, 2 ), array( false, false, 2 ) ) );
-ck( 'and three columns asked for with no contact to put in the third are the two, with no empty column',
-    array(
-        0 === strpos( $three_no_extra, '<section class="wpcpm-student__section wpcpm-handbook__resources wpcpm-resources--split"><div class="wpcpm-resources__col' ),
-        strpos( $three_no_extra, 'wpcpm-resources--split-3' ),
-        strpos( $three_no_extra, 'wpcpm-resources__col--contact' ),
-    ),
-    array( true, false, false ) );
-
-// An Administrator's Resources end with the way to Settings, under a heading of the column's own
-// kind and in the Updates column's list, so every piece is one the section already wears, after the
-// note under Need help?. Only there, and only for somebody who holds the capability Settings asks for.
-$GLOBALS['uid']        = 4;
-$administrator_section = WPCPM_Handbook_Assistant::render_resources( 'administrator' );
-$manager_links         = '<h3 class="wpcpm-student__heading">For administrators</h3><ul class="wpcpm-updates">'
-	. '<li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="https://example.test/administrator-dashboard/?view=settings">Settings</a></li>'
-	. '</ul>';
-ck( 'an Administrator\'s Resources end with Settings, under a heading of its own, in the Updates column\'s list, after the note under Need help?',
-    array(
-        substr( $administrator_section, -strlen( $manager_links . '</div></section>' ) ) === $manager_links . '</div></section>',
-        false !== strpos( $administrator_section, 'handbook.</p>' . $manager_links ),
-        strpos( $administrator_section, 'WordPress Credits handbook' ) < strpos( $administrator_section, 'For administrators' ),
-        substr_count( $administrator_section, '<h3 ' ),
-    ),
-    array( true, true, true, 3 ) );
-$GLOBALS['uid']      = 2;
-$not_a_manager       = WPCPM_Handbook_Assistant::render_resources( 'administrator' );
-$GLOBALS['uid']      = 4;
-$managers_elsewhere  = array(
-	'student'     => WPCPM_Handbook_Assistant::render_resources( 'student' ),
-	'mentor'      => WPCPM_Handbook_Assistant::render_resources( 'mentor' ),
-	'institution' => WPCPM_Handbook_Assistant::render_resources( 'institution', '<div class="wpcpm-resources__contact">Ola</div>' ),
-	'sponsor'     => WPCPM_Handbook_Assistant::render_resources( 'sponsor', '<div class="wpcpm-resources__contact">Ola</div>', 3 ),
-);
-$GLOBALS['uid']      = 2;
-ck( 'and nobody else\'s: an account without the capability on the administrator\'s section, and a manager reading any other audience\'s, get no heading and no way into wp-admin',
-    array(
-        array( false !== strpos( $not_a_manager, 'For administrators' ), false !== strpos( $not_a_manager, '/wp-admin/' ), false !== strpos( $not_a_manager, 'WordPress Credits handbook' ) ),
-        array_map( static function ( $section ) { return false !== strpos( $section, 'For administrators' ) || false !== strpos( $section, '/wp-admin/' ); }, $managers_elsewhere ),
-    ),
-    array( array( false, false, true ), array( 'student' => false, 'mentor' => false, 'institution' => false, 'sponsor' => false ) ) );
-
-// `wp_kses_post()` strips `<svg>` outright, so a caller that filtered this would silently
-// drop the mark and leave an empty button. Both callers echo it directly.
-foreach ( array( 'students', 'mentors' ) as $side ) {
-	$page = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-' . $side . '-dashboard.php' );
-
-	ck( sprintf( 'the %s dashboard does not run the section through kses', $side ),
-	    array( false !== strpos( $page, 'wp_kses_post( WPCPM_Handbook_Assistant::render_resources' ) ),
-	    array( false ) );
-}
-
-// Both buttons wear the classes the theme's large-button rule covers, so they match "Open your
-// course" rather than being a third kind of button on the same card. Two, not three: the Slack
-// logo beside them is a bare link and deliberately none of this.
-// Counted on the attribute, not the class name: `wpcpm-button--secondary` contains
-// `wpcpm-button`, so counting the bare string reports more than there are.
-ck( 'the two labelled links are the card\'s own buttons',
-    array( 2 === substr_count( $mentor_section, 'class="wpcpm-button' ) ), array( true ) );
-
-// A handbook link has nothing to do with whether an AI provider is configured. Hiding it
-// because an API key is missing would make no sense to anybody looking at the page.
+// A guide's address has nothing to do with whether an AI provider is configured, nor with who may ask
+// Need help?: with no provider the panel answers with the passages themselves, so it is still there to open.
+$guides_before = WPCPM_Handbook_Assistant::guides();
 set_providers( array() );
-
-$no_provider = WPCPM_Handbook_Assistant::render_resources( 'student' );
-ck( 'the guide still shows with no provider configured, and so does the button: the panel answers with passages',
-    array(
-        false !== strpos( $no_provider, 'Student guide' ),
-        false !== strpos( $no_provider, 'Need help?' ),
-    ),
+ck( 'with no provider configured every guide keeps its entry, and Need help? is still there to open: the panel answers with passages',
+    array( WPCPM_Handbook_Assistant::guides() === $guides_before, WPCPM_Handbook_Assistant::is_available() ),
     array( true, true ) );
-// With no AI provider the button and its note are still drawn, so the way into wp-admin follows the note.
-$GLOBALS['uid'] = 4;
-ck( 'and an Administrator\'s way into wp-admin then follows the note under the buttons',
-    array( false !== strpos( WPCPM_Handbook_Assistant::render_resources( 'administrator' ), 'Need help?</button></p><p class="wpcpm-student__note">' ) ),
-    array( true ) );
-$GLOBALS['uid'] = 2;
 
-// Narrowing the audience to mentors must not take the Student guide off the student's card.
+// Narrowing the audience to mentors takes Need help? from a student and leaves them their guide.
 set_providers( $google );
 $settings['handbook_access'] = 'mentor';
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
-
-$narrowed = WPCPM_Handbook_Assistant::render_resources( 'student' );
-ck( 'and it survives the audience being narrowed to mentors',
-    array(
-        false !== strpos( $narrowed, 'Student guide' ),
-        false !== strpos( $narrowed, 'Need help?' ),
-    ),
+ck( 'and the guides survive the audience being narrowed to mentors, while a student may no longer ask',
+    array( WPCPM_Handbook_Assistant::guides() === $guides_before, WPCPM_Handbook_Assistant::user_can_ask( $GLOBALS['users'][3] ) ),
     array( true, false ) );
 
-// An unknown audience has no guide, so with nothing to offer there is no empty section. Not
-// `institution`, which used to stand for "unknown" here and is a real audience with a guide of
-// its own since the Institution Dashboard grew a Resources section.
-$GLOBALS['uid'] = 0;
-ck( 'nothing to show means no empty section',
-    array( WPCPM_Handbook_Assistant::render_resources( 'nobody-in-particular' ) ), array( '' ) );
-$GLOBALS['uid'] = 2;
-
-// The five the plugin actually draws, each with a guide and a channel of its own - sponsors
+// The five that have a dashboard, each with a guide and a channel of its own - sponsors
 // included.
 $guides = WPCPM_Handbook_Assistant::guides();
 ck( 'and the audiences that do have a guide are the five that have a dashboard',
@@ -2582,11 +2311,6 @@ foreach ( array( 'student', 'mentor', 'administrator', 'sponsor' ) as $audience 
 }
 ck( 'and no other audience\'s entry moves with it', $others_move, array() );
 
-$section = WPCPM_Handbook_Assistant::render_resources( 'institution' );
-ck( 'the Institution Dashboard\'s Resources section links the published page with the entry\'s label',
-    array( false !== strpos( $section, 'href="https://example.test/institution-guide/"' ), false !== strpos( $section, '>Institution guide</a>' ), false !== strpos( $section, $handbook_page ) ),
-    array( true, true, false ) );
-
 // Unpublished again (a trashed page has no path at all in WordPress, so the lookup finds nothing).
 unset( $GLOBALS['pages']['institution-guide'] );
 $gone = WPCPM_Handbook_Assistant::guides();
@@ -2747,11 +2471,6 @@ foreach ( array( 'student', 'institution', 'administrator', 'sponsor' ) as $audi
 }
 ck( 'and no other audience\'s entry moves with it', $mentor_moved, array() );
 
-$mentor_resources = WPCPM_Handbook_Assistant::render_resources( 'mentor' );
-ck( 'the Mentor Report Card\'s Resources section links the published page with the entry\'s label',
-    array( false !== strpos( $mentor_resources, 'href="https://example.test/mentor-guide/"' ), false !== strpos( $mentor_resources, '>Mentor guide</a>' ), false !== strpos( $mentor_resources, $mentor_handbook ) ),
-    array( true, true, false ) );
-
 $set_guide_page( 'mentor-guide', 4323, 'publish', '' );
 ck( 'a published page with no permalink leaves the entry on the handbook, so the button never leads nowhere', WPCPM_Handbook_Assistant::guides()['mentor']['url'], $mentor_handbook );
 
@@ -2792,11 +2511,6 @@ foreach ( array( 'mentor', 'institution', 'administrator', 'sponsor' ) as $audie
 	}
 }
 ck( 'and no other audience\'s entry moves with it', $student_moved, array() );
-
-$student_resources = WPCPM_Handbook_Assistant::render_resources( 'student' );
-ck( 'the Student Report Card\'s Resources section links the published page with the entry\'s label',
-    array( false !== strpos( $student_resources, 'href="https://example.test/student-guide/"' ), false !== strpos( $student_resources, '>Student guide</a>' ), false !== strpos( $student_resources, $student_handbook ) ),
-    array( true, true, false ) );
 
 $set_guide_page( 'student-guide', 4324, 'publish', '' );
 ck( 'a published page with no permalink leaves the entry on the handbook, so the button never leads nowhere', WPCPM_Handbook_Assistant::guides()['student']['url'], $student_handbook );
@@ -2897,25 +2611,6 @@ ck( 'and the address a filter sets is the one the entry has, the other entry unt
     array( $filtered['sponsor']['url'], $filtered['institution']['url'] ), array( 'https://example.test/somewhere-else/', $institution_handbook ) );
 $GLOBALS['tapped'] = array();
 
-// What the dashboards draw: the Sponsor Dashboard's Resources section links the sponsor page and not the
-// Institution guide's, and the Institution Dashboard's the other way about.
-$set_guide_page( 'institution-guide', 4321, 'publish', $institution_address );
-$set_guide_page( 'sponsor-guide', 4322, 'publish', $sponsor_address );
-$sponsor_section      = WPCPM_Handbook_Assistant::render_resources( 'sponsor' );
-$institution_section  = WPCPM_Handbook_Assistant::render_resources( 'institution' );
-ck( 'the Sponsor Dashboard\'s Resources section links the published page with the entry\'s label, and neither the handbook\'s page nor the Institution guide',
-    array( false !== strpos( $sponsor_section, 'href="' . $sponsor_address . '"' ), false !== strpos( $sponsor_section, '>Sponsor guide</a>' ), false !== strpos( $sponsor_section, $sponsor_handbook ), false !== strpos( $sponsor_section, $institution_address ) ),
-    array( true, true, false, false ) );
-ck( 'and the Institution Dashboard\'s links its own page, not the sponsor page',
-    array( false !== strpos( $institution_section, 'href="' . $institution_address . '"' ), false !== strpos( $institution_section, $sponsor_address ) ),
-    array( true, false ) );
-
-$set_guide_page( 'institution-guide', 4321, null, '' );
-$set_guide_page( 'sponsor-guide', 4322, null, '' );
-$handbook_sponsor_section = WPCPM_Handbook_Assistant::render_resources( 'sponsor' );
-ck( 'with the page gone the Sponsor Dashboard links the handbook\'s Sponsor guide again',
-    array( false !== strpos( $handbook_sponsor_section, 'href="' . $sponsor_handbook . '"' ), false !== strpos( $handbook_sponsor_section, $sponsor_address ) ), array( true, false ) );
-
 // The docs README says where the Sponsor guide is read, as it says it for the Institution guide.
 $readme_sponsor_row = '';
 foreach ( explode( "\n", $docs_readme ) as $readme_line ) {
@@ -2946,12 +2641,6 @@ ck( 'and says the same of the Institution guide, this site\'s page at /instituti
 $GLOBALS['pages']      = array();
 $GLOBALS['permalinks'] = array();
 
-// The audience-specific block is what the Institution Dashboard puts its contact in, and it
-// is enough on its own to make a section worth drawing.
-ck( 'an audience with nothing but a block of its own still gets a section',
-    false !== strpos( WPCPM_Handbook_Assistant::render_resources( 'nobody-in-particular', '<div class="wpcpm-resources__contact">Ola</div>' ), 'wpcpm-resources__contact' ),
-    true );
-
 set_providers( $google );
 $settings['handbook_access'] = 'program';
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
@@ -2963,47 +2652,20 @@ ck( 'an in-flight question is abandoned when another is asked',
 
 /* ---- complete removal ---------------------------------------------------- */
 
-echo "\n=== The Resources section follows the audience ===\n";
-
-// Removing the section from the Student Report Card outright meant that widening the audience
-// to include students changed nothing there - the setting and the page disagreed, and the page
-// won. Asked of the audience, not of the viewer, so a manager inspecting a student does not see
-// it on the student's own page while the student never would.
-$settings = WPCPM_Settings::defaults();
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
-ck( 'on the default audience, students are not included',
-    array( WPCPM_Handbook_Assistant::audience_includes_students() ), array( false ) );
+echo "\n=== Whether a student may ask follows the audience ===\n";
 
 foreach ( array( 'program' => true, 'any' => true, 'mentor' => false, 'manage' => false ) as $access => $expected ) {
+	$settings                    = WPCPM_Settings::defaults();
 	$settings['handbook_access'] = $access;
 	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
 
-	ck( sprintf( 'audience "%s" includes students: %s', $access, $expected ? 'yes' : 'no' ),
-	    array( WPCPM_Handbook_Assistant::audience_includes_students() ), array( $expected ) );
+	ck( sprintf( 'audience "%s" lets a student ask: %s', $access, $expected ? 'yes' : 'no' ),
+	    array( WPCPM_Handbook_Assistant::user_can_ask( $GLOBALS['users'][3] ) ), array( $expected ) );
 }
-
-// The decision lives in `render_resources()` rather than in the page, so the page always asks
-// for its section and the section decides what goes in it. Asserted on the outcome: with
-// students excluded the guide stays and the button goes.
-$settings = WPCPM_Settings::defaults();
-$settings['handbook_access'] = 'mentor';
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
-$GLOBALS['uid'] = 2;
-set_providers( $google );
-
-$excluded = WPCPM_Handbook_Assistant::render_resources( 'student' );
-ck( 'with students excluded, their card keeps the guide and loses the button',
-    array( false !== strpos( $excluded, 'Student guide' ), false !== strpos( $excluded, 'Need help?' ) ),
-    array( true, false ) );
 
 $settings['handbook_access'] = 'program';
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
-
-$included = WPCPM_Handbook_Assistant::render_resources( 'student' );
-ck( 'and with students included it gains the button',
-    array( false !== strpos( $included, 'Student guide' ), false !== strpos( $included, 'Need help?' ) ),
-    array( true, true ) );
-
+set_providers( $google );
 $GLOBALS['uid'] = 0;
 
 echo "\n=== The plugin keeps no provider and no key ===\n";
@@ -3472,29 +3134,17 @@ ck( 'the sheet stands the panel\'s "Sources" title 24px under the answer and 8px
     array( '16px text' => array( 'above' => 24.0, 'below' => 8.0 ), '14px text' => array( 'above' => 24.0, 'below' => 8.0 ) ) );
 $_GET = array();
 
-// The buttons.
-$button_mentor = WPCPM_Handbook_Assistant::render_resources( 'mentor' );
-$button_sponsor = WPCPM_Handbook_Assistant::render_resources( 'sponsor' );
-ck( 'each Resources button carries the audience of its dashboard',
-    array( false !== strpos( $button_mentor, 'data-wpcpm-handbook-open data-wpcpm-handbook-for="mentor"' ), false !== strpos( $button_sponsor, 'data-wpcpm-handbook-for="sponsor"' ) ),
-    array( true, true ) );
-ck( 'and its note says where answers come from, not "WordPress itself"',
-    array( false !== strpos( $button_mentor, '<p class="wpcpm-student__note">' . esc_html( $mentor_hint ) . '</p>' ), false !== strpos( $button_mentor, 'WordPress itself' ) ),
-    array( true, false ) );
+// With an index and no provider there is still something to answer from: the passages.
 set_providers( array() );
-ck( 'the button shows with an index and no provider',
-    array( false !== strpos( WPCPM_Handbook_Assistant::render_resources( 'mentor' ), 'data-wpcpm-handbook-open' ) ), array( true ) );
-ck( 'and not for an audience that is not one of the five',
-    array( false !== strpos( WPCPM_Handbook_Assistant::render_resources( 'nobody-in-particular' ), 'data-wpcpm-handbook-for' ) ), array( false ) );
+ck( 'with an index and no provider Need help? is there to open, with something to answer from',
+    array( WPCPM_Handbook_Assistant::is_available(), WPCPM_Handbook_Answer::ready() ), array( true, true ) );
 
-// With nothing indexed there is nothing to answer from, so no button.
+// With nothing indexed there is nothing to answer from.
 global $wpdb;
 $wpdb->query( 'DELETE FROM ' . WPCPM_Guide_Index::chunks_table() );
 $wpdb->query( 'DELETE FROM ' . WPCPM_Guide_Index::terms_table() );
 set_providers( $google );
-ck( 'and with nothing indexed it does not, provider or no provider; the guide still shows',
-    array( WPCPM_Handbook_Answer::ready(), false !== strpos( WPCPM_Handbook_Assistant::render_resources( 'mentor' ), 'data-wpcpm-handbook-open' ), false !== strpos( WPCPM_Handbook_Assistant::render_resources( 'mentor' ), 'Mentor guide' ) ),
-    array( false, false, true ) );
+ck( 'and with nothing indexed there is not, provider or no provider', WPCPM_Handbook_Answer::ready(), false );
 $GLOBALS['uid'] = 0;
 
 echo "\n=== The shipped model ===\n";
@@ -3791,38 +3441,38 @@ ck( 'the Tools card describes where answers come from', $tool->description(),
 set_providers( $google );
 WPCPM_Handbook_Answer::provider_state();
 ck( 'the model check is kept once the provider has been asked',
-    array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true ) );
+    array( false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( true ) );
 WPCPM_Settings::save( array( 'handbook_model' => $model, 'handbook_limit' => '20' ) );
 ck( 'saving the settings with the same model leaves the check',
-    array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true ) );
+    array( false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( true ) );
 WPCPM_Settings::save( array( 'handbook_model' => 'another-model' ), 'answer-models' );
 ck( 'saving another model through its card deletes it',
-    array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( false ) );
+    array( false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( false ) );
 WPCPM_Handbook_Answer::provider_state();
 WPCPM_Settings::patch( array( 'handbook_model' => $model ), true );
 ck( 'a dry patch changes nothing and so leaves it',
-    array( false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true ) );
+    array( false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( true ) );
 WPCPM_Settings::patch( array( 'handbook_model' => $model ) );
 ck( 'and a patch that moves the model deletes it',
-    array( WPCPM_Settings::get_value( 'handbook_model' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( $model, false ) );
+    array( WPCPM_Settings::get_value( 'handbook_model' ), false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( $model, false ) );
 
 // Every Save of How answers are made forgets it, the model moved or not: pressing it is how an
 // Administrator who has fixed the key at the provider asks again.
 WPCPM_Handbook_Answer::provider_state();
-$kept_before_save = false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK );
+$kept_before_save = false !== get_transient( WPCPM_AI_Call::MODEL_CHECK );
 WPCPM_Settings::save( array( 'handbook_model' => $model ), 'answer-models' );
 ck( 'a Save of How answers are made with the same model forgets the check',
-    array( $kept_before_save, WPCPM_Settings::get_value( 'handbook_model' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( true, $model, false ) );
+    array( $kept_before_save, WPCPM_Settings::get_value( 'handbook_model' ), false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( true, $model, false ) );
 
-set_transient( WPCPM_Handbook_Answer::MODEL_CHECK, array( 'model' => $model, 'provider' => '', 'state' => 'refused', 'status' => 401 ), WPCPM_Handbook_Answer::MODEL_RETRY );
+set_transient( WPCPM_AI_Call::MODEL_CHECK, array( 'model' => $model, 'provider' => '', 'state' => 'refused', 'status' => 401 ), WPCPM_AI_Call::MODEL_RETRY );
 WPCPM_Settings::save( array( 'handbook_model' => $model ), 'answer-models' );
-ck( 'a refusal kept included', false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ), false );
+ck( 'a refusal kept included', false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ), false );
 
 WPCPM_Handbook_Answer::provider_state();
 WPCPM_Settings::save( array( 'mail_contact' => '' ), 'mail-contact' );
 WPCPM_Settings::save( array( 'handbook_enabled' => '1', 'handbook_limit' => '25' ), 'need-help' );
 ck( 'while a Save of another card, or of the card Need help?, which holds no model, leaves it',
-    array( WPCPM_Settings::get_value( 'handbook_limit' ), false !== get_transient( WPCPM_Handbook_Answer::MODEL_CHECK ) ), array( 25, true ) );
+    array( WPCPM_Settings::get_value( 'handbook_limit' ), false !== get_transient( WPCPM_AI_Call::MODEL_CHECK ) ), array( 25, true ) );
 
 /* ---- a public page, checked at the question ------------------------------------------------ */
 

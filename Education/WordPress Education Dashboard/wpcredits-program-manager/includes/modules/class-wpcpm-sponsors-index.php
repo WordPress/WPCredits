@@ -496,23 +496,6 @@ final class WPCPM_Sponsors_Index {
 	}
 
 	/**
-	 * How many sponsors hold each status, in the order a status first appears.
-	 *
-	 * @return array<string, int>
-	 */
-	public static function status_counts() {
-		$counts = array();
-
-		foreach ( self::rows() as $row ) {
-			$status = $row['status'];
-
-			$counts[ $status ] = isset( $counts[ $status ] ) ? $counts[ $status ] + 1 : 1;
-		}
-
-		return $counts;
-	}
-
-	/**
 	 * Put one row in the store: creates a post for a key nothing holds yet, or replaces the row
 	 * of the post that already carries the key.
 	 *

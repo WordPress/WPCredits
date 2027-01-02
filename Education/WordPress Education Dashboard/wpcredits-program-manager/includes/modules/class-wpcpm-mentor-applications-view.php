@@ -302,16 +302,6 @@ final class WPCPM_Mentor_Applications_View {
 	}
 
 	/**
-	 * The applications that need an Administrator, the oldest first. Overview asks for these alone, so the others are not
-	 * read for it.
-	 *
-	 * @return WP_Post[]
-	 */
-	public static function needing(): array {
-		return self::shown() ? WPCPM_Mentor_Application::listed( WPCPM_Mentor_Application::open_states() ) : array();
-	}
-
-	/**
 	 * The page of the mentor each account belongs to, for the applications that made one.
 	 *
 	 * @return string[] Addresses, not escaped, by account.
@@ -1091,7 +1081,7 @@ final class WPCPM_Mentor_Applications_View {
 	 * Mentor applications, a queue of Overview's Waiting for you: the ones to decide, the one that waited longest first,
 	 * each with the way to its page, since nobody decides one without its answers. Overview draws it only when there is one.
 	 *
-	 * @param WP_Post[] $posts `needing()`.
+	 * @param WP_Post[] $posts The applications to decide, the one that waited longest first.
 	 */
 	public static function render_card( array $posts ): void {
 		$count = count( $posts );

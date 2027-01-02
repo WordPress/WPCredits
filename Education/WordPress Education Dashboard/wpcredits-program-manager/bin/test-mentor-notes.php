@@ -7,7 +7,7 @@
  * - **A note without the source meta is the mentor's.** `is_mentors()` is the one place that sentence is
  *   written for the source, as `audience_of()` is for the audience: absent is the mentor's, `need_help` is the
  *   AI Mentor's, and a value nothing here wrote is neither, so it fails closed.
- * - **No count reads a Need help? note as the mentor's.** `count_notes()` and `get_notes()` leave it out
+ * - **No count reads a Need help? note as the mentor's.** `get_notes()` leaves it out
  *   unless asked for it, and the notes heading's count is the mentor's alone.
  * - **The markup stays out of the card's script.** A Need help? note is a `li.wpcpm-need-help-note` in its own
  *   `ol.wpcpm-need-help-notes`, labelled "Need help?", never carrying the classes `wpcpm-note` or
@@ -119,6 +119,7 @@ function current_user_can( $cap ) { return user_can( $GLOBALS['uid'], $cap ); }
 function register_post_type( $type, $args = array() ) {}
 function check_admin_referer( $a = -1 ) { return true; }
 function wp_die( $m = '', $code = 0 ) { throw new Exception( 'denied ' . $code ); }
+function wp_safe_redirect( $to ) { throw new Exception( 'sent to ' . $to ); }
 
 function wp_insert_post( array $a, $wp_error = false ) {
 	$id                      = $GLOBALS['next']++;
@@ -173,6 +174,7 @@ class WPCPM_Flash {
 }
 class WPCPM_Request {
 	public static function text( $k ) { return isset( $GLOBALS['request'][ $k ] ) ? sanitize_text_field( $GLOBALS['request'][ $k ] ) : ''; }
+	public static function posted_id( $k ) { return absint( $_POST[ $k ] ?? 0 ); }
 }
 class WPCPM_Mentors_Sync {
 	const META_RECORD_ID = 'wpcpm_mentor_record_id';
@@ -190,6 +192,7 @@ class WPCPM_Mentor_Calls {
 class WPCPM_Mentors_Dashboard {
 	public static function get_mentees( $mentor_id ) { return $GLOBALS['mentees'][ (int) $mentor_id ] ?? array(); }
 	public static function page_url() { return 'https://example.test/mentors/'; }
+	public static function view_card_url( $view, $mentor, $anchor, $args = array() ) { return self::page_url() . '?' . http_build_query( $args ) . '#' . $anchor; }
 }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
@@ -276,7 +279,6 @@ echo "\n=== Counts leave a Need help? note out ===\n";
 $ids = function ( array $posts ) { return array_map( function ( $p ) { return $p->ID; }, $posts ); };
 ck( 'get_notes() by default is the mentor\'s notes: a Need help? note and a hand-edited one are left out',
 	$ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ) ), array( $named, $plain ) );
-ck( 'count_notes() is the mentor\'s alone', WPCPM_Mentor_Notes::count_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ), 2 );
 ck( 'asked for them, get_notes() adds the Need help? note and still not the hand-edited one',
 	$ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR, true ) ), array( $helped, $named, $plain ) );
 ck( 'a Need help? note of the same student does not make the institution audience any fuller',
@@ -354,6 +356,51 @@ ck( 'a mentor, who is not its author, cannot delete a Need help? note by the exi
 		return 'returned';
 	} )() === 'denied 403' && isset( $GLOBALS['posts'][ $helped ] ) );
 
+// A note for a whole session is one post with a row per student on it, and shows on each one's card.
+/** What pressing Delete on a note answers, for an account: the refusal, or where it is sent. */
+function press_delete( $uid, $note_id, $mentor = 0 ) {
+	$GLOBALS['uid'] = $uid;
+	$_POST          = array( 'note_id' => (string) $note_id, 'mentor' => (string) $mentor, '_wpnonce' => 'x' );
+	try {
+		WPCPM_Mentor_Notes::handle_delete();
+	} catch ( Exception $e ) {
+		return $e->getMessage();
+	}
+	return 'returned';
+}
+/** A note for everybody on a session: a row per student, in that order. */
+function seed_group_note( $author, array $records ) {
+	$id = seed_note( $author, array_shift( $records ) );
+	foreach ( $records as $record ) {
+		add_post_meta( $id, WPCPM_Mentor_Notes::META_STUDENT, $record );
+	}
+	return $id;
+}
+$theirs = 'recSTU00000000099'; // A student of another mentor by now.
+$single = seed_note( 30, $record );
+$said   = press_delete( 30, $single );
+ck( 'a mentor deletes their own note about one student, and is back at that student\'s card',
+	array( isset( $GLOBALS['posts'][ $single ] ), 0 === strpos( $said, 'sent to ' ), false !== strpos( $said, 'wpcpm_student=' . $record ) ), array( false, true, true ) );
+$group = seed_group_note( 30, array( $theirs, $record ) );
+$said  = press_delete( 30, $group );
+ck( 'a mentor deletes their own session note when its first student has another mentor by now, and is back at a card of their own',
+	array( isset( $GLOBALS['posts'][ $group ] ), 0 === strpos( $said, 'sent to ' ), false !== strpos( $said, 'wpcpm_student=' . $record ) ), array( false, true, true ) );
+$gone = seed_group_note( 30, array( $theirs, 'recSTU00000000098' ) );
+ck( 'with none of its students on their list, the refusal stays', array( press_delete( 30, $gone ), isset( $GLOBALS['posts'][ $gone ] ) ), array( 'denied 403', true ) );
+$others = seed_group_note( 31, array( $theirs, $record ) );
+ck( 'and another mentor\'s session note stays another mentor\'s', array( press_delete( 30, $others ), isset( $GLOBALS['posts'][ $others ] ) ), array( 'denied 403', true ) );
+$said = press_delete( 50, $others );
+ck( 'an Administrator deletes any, and is back at its first student', array( isset( $GLOBALS['posts'][ $others ] ), false !== strpos( $said, 'wpcpm_student=' . $theirs ) ), array( false, true ) );
+// A school's note, which an older install may still hold, is the same post type: nobody deletes it from here.
+$schools = seed_note( 50, $record );
+update_post_meta( $schools, WPCPM_Mentor_Notes::META_AUDIENCE, 'institution' );
+ck( 'a school\'s note is not deleted from here, by an Administrator either', array( press_delete( 50, $schools ), isset( $GLOBALS['posts'][ $schools ] ) ), array( 'denied 403', true ) );
+$single = seed_note( 30, $record );
+ck( 'an Administrator comes back to the mentor they were looking at', array( false !== strpos( press_delete( 50, $single, 30 ), 'wpcpm_mentor=30' ), isset( $GLOBALS['posts'][ $single ] ) ), array( true, false ) );
+unset( $GLOBALS['posts'][ $gone ], $GLOBALS['pmeta'][ $gone ], $GLOBALS['posts'][ $schools ], $GLOBALS['pmeta'][ $schools ] );
+$_POST          = array();
+$GLOBALS['uid'] = 30;
+
 echo "\n=== Writing one ===\n";
 
 switch_to( false );
@@ -381,8 +428,8 @@ ck( 'its audience is the mentor\'s, written out', $note ? get_post_meta( $note->
 ck( 'its source is need_help', $note ? get_post_meta( $note->ID, WPCPM_Mentor_Notes::META_SOURCE, true ) : null, 'need_help' );
 ck( 'it is about the student\'s record', $note ? get_post_meta( $note->ID, WPCPM_Mentor_Notes::META_STUDENT, false ) : null, array( $record ) );
 ck( 'it is not the mentor\'s and so not counted', $note ? WPCPM_Mentor_Notes::is_mentors( $note ) : null, false );
-ck( 'the mentor\'s count has not moved', WPCPM_Mentor_Notes::count_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ), 2 );
-ck( 'and the mentor may read it', $note ? WPCPM_Mentor_Notes::user_can_read_note( $note, 30 ) : null, true );
+ck( 'the mentor\'s count has not moved', count( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ) ), 2 );
+ck( 'and the mentor may read it', $note ? WPCPM_Mentor_Notes::user_can_access( $record, 30 ) && in_array( $note->ID, $ids( WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR, true ) ), true ) : null, true );
 
 echo "\n=== The cut at 2,000 ===\n";
 

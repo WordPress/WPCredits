@@ -40,7 +40,6 @@ final class WPCPM_Sponsors_Listing {
 
 	const VARIANT_FULL  = 'full';
 	const VARIANT_STRIP = 'strip';
-	const VARIANTS      = array( self::VARIANT_FULL, self::VARIANT_STRIP );
 
 	/**
 	 * Hooks: the block, on `init`.

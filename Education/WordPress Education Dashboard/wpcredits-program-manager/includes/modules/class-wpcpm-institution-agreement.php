@@ -344,21 +344,6 @@ class WPCPM_Institution_Agreement {
 	/** Longest original filename kept for display. It is never used on disk or in a header. */
 	const MAX_FILENAME = 200;
 
-	/**
-	 * The scanner's names, kept here as aliases.
-	 *
-	 * The scan itself moved to `WPCPM_Pdf_Check` in 1.96.0, so the sponsor agreement runs the
-	 * same one (design spec of 4 September 2026, section 3 decision 1). These six constants
-	 * and the two methods below stay because they are this class's published surface: the
-	 * suite reads them, and a rename would be a change to a contract for no gain.
-	 */
-	const PDF_MAGIC        = WPCPM_Pdf_Check::MAGIC;
-	const SCAN_REFUSALS    = WPCPM_Pdf_Check::SCAN_REFUSALS;
-	const SCAN_FLAGS       = WPCPM_Pdf_Check::SCAN_FLAGS;
-	const SCAN_MAX_STREAMS = WPCPM_Pdf_Check::SCAN_MAX_STREAMS;
-	const SCAN_MAX_STREAM  = WPCPM_Pdf_Check::SCAN_MAX_STREAM;
-	const SCAN_MAX_TOTAL   = WPCPM_Pdf_Check::SCAN_MAX_TOTAL;
-
 	/** Remembers the day the reminder digest went out, so it goes out once. */
 	const OPT_REMINDED = 'wpcpm_agreement_reminded';
 

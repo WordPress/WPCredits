@@ -1535,18 +1535,6 @@ check( 'the student\'s list draws the series under its heading with its three ro
     array( 1, true, 3, 0, 4, 3, 1 ) );
 
 $GLOBALS['uid'] = 20;
-ob_start();
-WPCPM_Group_Sessions::render_mentor_panel( $GLOBALS['users'][20] );
-$mentor_panel = ob_get_clean();
-
-check( 'the mentor\'s panel groups the same series and keeps Change and Cancel on every row',
-    array(
-        substr_count( $mentor_panel, 'class="wpcpm-sessions__series"' ),
-        false !== strpos( $mentor_panel, '3 sessions, ' . long_date( weeks_on( 4 ) ) . ' to ' . long_date( weeks_on( 6 ) ) ),
-        substr_count( $mentor_panel, 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_CANCEL . '"' ),
-    ),
-    array( 1, true, 4 ) );
-
 // The eight More dates boxes carry no label of their own beyond "Date 5", so the sentence that
 // says an empty box is fine has to be attached to them (the final review of 1.108.0).
 ob_start();

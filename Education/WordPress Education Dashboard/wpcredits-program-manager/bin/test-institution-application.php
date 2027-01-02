@@ -1803,7 +1803,7 @@ $resend = submit( answers(), array( 'token' => $fresh ) );
 $row    = only_row();
 
 ck( 'the re-send at age zero is held, not filed as spam', array( $resend['outcome'], get_post_meta( $row->ID, WPCPM_Institution_Application::META_STATE, true ), get_post_meta( $row->ID, WPCPM_Institution_Application::META_SIGNALS, true ) ), array( 'sent', WPCPM_Institution_Application::STATE_HELD, array( 'dwell-fast' ) ) );
-ck( 'so it reaches the queue as one pending row', array( count( stored() ), WPCPM_Institution_Application::pending_count() ), array( 1, 1 ) );
+ck( 'so it reaches the queue as one pending row', array( count( stored() ), count( WPCPM_Institution_Application::pending_ids() ) ), array( 1, 1 ) );
 ck( 'and gets the held-row mails: the applicant is acknowledged, the managers are spared', array( count( $GLOBALS['mail'] ), mail_said( -1, 'to' ), count( $GLOBALS['managermail'] ) ), array( 1, 'ana@example.edu', 0 ) );
 ck( 'and the assigned Administrator is spared too, though the row is assigned', array( count( $GLOBALS['assignmail'] ), get_post_meta( $row->ID, WPCPM_Institution_Application::META_ASSIGNED, true ) ), array( 0, 11 ) );
 ck( 'with the link that makes the row approvable at all', false !== strpos( mail_said( -1, 'body' ), 'action=wpcpm_apply_verify' ), true );
@@ -2817,7 +2817,7 @@ submit( answers( array( 'Name' => 'Three', 'Contact Email' => 'three@example.edu
 $rows = stored();
 update_post_meta( $rows[2]->ID, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_INFO );
 
-ck( 'the pending count is what is waiting for somebody', WPCPM_Institution_Application::pending_count(), 2 );
+ck( 'the pending count is what is waiting for somebody', count( WPCPM_Institution_Application::pending_ids() ), 2 );
 ck( 'spam is not waiting for anybody', count( WPCPM_Institution_Application::applications( array( WPCPM_Institution_Application::STATE_SPAM ) ) ), 1 );
 
 $queue = WPCPM_Institution_Application::applications( array( WPCPM_Institution_Application::STATE_NEW, WPCPM_Institution_Application::STATE_INFO ) );

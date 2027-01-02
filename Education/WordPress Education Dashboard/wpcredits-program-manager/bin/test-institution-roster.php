@@ -1396,14 +1396,6 @@ ck( 'the row still carries what the decision is made on',
 ck( 'and its ID, as a string, whatever shape the answer had',
 	array( $claimed['record']['id'], gettype( $claimed['record']['id'] ) ), array( $S_B1, 'string' ) );
 
-echo "\n--- owns() is the cache-level decision and nothing more ---\n";
-
-reset_calls();
-ck( 'it answers exactly what the policy answers',
-	WPCPM_Institution_Roster::owns( $P::subject_institution( $A ), $P::ACT_VIEW_ROSTER, 2 ),
-	$P::decide( $P::ACT_VIEW_ROSTER, $P::subject_institution( $A ), 2 ) );
-ck( 'and asks Airtable nothing', count( $GLOBALS['air']['calls'] ), 0 );
-
 /* ---- a roster the counts did not name: the first import of a new institution ---- */
 
 echo "\n=== A roster the last sync wrote no counts for ===\n";
@@ -1502,14 +1494,16 @@ function forget_ceilings() {
  * @return int
  */
 function refusals_of( $user_id ) {
-	return WPCPM_Ceiling::count( WPCPM_Ceiling::key( WPCPM_Institution_Roster::CEILING_REFUSED, (string) $user_id ), DAY_IN_SECONDS );
+	return WPCPM_Ceiling::count( WPCPM_Refusal_Meter::key( WPCPM_Institution_Roster::METER_SCOPE, WPCPM_Refusal_Meter::STEM_REFUSED, new WP_User( $user_id ) ), DAY_IN_SECONDS );
 }
 
 forget_ceilings();
 $GLOBALS['audit'] = array();
 
 ck( 'the ceiling is twenty refused claims a day', WPCPM_Institution_Roster::REFUSALS_PER_DAY, 20 );
-ck( 'and the two key stems are what the spec names them', array( WPCPM_Institution_Roster::CEILING_REFUSED, WPCPM_Institution_Roster::CEILING_LOCKED ), array( 'claim-refused', 'claim-locked' ) );
+ck( 'and the two keys it is counted under are what the spec names them',
+	array( WPCPM_Refusal_Meter::key( WPCPM_Institution_Roster::METER_SCOPE, WPCPM_Refusal_Meter::STEM_REFUSED, new WP_User( 3 ) ), WPCPM_Refusal_Meter::key( WPCPM_Institution_Roster::METER_SCOPE, WPCPM_Refusal_Meter::STEM_LOCKED, new WP_User( 3 ) ) ),
+	array( 'claim-refused:3', 'claim-locked:3' ) );
 
 reset_calls();
 ck( 'before any refusal, the member of B claims their own student', is_array( WPCPM_Institution_Roster::claim( $S_B1, $P::ACT_EDIT_STUDENT, 'student', 3 ) ), true );

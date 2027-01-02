@@ -260,21 +260,6 @@ final class WPCPM_Mentors_View {
 	}
 
 	/**
-	 * The mentors shown: those of a state, then those that match the words asked for, then those a narrowing keeps, by
-	 * name. The address's sort, page and rows a page are the drawing's and the file's, never this answer's.
-	 *
-	 * @param string $show   `active`, `inactive` or `all`; anything else is `active`.
-	 * @param string $find   Words, an address, a WordPress.org username or a record's ID; '' for none.
-	 * @param array  $narrow `country` (a country's name, or `none`), `language` (a language's name, or `none`),
-	 *                       `students` (`with` or `without`), `invite` (`WPCPM_Mentor_Invites::choice()`) and `follow` (one
-	 *                       of `FOLLOW`); each '' or left out for none.
-	 * @return array[] Each: key, name, state, country, since (a Unix time, 0 for none), current (the current students).
-	 */
-	public static function rows( $show = 'active', $find = '', array $narrow = array() ): array {
-		return array_column( self::picked( $show, $find, $narrow ), 'row' );
-	}
-
-	/**
 	 * The mentors the choices leave, by name and then by key.
 	 *
 	 * A country is compared by its name as the record keeps it, trimmed; `none` keeps the mentors with no country, or
@@ -282,11 +267,14 @@ final class WPCPM_Mentors_View {
 	 * mentors with no language recorded. The languages are read only when one is asked. A value that is no word, or a
 	 * `students` value that is neither `with` nor `without`, narrows nothing.
 	 *
-	 * @param mixed $show   See `rows()`.
-	 * @param mixed $find   See `rows()`.
-	 * @param array $narrow See `rows()`.
+	 * @param mixed $show   `active`, `inactive` or `all`; anything else is `active`.
+	 * @param mixed $find   Words, an address, a WordPress.org username or a record's ID; '' for none.
+	 * @param array $narrow `country` (a country's name, or `none`), `language` (a language's name, or `none`),
+	 *                      `students` (`with` or `without`), `invite` (`WPCPM_Mentor_Invites::choice()`) and `follow` (one
+	 *                      of `FOLLOW`); each '' or left out for none.
 	 * @return array[] Each: `fold` (the name as two names are compared), `post` (the record's post ID, 0 for none),
-	 *                 `account` (the mentor's account, 0 for none) and `row` (a row of `rows()`).
+	 *                 `account` (the mentor's account, 0 for none) and `row` (key, name, state, country, since (a Unix time, 0
+	 *                 for none) and current (the current students)).
 	 */
 	private static function picked( $show, $find, array $narrow ): array {
 		$show = in_array( $show, self::SHOW, true ) ? $show : 'active';
@@ -886,7 +874,7 @@ final class WPCPM_Mentors_View {
 	/**
 	 * One value of a narrowing: its words, trimmed; '' for none, and for a value that is no word.
 	 *
-	 * @param array  $narrow The narrowing given to `rows()`.
+	 * @param array  $narrow The narrowing given to `picked()`.
 	 * @param string $name   `country`, `language`, `students`, `invite` or `follow`.
 	 * @return string
 	 */
@@ -1029,7 +1017,7 @@ final class WPCPM_Mentors_View {
 	/**
 	 * The list's address with some choices, as other places link to it: a card, an old address, an email.
 	 *
-	 * @param array $choices `show`, `find`, and any of `rows()`'s narrowing; each left out for none.
+	 * @param array $choices `show`, `find`, and any of `picked()`'s narrowing; each left out for none.
 	 * @return string Not escaped.
 	 */
 	public static function list_url( array $choices = array() ): string {

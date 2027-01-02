@@ -1551,7 +1551,7 @@ ck(
 			array( $over[0], $untouched ),
 			$left[0],
 			mb_strlen( $kept ) > 2000,
-			WPCPM_Sponsor_Event::typed_length( $kept ),
+			WPCPM_Typed_Text::typed_length( $kept ),
 			str_replace( "\r\n", "\n", wp_specialchars_decode( $kept, ENT_QUOTES ) ) === $note_typed,
 			false !== strpos( $GLOBALS['sent'][0]['body'], "with this note:\n\n" . $note_posted . "\n\nTitle:" ),
 		);

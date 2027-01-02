@@ -1674,9 +1674,9 @@ class WPCPM_Settings_Screen {
 	 * the guide at its own part. Until `maybe_move_guide_page()` has run on a site that had the guide at
 	 * the old path, the page is not found there and the intros say their sentence alone.
 	 *
-	 * Not the address the Resources section links the program manager guide at
+	 * Not the address the dashboards link the program manager guide at
 	 * (`WPCPM_Handbook_Assistant::guides()`): that is the program's handbook page, which has none of
-	 * these parts, and changing it would move the Administrator Dashboard's Resources button too.
+	 * these parts, and changing it would move the Administrator Dashboard's own link too.
 	 * Published, not merely there, as the dashboards' own pages are: a draft or a trashed page is not
 	 * the guide. A site that publishes the guide at another address says which through the
 	 * `wpcpm_settings_guide_url` filter.

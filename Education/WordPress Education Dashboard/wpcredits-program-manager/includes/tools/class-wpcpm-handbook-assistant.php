@@ -716,24 +716,6 @@ class WPCPM_Handbook_Assistant {
 	}
 
 	/**
-	 * Whether the configured audience includes students.
-	 *
-	 * The Resources section on the Student Report Card is *for students*, so it follows this
-	 * rather than "can the person looking at it ask" - which on the default setting would put
-	 * it on a student's page for a program manager inspecting them, and never for the student
-	 * whose page it is.
-	 *
-	 * @return bool
-	 */
-	public static function audience_includes_students() {
-		return in_array(
-			(string) WPCPM_Settings::get_value( 'handbook_access', 'mentor' ),
-			array( 'program', 'any' ),
-			true
-		);
-	}
-
-	/**
 	 * One of the five audiences, or '' for anything else: the dashboard a question was asked from.
 	 *
 	 * @param mixed $given What came with the request.
@@ -872,7 +854,7 @@ class WPCPM_Handbook_Assistant {
 	 */
 	public static function guides() {
 		/**
-		 * Filter the guide linked from each dashboard's Resources section.
+		 * Filter the guide each dashboard links.
 		 *
 		 * @param array<string, array> $guides Audience => `label` and `url`.
 		 */
@@ -952,177 +934,6 @@ class WPCPM_Handbook_Assistant {
 		$url = (string) get_permalink( $page );
 
 		return '' !== $url ? $url : $handbook;
-	}
-
-	/**
-	 * A "Resources" section for the foot of a dashboard.
-	 *
-	 * Built from the same classes as the Student Report Card's "My course" section -
-	 * `wpcpm-student__section`, `__heading`, `__actions` - rather than a look-alike of its own.
-	 * The theme already dresses those, so this is the same section rather than a second one
-	 * that resembles it and drifts the first time either is restyled.
-	 *
-	 * **The guide link does not depend on the assistant.** It is a link to a handbook page, so
-	 * it shows whether or not this audience may ask questions - that, and the index holding a
-	 * passage, govern the "Need help?" button beside it and nothing else. Without a provider the
-	 * panel answers with the parts of the guides that match, so no provider hides nothing.
-	 *
-	 * @param string $audience `student`, `mentor`, `institution`, `administrator` or `sponsor`,
-	 *                         deciding which guide is linked. `administrator` also ends the
-	 *                         resources with the way into wp-admin, for a program manager.
-	 * @param string $extra    Markup for this audience alone, printed under the buttons and
-	 *                         already escaped by its caller. The institution's own contact goes
-	 *                         here: it is the one thing on this section that differs per reader,
-	 *                         and it belongs beside the guide rather than in a section of its
-	 *                         own at the foot of a page that already has several.
-	 * @param int    $columns  2, the section every page draws: the updates, then the resources with
-	 *                         the extra markup under the buttons. 3 is the Sponsor Dashboard's,
-	 *                         which draws the section below its cards as one strip: the extra
-	 *                         markup, its program contact, in a third column of its own, under one
-	 *                         heading for a screen reader, since there the section follows the
-	 *                         page's groups. With no extra markup to put there, three are the two.
-	 * @return string
-	 */
-	public static function render_resources( $audience = '', $extra = '', $columns = 2 ) {
-		$guides = self::guides();
-		$guide  = isset( $guides[ $audience ] ) ? $guides[ $audience ] : null;
-
-		// On a student's own card the question is whether *students* may ask, not whether the
-		// person looking at it may - otherwise a program manager inspecting a student would see
-		// the button on a page the student never would.
-		// The index holding a passage and permission, and no provider: without one the panel answers with the
-		// parts of the guides that match, so the button is never a dead end.
-		$may_ask = WPCPM_Handbook_Answer::ready()
-			&& ( 'student' === $audience
-				? self::audience_includes_students() && self::is_available()
-				: self::is_available() );
-
-		$extra = (string) $extra;
-
-		if ( ! $guide && ! $may_ask && '' === $extra ) {
-			return '';
-		}
-
-		// Two halves of one section rather than two sections: they are both "things to go and
-		// read", and stacking them would put two bordered blocks at the foot of a card that
-		// already has several. The three-column strip keeps the two-column modifier beside its
-		// own, so what a theme draws between the columns, and how it stacks them on a narrow
-		// screen, holds for the third column too, and only the number of tracks is its own.
-		$three = 3 === (int) $columns && '' !== $extra;
-		$out   = '<section class="wpcpm-student__section wpcpm-handbook__resources wpcpm-resources--split' . ( $three ? ' wpcpm-resources--split-3' : '' ) . '">';
-
-		// The strip of three follows the Sponsor Dashboard's groups, each headed by an h2, so without a
-		// heading of its own its columns' h3 headings would read as the last group's in an outline.
-		// One h2 for the section, for a screen reader alone, since the columns name themselves on
-		// screen; the columns keep their h3, one level under it.
-		if ( $three ) {
-			$out .= '<h2 class="screen-reader-text">' . esc_html__( 'Updates and resources', 'wpcredits-program-manager' ) . '</h2>';
-		}
-
-		// Updates first, and on the left. What is new changes; the guide and the assistant do
-		// not, and a fixed pair of buttons in the first column trains people to skip the half of
-		// the section that is actually different each time they open the page. Ordered here
-		// rather than turned around in CSS, so what a screen reader hears is what the page shows.
-		// It is told whose card this is for the same reason the "Need help?" button is: a program
-		// manager may read every access level, so asking what *they* can see would put mentor
-		// announcements on a student's card.
-		$out .= WPCPM_Updates::render_column( $audience );
-
-		$out .= '<div class="wpcpm-resources__col wpcpm-resources__col--help">';
-		$out .= sprintf(
-			'<h3 class="wpcpm-student__heading">%s</h3>',
-			esc_html__( 'Resources', 'wpcredits-program-manager' )
-		);
-		$out .= '<p class="wpcpm-student__actions">';
-
-		if ( $guide && ! empty( $guide['slack'] ) ) {
-			// Slack's published logo - mark and wordmark - as a bare link and not a button:
-			// deliberately none of the `wpcpm-button` classes the two beside it carry, so no
-			// border or fill is drawn around it. A box around a logo fights the logo, and the
-			// artwork is recognizable enough on its own to read as somewhere to go.
-			//
-			// `aria-label` carries the name: the wordmark is artwork, so a screen reader would
-			// otherwise announce the link and nothing else.
-			$out .= sprintf(
-				'<a class="wpcpm-resources__slack" href="%1$s" target="_blank" rel="noopener noreferrer" aria-label="%2$s" title="%2$s">%3$s</a>',
-				esc_url( $guide['slack'] ),
-				esc_attr( $guide['chat'] ),
-				// 56px: the height of the buttons beside it, which the theme builds from a 1px
-				// border, 15px of padding, a 24px line and the same again. The theme repeats the
-				// number in its own stylesheet, since the height is its decision - this is the
-				// size for anywhere the theme is not.
-				WPCPM_Icons::slack_logo( 56 )
-			);
-		}
-
-		if ( $guide ) {
-			// Filled rather than outlined, and first among the labeled buttons: the guide is
-			// the thing to read, the assistant is what you use when it has not answered your
-			// question. The same relationship "Open your course" has to "Open your report form".
-			$out .= sprintf(
-				'<a class="wpcpm-button" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a>',
-				esc_url( $guide['url'] ),
-				esc_html( $guide['label'] )
-			);
-		}
-
-		if ( $may_ask ) {
-			// Which dashboard's guide the question belongs to, for the script to send; none from a page that
-			// is not one of the five.
-			$for = self::audience_of( $audience );
-
-			$out .= sprintf(
-				'<button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-handbook-open%2$s>%1$s</button>',
-				esc_html__( 'Need help?', 'wpcredits-program-manager' ),
-				'' !== $for ? ' data-wpcpm-handbook-for="' . esc_attr( $for ) . '"' : ''
-			);
-		}
-
-		$out .= '</p>';
-
-		if ( $may_ask ) {
-			$out .= sprintf(
-				'<p class="wpcpm-student__note">%s</p>',
-				esc_html( self::hint() )
-			);
-		}
-
-		// An Administrator's resources end with the way to Settings. Only for the capability it asks
-		// for: a link to a page that refuses its reader is a dead end.
-		if ( 'administrator' === $audience && current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
-			$out .= self::render_manager_links();
-		}
-
-		// Last, because it names a person: whoever is reading has come here for somewhere to go,
-		// and the human being is the answer when the two links above are not. In the strip of
-		// three the person is the last column rather than the last block of this one.
-		if ( ! $three ) {
-			$out .= $extra;
-		}
-
-		$out .= '</div>';
-
-		if ( $three ) {
-			$out .= '<div class="wpcpm-resources__col wpcpm-resources__col--contact">' . $extra . '</div>';
-		}
-
-		return $out . '</section>';
-	}
-
-	/**
-	 * An Administrator's way to Settings, under a heading of the Resources column's own kind and in
-	 * the Updates column's list, so every piece of it is one the section already wears on every
-	 * dashboard and a theme that dresses the section has dressed this too.
-	 *
-	 * @return string
-	 */
-	private static function render_manager_links() {
-		return sprintf( '<h3 class="wpcpm-student__heading">%s</h3>', esc_html__( 'For administrators', 'wpcredits-program-manager' ) )
-			. sprintf(
-				'<ul class="wpcpm-updates"><li class="wpcpm-updates__item"><a class="wpcpm-updates__link" href="%1$s">%2$s</a></li></ul>',
-				esc_url( WPCPM_Settings_View::url() ),
-				esc_html__( 'Settings', 'wpcredits-program-manager' )
-			);
 	}
 
 	/**

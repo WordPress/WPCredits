@@ -754,7 +754,7 @@ KEY record_kind (student_record,kind)
 	 * For the plugin's own requests only: nightly consolidation, the scheduled daily purge
 	 * (`run_purge()` / `purge_daily()`), and the student's own Forget and Forget everything
 	 * handlers (plus direct save helpers). Must never be called from a hook or entry another
-	 * component fires (such as `delete_user`, the privacy eraser, or public `purge()`), because
+	 * component fires (such as `delete_user` or the privacy eraser), because
 	 * MySQL's `START TRANSACTION` implicitly commits any ambient transaction on the connection.
 	 *
 	 * @param callable $callback Returns true to commit, false to roll back.
@@ -800,17 +800,6 @@ KEY record_kind (student_record,kind)
 
 			return false;
 		}
-	}
-
-	/**
-	 * Whether the connection's transaction state is marked unknown, read afresh on every call.
-	 *
-	 * @return bool
-	 *
-	 * @phpstan-impure
-	 */
-	private static function tx_broken(): bool {
-		return self::$tx_broken;
 	}
 
 	/**
@@ -2713,30 +2702,6 @@ KEY record_kind (student_record,kind)
 		);
 	}
 
-	/**
-	 * Read profile and summaries by student record ID (last account with memory).
-	 *
-	 * @param string $record Student record ID.
-	 * @return array{profile:array,summaries:array}
-	 */
-	public static function by_record( string $record ): array {
-		$uids = self::account_ids_by_record( $record );
-
-		if ( array() === $uids ) {
-			return array(
-				'profile'   => self::empty_profile(),
-				'summaries' => array(),
-			);
-		}
-
-		$uid = end( $uids );
-
-		return array(
-			'profile'   => self::get_profile( $uid ),
-			'summaries' => self::summaries( $uid ),
-		);
-	}
-
 	/*
 	 * Use in a turn: prompt block
 	 * --------------------------------------------------------------------
@@ -4358,195 +4323,6 @@ KEY record_kind (student_record,kind)
 	 * Retention, privacy, account deletion, and uninstall
 	 * --------------------------------------------------------------------
 	 */
-
-	/**
-	 * Caller-safe whole-account clean-up entry: removes only accounts that go whole (ineligible,
-	 * deleted, orphaned, pending deletion, and accounts whose profile and cursor are more than 90
-	 * days past the last turn; items on the exact 90-day boundary stay). For each removed account,
-	 * deletes all memory rows in one checked DELETE, including the cursor to invalidate any
-	 * consolidation in flight, with no UPDATE, INSERT, or SQL transaction control under each
-	 * account's short lock so an ambient caller transaction is preserved. If the DELETE fails,
-	 * every row of that account stays and the purge returns false after processing other accounts.
-	 * Deleting expired summaries inside a kept account requires bumping an existing cursor
-	 * generation first inside a checked transaction and is left to the daily run (`purge_daily()`).
-	 *
-	 * @param int $now Unix time to count back from; 0 for now.
-	 * @return int|false Number of rows deleted, or false when a read or deletion failed.
-	 */
-	public static function purge( $now = 0 ) {
-		global $wpdb;
-
-		$now = $now ? (int) $now : self::now();
-
-		if ( self::$tx_broken ) {
-			return false;
-		}
-
-		if ( ! self::exists() ) {
-			return 0;
-		}
-
-		$table      = self::table();
-		$cutoff_gmt = gmdate( 'Y-m-d H:i:s', $now - self::KEEP_DAYS * DAY_IN_SECONDS );
-		$removed    = 0;
-		$had_error  = false;
-		$processed  = array();
-
-		$inv_read = self::checked_read(
-			'get_results',
-			$wpdb->prepare( "SELECT user_id, MAX( CASE WHEN kind IN ( %s, %s ) THEN 1 ELSE 0 END ) AS has_content FROM {$table} GROUP BY user_id", self::KIND_PROFILE, self::KIND_SUMMARY ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The table is ours.
-		);
-
-		if ( ! $inv_read['ok'] ) {
-			return false;
-		}
-
-		foreach ( $inv_read['value'] as $row ) {
-			if ( self::$tx_broken ) {
-				$had_error = true;
-				break;
-			}
-
-			$uid = (int) ( $row['user_id'] ?? 0 );
-
-			if ( $uid < 1 || ( self::is_eligible_account( $uid ) && ! isset( self::$deleting[ $uid ] ) ) ) {
-				continue;
-			}
-
-			$token = self::take_account_lock( $uid );
-
-			if ( '' === $token ) {
-				continue;
-			}
-
-			$failed_pending = false;
-
-			try {
-				if ( ! isset( self::$deleting[ $uid ] ) && self::account_exists( $uid ) && self::is_eligible_account( $uid ) ) {
-					continue;
-				}
-
-				$processed[ $uid ] = true;
-				$was_pending       = isset( self::$deleting[ $uid ] );
-				$del               = self::delete_account_whole_locked( $uid );
-
-				if ( false === $del ) {
-					$failed_pending = $was_pending;
-					$had_error      = true;
-				} else {
-					$removed += $del;
-				}
-			} finally {
-				if ( $failed_pending ) {
-					self::release_account_lock( $uid, $token );
-				} else {
-					self::finish_account_lock( $uid, $token );
-				}
-
-				if ( isset( self::$deleting[ $uid ] ) ) {
-					$had_error = true;
-				}
-			}
-		}
-
-		if ( self::$tx_broken ) {
-			return false;
-		}
-
-		$prof_users_read = self::checked_read(
-			'get_col',
-			$wpdb->prepare( "SELECT DISTINCT user_id FROM {$table} WHERE kind IN ( %s, %s )", self::KIND_PROFILE, self::KIND_CURSOR ) // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The table is ours.
-		);
-
-		if ( ! $prof_users_read['ok'] ) {
-			return false;
-		}
-
-		$profile_users = array_map( 'intval', $prof_users_read['value'] );
-		$turns_exist   = class_exists( 'WPCPM_Tutor_Store' ) && WPCPM_Tutor_Store::exists();
-		$turns_table   = $turns_exist ? WPCPM_Tutor_Store::table() : '';
-
-		foreach ( $profile_users as $uid ) {
-			if ( self::tx_broken() ) {
-				$had_error = true;
-				break;
-			}
-
-			if ( $uid < 1 || isset( $processed[ $uid ] ) ) {
-				continue;
-			}
-
-			$token = self::take_account_lock( $uid );
-
-			if ( '' === $token ) {
-				continue;
-			}
-
-			$failed_pending = false;
-
-			try {
-				if ( isset( self::$deleting[ $uid ] ) ) {
-					$del = self::delete_account_whole_locked( $uid );
-
-					if ( false === $del ) {
-						$failed_pending = true;
-						$had_error      = true;
-					} else {
-						$removed += $del;
-					}
-					continue;
-				}
-
-				$expired_read = self::account_retention_expired_checked( $uid, $cutoff_gmt, $turns_exist, $turns_table );
-
-				if ( ! $expired_read['ok'] ) {
-					$had_error = true;
-					continue;
-				}
-
-				if ( ! $expired_read['expired'] ) {
-					continue;
-				}
-
-				$del = self::delete_account_whole_locked( $uid );
-
-				if ( false === $del ) {
-					$had_error = true;
-				} else {
-					$removed += $del;
-				}
-			} finally {
-				if ( $failed_pending ) {
-					self::release_account_lock( $uid, $token );
-				} else {
-					self::finish_account_lock( $uid, $token );
-				}
-
-				if ( isset( self::$deleting[ $uid ] ) ) {
-					$had_error = true;
-				}
-			}
-		}
-
-		if ( $had_error || self::tx_broken() ) {
-			return false;
-		}
-
-		return $removed;
-	}
-
-	/**
-	 * Delete every memory row of an account that goes whole under its held account lock, without
-	 * opening a SQL transaction or writing a cursor row. A single checked DELETE removes the cursor
-	 * with all content so any consolidation in flight fails its cursor identity check. A failed
-	 * statement leaves every row intact; success also clears any pending deletion flag.
-	 *
-	 * @param int $user_id Account ID.
-	 * @return int|false Number of rows deleted, or false when any DELETE failed.
-	 */
-	private static function delete_account_whole_locked( int $user_id ) {
-		return self::delete_rows_locked( $user_id );
-	}
 
 	/**
 	 * Determine whether an account's profile and cursor are past the 90-day inactivity boundary

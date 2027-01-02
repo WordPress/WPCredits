@@ -209,18 +209,6 @@ class WPCPM_Student_Graduation {
 	}
 
 	/**
-	 * Whether the site has already set this account's status after a finished Form 3.
-	 *
-	 * @param int $user_id The account.
-	 * @return bool
-	 */
-	public static function was_set( $user_id ) {
-		$set = get_user_meta( (int) $user_id, self::META_SET, true );
-
-		return is_array( $set ) && ! empty( $set['at'] );
-	}
-
-	/**
 	 * Whether the site's earlier write blocks setting the status again for this program.
 	 *
 	 * Once per program: while the student's reports record and track are the ones the status was set for, a later save

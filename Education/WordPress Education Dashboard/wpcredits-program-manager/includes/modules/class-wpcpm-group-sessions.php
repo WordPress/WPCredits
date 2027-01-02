@@ -1662,51 +1662,6 @@ class WPCPM_Group_Sessions {
 	 */
 
 	/**
-	 * The mentor's own panel: what is coming, and the form to announce another.
-	 *
-	 * @param WP_User $mentor The mentor.
-	 */
-	public static function render_mentor_panel( WP_User $mentor ) {
-		if ( self::parts() ) {
-			self::render_mentor_panel_parts( $mentor );
-
-			return;
-		}
-
-		$sessions = self::for_mentor( $mentor->ID );
-		$zone     = WPCPM_Mentor_Availability::viewer_timezone( $mentor->ID );
-
-		echo '<div class="wpcpm-sessions">';
-
-		printf(
-			'<h3 class="wpcpm-calls__heading">%1$s <span class="wpcpm-calls__count">%2$s</span></h3>',
-			esc_html__( 'Group sessions', 'wpcredits-program-manager' ),
-			esc_html( number_format_i18n( count( $sessions ) ) )
-		);
-
-		if ( empty( $sessions ) ) {
-			printf(
-				'<p class="wpcpm-calls__empty">%s</p>',
-				esc_html__( 'No sessions planned.', 'wpcredits-program-manager' )
-			);
-		} else {
-			echo '<ul class="wpcpm-sessions__list">';
-
-			foreach ( self::grouped( $sessions ) as $group ) {
-				if ( $group['series'] > 0 ) {
-					self::render_series( $group['sessions'], $zone, true );
-				} else {
-					self::render_session_row( $group['sessions'][0], $zone, true );
-				}
-			}
-
-			echo '</ul>';
-		}
-
-		echo '</div>';
-	}
-
-	/**
 	 * The mentor's controls on one session: who has joined, the note for them, the change and the cancel.
 	 *
 	 * What a row of the sessions list holds besides its time and places, for a row that draws those itself.
@@ -2029,9 +1984,9 @@ class WPCPM_Group_Sessions {
 
 		foreach ( self::grouped( $sessions ) as $group ) {
 			if ( $group['series'] > 0 ) {
-				self::render_series( $group['sessions'], $zone, false, $student, $viewer_is_student, $own, $can_manage );
+				self::render_series( $group['sessions'], $zone, $student, $viewer_is_student, $own, $can_manage );
 			} else {
-				self::render_session_row( $group['sessions'][0], $zone, false, $student, $viewer_is_student, null, $own, $can_manage );
+				self::render_session_row( $group['sessions'][0], $zone, $student, $viewer_is_student, null, $own, $can_manage );
 			}
 		}
 
@@ -2217,7 +2172,6 @@ class WPCPM_Group_Sessions {
 	 *
 	 * @param WP_Post[]    $sessions          The series' upcoming sessions, soonest first.
 	 * @param DateTimeZone $zone              The clock to show them in.
-	 * @param bool         $for_mentor        Whether this is the mentor's own list.
 	 * @param WP_User|null $student           The student, on their list.
 	 * @param bool         $viewer_is_student Whether the viewer may join or leave.
 	 * @param int          $own_mentor        On a student's list, their own mentor, whose sessions
@@ -2225,7 +2179,7 @@ class WPCPM_Group_Sessions {
 	 * @param bool         $can_manage        On a student's list, whether the viewer manages the
 	 *                                        program and may take the student off (HOTFIX-1).
 	 */
-	private static function render_series( array $sessions, DateTimeZone $zone, $for_mentor, $student = null, $viewer_is_student = false, $own_mentor = 0, $can_manage = false ) {
+	private static function render_series( array $sessions, DateTimeZone $zone, $student = null, $viewer_is_student = false, $own_mentor = 0, $can_manage = false ) {
 		$first = reset( $sessions );
 		$topic = trim( (string) $first->post_content );
 
@@ -2240,12 +2194,12 @@ class WPCPM_Group_Sessions {
 		echo '</p>';
 
 		// Join all, while there is a session of the series the student is not on that has a place
-		// (the design's section 5). Not drawn for the mentor, nor for somebody looking over a
+		// (the design's section 5). Not drawn for somebody looking over a
 		// student's shoulder, nor on another mentor's series, which is only on the list for the
 		// sessions of it the student may leave (SESSIONS-7).
 		$theirs = (int) get_post_meta( $first->ID, WPCPM_Mentor_Calls::META_MENTOR, true ) === (int) $own_mentor;
 
-		if ( ! $for_mentor && $viewer_is_student && $theirs && $student instanceof WP_User && array() !== self::joinable( $sessions, $student->ID )['take'] ) {
+		if ( $viewer_is_student && $theirs && $student instanceof WP_User && array() !== self::joinable( $sessions, $student->ID )['take'] ) {
 			printf(
 				'<form class="wpcpm-sessions__join wpcpm-sessions__join--series" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
 				esc_url( admin_url( 'admin-post.php' ) ),
@@ -2265,7 +2219,7 @@ class WPCPM_Group_Sessions {
 		echo '<ul class="wpcpm-sessions__list wpcpm-sessions__list--series">';
 
 		foreach ( $sessions as $session ) {
-			self::render_session_row( $session, $zone, $for_mentor, $student, $viewer_is_student, $topic, $own_mentor, $can_manage );
+			self::render_session_row( $session, $zone, $student, $viewer_is_student, $topic, $own_mentor, $can_manage );
 		}
 
 		echo '</ul>';
@@ -2277,7 +2231,6 @@ class WPCPM_Group_Sessions {
 	 *
 	 * @param WP_Post      $session           The session.
 	 * @param DateTimeZone $zone              The clock to show it in.
-	 * @param bool         $for_mentor        Whether this is the mentor's own list.
 	 * @param WP_User|null $student           The student, on their list.
 	 * @param bool         $viewer_is_student Whether the viewer may join or leave.
 	 * @param string|null  $series_topic      The heading's topic when the row sits under a series
@@ -2288,7 +2241,7 @@ class WPCPM_Group_Sessions {
 	 * @param bool         $can_manage        On a student's list, whether the viewer manages the
 	 *                                        program and may take the student off (HOTFIX-1).
 	 */
-	private static function render_session_row( WP_Post $session, DateTimeZone $zone, $for_mentor, $student = null, $viewer_is_student = false, $series_topic = null, $own_mentor = 0, $can_manage = false ) {
+	private static function render_session_row( WP_Post $session, DateTimeZone $zone, $student = null, $viewer_is_student = false, $series_topic = null, $own_mentor = 0, $can_manage = false ) {
 		$facts  = WPCPM_Mentor_Calls::details( $session );
 		$joined = ( $student instanceof WP_User ) && self::has_joined( $session->ID, $student->ID );
 		$theirs = (int) $facts['mentor_id'] === (int) $own_mentor;
@@ -2320,7 +2273,7 @@ class WPCPM_Group_Sessions {
 
 		// Another mentor's session is on a student's list only because they are on it, after a
 		// re-pairing (SESSIONS-7): it says whose it is, since the student's mentor is somebody else.
-		if ( ! $for_mentor && ! $theirs ) {
+		if ( ! $theirs ) {
 			$runs = get_user_by( 'id', (int) $facts['mentor_id'] );
 
 			if ( $runs instanceof WP_User ) {
@@ -2362,11 +2315,7 @@ class WPCPM_Group_Sessions {
 			printf( '<p class="wpcpm-call__topic">%s</p>', esc_html( $facts['topic'] ) );
 		}
 
-		if ( $for_mentor ) {
-			self::render_attendees( $facts );
-			self::render_note_form( $session, $facts );
-			self::render_mentor_actions( $session, $facts );
-		} elseif ( $viewer_is_student && $student instanceof WP_User ) {
+		if ( $viewer_is_student && $student instanceof WP_User ) {
 			self::render_student_actions( $session, $facts, $student, $joined, $started, $theirs );
 		} elseif ( $joined ) {
 			printf( '<p class="wpcpm-sessions__state">%s</p>', esc_html__( 'They are on this session.', 'wpcredits-program-manager' ) );
@@ -2817,92 +2766,6 @@ class WPCPM_Group_Sessions {
 		self::render_create_form_parts( $mentor, WPCPM_Mentor_Availability::get( $mentor->ID ) );
 		echo WPCPM_UI::intro( __( 'An open session your students can join, at a time you choose. It also blocks that time from one-to-one booking, so nobody books you privately over it.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by intro().
 		echo '</div>';
-	}
-
-	/**
-	 * Draw the mentor panel on the shared parts.
-	 *
-	 * @param WP_User $mentor Mentor.
-	 */
-	private static function render_mentor_panel_parts( WP_User $mentor ): void {
-		$sessions = self::for_mentor( $mentor->ID );
-		$zone     = WPCPM_Mentor_Availability::viewer_timezone( $mentor->ID );
-		echo '<div class="wpcpm-sessions wpcpm-sessions--parts">';
-		echo WPCPM_UI::heading( __( 'Group sessions', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by heading().
-		printf( '<span class="wpcpm-calls__count">%s</span>', esc_html( number_format_i18n( count( $sessions ) ) ) );
-		if ( empty( $sessions ) ) {
-			echo WPCPM_UI::list_empty( __( 'No sessions planned.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by list_empty().
-		} else {
-			$list_open = false;
-			foreach ( self::grouped( $sessions ) as $group ) {
-				if ( $group['series'] > 0 ) {
-					if ( $list_open ) {
-						echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-						$list_open = false;
-					}
-					$first        = reset( $group['sessions'] );
-					$series_topic = $first instanceof WP_Post ? trim( (string) $first->post_content ) : '';
-					echo WPCPM_UI::heading( self::series_heading( $group['sessions'], $zone ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by heading().
-					if ( '' !== $series_topic ) {
-						echo WPCPM_UI::note( $series_topic ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by note().
-					}
-					echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-					foreach ( $group['sessions'] as $session ) {
-						self::render_mentor_panel_row_parts( $session, $zone, $series_topic );
-					}
-					echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-				} else {
-					if ( ! $list_open ) {
-						echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-						$list_open = true;
-					}
-					self::render_mentor_panel_row_parts( $group['sessions'][0], $zone, null );
-				}
-			}
-			if ( $list_open ) {
-				echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
-			}
-		}
-		echo '</div>';
-	}
-
-	/**
-	 * Draw one session row inside the mentor panel on the shared parts.
-	 *
-	 * @param WP_Post      $session      Session.
-	 * @param DateTimeZone $zone         Viewer's timezone.
-	 * @param string|null  $series_topic Topic printed once above the series, or null for a lone session.
-	 */
-	private static function render_mentor_panel_row_parts( WP_Post $session, DateTimeZone $zone, ?string $series_topic ): void {
-		$facts   = WPCPM_Mentor_Calls::details( $session );
-		$moments = WPCPM_Mentor_Calls::range_moments( $facts['start'], $facts['end'], $zone );
-		/* translators: 1: start date and time, 2: end time, with its date when the session crosses midnight. */
-		$when = sprintf( esc_html__( '%1$s to %2$s', 'wpcredits-program-manager' ), WPCPM_UI::whole( $moments['from'] ), WPCPM_UI::whole( $moments['to'] ) );
-		/* translators: %s: human time difference. */
-		$relative = $facts['start'] <= time() ? __( 'started %s ago', 'wpcredits-program-manager' ) : __( 'in %s', 'wpcredits-program-manager' );
-		/* translators: 1: places taken, 2: places in total. */
-		$places  = sprintf( __( '%1$s of %2$s places taken', 'wpcredits-program-manager' ), number_format_i18n( count( $facts['attendees'] ) ), number_format_i18n( $facts['capacity'] ) );
-		$topic   = trim( (string) $facts['topic'] );
-		$heading = null === $series_topic ? null : trim( $series_topic );
-		$note    = '' !== $topic && $topic !== $heading ? $topic : '';
-
-		ob_start();
-		self::render_mentor_controls_parts( $session, $facts );
-		$controls = (string) ob_get_clean();
-
-		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::row() and helpers.
-		echo WPCPM_UI::row(
-			array(
-				'name_html' => $when,
-				'facts'     => array(
-					sprintf( $relative, human_time_diff( $facts['start'] ) ),
-					$places,
-				),
-				'note'      => $note,
-				'more'      => $controls,
-			)
-		);
-		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 
 	/**

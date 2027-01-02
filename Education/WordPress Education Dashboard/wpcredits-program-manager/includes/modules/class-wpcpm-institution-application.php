@@ -185,9 +185,6 @@ class WPCPM_Institution_Application {
 	 */
 	const DWELL_SCOPE = 'wpcpm-application-dwell';
 
-	/** How long a dwell token stays usable. Past it the answer is `stale`, which is not spam. */
-	const TOKEN_LIFETIME = WPCPM_Form_Guard::TOKEN_LIFETIME;
-
 	/** Submissions one source may make in an hour before it is refused outright. */
 	const PER_HOUR = WPCPM_Form_Guard::PER_HOUR;
 
@@ -2971,16 +2968,6 @@ class WPCPM_Institution_Application {
 		// stops counting: the caller asks for one more than it can display, which is all it
 		// needs to know whether to print a number or "200+".
 		return array_map( 'intval', self::query( array( self::STATE_NEW, self::STATE_HELD, self::STATE_INFO ), 'ids', $limit ) );
-	}
-
-	/**
-	 * How many applications are waiting for somebody: the menu bubble's number.
-	 *
-	 * @param int $limit Most rows to count, or 0 for every one of them.
-	 * @return int
-	 */
-	public static function pending_count( $limit = 0 ) {
-		return count( self::pending_ids( $limit ) );
 	}
 
 	/**

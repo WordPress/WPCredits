@@ -38,8 +38,7 @@
 }
 
 .wpcpm-handbook__hint,
-.wpcpm-handbook__footnote,
-.wpcpm-handbook__quoted {
+.wpcpm-handbook__footnote {
 	font-size: 0.9em;
 	opacity: 0.75;
 }
@@ -81,10 +80,6 @@
 	opacity: 0.8;
 }
 
-.wpcpm-handbook__quoted {
-	margin: 0.6em 0 0;
-}
-
 /* "Sources" is an in-card heading: 24px under the answer and 8px over its list (the shared parts' design 2.11).
    In pixels, not ems, so it stays on that rhythm whatever size of text the page sets around it. */
 .wpcpm-handbook__heading {
@@ -105,12 +100,6 @@
 
 .wpcpm-handbook__source-link {
 	font-weight: 600;
-}
-
-.wpcpm-handbook__source-text {
-	font-size: 0.92em;
-	margin: 0.2em 0 0;
-	opacity: 0.8;
 }
 
 .wpcpm-handbook__notice {
@@ -411,36 +400,6 @@
 	.wpcpm-hb-panel__sheet {
 		width: 100%;
 	}
-}
-
-/* --------------------------------------------------------------------------
-   The prompt at the foot of a dashboard
-
-   Not a section of its own: two lines under everything else, offering the panel to
-   people who did not know it was there.
-   -------------------------------------------------------------------------- */
-
-.wpcpm-handbook__prompt {
-	align-items: baseline;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.6em;
-	margin: 1.5em 0 0;
-}
-
-.wpcpm-handbook__prompt-button {
-	background: none;
-	border: 1px solid currentColor;
-	border-radius: 4px;
-	cursor: pointer;
-	font: inherit;
-	font-size: 0.9em;
-	padding: 0.4em 0.9em;
-}
-
-.wpcpm-handbook__prompt-note {
-	font-size: 0.85em;
-	opacity: 0.7;
 }
 
 /* An answer that cites nothing from the WordPress sites it was told to use. Warned about

@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (WPCPM_Sponsor_Codes), which is what the sponsor's counts and the manager's claimant list
  * read. Both are written under the pool's lock, taken here for the claim: the same
  * `add_option()` test-and-set per offer (WPCPM_Sponsor_Codes::lock()) that the report
- * generation and the syncs already use, with a stale takeover after LOCK_TIMEOUT.
+ * generation and the syncs already use, with a stale takeover after WPCPM_Sponsor_Codes::LOCK_TIMEOUT.
  *
  * Whether a person may claim is WPCPM_Sponsor_Tools::may_claim(), decided on the claimant's own
  * account: a claimant is never a member of the sponsor, so the sponsor policy is not asked.
@@ -28,9 +28,6 @@ final class WPCPM_Sponsor_Claims {
 
 	/** User meta: offer ID to `array( 'i' => index or -1, 'at' => time )`. */
 	const META_CLAIMS = 'wpcpm_claims';
-
-	const LOCK_PREFIX  = WPCPM_Sponsor_Codes::LOCK_PREFIX;
-	const LOCK_TIMEOUT = WPCPM_Sponsor_Codes::LOCK_TIMEOUT;
 
 	const PROBLEMS_PER_DAY = 3;
 	const CEILING_PROBLEM  = 'claim-problem';
@@ -65,16 +62,6 @@ final class WPCPM_Sponsor_Claims {
 	 */
 	public static function has_claimed( $user_id, $offer_id ) {
 		return isset( self::claims_of( $user_id )[ (int) $offer_id ] );
-	}
-
-	/**
-	 * How many tools a person holds, for the one muted line a manager sees on their card.
-	 *
-	 * @param int $user_id The person.
-	 * @return int
-	 */
-	public static function count_for_user( $user_id ) {
-		return count( self::claims_of( $user_id ) );
 	}
 
 	/**

@@ -528,16 +528,6 @@ final class WPCPM_Sponsors_View {
 	}
 
 	/**
-	 * The list's address, for another place to link to.
-	 *
-	 * @param array<string, string> $choices Any of `show`, `find`, `account`, `agreement` and `admin`.
-	 * @return string Not escaped.
-	 */
-	public static function list_url( array $choices = array() ): string {
-		return self::address( $choices );
-	}
-
-	/**
 	 * The list's address from the choices a form carried, for the answer to a press.
 	 *
 	 * @param array $from The fields posted, whose nonce the caller has checked.

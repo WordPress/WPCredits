@@ -1680,9 +1680,9 @@ foreach ( array( 'switch_to_definition', 'switch_to_builtin', 'refresh_builtins'
 }
 
 ck( 'the switch both ways, the refresh, every comparison with the hand-written forms and the answer to which side of the switch a track is on are all removed', $gone, array_fill_keys( array_keys( $gone ), false ) );
-ck( 'and so is the list of the built-in keys, while the mark\'s name and the migration\'s record stay',
-	array( defined( 'WPCPM_Track_Store::BUILTIN_KEYS' ), defined( 'WPCPM_Track_Store::META_SOURCE' ), defined( 'WPCPM_Track_Store::META_SWITCHED' ), method_exists( 'WPCPM_Track_Store', 'switched' ) ),
-	array( false, true, true, true ) );
+ck( 'and so is the list of the built-in keys, while the mark\'s name stays',
+	array( defined( 'WPCPM_Track_Store::BUILTIN_KEYS' ), defined( 'WPCPM_Track_Store::META_SOURCE' ) ),
+	array( false, true ) );
 
 // A site that never switched holds posts marked `builtin` until its upgrade clears them, and the
 // mark decides nothing: such a track saves, publishes, adds its status and compiles like any other.
@@ -1902,7 +1902,8 @@ echo "\n=== The live site's four upgrade to the rows they hold ===\n";
 
 // As the live site holds them since 22 September 2026: seeded by version 1, published and their three
 // checklist items ticked by one person in one go, switched to their definitions (the fingerprint kept
-// and the mark taken off, which is what the switch wrote), beside a track of somebody's own.
+// and the mark taken off, which is what the switch wrote; the plugin reads that fingerprint nowhere,
+// and their posts still hold it), beside a track of somebody's own.
 fresh_site();
 $live = version_one_seeds();
 
@@ -1915,7 +1916,7 @@ foreach ( $live as $post_id ) {
 		WPCPM_Track_Store::log( $post_id, 'tick-' . $item, 42 );
 	}
 
-	update_post_meta( $post_id, WPCPM_Track_Store::META_SWITCHED, md5( (string) get_post_meta( $post_id, WPCPM_Track_Store::META_DEFINITION, true ) ) );
+	update_post_meta( $post_id, '_wpcpm_track_switched', md5( (string) get_post_meta( $post_id, WPCPM_Track_Store::META_DEFINITION, true ) ) );
 	delete_post_meta( $post_id, WPCPM_Track_Store::META_SOURCE );
 	WPCPM_Track_Store::log( $post_id, 'switch_definition', 42 );
 }

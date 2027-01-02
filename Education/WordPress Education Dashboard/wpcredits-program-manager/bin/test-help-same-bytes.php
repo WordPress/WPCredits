@@ -6,8 +6,7 @@
  *
  * The real classes draw every part for each of the three, over stand-ins of WordPress, the SQLite database and the
  * AI Client; no network. Each drawing's md5 is compared with the one recorded at 447a37c6, the commit the move was
- * cut from, but for an Administrator's Resources, recorded again when they stopped leading to wp-admin's Overview and
- * Tools, and for Need help? and its panel, recorded again when the line on where a question goes moved above the box.
+ * cut from, but for Need help? and its panel, recorded again when the line on where a question goes moved above the box.
  * To see what differs, name a folder and compare it with the same run at that commit:
  *
  *   WPCPM_BYTES_DIR=/a/folder php bin/test-help-same-bytes.php
@@ -82,7 +81,7 @@ class WPCPM_Student_Questions {
 	public static function mentor_of( $id ) { return self::switched_on() && 1 === (int) $id ? array( 'student' => get_userdata( $id ) ) : new WP_Error( self::switched_on() ? self::ERROR_NO_MENTOR : 'wpcpm_send_off' ); }
 	public static function clean_question( $q ) { return trim( (string) $q ); }
 }
-class WPCPM_Updates { public static function posts( $max = 5, $audience = '' ) { return array(); } public static function render_column( ...$args ) { return ''; } }
+class WPCPM_Updates { public static function posts( $max = 5, $audience = '' ) { return array(); } }
 class WPCPM_Content_Access {
 	// Each guide is read by its own people, and every guide by the Administrator, as the levels of the pages say.
 	public static function can_view( $page, $user = null ) {
@@ -180,10 +179,6 @@ function parts( $id ) {
 	$out['its footer']    = drawn( static function () { WPCPM_Help_Center::print_footer(); } );
 	$out['need help']     = drawn( static function () { return WPCPM_Handbook_Assistant::render(); } );
 	$out['the panel']     = drawn( static function () { WPCPM_Handbook_Assistant::render_panel(); WPCPM_Handbook_Assistant::enqueue(); } );
-
-	foreach ( array( 'student', 'mentor', 'administrator' ) as $audience ) {
-		$out[ 'resources ' . $audience ] = drawn( static function () use ( $audience ) { return WPCPM_Handbook_Assistant::render_resources( $audience ); } );
-	}
 
 	$GLOBALS['replies'] = array( $words, $answer );
 	$out['an answer']   = drawn( static function () { return WPCPM_Handbook_Assistant::rest_ask( new WP_REST_Request( array( 'question' => 'When is the weekly report due?' ) ) ); } );

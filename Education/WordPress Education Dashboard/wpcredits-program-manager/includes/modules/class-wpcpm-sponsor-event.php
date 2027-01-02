@@ -3498,21 +3498,6 @@ final class WPCPM_Sponsor_Event {
 	}
 
 	/**
-	 * How long a value is as the person who typed it counted it, which is what its box counts:
-	 * `WPCPM_Typed_Text::typed_length()`, the rule every box of typed text is measured by, this
-	 * store's title and description among them (`MAX_TITLE`, `MAX_DESCRIPTION`); a note is counted
-	 * by `WPCPM_Typed_Text::box_length()` of what was typed (`MAX_NOTE`).
-	 * The store measures by that rule directly; this answers the callers that ask the store, as the
-	 * suites that pin an event's limits do.
-	 *
-	 * @param string $value A title or a description, or another value a text cleaner read.
-	 * @return int
-	 */
-	public static function typed_length( $value ) {
-		return WPCPM_Typed_Text::typed_length( $value );
-	}
-
-	/**
 	 * Why each field past the day and the time is refused: the limits, in the form's order.
 	 *
 	 * @param array $values `minutes`, `places`, `title`, `description` and `link` as read.

@@ -306,7 +306,7 @@ function parts_inventory_pinned( $suite ) {
 			'wpcpm-timeline',
 			// The mentors on the way, the parts' line with its room under the outlook: cohort-timeline.css `.wpcpm-timeline-coming`.
 			'wpcpm-timeline-coming',
-			// An icon of the view: cohort-timeline.css `.wpcpm-timeline-icon` (ruling 6).
+			// An icon of the view: its size is the drawing's own, no sheet names the class.
 			'wpcpm-timeline-icon',
 			// The intakes: cohort-timeline.css (ruling 6).
 			'wpcpm-timeline-intakes',

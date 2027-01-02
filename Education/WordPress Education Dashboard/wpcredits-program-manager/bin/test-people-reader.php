@@ -754,7 +754,7 @@ $GLOBALS['umeta'][12]['wpcpm_student_program']['program'] = 'Paused';
 ck( 'and a status with spaces is answered trimmed, as its state is read', isset( $padded[0] ) ? array( $padded[0]['state'], $padded[0]['status'] ) : 'no row', array( 'paused', 'Paused' ) );
 ck( 'and none for a status no state holds: Duplicated (archived), a cohort\'s name', array( $duplicated, $cohort ), array( array(), array() ) );
 ck( 'enrollment() is null: the copies hold no enrollment of their own', array( WPCPM_People::enrollment( 'recREPORTA0000001' ), WPCPM_People::enrollment( 'recSTUDENTA000001' ) ), array( null, null ) );
-ck( 'counts_by_state(): counts_by_status() read through from_airtable(), in the states\' order', WPCPM_People::counts_by_state(), array( 'enrolled' => 1, 'paused' => 1 ) );
+ck( 'counts_by_status(): the accounts that hold a program row, by the status it says', WPCPM_People::counts_by_status(), array( 'Designer Track' => 1, 'Paused' => 1 ) );
 
 echo "\n=== The source: with the setting off and no source, the copies, never the record ===\n";
 
@@ -772,7 +772,6 @@ $asked = array(
 	'is_mentor( 22 )'         => array( 'is_mentor', 22 ),
 	'mentor( Mentor A )'      => array( 'mentor', 'recMENTORA0000001' ),
 	'mentors()'               => array( 'mentors', '' ),
-	'counts_by_state()'       => array( 'counts_by_state' ),
 	'counts_by_status()'      => array( 'counts_by_status' ),
 	// Where the copies answer empty and the record answers something: a leak that fills an empty copy is caught.
 	// mentors() and the counts have no such case: the copies answer something for this site.
@@ -894,8 +893,7 @@ ck( 'mentors( record ): every live mentor record in all()\'s shape, in post orde
 ck( 'mentors( record ) by state; a state that is none answers nobody', array( WPCPM_People::mentors( 'active', 'record' ), WPCPM_People::mentors( 'inactive', 'record' ), WPCPM_People::mentors( 'paused', 'record' ) ), array( array( $rec_mentor_a, $rec_mentor_n ), array( $rec_mentor_b ), array() ) );
 ck( 'mentor( record ): that row for its key; null for a removed one, a key with spaces, \'\', a number, a key nobody holds', array( WPCPM_People::mentor( 'recMENTORA0000001', 'record' ), WPCPM_People::mentor( 'recMENTORB0000001', 'record' ), WPCPM_People::mentor( 'recMENTORR0000001', 'record' ), WPCPM_People::mentor( ' recMENTORA0000001', 'record' ), WPCPM_People::mentor( '', 'record' ), WPCPM_People::mentor( 5, 'record' ), WPCPM_People::mentor( 'recNOBODY00000001', 'record' ) ), array( $rec_mentor_a, $rec_mentor_b, null, null, null, null, null ) );
 
-// counts_by_state() and counts_by_status(): the list view's rows counted, every live enrollment.
-ck( 'counts_by_state( record ): each live enrollment\'s state counted, in the states\' order, zero counts dropped', WPCPM_People::counts_by_state( 'record' ), array( 'registered' => 1, 'enrolled' => 5, 'paused' => 1, 'graduated' => 2, 'dropped_out' => 4 ) );
+// counts_by_status(): the list view's rows counted, every live enrollment.
 ck( 'counts_by_status( record ): by the status words a state says (a track\'s own status for an enrolled one), Waiting for a decision by none', WPCPM_People::counts_by_status( 'record' ), array( 'Designer Track' => 2, 'Paused' => 1, 'Dropped out' => 4, 'Graduate' => 2, 'Developer Track' => 3 ) );
 $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = array(
 	'built'       => 1,
@@ -903,7 +901,7 @@ $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = array(
 	'mentors'     => array(),
 );
 post_queries_since();
-ck( 'and both read the stored list view when one is stored, with no query of the record', array( WPCPM_People::counts_by_state( 'record' ), WPCPM_People::counts_by_status( 'record' ), post_queries_since() ), array( array( 'paused' => 1 ), array( 'Paused' => 1 ), 0 ) );
+ck( 'and it reads the stored list view when one is stored, with no query of the record', array( WPCPM_People::counts_by_status( 'record' ), post_queries_since() ), array( array( 'Paused' => 1 ), 0 ) );
 
 // counts_by_track(): who is on a track now, and who was on it once: their answers are read with its questions.
 $on = static function ( $state, $track, $account = 0, $post = 0 ) {
@@ -947,7 +945,7 @@ echo "\n=== The record's queries: one person at a time, or one scan for a list =
 // A list answer makes the same number of queries however many rows the record holds (items 44 and 88).
 $list_queries = static function () use ( $school_a ) {
 	$made = array();
-	foreach ( array( 'mentees_of' => array( 21 ), 'roster_rows' => array( $school_a ), 'mentors' => array( '' ), 'counts_by_state' => array(), 'counts_by_status' => array() ) as $method => $args ) {
+	foreach ( array( 'mentees_of' => array( 21 ), 'roster_rows' => array( $school_a ), 'mentors' => array( '' ), 'counts_by_status' => array() ) as $method => $args ) {
 		posts_changed();
 		post_queries_since();
 		call_user_func_array( array( 'WPCPM_People', $method ), array_merge( $args, array( 'record' ) ) );
@@ -972,7 +970,7 @@ posts_changed();
 // The queries each record answer makes with nothing read yet this request (the views' memo empty), and again: the
 // lookups for one person or one key are made each time; a list's scan is made once a request.
 $made = array();
-foreach ( array( array( 'program_row', 11 ), array( 'mentor_card', 11 ), array( 'enrollments_of', 17 ), array( 'enrollment', 'recREPORTA0000001' ), array( 'enrollment', 'recSTUDENTA000001' ), array( 'user_for_key', 'recSTUDENTA000001' ), array( 'user_for_key', 'recMENTORA0000001' ), array( 'mentees_of', 21 ), array( 'mentees_of', 22 ), array( 'roster_rows', $school_a ), array( 'is_student', 11 ), array( 'is_mentor', 21 ), array( 'mentor', 'recMENTORA0000001' ), array( 'mentors', '' ), array( 'counts_by_state' ), array( 'counts_by_status' ) ) as $call ) {
+foreach ( array( array( 'program_row', 11 ), array( 'mentor_card', 11 ), array( 'enrollments_of', 17 ), array( 'enrollment', 'recREPORTA0000001' ), array( 'enrollment', 'recSTUDENTA000001' ), array( 'user_for_key', 'recSTUDENTA000001' ), array( 'user_for_key', 'recMENTORA0000001' ), array( 'mentees_of', 21 ), array( 'mentees_of', 22 ), array( 'roster_rows', $school_a ), array( 'is_student', 11 ), array( 'is_mentor', 21 ), array( 'mentor', 'recMENTORA0000001' ), array( 'mentors', '' ), array( 'counts_by_status' ) ) as $call ) {
 	$method = array_shift( $call );
 	posts_changed();
 	post_queries_since();
@@ -984,7 +982,7 @@ foreach ( array( array( 'program_row', 11 ), array( 'mentor_card', 11 ), array( 
 ck(
 	'the queries of each record answer, first and again: by_person() and the two lookups of the card for a program row or a card, one by_person() for a list of enrollments or a yes or no, up to three find_by_key() for an old ID or a mentor key (no mentor record looked up), one for_user() and the enrollments\' scan once for a list of mentees (none for an inactive mentor), the two scans once for a roster, the mentors or a count',
 	$made,
-	array( 'program_row 3/3', 'mentor_card 3/3', 'enrollments_of 1/1', 'enrollment 1/1', 'enrollment 3/3', 'user_for_key 3/3', 'user_for_key 3/3', 'mentees_of 2/1', 'mentees_of 1/1', 'roster_rows 2/0', 'is_student 1/1', 'is_mentor 1/1', 'mentor 1/1', 'mentors 2/0', 'counts_by_state 2/0', 'counts_by_status 2/0' )
+	array( 'program_row 3/3', 'mentor_card 3/3', 'enrollments_of 1/1', 'enrollment 1/1', 'enrollment 3/3', 'user_for_key 3/3', 'user_for_key 3/3', 'mentees_of 2/1', 'mentees_of 1/1', 'roster_rows 2/0', 'is_student 1/1', 'is_mentor 1/1', 'mentor 1/1', 'mentors 2/0', 'counts_by_status 2/0' )
 );
 
 // The doors ask the reader first: with the setting on, which nothing does in release 1, they answer the record's.
@@ -1144,7 +1142,6 @@ foreach ( array( 15, 16 ) as $user ) {
 foreach ( array( 25, 26 ) as $user ) {
 	$agree( 'is_mentor(): account ' . $user, 'is_mentor', array( $user ), true );
 }
-$agree( 'counts_by_state(), over the whole site', 'counts_by_state', array(), array( 'enrolled' => 3, 'paused' => 1 ) );
 $agree( 'counts_by_status(), over the whole site', 'counts_by_status', array(), array( 'Designer Track' => 2, 'Paused' => 1, 'Developer Track' => 1 ) );
 // The two shapes differ where 4.7 says they do: the copies hold no post, no country and no start for a mentor, and an
 // enrollment's row from the copies is four fields. They agree on what A19 compares (item 68).
@@ -1216,7 +1213,6 @@ ck(
 		'static is_mentor( $user, $source = \'\' ): bool',
 		'static mentor( $key, $source = \'\' ): ?array',
 		'static mentors( $state = \'\', $source = \'\' ): array',
-		'static counts_by_state( $source = \'\' ): array',
 		'static counts_by_status( $source = \'\' ): array',
 		'static counts_by_track(  ): array',
 		'static count_on_track( $track ): array',

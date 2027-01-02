@@ -197,7 +197,6 @@ class WPCPM_Mentor_Notes {
 		}
 		return $out;
 	}
-	public static function count_notes( $record, $audience ) { return count( self::get_notes( $record, $audience ) ); }
 }
 /** The questions sent from Need help?: how many wait, by record. */
 class WPCPM_Student_Questions {

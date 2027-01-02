@@ -293,7 +293,6 @@ class WPCPM_Handbook_Assistant {
 	const ARG                 = 'wpcpm_ask';
 	const MAX_LENGTH          = 300;
 	const STUDENT_GUIDE_PATH  = 'student-guide';
-	public static function render_resources( $a, $extra = '' ) { return '<section class="wpcpm-resources--split"><!-- resources --></section>'; }
 	public static function guides() {
 		return array(
 			'student' => array(
@@ -314,7 +313,6 @@ class WPCPM_Sponsor_Tools {
 	const AUDIENCE_STUDENTS = 'students';
 	public static function enabled( $audience ) { return $GLOBALS['tools_on']; }
 	public static function render( $a, $u ) { echo '<section class="wpcpm-student__section wpcpm-tools" id="wpcpm-tools"><!-- tools --></section>'; }
-	public static function render_count_line( $u ) { echo '<p class="wpcpm-tools__count"><!-- tools-count --></p>'; }
 }
 class WPCPM_Sponsor_Event { public static function open_for( $viewer ) { return array(); } }
 class WPCPM_Sponsor_Event_List {

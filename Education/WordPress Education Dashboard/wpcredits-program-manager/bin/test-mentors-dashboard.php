@@ -169,7 +169,6 @@ class WPCPM_Two_Factor {
 }
 class WPCPM_Handbook_Assistant {
 	const SLACK_PROGRAM = 'https://example.test/slack/program';
-	public static function render_resources( $audience ) { return ''; }
 	public static function guides() { return array(); }
 }
 class WPCPM_Call_Calendar {
@@ -189,9 +188,8 @@ class WPCPM_Mentor_Notes {
 	public static function focused_student() { return isset( $_GET['wpcpm_student'] ) ? (string) $_GET['wpcpm_student'] : ''; }
 	public static function can_add_note( $record, $mentor_id = 0 ) { return '' !== $record && empty( $GLOBALS['deny_note'] ); }
 	public static function anchor( $record ) { return 'student-' . $record; }
-	public static function count_notes( $record, $audience = '' ) { return (int) ( $GLOBALS['notes'][ $record ] ?? 0 ); }
 	// The notes themselves, as far as the triage rule reads them: as many as the count says, none with a date it can read.
-	public static function get_notes( $record, $audience = '', $with_need_help = false ) { return array_fill( 0, self::count_notes( $record ), (object) array( 'post_date_gmt' => '' ) ); }
+	public static function get_notes( $record, $audience = '', $with_need_help = false ) { return array_fill( 0, (int) ( $GLOBALS['notes'][ $record ] ?? 0 ), (object) array( 'post_date_gmt' => '' ) ); }
 	public static function render( $record, $name, $mentor_id, $before = '' ) { echo '<section class="wpcpm-notes">' . $before . '<h4 class="wpcpm-notes__title">Notes</h4></section>'; }
 }
 

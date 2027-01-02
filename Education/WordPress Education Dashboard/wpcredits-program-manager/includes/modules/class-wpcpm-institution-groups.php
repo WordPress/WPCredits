@@ -12,8 +12,8 @@
  * - **One level only.** A record that others are part of is part of nothing, and nothing is part of itself.
  *   `clean()` refuses what breaks that, and `of_rows()` reads what breaks it anyway (a record since deleted, a
  *   value written some other way) as standing alone, so a stored value that makes no sense never breaks a count.
- * - **One rule, asked by everyone.** A counter asks `key_of()` and `name_of()`, or `of_rows()` for rows of its
- *   own, and holds no rule of its own about departments.
+ * - **One rule, asked by everyone.** A counter asks `key_of()`, or `of_rows()` for rows of its own, and
+ *   holds no rule of its own about departments.
  * - **A name is never made twice.** A name typed that is a record's, or a kept name's, by case, accents and spaces
  *   becomes that one.
  *
@@ -189,56 +189,6 @@ class WPCPM_Institution_Groups {
 	}
 
 	/**
-	 * The name a record's institution is shown by.
-	 *
-	 * @param mixed  $record_id A school's record ID.
-	 * @param string $own       The record's own name, as the caller has it.
-	 * @return string `$own` for a record that stands alone or that the index does not hold.
-	 */
-	public static function name_of( $record_id, $own = '' ): string {
-		$record_id = is_scalar( $record_id ) ? trim( (string) $record_id ) : '';
-		$map       = '' !== $record_id ? self::map() : array();
-
-		return isset( $map[ $record_id ] ) && $map[ $record_id ]['part'] ? $map[ $record_id ]['name'] : (string) $own;
-	}
-
-	/**
-	 * The records of one institution.
-	 *
-	 * @param mixed $key An institution's key, as `key_of()` answers.
-	 * @return string[] Record IDs: the institution's own record first, then by name and by ID.
-	 */
-	public static function members( $key ): array {
-		$key  = is_scalar( $key ) ? trim( (string) $key ) : '';
-		$rows = WPCPM_Institutions_Index::rows();
-		$own  = array();
-		$rest = array();
-
-		foreach ( '' !== $key ? self::map() : array() as $id => $entry ) {
-			if ( $entry['key'] !== $key ) {
-				continue;
-			}
-
-			if ( (string) $id === $key ) {
-				$own[] = (string) $id;
-			} else {
-				$rest[ (string) $id ] = self::fold( isset( $rows[ $id ]['name'] ) && is_scalar( $rows[ $id ]['name'] ) ? (string) $rows[ $id ]['name'] : '' );
-			}
-		}
-
-		uksort(
-			$rest,
-			static function ( $a, $b ) use ( $rest ) {
-				$by_name = strcmp( $rest[ $a ], $rest[ $b ] );
-
-				return 0 !== $by_name ? $by_name : strcmp( (string) $a, (string) $b );
-			}
-		);
-
-		return array_merge( $own, array_map( 'strval', array_keys( $rest ) ) );
-	}
-
-	/**
 	 * What a record is part of, as the value to store and to offer: only while it makes sense.
 	 *
 	 * @param mixed $record_id A school's record ID.
@@ -257,7 +207,7 @@ class WPCPM_Institution_Groups {
 	 *
 	 * @param array $rows Record ID => row, as the institutions index holds them. What is no array is left out.
 	 * @return array Record ID => `part_of` (as `stored_of()` answers) and `departments` (the record IDs that are part
-	 *               of it, as `members()` orders them, without the record itself), in the order given.
+	 *               of it, without the record itself), in the order given.
 	 */
 	public static function links( array $rows ): array {
 		$map   = self::of_rows( $rows );

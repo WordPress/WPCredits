@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The two levels of the fence's front door: `owns()` from cache, `claim()` from Airtable.
+ * The fence's front door: `claim()`, from the record as it is now.
  *
  * All static. Nothing here decides anything: every question of the form "may this person
  * act on that record" is `WPCPM_Institution_Policy::decide()`'s, asked once, in one place.
@@ -72,10 +72,6 @@ class WPCPM_Institution_Roster {
 
 	/** The meter's scope: its keys are `claim-refused` and `claim-locked`, as they always were. */
 	const METER_SCOPE = 'claim';
-
-	/** The two ceiling key stems, kept for readers of the log; `WPCPM_Refusal_Meter::key()` builds them. */
-	const CEILING_REFUSED = 'claim-refused';
-	const CEILING_LOCKED  = 'claim-locked';
 
 	/** The Students column naming the institution. Plural, capital I, unlike the reports one. */
 	const FIELD_INSTITUTIONS = 'Educational Institutions';
@@ -288,23 +284,6 @@ class WPCPM_Institution_Roster {
 		}
 
 		return $options;
-	}
-
-	/**
-	 * The cache-level decision, for rendering. No HTTP.
-	 *
-	 * A thin name over `decide()`, with the subject first because that is the order the
-	 * caller has it in: it holds a subject and asks what may be done with it. Kept so that
-	 * every render in the module reads the same way and so that the day a render needs to
-	 * do something before or after the decision, it is done once here.
-	 *
-	 * @param array            $subject A subject built by one of the policy's `subject_*()` methods.
-	 * @param string           $action  One of the policy's ACT_* constants.
-	 * @param int|WP_User|null $user    The acting user; null for the current one.
-	 * @return array The decision, as `WPCPM_Institution_Policy::decide()` returns it.
-	 */
-	public static function owns( array $subject, $action, $user = null ) {
-		return WPCPM_Institution_Policy::decide( $action, $subject, $user );
 	}
 
 	/**

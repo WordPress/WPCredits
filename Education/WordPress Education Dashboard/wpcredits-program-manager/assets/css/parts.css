@@ -396,19 +396,6 @@
 	transform: scaleX( -1 );
 }
 
-/* ---------- The topic chip (design 2.2) ---------- */
-
-.wpcpm-ui-chip {
-	background: var( --wpcpm-f-brand-tint );
-	border: 0;
-	border-radius: 999px;
-	color: var( --wpcpm-f-ink );
-	display: inline-block;
-	font: 500 12px/20px var( --wpcpm-f-sans );
-	padding: 1px 10px;
-	white-space: nowrap;
-}
-
 /* ---------- The in-card heading (design 2.11): the first one in a card or a panel takes no room above ---------- */
 
 .wpcpm-ui-h {

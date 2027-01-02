@@ -49,6 +49,12 @@ function user_can( $user, $cap ) {
 	return WPCPM_Roles::CAP_MANAGE === $cap && in_array( $id, $GLOBALS['manage'], true );
 }
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
+function get_posts( $args ) {
+	return array_values( array_filter( $GLOBALS['posts'], static function ( $post ) use ( $args ) {
+		return $args['post_type'] === $post->post_type && $args['post_status'] === $post->post_status
+			&& $args['meta_query'][0]['value'] === get_post_meta( $post->ID, $args['meta_query'][0]['key'], true );
+	} ) );
+}
 function get_post_meta( $id, $key, $single = false ) {
 	$value = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? ( $single ? '' : array() );
 	return ( ! $single && ! is_array( $value ) ) ? array( $value ) : $value;
@@ -97,6 +103,18 @@ function note( $id, $record, $audience ) {
 	}
 
 	return $post;
+}
+
+/** The notes an account is given of a student, as the student's card draws them: none without a right to the student. */
+function given( $record, $uid ) {
+	if ( ! WPCPM_Mentor_Notes::user_can_access( $record, $uid ) ) {
+		return array();
+	}
+
+	$ids = array_map( static function ( $post ) { return $post->ID; }, WPCPM_Mentor_Notes::get_notes( $record, WPCPM_Mentor_Notes::AUDIENCE_MENTOR, true ) );
+	sort( $ids );
+
+	return $ids;
 }
 
 echo "=== The institution's notes are gone whole ===\n";
@@ -168,27 +186,31 @@ $strange = note( 304, $record, 'something-else' );
 
 $readers = array( 'a program manager' => 1, 'the student\'s mentor' => 20, 'a member of the school' => 21, 'the student' => 22 );
 
-// The baseline: the gate still passes the mentor's own notes, or "nobody" below would prove nothing.
+// The baseline: the card still gives the mentor's own notes, or "nobody" below would prove nothing.
 ck( 'the mentor\'s own notes, written before and since the audience existed, are read by the mentor and the program',
-	array(
-		WPCPM_Mentor_Notes::user_can_read_note( $mentors, 20 ), WPCPM_Mentor_Notes::user_can_read_note( $named_m, 20 ),
-		WPCPM_Mentor_Notes::user_can_read_note( $mentors, 1 ), WPCPM_Mentor_Notes::user_can_read_note( $named_m, 1 ),
-	),
-	array( true, true, true, true ) );
-ck( 'and by nobody else', array(
-	WPCPM_Mentor_Notes::user_can_read_note( $mentors, 21 ), WPCPM_Mentor_Notes::user_can_read_note( $named_m, 22 ),
-), array( false, false ) );
+	array( array_intersect( array( 301, 302 ), given( $record, 20 ) ), array_intersect( array( 301, 302 ), given( $record, 1 ) ) ),
+	array( array( 301, 302 ), array( 301, 302 ) ) );
+ck( 'and by nobody else', array( given( $record, 21 ), given( $record, 22 ) ), array( array(), array() ) );
 
 $answers = array();
 foreach ( $readers as $who => $id ) {
-	$answers[ $who ] = WPCPM_Mentor_Notes::user_can_read_note( $schools, $id );
+	$answers[ $who ] = in_array( $schools->ID, given( $record, $id ), true );
 }
 
 ck( 'a note for the institution\'s audience is read by none of them, a program manager included', $answers,
 	array( 'a program manager' => false, 'the student\'s mentor' => false, 'a member of the school' => false, 'the student' => false ) );
 ck( 'and a note whose audience is neither is read by nobody either', array(
-	WPCPM_Mentor_Notes::user_can_read_note( $strange, 1 ), WPCPM_Mentor_Notes::user_can_read_note( $strange, 20 ),
+	in_array( $strange->ID, given( $record, 1 ), true ), in_array( $strange->ID, given( $record, 20 ), true ),
 ), array( false, false ) );
+
+// The class still knows the audience, so a caller could ask it for such a row: no file of the plugin does.
+$asking = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+	if ( 'php' === $file->getExtension() && 1 === preg_match( '/\bAUDIENCE_INSTITUTION\b/', (string) file_get_contents( $file->getPathname() ) ) ) {
+		$asking[] = $file->getFilename();
+	}
+}
+ck( 'and no file but the notes class names that audience, so nothing asks for its notes', $asking, array( 'class-wpcpm-mentor-notes.php' ) );
 ck( 'the audience is still told apart from the mentor\'s, so such a row is never shown as one of them', array(
 	WPCPM_Mentor_Notes::audience_of( $schools ), WPCPM_Mentor_Notes::audience_of( $mentors ),
 ), array( 'institution', 'mentor' ) );
@@ -204,8 +226,8 @@ if ( ! class_exists( 'WPCPM_Institution_Notes' ) ) {
 
 ck( 'and it stays unread even where a class by the old name answers yes', array(
 	WPCPM_Institution_Notes::user_can_read( $schools, 21 ),
-	WPCPM_Mentor_Notes::user_can_read_note( $schools, 21 ),
-	WPCPM_Mentor_Notes::user_can_read_note( $schools, 1 ),
+	in_array( $schools->ID, given( $record, 21 ), true ),
+	in_array( $schools->ID, given( $record, 1 ), true ),
 ), array( true, false, false ) );
 
 echo "\n=== Words ===\n";

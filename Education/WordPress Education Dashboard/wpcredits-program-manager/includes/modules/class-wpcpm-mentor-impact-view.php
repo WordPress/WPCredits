@@ -243,29 +243,6 @@ final class WPCPM_Mentor_Impact_View {
 		echo '</div>';
 	}
 
-	/**
-	 * What the filter counts, which a search never narrows.
-	 *
-	 * @param array[] $rows The report's rows.
-	 * @return array<string, int> By the filter's keys, in its order.
-	 */
-	public static function counts( array $rows ): array {
-		return self::counted( self::clean( $rows ) );
-	}
-
-	/**
-	 * The rows shown: those of a choice of the filter, then those whose name holds the words asked for, in the order
-	 * given.
-	 *
-	 * @param array[] $rows The report's rows.
-	 * @param string  $show A key of the filter; anything else is `all`.
-	 * @param string  $find Words of a name; '' for none.
-	 * @return array[] Each: key, user_id, name, state, now, to_date, graduated, left, schools.
-	 */
-	public static function rows( array $rows, string $show, string $find ): array {
-		return self::matching( self::clean( $rows ), $show, $find );
-	}
-
 	/*
 	 * The rows
 	 * --------------------------------------------------------------------

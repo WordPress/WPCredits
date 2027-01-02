@@ -2715,11 +2715,11 @@ foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_P
 ksort( $printed );
 // The Settings screen's Security tab joined them in 1.123.30: the Latest calls table, in the box that
 // admin.css lets scroll (the stylesheets are read in file order, and admin.css comes first). The cohort
-// timeline's chart and its month table joined them in 1.123.68: twelve months do not fit a phone.
+// timeline's chart joined them in 1.123.68: twelve months do not fit a phone.
 // The Administrator Dashboard's box left administrator.css in Task 18c, nothing printing it since Task 18b.
-ck( 'the boxes the stylesheets let scroll sideways are the five that hold the wide tables, the wide chart and a guide\'s workflow pictures on a phone, which the guide\'s script names and gives the keyboard: the Settings screen\'s Latest calls, the cohort timeline\'s chart and month table and the Sponsor Dashboard\'s Usage card\'s', $sideways, array( '.wpcpm-settings__scroll', '.wpcpm-frame .wpcpm-guide-picture', '.wpcpm-timeline__scroll', '.wpcpm-timeline-table', '.wpcpm-usage__scroll' ) );
-// The Administrator Dashboard's box and the cohort timeline's month table box left with their old branches (Task 18b):
-// their tables are the table part's now. Their rules stay in the sheets until the stylesheet's own clean-up.
+ck( 'the boxes the stylesheets let scroll sideways are the four that hold the wide tables, the wide chart and a guide\'s workflow pictures on a phone, which the guide\'s script names and gives the keyboard: the Settings screen\'s Latest calls, the cohort timeline\'s chart and the Sponsor Dashboard\'s Usage card\'s', $sideways, array( '.wpcpm-settings__scroll', '.wpcpm-frame .wpcpm-guide-picture', '.wpcpm-timeline__scroll', '.wpcpm-usage__scroll' ) );
+// The Administrator Dashboard's box and the cohort timeline's month table box left with their old branches (Task 18b),
+// and their rules after them: their tables are the table part's now.
 ck( 'and each is printed in one place, as a tab stop with a role and a name', array( $printed, $unnamed ), array( array( 'class-wpcpm-cohort-timeline-view.php: .wpcpm-timeline__scroll' => 1, 'class-wpcpm-settings-screen.php: .wpcpm-settings__scroll' => 1, 'class-wpcpm-sponsor-usage.php: .wpcpm-usage__scroll' => 1 ), array() ) );
 
 // The two rules the weld hid, each on its own. The file input's room is not scoped to the

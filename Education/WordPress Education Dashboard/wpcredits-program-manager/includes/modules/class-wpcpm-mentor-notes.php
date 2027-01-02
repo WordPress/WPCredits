@@ -68,7 +68,7 @@ class WPCPM_Mentor_Notes {
 	 * Audience: an institution's own notes about a student it sent.
 	 *
 	 * Nothing writes one and nothing reads one. It is kept so that a row an older install still holds is
-	 * recognized as not a mentor's, which `user_can_read_note()` and the mentor's lists depend on.
+	 * recognized as not a mentor's, which the mentor's lists depend on.
 	 */
 	const AUDIENCE_INSTITUTION = 'institution';
 
@@ -316,8 +316,8 @@ class WPCPM_Mentor_Notes {
 	 * The ceiling spans both audiences, which for a student with two mentors is nowhere near it.
 	 *
 	 * **Need help? notes are left out unless asked for.** They are a note about the student, not one the
-	 * mentor wrote, so the default keeps every caller (`count_notes()`, the card's "N notes" line, the
-	 * triage's "No recent note") meaning the mentor's notes. `render()` alone passes `true`, to draw them in
+	 * mentor wrote, so the default keeps every caller (the card's "N notes" line, the triage's
+	 * "No recent note") meaning the mentor's notes. `render()` alone passes `true`, to draw them in
 	 * a list of their own.
 	 *
 	 * @param string $student_record  The student's enrollment key: a Students record ID, or the site's own.
@@ -366,60 +366,6 @@ class WPCPM_Mentor_Notes {
 		}
 
 		return $notes;
-	}
-
-	/**
-	 * How many notes exist for a student, for one audience.
-	 *
-	 * @param string $student_record Airtable record ID of the student.
-	 * @param string $audience       One of `audiences()`. Required, for get_notes()' reason.
-	 * @return int
-	 */
-	public static function count_notes( $student_record, $audience ) {
-		return count( self::get_notes( $student_record, $audience ) );
-	}
-
-	/**
-	 * Whether a user may read one particular note.
-	 *
-	 * The per-note gate, and the one that keeps the audiences apart when a post ID
-	 * arrives from a request rather than from a list. It reads the *note's own* audience
-	 * meta, never the caller's opinion of it: a mentor's note goes to the mentee list, and
-	 * every other audience is read by nobody. That includes the retired institution
-	 * audience, a program manager among the nobodies: there is no card left to show such a
-	 * note on, and a gate that handed it to anything by the old class's name would be a
-	 * door for a file this plugin no longer ships. A mentor of the student passes their own
-	 * notes, and a program manager does too, which is what CAP_MANAGE means everywhere else
-	 * in this plugin.
-	 *
-	 * A group session note carries a `META_STUDENT` row per attendee and shows on each of
-	 * their cards, so a mentor who may open any one of those cards may read it. Writing one
-	 * needs the right to note every attendee, which is `add_for_records()`'s rule and not this one.
-	 *
-	 * Fails closed: a note whose audience is not the mentor's is read by nobody.
-	 *
-	 * @param int|WP_Post      $note The note, or its ID.
-	 * @param int|WP_User|null $user Optional user; defaults to the current user.
-	 * @return bool
-	 */
-	public static function user_can_read_note( $note, $user = null ) {
-		$note = $note instanceof WP_Post ? $note : get_post( $note );
-
-		if ( ! $note instanceof WP_Post || self::POST_TYPE !== $note->post_type ) {
-			return false;
-		}
-
-		if ( self::AUDIENCE_MENTOR !== self::audience_of( $note ) ) {
-			return false;
-		}
-
-		foreach ( (array) get_post_meta( $note->ID, self::META_STUDENT, false ) as $record ) {
-			if ( is_scalar( $record ) && self::user_can_access( (string) $record, $user ) ) {
-				return true;
-			}
-		}
-
-		return false;
 	}
 
 	/**
@@ -882,6 +828,10 @@ class WPCPM_Mentor_Notes {
 	 *
 	 * Only its author, or a program manager, may remove one - a mentor should not
 	 * be able to erase a colleague's record of a call.
+	 *
+	 * A group session note carries a `META_STUDENT` row per attendee and shows on each of their
+	 * cards, so the right to open any one of those cards is enough, whichever row comes first: the
+	 * first student on it may have another mentor by now.
 	 */
 	public static function handle_delete() {
 		$note_id = isset( $_POST['note_id'] ) ? absint( wp_unslash( $_POST['note_id'] ) ) : 0;
@@ -894,13 +844,20 @@ class WPCPM_Mentor_Notes {
 			wp_die( esc_html__( 'That note does not exist.', 'wpcredits-program-manager' ), 404 );
 		}
 
-		$student = (string) get_post_meta( $note->ID, self::META_STUDENT, true );
+		$student = '';
+
+		foreach ( (array) get_post_meta( $note->ID, self::META_STUDENT, false ) as $record ) {
+			if ( is_scalar( $record ) && self::user_can_access( (string) $record ) ) {
+				$student = (string) $record;
+				break;
+			}
+		}
 
 		// The mentor page deletes the mentor page's notes. A school's note about the same
 		// student, a row an older install may still hold, is the same post type with the same
 		// key, so a note ID posted here could be one of theirs; the note's own audience says
 		// whose it is, and nothing deletes theirs from here.
-		if ( self::AUDIENCE_MENTOR !== self::audience_of( $note ) || ! self::user_can_access( $student ) ) {
+		if ( self::AUDIENCE_MENTOR !== self::audience_of( $note ) || '' === $student ) {
 			wp_die( esc_html__( 'You cannot change notes for that student.', 'wpcredits-program-manager' ), 403 );
 		}
 

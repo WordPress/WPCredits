@@ -253,7 +253,6 @@ class WPCPM_Mentor_Notes {
 		}
 		return $out;
 	}
-	public static function count_notes( $record, $audience = '' ) { return count( self::get_notes( $record, $audience ) ); }
 	public static function render( $record, $name, $mentor_id, $before = '' ) { echo '<section class="wpcpm-notes">' . $before . '<h4 class="wpcpm-notes__title">Notes</h4></section>'; }
 }
 class WPCPM_Institution_Record {
@@ -302,7 +301,6 @@ class WPCPM_Handbook_Assistant {
 	public static function user_can_ask() { return true; }
 	public static function page_url() { return 'https://example.test/help/'; }
 	public static function where_line() { return $GLOBALS['ask_where'] ?? ''; }
-	public static function render_resources( $audience ) { return '<div class="wpcpm-resources">RESOURCES</div>'; }
 }
 class WPCPM_Updates {
 	public static function posts( $max = 5, $audience = '' ) { return $GLOBALS['updates']; }
@@ -794,7 +792,6 @@ keep( 'Mentor roster: long rows, focused detail', $focused_roster );
 
 echo "\n=== The page's source ===\n";
 $src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php' );
-ck( 'the page no longer draws the Resources column', false === strpos( $src, "render_resources( 'mentor' )" ) );
 ck( 'the title is the card\'s full name', $M::title(), 'Mentor Report Card' );
 ck( 'no em or en dash in the class', preg_match( '/\x{2013}|\x{2014}/u', $src ), 0 );
 // My students' table in the frame: a date kept whole never runs past its column, and a name takes its column (the

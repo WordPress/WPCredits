@@ -1567,19 +1567,6 @@ final class WPCPM_Student_Registration {
 	}
 
 	/**
-	 * Whether another unconfirmed registration of an address holds a link that was sent and still works: an address is
-	 * sent one link at a time, so a form sent again and again with somebody's address sends that address no more.
-	 *
-	 * @param string $hash       `email_hash()` of the address.
-	 * @param int    $exclude_id The registration asking.
-	 * @param int    $now        The time, Unix; 0 for now.
-	 * @return bool
-	 */
-	public static function has_live_link( $hash, $exclude_id, $now = 0 ) {
-		return self::covering_until( $hash, $exclude_id, $now ) > 0;
-	}
-
-	/**
 	 * The deadline of the working link covering another form of this address, or zero.
 	 *
 	 * @param string $hash       The address's hash.

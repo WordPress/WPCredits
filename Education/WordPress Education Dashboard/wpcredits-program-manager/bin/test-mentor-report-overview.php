@@ -256,7 +256,6 @@ class WPCPM_Mentor_Notes {
 		}
 		return $out;
 	}
-	public static function count_notes( $record, $audience = '' ) { return count( self::get_notes( $record, $audience ) ); }
 	public static function render( $record, $name, $mentor_id, $before = '' ) { echo '<section class="wpcpm-notes">' . $before . '<h4 class="wpcpm-notes__title">Notes</h4></section>'; }
 }
 class WPCPM_Institution_Record {
@@ -303,7 +302,6 @@ class WPCPM_Handbook_Assistant {
 	public static function is_available() { return true; }
 	public static function user_can_ask() { return true; }
 	public static function page_url() { return 'https://example.test/help/'; }
-	public static function render_resources( $audience ) { return '<div class="wpcpm-resources">RESOURCES</div>'; }
 }
 class WPCPM_Updates {
 	public static function posts( $max = 5, $audience = '' ) { return $GLOBALS['updates']; }

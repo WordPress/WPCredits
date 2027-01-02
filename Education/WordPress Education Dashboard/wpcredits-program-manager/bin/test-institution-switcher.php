@@ -566,11 +566,6 @@ if ( ! class_exists( 'WPCPM_Handbook_Assistant' ) ) {
 				),
 			);
 		}
-		public static function render_resources( $audience = '', $extra = '' ) {
-			$GLOBALS['resources'][] = (string) $audience;
-
-			return '<section class="wpcpm-handbook__resources" data-audience="' . $audience . '">' . $extra . '</section>';
-		}
 	}
 }
 

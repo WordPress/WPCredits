@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.184
+Stable tag: 1.123.185
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,15 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.185 =
+
+Code that nothing used any more is gone, and a mentor can delete their own note about a group session.
+
+* A mentor's note for a whole group session could not be deleted once the first student on it had another mentor. Now it can, as long as one of its students is still theirs.
+* 75 functions and constants that earlier redesigns left behind are gone.
+* So are the style rules no page used, in eight stylesheets.
+* Translations: the words approved since the last version in German and English (UK).
 
 = 1.123.184 =
 

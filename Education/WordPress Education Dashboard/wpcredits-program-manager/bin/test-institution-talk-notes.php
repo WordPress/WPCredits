@@ -12,7 +12,6 @@
  *   or the name an import carries, the date given (UTC) or now, and the source. It refuses an empty text,
  *   one over 5000 characters, a key that is neither shape, a date that is not one, and a note nobody wrote.
  * - **`for_key()` reads newest first,** each note as `id`, `text`, `date` and `author`.
- * - **`has_source()`** tells an import whether a note it would write is already there.
  * - **`rekey()`** moves every note of a key to another, trashed ones too, and says how many.
  * - **The words survive the round trip,** in every script: Polish, Romanian, Arabic and Japanese, a quote
  *   and a backslash, compared byte for byte after a read back.
@@ -310,12 +309,6 @@ ck( 'a key that is neither shape has none', WPCPM_Institution_Talk_Notes::for_ke
 $GLOBALS['posts'][ $imported ]->post_status = 'trash';
 ck( 'a note another process trashed is not read', note_ids( WPCPM_Institution_Talk_Notes::for_key( $school ) ), array( $same_time, $now, $first ) );
 
-echo "\n=== has_source() ===\n";
-
-ck( 'a source written is found, trashed or not', WPCPM_Institution_Talk_Notes::has_source( 'airtable-notes:' . $school ), true );
-ck( 'one never written is not', WPCPM_Institution_Talk_Notes::has_source( 'airtable-comment:comEXA0000000001' ), false );
-ck( 'and an empty source is never found', WPCPM_Institution_Talk_Notes::has_source( '' ), false );
-
 echo "\n=== The words survive the round trip ===\n";
 
 $names = array( 'Wyższa Szkoła Górnołąćka', 'Universitatea Câmpiei Rîușițeni', 'جامعة الواحة الخضراء المتخيلة', '架空山学園大学', 'The "quoted" C:\\path\\ and it\'s' );
@@ -366,19 +359,18 @@ for ( $at = 1; $at <= 6; $at++ ) {
 		$died = true;
 	}
 	$GLOBALS['kill_after'] = null;
-	$seen                  = array( $died, WPCPM_Institution_Talk_Notes::for_key( $key ), WPCPM_Institution_Talk_Notes::has_source( 'kill:' . $key ) );
+	$seen                  = array( $died, WPCPM_Institution_Talk_Notes::for_key( $key ) );
 	WPCPM_Institution_Talk_Notes::rekey( $key, 'recKIL00000000999' );
 	$again    = WPCPM_Institution_Talk_Notes::add( $key, 'Killed note.', 0, array( 'author_name' => 'Imported', 'source' => 'kill:' . $key, 'date' => '2026-11-01 08:00:00' ) );
-	$killed[] = array_merge( $seen, array( count( WPCPM_Institution_Talk_Notes::for_key( $key ) ), WPCPM_Institution_Talk_Notes::has_source( 'kill:' . $key ), get_post( $again )->post_status ) );
+	$killed[] = array_merge( $seen, array( count( WPCPM_Institution_Talk_Notes::for_key( $key ) ), get_post( $again )->post_status ) );
 }
 ck(
-	'killed after the insert and after each meta: nothing is listed, the source is not found, a rekey moves nothing, and the rerun writes one whole note',
+	'killed after the insert and after each meta: nothing is listed, a rekey moves nothing, and the rerun writes one whole note',
 	$killed,
-	array_fill( 0, 6, array( true, array(), false, 1, true, 'private' ) )
+	array_fill( 0, 6, array( true, array(), 1, 'private' ) )
 );
 ck( 'the unfinished ones stay drafts nobody reads', count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_inst_note' === $p->post_type && 'draft' === $p->post_status; } ) ), 6 );
 ck( 'and none was moved to another key', WPCPM_Institution_Talk_Notes::for_key( 'recKIL00000000999' ), array() );
-ck( 'text_of_source() gives a finished note\'s text, and nothing for an unfinished one or none', array( WPCPM_Institution_Talk_Notes::text_of_source( 'kill:whole' ), WPCPM_Institution_Talk_Notes::text_of_source( 'kill:nowhere' ), WPCPM_Institution_Talk_Notes::text_of_source( '' ) ), array( 'A whole note.', null, null ) );
 ck( 'and writes no option', 1 === preg_match( '/\b(update|add)_option\s*\(/', $src ), false );
 
 echo "\n=== O7: a note is shown only when all of it was written ===\n";
@@ -402,7 +394,7 @@ foreach ( array( '_wpcpm_inote_text', '_wpcpm_inote_author_name', '_wpcpm_inote_
 	$GLOBALS['meta_fails_key'] = $o7_key;
 	$o7_imported               = WPCPM_Institution_Talk_Notes::add( 'recO7N00000000002', 'An imported note.', 0, array( 'author_name' => 'Imported', 'source' => 'o7:' . $o7_key, 'date' => '2026-11-01 08:00:00' ) );
 	$GLOBALS['meta_fails_key'] = '';
-	ck( "o7_imported_{$o7_key}: an imported note whose {$o7_key} write is refused is not kept, and a later import does not count it as brought over", array( $o7_said( $o7_imported ), $o7_notes() - $o7_before, WPCPM_Institution_Talk_Notes::has_source( 'o7:' . $o7_key ) ), array( $o7_refusal, 0, false ) );
+	ck( "o7_imported_{$o7_key}: an imported note whose {$o7_key} write is refused is not kept: the refusal, no post left, nothing listed", array( $o7_said( $o7_imported ), $o7_notes() - $o7_before, WPCPM_Institution_Talk_Notes::for_key( 'recO7N00000000002' ) ), array( $o7_refusal, 0, array() ) );
 }
 $GLOBALS['ticks'] = 0;
 $o7_order_id      = WPCPM_Institution_Talk_Notes::add( 'recO7N00000000003', 'In order.', 0, array( 'author_name' => 'Imported', 'source' => 'o7:order', 'date' => '2026-11-01 08:00:00' ) );

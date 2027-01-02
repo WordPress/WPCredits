@@ -26,8 +26,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is read as a number, a search is cleaned as text, and every address is made by the dashboard itself.
  */
 final class WPCPM_Admin_Redirects {
-	/** The plugin's own page, which held the old Overview: its address still opens, and leads on. */
-	const PAGE_PROGRAM = 'wpcpm';
 	/** The old list of the Administrators' accounts. */
 	const PAGE_ADMINISTRATORS = 'wpcpm-administrators';
 	/** The Tools screen, in the menu only while a tool is listed. */

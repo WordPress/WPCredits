@@ -437,10 +437,7 @@ ck( 'the neutral tag border, under .wpcpm-ui-on', $has( '.wpcpm-ui-on .wpcpm-sta
 ck( 'the green tag border, under .wpcpm-ui-on', $has( '.wpcpm-ui-on .wpcpm-status--green', 'border-color: var( --wpcpm-f-green-border )' ), true );
 ck( 'the red tag keeps its border under .wpcpm-ui-on', $has( '.wpcpm-ui-on .wpcpm-status--red', 'border-color: var( --wpcpm-f-red-border )' ), true );
 
-// The topic chip, the heading, the intro and the action row.
-foreach ( array( 'background: var( --wpcpm-f-brand-tint )', 'color: var( --wpcpm-f-ink )', 'font: 500 12px/20px var( --wpcpm-f-sans )', 'padding: 1px 10px', 'border-radius: 999px', 'border: 0' ) as $d ) {
-	ck( "design 2.2: .wpcpm-ui-chip { $d }", $has( '.wpcpm-ui-chip', $d ), true );
-}
+// The heading, the intro and the action row.
 foreach ( array( 'font: 600 16px/22px var( --wpcpm-f-sans )', 'color: var( --wpcpm-f-ink )', 'margin: var( --wpcpm-f-apart ) 0 8px' ) as $d ) {
 	ck( "design 2.11: .wpcpm-ui-h { $d }", $has( '.wpcpm-ui-h', $d ), true );
 }

@@ -488,8 +488,6 @@
 	opacity: 0.72;
 }
 
-
-
 .wpcpm-availability__body {
 	border-top: 1px solid var( --wpcpm-border );
 	margin-top: 0.8em;
@@ -646,93 +644,6 @@
 	.wpcpm-calls--mentor {
 		grid-template-columns: minmax( 0, 1fr );
 	}
-}
-
-/* --------------------------------------------------------------------------
-   Inline "Edit" beside a value the student maintains
-   -------------------------------------------------------------------------- */
-.wpcpm-edit {
-	display: inline;
-	margin-inline-start: 0.5em;
-}
-
-.wpcpm-edit__toggle {
-	cursor: pointer;
-	display: inline;
-	font-size: 0.85em;
-	list-style: none;
-	opacity: 0.72;
-}
-
-.wpcpm-edit__toggle::-webkit-details-marker {
-	display: none;
-}
-
-.wpcpm-edit__toggle::marker {
-	content: '';
-}
-
-.wpcpm-edit__toggle:hover,
-.wpcpm-edit__toggle:focus {
-	opacity: 1;
-	text-decoration: underline;
-}
-
-/* Block, so the form drops below the value rather than trying to sit on the same line
-   in a table cell that has no room for it. */
-.wpcpm-edit__body {
-	display: block;
-	margin-top: 0.5em;
-}
-
-.wpcpm-edit__form {
-	align-items: center;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4em;
-}
-
-.wpcpm-edit__form input,
-.wpcpm-edit__form select {
-	box-sizing: border-box;
-	flex: 1 1 12em;
-	/* A select will not shrink below its longest option - the team list has some long
-	   ones - so it needs an explicit floor to stay inside a table cell. */
-	min-width: 0;
-}
-
-/* The team checkboxes. A whole row of the form rather than a field beside the button, because
-   there are a dozen teams and they need the full width to stack in. */
-.wpcpm-edit__group {
-	border: 0;
-	display: grid;
-	flex: 1 1 100%;
-	gap: 0.2em 1em;
-	grid-template-columns: repeat( auto-fit, minmax( 11em, 1fr ) );
-	margin: 0;
-	min-width: 0;
-	padding: 0;
-}
-
-/* The label is the hit area, so the whole "☐ Documentation" reads and clicks as one thing. */
-.wpcpm-edit__check {
-	align-items: center;
-	display: flex;
-	gap: 0.4em;
-	line-height: 1.4;
-}
-
-.wpcpm-edit__check input {
-	/* Not the `flex: 1 1 12em` the text inputs take - a checkbox that stretches is a bug. */
-	flex: none;
-	margin: 0;
-}
-
-.wpcpm-edit__note {
-	color: inherit;
-	font-size: 0.85em;
-	margin: 0.3em 0 0;
-	opacity: 0.72;
 }
 
 /* --------------------------------------------------------------------------

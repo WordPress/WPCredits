@@ -77,37 +77,6 @@
 	margin: 0;
 }
 
-/* ------------------------------------------------------------------
-   Resources, in halves: what to read on the left, what is new on the right.
-   ------------------------------------------------------------------ */
-.wpcpm-resources--split {
-	display: grid;
-	gap: 1.25em;
-	grid-template-columns: 1fr 1fr;
-}
-
-/* In thirds on the Sponsor Dashboard (1.118.0), its program contact in a column of its own: the
-   theme's three tracks (wpcredits-theme 1.29.0). Ahead of the 600px block below, whose one track
-   for halves then wins for thirds too. */
-.wpcpm-resources--split-3 {
-	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
-}
-
-.wpcpm-resources__col {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-}
-
-/* The note used to pin itself to the bottom of its column, on the reasoning that a short
-   column should not leave the sentence floating halfway up beside a long list of updates.
-   In practice the column is as tall as the updates beside it, so the sentence sat a long
-   way under the buttons it describes and read as belonging to nothing. It follows the
-   buttons now - its own `margin: 1em 0 0` - and a short column simply ends early. */
-.wpcpm-resources__col .wpcpm-student__note:last-child {
-	margin-top: 1em;
-}
-
 /* Programs, past and current, as the owner's sketch draws them (14 Dec 2026): the name, the state, the dates and
    Open, each in a column every row shares, so the tags and the dates start on one edge. The title's box steps aside
    (display: contents) so the name and its tag are cells of the row; each cell names its column, so a row with no
@@ -208,11 +177,6 @@
 		border-bottom: 1px solid var( --wpcpm-border );
 		display: block;
 		padding: 0.75em 0;
-	}
-
-	/* Halves do not fit; they stack, updates under resources. */
-	.wpcpm-resources--split {
-		grid-template-columns: 1fr;
 	}
 }
 

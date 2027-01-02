@@ -1568,7 +1568,6 @@ function scenario( name, want, got ) {
 			suite: 'bin/test-group-sessions.php',
 			cases: {
 				'Group sessions: parts, planner with refused date': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
-				'Group sessions: parts, mentor panel with series and lone session': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
 				'My mentor: parts student sessions': { card: 'student', readers: [ 'student' ] },
 				'My mentor: parts student session series': { card: 'student', readers: [ 'student' ] },
 			},
