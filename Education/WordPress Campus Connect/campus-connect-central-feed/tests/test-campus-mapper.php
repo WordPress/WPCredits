@@ -1636,5 +1636,178 @@ t_ok(
 	'a second run on the same version does not write again'
 );
 
+/* ---------------------------------------------------------------------
+ * A coordinate failure must not cost the day's figures.
+ *
+ * Before this, a failure of the public WordCamps route returned early and
+ * kept the previous snapshot whole, discarding rows that had already been
+ * fetched, mapped and passed through every guard. That was a fair trade while
+ * the same run also wrote those rows to a second system; with nothing else
+ * written, a transient failure of a route that carries no figures at all cost
+ * a whole day of figures.
+ *
+ * Reusing the previous coordinate map is safe because of how it is consumed:
+ * it is WordCamp ID => array( lat, lng, site ), joined per row, so a camp that
+ * had a point keeps it, a camp added today has none and simply is not placed
+ * (already the behaviour for any camp the route does not carry), and an entry
+ * for a row that has gone is never looked up.
+ * ------------------------------------------------------------------ */
+
+$wcac_prev = array(
+	'1' => array( 'lat' => 50.06, 'lng' => 19.94, 'site' => 'https://example.org/one' ),
+	'2' => array( 'lat' => 52.23, 'lng' => 21.01, 'site' => 'https://example.org/two' ),
+);
+
+t_ok(
+	method_exists( 'WCAC_Sync', 'coords_to_store' ),
+	'there is one place that decides which coordinates get stored'
+);
+
+if ( method_exists( 'WCAC_Sync', 'coords_to_store' ) ) {
+	$wcac_fresh = array( '3' => array( 'lat' => 1.0, 'lng' => 2.0, 'site' => 'https://example.org/three' ) );
+
+	$wcac_ok = WCAC_Sync::coords_to_store( $wcac_fresh, $wcac_prev );
+	t_ok( $wcac_fresh === $wcac_ok['coords'], 'a successful read stores what it just fetched' );
+	t_ok( false === $wcac_ok['reused'], 'and does not report a reuse' );
+
+	$wcac_failed = WCAC_Sync::coords_to_store( new WP_Error( 'http', 'gateway timeout' ), $wcac_prev );
+	t_ok( $wcac_prev === $wcac_failed['coords'], 'a failed read falls back to the previous map' );
+	t_ok( true === $wcac_failed['reused'], 'and says so, so the screen and the log can report it' );
+
+	$wcac_first = WCAC_Sync::coords_to_store( new WP_Error( 'http', 'gateway timeout' ), array() );
+	t_ok( array() === $wcac_first['coords'], 'with no previous map there is nothing to reuse' );
+	t_ok( true === $wcac_first['reused'], 'which is still a degraded read, not a clean one' );
+
+	$wcac_empty = WCAC_Sync::coords_to_store( array(), $wcac_prev );
+	t_ok(
+		$wcac_prev === $wcac_empty['coords'],
+		'a read that answers with no coordinates at all is treated as a failure, not as "every camp lost its point"'
+	);
+}
+
+/* Behavioural, because the two anchored checks below both stayed green when the
+   early return was put back and when the decision was ignored -- proved by
+   mutation. The real method is driven through a subclass whose source fails, so
+   only storing the rows makes this pass. */
+if ( ! function_exists( 'do_action' ) ) {
+	function do_action( $hook, ...$args ) { // phpcs:ignore
+		$GLOBALS['wcac_actions'][] = $hook;
+	}
+}
+
+if ( ! function_exists( 'apply_filters' ) ) {
+	function apply_filters( $hook, $value ) { // phpcs:ignore
+		return $value;
+	}
+}
+
+class WCAC_Sync_Coords_Probe extends WCAC_Sync {
+	public $answer;
+
+	public function __construct( $answer ) {
+		$this->answer = $answer;
+		$this->source = new class( $answer ) {
+			private $answer;
+
+			public function __construct( $answer ) {
+				$this->answer = $answer;
+			}
+
+			public function campus_coords() {
+				return $this->answer;
+			}
+		};
+	}
+
+	public function write_for_test( array $records ) {
+		return $this->write_campus_snapshot( $records );
+	}
+}
+
+/* Enough rows to clear the snapshot store's own floor. */
+$wcac_records = array();
+
+for ( $wcac_n = 1; $wcac_n <= 60; $wcac_n++ ) {
+	$wcac_records[ $wcac_n ] = array(
+		'WordCamp ID' => (string) $wcac_n,
+		'Name'        => 'WordCamp Example ' . $wcac_n,
+		'Status'      => 'Scheduled',
+	);
+}
+
+$GLOBALS['wcac_options']['wcac_campus_snapshot'] = array(
+	'read_at' => '2026-12-31T00:00:00+00:00',
+	'rows'    => array_fill( 0, 60, array( 'ID' => '1', 'Name' => 'yesterday' ) ),
+	'coords'  => $wcac_prev,
+);
+$GLOBALS['wcac_options']['wcac_state'] = array();
+
+$wcac_probe = new WCAC_Sync_Coords_Probe( new WP_Error( 'http', 'gateway timeout' ) );
+$wcac_probe->write_for_test( $wcac_records );
+
+$wcac_written = $GLOBALS['wcac_options']['wcac_campus_snapshot'];
+
+t_eq(
+	count( $wcac_written['rows'] ),
+	60,
+	"a coordinate failure still stores the day's rows"
+);
+
+t_ok(
+	'yesterday' !== ( $wcac_written['rows'][0]['Name'] ?? '' ),
+	'and they are this run\'s rows, not the ones already stored'
+);
+
+t_ok(
+	$wcac_prev === $wcac_written['coords'],
+	'with the previous coordinate map carried over'
+);
+
+$wcac_state_now = (array) $GLOBALS['wcac_options']['wcac_state'];
+
+t_ok(
+	false !== stripos( (string) ( $wcac_state_now['cc_snapshot_error'] ?? '' ), 'coordinates could not be read' ),
+	'and the screen is told the map is the old one'
+);
+
+/* And the clean path still replaces the map rather than keeping the old one. */
+$GLOBALS['wcac_options']['wcac_state'] = array();
+$wcac_fresh_map = array( '9' => array( 'lat' => 3.0, 'lng' => 4.0, 'site' => 'https://example.org/nine' ) );
+
+$wcac_probe_ok = new WCAC_Sync_Coords_Probe( $wcac_fresh_map );
+$wcac_probe_ok->write_for_test( $wcac_records );
+
+t_ok(
+	$wcac_fresh_map === $GLOBALS['wcac_options']['wcac_campus_snapshot']['coords'],
+	'a clean read replaces the coordinate map'
+);
+
+t_eq(
+	(string) ( $GLOBALS['wcac_options']['wcac_state']['cc_snapshot_error'] ?? 'unset' ),
+	'',
+	'and clears the warning'
+);
+
+/* The call site, kept as well: these two are cheap and they name the intent. */
+$wcac_write_body = wcac_method_body(
+	(string) file_get_contents( __DIR__ . '/../includes/class-wcac-sync.php' ),
+	'write_campus_snapshot'
+);
+
+t_ok(
+	'' !== $wcac_write_body,
+	'write_campus_snapshot() was found to check'
+);
+
+t_ok(
+	false !== strpos( $wcac_write_body, 'coords_to_store' ),
+	'and it routes the decision through that one place'
+);
+
+t_ok(
+	false === strpos( $wcac_write_body, 'The previous snapshot is kept.' ),
+	'and no longer tells the operator it threw the rows away'
+);
+
 printf( "\n%d passed, %d failed\n", $pass, $fail );
 exit( $fail > 0 ? 1 : 0 );

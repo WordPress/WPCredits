@@ -4,7 +4,7 @@ Tags: wordcamp, campus-connect, reporting, rest-api
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 2.0.3
+Stable tag: 2.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -130,6 +130,27 @@ remove.
 
 
 == Changelog ==
+
+= 2.1.0 =
+
+A failure of the public coordinates route no longer costs the day's figures.
+
+Until now a failure there kept the previous snapshot whole and threw away rows
+that had already been read, mapped and passed through every guard. That was a
+fair trade while the same run also wrote those rows elsewhere. With nothing else
+written, one bad minute on a route that carries no figures at all cost a whole
+day of them.
+
+The rows are stored now, with the coordinate map from the last good read. A camp
+that had a point keeps it; a camp added that day has none and is not placed,
+which is already what happens to any camp the route does not carry. The figures
+are current and the map may be a day behind, and the screen says so rather than
+reporting a clean read.
+
+A read that answers with no coordinates at all is treated the same way. The
+route answering with nothing is far likelier than every WordCamp losing its
+location at once, and storing that would blank the map rather than leave it a
+day old.
 
 = 2.0.3 =
 

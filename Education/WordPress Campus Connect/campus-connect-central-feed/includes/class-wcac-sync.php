@@ -393,6 +393,40 @@ class WCAC_Sync {
 	}
 
 	/**
+	 * Which coordinate map to store, when the coordinate read may have failed.
+	 *
+	 * The rows are the figures. Coordinates carry none: they are WordCamp ID =>
+	 * lat, lng and site, joined per row by the dashboard. So a failure here must
+	 * not cost the day's rows, which have already been fetched, mapped, and put
+	 * through every guard. Reusing the previous map is safe because of how it is
+	 * joined: a camp that had a point keeps it, a camp added today has none and
+	 * is simply not placed -- already what happens to any camp the public route
+	 * does not carry -- and an entry for a row that has gone is never read.
+	 *
+	 * An empty array from a successful read is treated as a failure too. The
+	 * route answering with nothing is far more likely to be the route having a
+	 * bad day than every WordCamp losing its location at once, and storing that
+	 * would blank the map rather than leave it a day old.
+	 *
+	 * @param array|WP_Error $fetched  What the coordinate read returned.
+	 * @param array          $previous The stored snapshot's coordinate map.
+	 * @return array array( 'coords' => array, 'reused' => bool )
+	 */
+	public static function coords_to_store( $fetched, array $previous ) {
+		if ( is_array( $fetched ) && ! empty( $fetched ) ) {
+			return array(
+				'coords' => $fetched,
+				'reused' => false,
+			);
+		}
+
+		return array(
+			'coords' => $previous,
+			'reused' => true,
+		);
+	}
+
+	/**
 	 * Has the zero-write profile risen since the last accepted run?
 	 *
 	 * The one unbounded overwrite path left. A report regression that starts
@@ -652,20 +686,22 @@ class WCAC_Sync {
 	 * @return void
 	 */
 	protected function write_campus_snapshot( array $records ) {
-		$coords = $this->source->campus_coords();
+		$fetched  = $this->source->campus_coords();
+		$stored_c = WCAC_Campus_Snapshot::get();
+		$previous = isset( $stored_c['coords'] ) && is_array( $stored_c['coords'] ) ? $stored_c['coords'] : array();
+		$decision = self::coords_to_store( $fetched, $previous );
+		$coords   = $decision['coords'];
+		$why      = is_wp_error( $fetched ) ? $fetched->get_error_message() : 'the route returned no coordinates';
 
-		if ( is_wp_error( $coords ) ) {
+		if ( $decision['reused'] ) {
 			WCAC_Logger::log(
 				'warn',
 				sprintf(
-					'Campus Connect snapshot not updated: the public WordCamps route failed (%s). The previous snapshot is kept.',
-					$coords->get_error_message()
+					'Campus Connect coordinates could not be read (%1$s). The rows are stored with %2$s, so the figures are current and the map may be a day behind.',
+					$why,
+					$previous ? sprintf( 'the %d coordinate(s) from the last good read', count( $previous ) ) : 'no coordinates, because none have been stored yet'
 				)
 			);
-
-			$this->set_state( array( 'cc_snapshot_error' => 'Coordinates could not be read: ' . $coords->get_error_message() ) );
-
-			return;
 		}
 
 		$snapshot = WCAC_Mapper::campus_snapshot( array_values( $records ), $coords, WCAC_Mapper::read_stamp() );
@@ -687,7 +723,11 @@ class WCAC_Sync {
 				'cc_snapshot_at'     => gmdate( 'c' ),
 				'cc_snapshot_rows'   => count( $snapshot['rows'] ),
 				'cc_snapshot_coords' => count( $snapshot['coords'] ),
-				'cc_snapshot_error'  => '',
+				// Not cleared on a reused map: the rows are current but the
+				// coordinates are not, and the screen should say which.
+				'cc_snapshot_error'  => $decision['reused']
+					? sprintf( 'Coordinates could not be read (%s). The rows below are current; the map is from the last good read.', $why )
+					: '',
 			)
 		);
 

@@ -3,7 +3,7 @@
  * Plugin Name:       Campus Connect Central Feed
  * Plugin URI:        https://github.com/gomp/campus-connect-central-feed
  * Description:       Reads the Campus Connect Details report from WordCamp Central once a day and stores it on this site, where the dashboard reads it.
- * Version:           2.0.3
+ * Version:           2.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -16,7 +16,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WCAC_VERSION', '2.0.3' );
+define( 'WCAC_VERSION', '2.1.0' );
 define( 'WCAC_FILE', __FILE__ );
 define( 'WCAC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WCAC_URL', plugin_dir_url( __FILE__ ) );
