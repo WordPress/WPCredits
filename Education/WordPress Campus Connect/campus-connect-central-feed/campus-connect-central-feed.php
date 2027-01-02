@@ -1,52 +1,54 @@
 <?php
 /**
- * Plugin Name:       WordCamp Airtable Connector
- * Plugin URI:        https://github.com/gomp/wordcamp-airtable-connector
- * Description:       Pulls WordCamps, Meetups, Sessions, Speakers, Sponsors and Campus Connect events from the WordCamp.org REST API and upserts them into an Airtable base on a schedule.
- * Version:           1.1.17
+ * Plugin Name:       Campus Connect Central Feed
+ * Plugin URI:        https://github.com/gomp/campus-connect-central-feed
+ * Description:       Reads the Campus Connect Details report from WordCamp Central once a day and stores it on this site, where the dashboard reads it.
+ * Version:           2.0.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       wordcamp-airtable-connector
+ * Text Domain:       campus-connect-central-feed
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WCAC_VERSION', '1.1.17' );
+define( 'WCAC_VERSION', '2.0.3' );
 define( 'WCAC_FILE', __FILE__ );
 define( 'WCAC_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WCAC_URL', plugin_dir_url( __FILE__ ) );
 
 /**
- * The recurring cron hook that drains the sync queue.
- */
-define( 'WCAC_CRON_HOOK', 'wcac_run_queue' );
-
-/**
- * A one-off hook used to chain slices together while a backlog exists, so a
- * backfill is not paced by the recurring interval.
- */
-define( 'WCAC_CONTINUE_HOOK', 'wcac_continue_queue' );
-
-/**
- * The daily hook that FILLS the queue.
+ * The daily cron hook that reads Campus Connect.
  *
- * WCAC_CRON_HOOK only drains. Until this existed, nothing put a job in the
- * queue on a schedule: enqueue_full() and enqueue_incremental() were reached
- * only from the admin buttons and `wp wcac sync`, so a site nobody touched
- * synced nothing while its five-minute tick ran all day over an empty queue
- * and looked healthy. Campus Connect sat eight days stale that way.
+ * One hook, one read. The three hooks this replaces (wcac_run_queue,
+ * wcac_continue_queue, wcac_enqueue_daily) existed to fill and drain a job
+ * queue for collections that are no longer synced; deactivation clears them by
+ * name so an upgrade leaves nothing scheduled behind.
  */
-define( 'WCAC_ENQUEUE_HOOK', 'wcac_enqueue_daily' );
+define( 'WCAC_CRON_HOOK', 'wcac_daily_read' );
+
+/**
+ * The hooks this plugin used to schedule, cleared on deactivation.
+ */
+define( 'WCAC_RETIRED_HOOKS', 'wcac_run_queue,wcac_continue_queue,wcac_enqueue_daily' );
+
+/*
+ * State keys no surviving path writes, left in the stored option by older
+ * versions. Dropping them from state()'s defaults stopped the code using them
+ * but could not remove them: state() runs the stored array through
+ * wp_parse_args, which carries unknown stored keys straight through, and
+ * set_state() writes that result back, so without this they would sit in
+ * wp_options for ever on any site that ran an older version.
+ */
+define( 'WCAC_RETIRED_STATE', 'mode,started,last_run,finished,last_sync,cc_last_created,cc_last_written,cc_partial' );
 
 require_once WCAC_DIR . 'includes/class-wcac-settings.php';
 require_once WCAC_DIR . 'includes/class-wcac-logger.php';
 require_once WCAC_DIR . 'includes/class-wcac-source.php';
-require_once WCAC_DIR . 'includes/class-wcac-airtable.php';
 require_once WCAC_DIR . 'includes/class-wcac-mapper.php';
 require_once WCAC_DIR . 'includes/class-wcac-campus-snapshot.php';
 require_once WCAC_DIR . 'includes/class-wcac-sync.php';
@@ -65,60 +67,18 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 }
 
 /**
- * Register the plugin's own cron interval.
+ * Read Campus Connect. Fired by WP-Cron.
  *
- * WordPress ships nothing shorter than hourly, and draining a backfill queue an
- * hour at a time would take weeks.
- *
- * @param array $schedules Existing schedules.
- * @return array
- */
-function wcac_cron_schedules( $schedules ) {
-	$schedules['wcac_five_minutes'] = array(
-		'interval' => 5 * MINUTE_IN_SECONDS,
-		'display'  => __( 'Every five minutes (WordCamp Airtable Connector)', 'wordcamp-airtable-connector' ),
-	);
-
-	return $schedules;
-}
-add_filter( 'cron_schedules', 'wcac_cron_schedules' );
-
-/**
- * Drain a slice of the queue. Fired by WP-Cron.
+ * Safe to run unattended: run_daily() holds the running lock for the read, and
+ * the failure latch is deliberately not re-armed here. Re-arming it once a
+ * cycle is what made the escalation in cc_fail() unreachable.
  *
  * @return void
  */
-function wcac_cron_tick() {
-	( new WCAC_Sync() )->run_slice();
+function wcac_cron_read() {
+	( new WCAC_Sync() )->run_daily();
 }
-add_action( WCAC_CRON_HOOK, 'wcac_cron_tick' );
-add_action( WCAC_CONTINUE_HOOK, 'wcac_cron_tick' );
-
-/**
- * Fill the queue once a day. Fired by WP-Cron.
- *
- * Incremental, not full: the two differ only for WordCamps and Meetups, which
- * take a `since`, and the Campus Connect report accepts no query parameters at
- * all, so its job is the same complete re-read either way.
- *
- * Safe to run unattended. enqueue_incremental() appends what is not already
- * waiting, rather than clearing,
- * so a queue still draining is not discarded, and its own
- * without_queued_duplicates() drops a second Campus Connect job while one is
- * pending, which is the only job expensive enough to matter. It does not clear
- * the Campus Connect failure latch either: that was removed precisely because
- * this path is what a crontab takes, and re-arming a failing job once a cycle
- * made the escalation in cc_fail() unreachable.
- *
- * Each toggle is still honoured inside: switching a sync off switches it off
- * here too.
- *
- * @return void
- */
-function wcac_cron_enqueue() {
-	( new WCAC_Sync() )->enqueue_incremental();
-}
-add_action( WCAC_ENQUEUE_HOOK, 'wcac_cron_enqueue' );
+add_action( WCAC_CRON_HOOK, 'wcac_cron_read' );
 
 /**
  * Release the Campus Connect failure latch whenever the Central credential
@@ -146,12 +106,9 @@ add_action(
  */
 function wcac_maybe_schedule() {
 	if ( ! wp_next_scheduled( WCAC_CRON_HOOK ) ) {
-		wp_schedule_event( time() + MINUTE_IN_SECONDS, 'wcac_five_minutes', WCAC_CRON_HOOK );
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', WCAC_CRON_HOOK );
 	}
 
-	if ( ! wp_next_scheduled( WCAC_ENQUEUE_HOOK ) ) {
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', WCAC_ENQUEUE_HOOK );
-	}
 }
 add_action( 'admin_init', 'wcac_maybe_schedule' );
 
@@ -168,6 +125,40 @@ add_action( 'admin_init', 'wcac_maybe_schedule' );
  */
 function wcac_maybe_upgrade() {
 	WCAC_Settings::maybe_upgrade();
+
+	/*
+	 * Clear the queue-era cron events once per version. Deactivation clears
+	 * them too, and the documented swap on the one known install deactivates
+	 * the old folder first, so that path is covered. This is for the paths that
+	 * are not: a folder overwritten in place rather than deactivated, and the
+	 * vendored copy, which is upgraded. There the five-minute wcac_run_queue
+	 * event survives with its stored 300s interval and keeps firing for ever
+	 * against no listener -- wp_reschedule_event() uses the stored interval, so
+	 * losing the wcac_five_minutes registration does not stop it.
+	 *
+	 * Deliberately not clearing WCAC_CRON_HOOK: that is this version's own
+	 * daily event, and wcac_maybe_schedule() would put it back, but only after
+	 * a gap nobody asked for.
+	 */
+	if ( WCAC_VERSION === get_option( 'wcac_cron_version' ) ) {
+		return;
+	}
+
+	foreach ( explode( ',', WCAC_RETIRED_HOOKS ) as $wcac_retired ) {
+		wp_clear_scheduled_hook( trim( $wcac_retired ) );
+	}
+
+	$wcac_state = get_option( 'wcac_state' );
+
+	if ( is_array( $wcac_state ) ) {
+		$wcac_pruned = array_diff_key( $wcac_state, array_flip( array_map( 'trim', explode( ',', WCAC_RETIRED_STATE ) ) ) );
+
+		if ( count( $wcac_pruned ) !== count( $wcac_state ) ) {
+			update_option( 'wcac_state', $wcac_pruned, false );
+		}
+	}
+
+	update_option( 'wcac_cron_version', WCAC_VERSION, false );
 }
 add_action( 'admin_init', 'wcac_maybe_upgrade' );
 
@@ -186,7 +177,7 @@ if ( ( defined( 'WP_CLI' ) && WP_CLI ) || wp_doing_cron() ) {
 	 * than the settings rewrite has. A missing event is repaired on an admin
 	 * load, which assumes somebody opens wp-admin. This plugin's own site is a
 	 * private P2 that can go a fortnight without one, and the event being
-	 * repaired is the one that fills the queue, so waiting on a human visit to
+	 * repaired is the read itself, so waiting on a human visit to
 	 * restore unattended syncing is circular.
 	 */
 	add_action( 'init', 'wcac_maybe_schedule' );
@@ -205,8 +196,10 @@ register_deactivation_hook(
 	__FILE__,
 	function () {
 		wp_clear_scheduled_hook( WCAC_CRON_HOOK );
-		wp_clear_scheduled_hook( WCAC_ENQUEUE_HOOK );
-		wp_clear_scheduled_hook( WCAC_CONTINUE_HOOK );
+
+		foreach ( explode( ',', WCAC_RETIRED_HOOKS ) as $retired ) {
+			wp_clear_scheduled_hook( $retired );
+		}
 	}
 );
 

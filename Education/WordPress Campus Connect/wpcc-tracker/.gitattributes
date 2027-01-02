@@ -1,0 +1,8 @@
+# Keep development files out of the installable zip, so that
+#   git archive --prefix=wpcc-tracker/ -o ../../wpcc-tracker.zip HEAD
+# reproduces exactly what ships. Matches what the zip has always contained.
+docs/           export-ignore
+tests/          export-ignore
+bin/            export-ignore
+.gitattributes  export-ignore
+.gitignore      export-ignore

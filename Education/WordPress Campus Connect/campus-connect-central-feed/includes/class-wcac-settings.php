@@ -2,7 +2,7 @@
 /**
  * Plugin settings, stored as a single option.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -37,29 +37,8 @@ class WCAC_Settings {
 	 */
 	public static function defaults() {
 		return array(
-			'api_key'              => '',
-			'base_id'              => 'appoiPJkMFdnJEmfa',
-			'tbl_wordcamps'        => 'tblLBVsO4rU2oj2Ki',
-			'tbl_meetups'          => 'tblbbyWvUsxF9CHRj',
-			'tbl_sessions'         => 'tblO5yMO8waGwqO1l',
-			'tbl_speakers'         => 'tbliYsOf6pAZLOzfd',
-			'tbl_sponsors'         => 'tblPkKmjbgGpazI6K',
-			'tbl_campus_connect'   => 'tbld8niqsLWyNbcVF',
-			'sync_wordcamps'       => 1,
-			'sync_meetups'         => 1,
-			'sync_children'        => 1,
 			'sync_campus_connect'  => 0,
-			/*
-			 * Whether the Campus Connect run also writes its rows to Airtable.
-			 * Separate from sync_campus_connect, which governs reading Central
-			 * and writing the snapshot the dashboard reads. Defaults on so an
-			 * upgrade changes nothing about what an install already does; turn
-			 * it off once nothing reads the Airtable copy.
-			 */
-			'write_campus_connect' => 1,
 			'campus_extra_status'  => '',
-			'lookback_hours'       => 25,
-			'time_budget'          => 20,
 			'source_root'          => 'https://central.wordcamp.org',
 			'central_user'         => '',
 			'central_app_password' => '',
@@ -167,15 +146,12 @@ class WCAC_Settings {
 	}
 
 	/**
-	 * Everything the Campus Connect job needs: a credential, the toggle, and a
-	 * destination table.
+	 * Everything the Campus Connect read needs: a credential and the toggle.
 	 *
 	 * @return bool
 	 */
 	public static function campus_connect_ready() {
-		return self::central_ready()
-			&& ! empty( self::get( 'sync_campus_connect' ) )
-			&& '' !== self::table_for( 'campus_connect' );
+		return self::central_ready() && ! empty( self::get( 'sync_campus_connect' ) );
 	}
 
 	/**
@@ -221,7 +197,7 @@ class WCAC_Settings {
 	 *
 	 * wcac_central_credential_changed fires only when the effective credential's
 	 * fingerprint actually moves, exactly as save() does it -- see the contract
-	 * in wordcamp-airtable-connector.php.
+	 * in campus-connect-central-feed.php.
 	 *
 	 * @param string $key   Setting key.
 	 * @param mixed  $value Value.
@@ -313,15 +289,6 @@ class WCAC_Settings {
 		$current = self::all();
 		$clean   = $current;
 
-		if ( isset( $input['api_key'] ) && '' !== trim( $input['api_key'] ) ) {
-			$clean['api_key'] = trim( sanitize_text_field( $input['api_key'] ) );
-		}
-
-		foreach ( array( 'base_id', 'tbl_wordcamps', 'tbl_meetups', 'tbl_sessions', 'tbl_speakers', 'tbl_sponsors', 'tbl_campus_connect' ) as $key ) {
-			if ( isset( $input[ $key ] ) ) {
-				$clean[ $key ] = trim( sanitize_text_field( $input[ $key ] ) );
-			}
-		}
 
 		if ( isset( $input['source_root'] ) ) {
 			$raw  = trim( (string) $input['source_root'] );
@@ -360,7 +327,7 @@ class WCAC_Settings {
 			}
 		}
 
-		foreach ( array( 'sync_wordcamps', 'sync_meetups', 'sync_children', 'sync_campus_connect', 'write_campus_connect' ) as $key ) {
+		foreach ( array( 'sync_campus_connect' ) as $key ) {
 			$clean[ $key ] = empty( $input[ $key ] ) ? 0 : 1;
 		}
 
@@ -382,13 +349,7 @@ class WCAC_Settings {
 			$clean['campus_extra_status'] = implode( "\n", array_values( array_unique( $keep ) ) );
 		}
 
-		if ( isset( $input['lookback_hours'] ) ) {
-			$clean['lookback_hours'] = max( 1, min( 24 * 365, (int) $input['lookback_hours'] ) );
-		}
 
-		if ( isset( $input['time_budget'] ) ) {
-			$clean['time_budget'] = max( 5, min( 120, (int) $input['time_budget'] ) );
-		}
 
 		update_option( self::OPTION, $clean, false );
 
@@ -536,23 +497,12 @@ class WCAC_Settings {
 	}
 
 	/**
-	 * Whether the connector has everything it needs to talk to Airtable.
+	 * Whether the plugin has everything it needs to read Central.
 	 *
 	 * @return bool
 	 */
 	public static function is_configured() {
-		$all = self::all();
-
-		return '' !== $all['api_key'] && '' !== $all['base_id'];
+		return self::central_ready();
 	}
 
-	/**
-	 * Map an entity slug to its configured Airtable table ID.
-	 *
-	 * @param string $entity One of wordcamps|meetups|sessions|speakers|sponsors|campus_connect.
-	 * @return string Empty string when the entity is unknown.
-	 */
-	public static function table_for( $entity ) {
-		return (string) self::get( 'tbl_' . $entity, '' );
-	}
 }

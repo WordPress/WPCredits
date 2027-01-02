@@ -1,371 +1,226 @@
-=== WordCamp Airtable Connector ===
+=== Campus Connect Central Feed ===
 Contributors: gomp
-Tags: airtable, wordcamp, sync, rest-api, reporting
+Tags: wordcamp, campus-connect, reporting, rest-api
 Requires at least: 6.0
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.1.17
+Stable tag: 2.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Syncs WordCamps, Meetups, Sessions, Speakers, Sponsors and Campus Connect events from WordCamp.org into an Airtable base.
+Reads the Campus Connect Details report from WordCamp Central once a day and stores it on this site.
 
 == Description ==
 
-This plugin mirrors WordCamp.org data into Airtable so you can pivot, chart
-and cross-reference it with your own records.
+This plugin fetches one report from WordCamp Central and keeps a copy of it on
+this site, where the reporting dashboard reads it. Nothing else reads Central,
+and no third party sits in the middle.
 
-It reads three sources:
+The source is one authenticated route:
+`/wp-json/wordcamp-reports/v1/campus-connect-details` on central.wordcamp.org.
+It needs an account on Central holding the `campus_connect_viewer` subrole or
+`view_wordcamp_reports`; anonymous callers get HTTP 401.
 
-* **central.wordcamp.org, public routes.** `/wp-json/wp/v2/wordcamps`
-  (~1,500 records) and `/wp-json/wp/v2/meetups` (~720 records). Central
-  flattens the wcpt meta onto the REST response, so dates, venue, coordinates,
-  organiser and attendee counts all come through.
-* **each camp's own site.** `/wp-json/wp/v2/sessions`, `/speakers` and
-  `/sponsors`, crawled from the `Site URL` on the camp record.
-* **central.wordcamp.org, one authenticated route.**
-  `/wp-json/wordcamp-reports/v1/campus-connect-details`, the Campus Connect
-  details report. This one needs an account on Central that holds the
-  `campus_connect_viewer` subrole or `view_wordcamp_reports`; anonymous
-  callers get HTTP 401. It is off until you configure that credential, and
-  none of the other five syncs depend on it.
+Venue coordinates come from the public `/wp-json/wp/v2/wordcamps` route, read
+without a credential, and only for events whose title names Campus Connect.
 
-Everything is written with Airtable's upsert endpoint, merging on a stable key,
-so re-running a sync updates rows in place instead of duplicating them.
+= What it stores =
 
-= Campus Connect =
-
-The Campus Connect Events table was populated by hand before this sync
-existed, so this sync is deliberately more cautious than the other five:
-
-* It sends a field only when the report carries a usable value for it.
-  Airtable's upsert leaves an omitted field untouched, so the connector cannot
-  blank or overwrite a curated cell with nothing. A value that is not really a
-  number, `n/a` in an attendee count for instance, is treated as no value
-  rather than as zero.
-* It never writes a `Status` option that does not already exist in the
-  Airtable field. A status it cannot place is counted, named in the log, and
-  that row's `Status` is left exactly as it was.
-* It reads the whole report on every run. The route takes no page and no since
-  parameter, so there is no delta to ask for, and that is what makes a run
-  that died halfway through safe to simply repeat.
-* It refuses a report that has grown implausibly since the last good run.
-  There is no delete verb anywhere in this plugin, so a query regression on
-  Central that started returning every WordCamp would create hundreds of rows
-  that a human would then have to remove by hand.
+One option on this site, holding the event rows and their coordinates, plus the
+time Central was read. `WCAC_Campus_Snapshot::get()` returns it, and the plugin
+fires `wcac_campus_snapshot_updated` when a read replaces it. That hook name is
+a contract with the dashboard: renaming it on either side stops the dashboard
+updating and reports nothing at all.
 
 = What this plugin cannot do =
 
-The WordCamp Reports plugin on Central exposes exactly one live REST route,
-`campus-connect-details`, gated on the `view_wordcamp_reports` capability or
-the narrower `view_campus_connect_report` and answering 401 to anonymous
-callers. That route is the Campus Connect sync's only source. The financial reports (Ticket Revenue, Sponsor Invoices, Payment
-Activity, Sponsorship Grants) are still admin-only CSV exports with no REST
-route of their own, so no financial data can be synced by any API client, this
-one included.
+* It does not read sessions, speakers or sponsors. Those live on each camp's own
+  site, not on Central, and collecting them means crawling roughly 1,500 hosts.
+* It does not write anywhere but this site.
+* It does not delete. A row that leaves the report leaves the snapshot on the
+  next read; nothing is kept behind.
 
-Nothing is ever deleted. The connector creates and updates rows; removing one
-is always a manual step in Airtable.
+= Statuses =
 
-= Merge keys =
-
-| Table | Merge field | Value |
-| --- | --- | --- |
-| WordCamps | `WordCamp ID` | WP post ID on Central |
-| Meetups | `Meetup ID` | WP post ID on Central |
-| Sessions | `Session Key` | `{WordCamp ID}:{Session ID}` |
-| Speakers | `Speaker Key` | `{WordCamp ID}:{Speaker ID}` |
-| Sponsors | `Sponsor Key` | `{WordCamp ID}:{Sponsor ID}` |
-| Campus Connect Events | `WordCamp ID` | WP post ID on Central |
-
-Session, speaker and sponsor post IDs are only unique within one camp site,
-which is why those three are composite.
+The report's Status values are mapped to a fixed set of labels, and anything
+outside that set lands blank rather than being guessed at, so a new status
+upstream shows up as a gap instead of quietly changing a published figure. Add
+a label to **Approved Status options** to let it through.
 
 == Installation ==
 
 1. Install and activate the plugin.
-2. In Airtable, create a personal access token with the **data.records:read**
-   and **data.records:write** scopes, granted on the target base. Schema scopes
-   are not needed, because the tables are created by hand.
-3. Go to **WordCamp Sync** in wp-admin, paste the token, confirm the base and
-   table IDs, and press **Test connection**.
-4. Press **Queue full backfill**, or run `wp wcac sync --full` for a much
-   faster one-shot backfill.
+2. Go to **Campus Connect Feed** in the main admin menu.
+3. Store a Central credential: a WordPress.org login and an application
+   password for it, from an account that holds the `campus_connect_viewer`
+   subrole. Better still, put it in `wp-config.php` as `WCAC_CENTRAL_USER` and
+   `WCAC_CENTRAL_APP_PASSWORD`, where a settings save cannot touch it.
+4. Tick **Campus Connect events**.
+5. Press **Test Central access**, then **Read Campus Connect now**.
 
-= How work actually gets queued =
+Activation schedules one daily read. To see what a read would hold before it is
+stored:
 
-A cron event runs every five minutes and drains whatever is already pending.
-It does not queue anything itself. An incremental sync is queued only when
-somebody presses **Sync changes now** or runs `wp wcac sync`, and a full
-backfill only from **Queue full backfill** or `wp wcac sync --full`. Nothing in
-the plugin schedules either one, so if a job is lost to a fatal error or a
-killed request it stays lost until a human queues another. Check the status
-screen rather than assuming the connector is keeping itself current.
-
-= Campus Connect, the extra steps =
-
-Steps 6 to 8 are WP-CLI only, and step 7 is a hard gate: the sync skips every
-run until a preflight has passed for the configured table, so this one sync
-needs shell access at least once. The settings screen reports whether that
-preflight has passed and names the command, but cannot run it for you.
-
-1. Run `wp wcac central-check` before creating anything. It reports what
-   authentication central.wordcamp.org advertises, whether a stored credential
-   authenticates at all, and what the report route answers. If application
-   passwords are not available to you there, stop: this design has no
-   fallback, because a cookie and nonce cannot be replayed from cron.
-2. Signed in as the account that will read the report, go to
-   **Users > Profile > Application Passwords** and create one named for this
-   site. Copy it once; it is not shown again. That account needs the
-   `campus_connect_viewer` subrole or `view_wordcamp_reports` on Central (see
-   the 403 answer below). The subrole grants no wp-admin access on Central,
-   but application passwords belong to the user rather than to one site, so
-   it can be created from the profile on any wordcamp.org site the account
-   can open. This is an account on Central, and has nothing to do with the
-   WordPress administrator account you use on this site.
-3. Store it. There are three routes, and the first is preferred:
-   * In `wp-config.php`, as `define( 'WCAC_CENTRAL_USER', '<the login name>' );`
-     and `define( 'WCAC_CENTRAL_APP_PASSWORD', '<the application password>' );`.
-     Constants win over anything stored in the database, and the admin
-     fields switch to read-only while they are set. If you saved a credential
-     into the database first, the constants hide that copy without deleting
-     it: press **Remove stored credential** on the settings screen, or run
-     `wp wcac central-credential --forget`, and only then is there no at-rest
-     copy in `wp_options`.
-   * `wp wcac central-credential --user=<the login name>`, which reads the
-     password from STDIN with terminal echo turned off, so it stays out of
-     `ps` and out of shell history. On a terminal where echo cannot be
-     proved off, the command refuses to prompt rather than print what you
-     type; pipe the password in instead, as
-     `wp wcac central-credential --user=<the login name> < secret.txt`.
-   * The **Central credential** form on the settings screen. It is a separate
-     form from the rest of the settings on purpose, so that a browser
-     autofilling your own wp-admin login cannot quietly replace it during an
-     unrelated save. The stored value is never rendered back to the browser;
-     the screen shows a short fingerprint instead, which is what tells you the
-     value has changed under you.
-4. Tick **Campus Connect events** under **What to sync**, and confirm the
-   Campus Connect Events table ID.
-5. Press **Test Central access**, or run `wp wcac central-check` again. On a
-   401 read the FAQ below: three quite different faults produce it.
-6. Run `wp wcac campus-connect --statuses`. It reconciles every status the
-   report returns against the Airtable field and exits non-zero if any status
-   has nowhere to go. For each one it names: add an option to the `Status`
-   field in Airtable with exactly that label, then paste exactly that label
-   into **Approved Status options** on the settings screen, one per line.
-   Approving a label approves that one label and loosens nothing else.
-7. Run `wp wcac campus-connect --preflight`. It proves that every existing row
-   has a `WordCamp ID` and that no two rows share one. The sync refuses to run
-   until this passes: a blank ID cannot be matched, so instead of failing it
-   would quietly add a second row beside the curated one, permanently, since
-   nothing here deletes.
-8. Run `wp wcac campus-connect --dry-run`. It prints every cell it would
-   change, current value beside new value, and writes nothing. Read it. This
-   is the only review the hand-imported rows get.
-9. Run `wp wcac campus-connect --run`, or press **Sync Campus Connect now**.
-   Read the next section before you put either of them in a crontab. Neither
-   is quite the line you would guess, and one flag must never be in one.
-
-The five-minute cron keeps running while you do steps 6 to 9. Either press
-**Discard queue** first, or accept that the command line and the cron are two
-independent throttles against a single Airtable rate limit, and that Airtable
-will tell one of them to slow down.
+    wp wcac campus-connect --dry-run
 
 = What is safe to run unattended =
 
-Nothing in this plugin puts a sync on a schedule, so a cadence is a crontab
-line you write yourself. Two commands belong in one:
+The daily read, and `wp wcac campus-connect --run`. Both stop on a standing
+failure latch rather than retrying into a fault, and `--run` exits non-zero so
+a crontab line notices. `--clear-block` prompts on the terminal, so cron cannot
+answer it even if the flag is pasted into a crontab.
 
-* `wp wcac sync` queues and drains an incremental run of everything that is
-  enabled, Campus Connect included. This is the ordinary scheduled line.
-* `wp wcac campus-connect --run` runs that one job and nothing else. Also safe
-  to schedule, though it is really the command for an operator at a terminal.
+The read refuses to start while another holds the running lock, so a slow read
+and the next tick cannot both be in flight against one credential.
 
-Both are safe unattended for the same reason: neither one clears a Campus
-Connect block, and while a block stands neither one writes anything to
-Airtable. `wp wcac campus-connect --run` prints the reason and exits non-zero,
-so cron mails it to you. `wp wcac sync` runs the other five syncs exactly as
-usual and logs one line saying the Campus Connect job was skipped. A blocked
-sync that nobody has looked at stays blocked, and stays quiet apart from that.
+= Guards on a read =
 
-`wp wcac campus-connect --run --clear-block` must never be scheduled.
-`--clear-block` is not a retry flag. It is an operator asserting that they
-read the block reason and chose to discard it, so the command prints the
-reason and asks for confirmation on the terminal. Under cron there is nothing
-on standard input to answer with, so it stops without running rather than
-assuming a yes. That is the point of it: the Campus Connect Events table has
-no delete verb, and a latch discarded by a machine was never really discarded
-by anybody.
+A read is refused, and the stored snapshot left standing, when:
+
+* the report answers with zero rows, which is what a maintenance page looks like
+  once the envelope check has passed;
+* the row count moves more than the volume guard allows;
+* the `ID` column is missing, so no row can be identified;
+* a zero is read for more cells than on the last accepted run, which is what a
+  report regression sending 0 for every row looks like.
+
+A key that is renamed or disappears is logged as a warning and the read goes
+on: a column that stops arriving leaves its figure where it was rather than
+blanking it.
+
+`--accept-growth` waives the volume guard for one run, on acknowledgement.
 
 == Frequently Asked Questions ==
 
-= How long does a full backfill take? =
-
-Through WP-Cron, many hours: it crawls ~1,500 camp sites and each five-minute
-tick only spends the configured time budget (20 seconds by default). With
-WP-CLI, `wp wcac sync --full` runs the same queue without that pacing.
-
-= Does it delete Airtable rows for cancelled camps? =
-
-No. It only creates and updates. A camp that changes status to `wcpt-cancelled`
-has its `Status` cell updated; nothing is ever removed.
-
-= Airtable says I have too many records. =
-
-The full data set is large. Sessions and speakers across every camp run to
-tens of thousands of rows. Turn off **Sessions, Speakers and Sponsors** in the
-settings, or use a plan whose per-base record cap fits.
-
-= Why does the Campus Connect sync never clear a cell? =
-
-Because the destination rows were imported by hand and hold values the report
-does not have. The mapper omits any field it has no usable value for, and
-Airtable's upsert leaves an omitted field untouched, so the sync can improve a
-row but cannot degrade one. The cost of that guarantee is that it cannot empty
-a cell either: correcting a value to blank is a manual edit in Airtable.
-
-= The log says a Campus Connect status was left untouched. =
-
-Two different things cause that, and the log line says which. Either the
-report used a status this plugin does not recognise, which means the status
-list on Central has changed and the plugin needs updating, or the label it
-maps to has no matching option in the Airtable `Status` field yet.
-
-For the second case: add the option in Airtable with exactly that label, then
-paste the same label into **Approved Status options** on the settings screen.
-The connector will not invent a `Status` option on its own, because a stray
-option would split the grouping in every view and report built on that field.
-
-= Why does the Campus Connect sync re-read every event on every run? =
-
-The report route takes no page and no since parameter and returns the whole
-set, so there is nothing to page through and no delta to request. That turns
-out to be the safest available shape: the job is a full idempotent re-read, so
-a run interrupted halfway is repaired exactly by running it again.
-
-It is also the only job in the plugin that cannot be split across cron ticks.
-A run is typically 8 to 16 seconds and can approach a minute, so on the default
-20-second budget it will routinely take a whole tick to itself.
-
 = Central answers 401. What is wrong? =
 
-Three quite different faults produce a 401, and `wp wcac central-check` tells
-them apart. It reports what authentication Central advertises, whether the
-stored credential authenticates at all against `wp/v2/users/me`, and what the
-report route itself answers.
+Either no credential is stored, or the account behind it does not hold the
+`campus_connect_viewer` subrole. An application password is required; a normal
+password will not authenticate against the REST API. Check with:
 
-* The username or the application password is wrong.
-* The application password was revoked on Central. Create a new one; you do
-  not need to change the account's actual password.
-* This site's server strips the `Authorization` header before PHP sees it,
-  which some Apache and proxy configurations do. Suspect this when the same
-  credential works from `curl` on another machine.
-
-A 403 is a different answer: the account authenticated, but holds neither the
-`campus_connect_viewer` subrole nor `view_wordcamp_reports`. Ask for the
-subrole. It grants `view_campus_connect_report`, which opens this one report
-route and nothing else, where `view_wordcamp_reports` (the `report_viewer`
-subrole) opens every private report on Central. Subroles are granted in
-`$wcorg_subroles` in Central's configuration, and this one is defined by
-WordPress/wordcamp.org#2156.
+    wp wcac central-check
 
 = Where does the Central credential travel, and who can see it? =
 
-It is sent to central.wordcamp.org in an `Authorization: Basic` header, which
-is base64. Base64 is an encoding, not encryption. Any plugin on this site that
-hooks `pre_http_request` or `http_api_debug` can read that header, and
-outbound-request loggers such as Query Monitor do exactly that. The Airtable
-personal access token has always had the same exposure, as a `Bearer` header.
+It goes to central.wordcamp.org over HTTPS and nowhere else. It is never
+rendered back to a browser, never logged, and never placed in an error message.
+The settings screen shows a twelve-character fingerprint of it, which exists so
+you can tell that it changed, and cannot be reversed.
 
-The connector redacts its own log contexts, never prints either secret, and
-never puts either in an error message, but it cannot stop another plugin on
-the same site from reading an outgoing request. That is why the `wp-config.php`
-constants are the documented default: with no copy in the database, the
-credential does not travel in database exports or support dumps. Defining the
-constants does not by itself remove a copy you saved earlier; it only stops
-that copy being used. Press **Remove stored credential** on the settings
-screen, or run `wp wcac central-credential --forget`, to delete it. An
-application password is also revocable on its own from the profile screen on
-Central, which a real password is not.
+A credential in `wp-config.php` wins over a stored one, so a constant cannot be
+overridden by a settings save.
 
 = Can I point this at a staging copy of WordCamp Central? =
 
-Yes, that is what **Source site** is for. It has to be an `https` URL, written
-with its scheme, because the Campus Connect request attaches an
-`Authorization` header to whatever host is stored there. An `http` root is
-refused and the screen says which setting it refused and why, rather than
-saving the page and quietly keeping the previous value.
+Yes. Set **Source site**. Only http and https are accepted, and any user
+information in the URL is stripped rather than stored.
 
-A staging or local Central that only speaks `http` is supported deliberately:
-define `WCAC_ALLOW_INSECURE_CENTRAL` as `true` in `wp-config.php`, then save
-the setting. Do not define it anywhere a real credential is used, because it
-allows that header to go out in cleartext.
+= Campus Connect stopped reading and the screen says it is blocked. =
 
-= Campus Connect stopped syncing and the screen says it is blocked. =
+The block is a latch, not a timeout: nothing on a clock lowers it. Read the
+reason on the settings screen, put the cause right, then clear it from there, or
+run `wp wcac campus-connect --run --clear-block`, which prompts for
+acknowledgement.
 
-The job latches itself off rather than repeat a write it cannot take back. The
-reason is on the settings screen, and in `wp wcac status` as `campus blocked`.
+= Does uninstalling remove the credential? =
 
-Five of the faults that arm it are about access. Four latch the first time
-they are seen, because no number of retries fixes any of them: no Central
-credential is configured, the source site would have to carry that credential
-in cleartext, Central rejected the credential (401), or the account holds
-neither the `campus_connect_viewer` subrole nor `view_wordcamp_reports` (403).
-The fifth is everything else that fails, a missing report route and a
-redirect included, and that one has to fail on five consecutive runs before it
-latches. The count is on the status screen the
-whole time it is climbing, and a run that succeeds puts it back to zero.
+Yes. Uninstalling deletes the plugin's options, including a stored credential,
+and clears its scheduled read. A credential in `wp-config.php` is yours to
+remove.
 
-Four more guards are about what would be written rather than about access.
-Three latch on first sight: the report grew implausibly since the last good
-run, the run created more new rows than the creates limit allows, or every row
-in the report arrived without an ID. The fourth latches when the same rows
-fail to write on five runs in a row.
-
-The latch has no expiry. It is not a back-off, and it does not lift after an
-hour, a day or a week: this connector has no delete verb, so a latch released
-by a clock is a latch released onto an unattended run, which is the one run
-nobody is watching. It is cleared by a person, and by nothing else.
-
-Routes back, once you have put the cause right:
-
-* Press **Clear the block and sync Campus Connect now**, in the red notice at
-  the top of the settings screen. Clears any block, and queues the job.
-* Run `wp wcac campus-connect --run --clear-block` at a terminal. It prints
-  the reason, asks you to confirm, and then runs. Clears any block.
-* Press **Test Central access**, or run `wp wcac test`, and have it succeed.
-  Clears one of the five access faults, whether it latched at once or after
-  five runs, and nothing else: a credential that works now is evidence about
-  the credential, and about nothing else. A volume, creates, partial-write or
-  contract block survives it, because a successful ping says nothing about any
-  of those. `wp wcac test` says so on its way past, so a nightly run of it
-  cannot quietly stand one of them down.
-* Save a working Central credential. Same reach as a successful test, for the
-  same reason.
-
-Queueing a sync clears nothing, on either the command line or the button.
-While a block stands, **Sync Campus Connect now** queues nothing and says so,
-and `wp wcac campus-connect --run` writes nothing and exits non-zero. The
-other five syncs are unaffected throughout.
-
-The volume guard and the creates guard want one thing more than a cleared
-block. Clearing the block lets a run start; it does not tell the connector
-that a size it refused is correct. If the report really has grown, or the new
-rows really were right, confirm that in Airtable and against the report on
-Central first, then run
-`wp wcac campus-connect --run --clear-block --accept-growth`, which accepts
-the size once and only for that run. There is deliberately no button for
-`--accept-growth`.
-
-= Does uninstalling remove the credentials? =
-
-It removes everything this plugin stored, including both secrets, because they
-live inside the plugin's own option rows. It does not touch
-`WCAC_CENTRAL_USER` or `WCAC_CENTRAL_APP_PASSWORD` if you put them in
-`wp-config.php`, and it cannot revoke anything at the far end. Delete the
-application password on Central and the Airtable token yourself.
 
 == Changelog ==
+
+= 2.0.3 =
+
+Finishes one thing 2.0.2 claimed. That release said seven state keys nothing
+writes were gone, which was true of the code and not of the stored data: the
+state is read through wp_parse_args, which carries unknown stored keys straight
+through, so on any site that had run an older version all eight retired keys sat
+in the option for good. An upgrade now removes them, once per version, leaving
+the live values alone.
+
+= 2.0.2 =
+
+Housekeeping, from the same review. No change to what the plugin does, with two
+exceptions noted below.
+
+Nine identifiers the strip left behind are gone: the creates guard and its
+ceiling, the queue and camp-cache options, the refusal option and its cooldown,
+the meetup field list, the term cache, and an integer cast nothing called. Seven
+state keys nothing writes are gone too, and with them the two status rows that
+could only ever read empty: "Current run", and the count of runs leaving rows
+unwritten. `cc_ok()` lost the half that counted failed write chunks, which
+became unreachable when the writes did.
+
+Every string an operator reads has been rewritten where it still described a
+second system, a job queue, five other syncs or guards that no longer exist.
+The admin menu is labelled **Campus Connect Feed**. The readme's setup steps
+point at it rather than a Settings submenu that was never there, and its list of
+what blocks a read now matches the guards in the code.
+
+Two real fixes in passing. The "nothing was blocked" notice carried a severity
+WordPress does not style, so it printed with no colour or border. The snapshot's
+stored timestamp had two producers and differed by which path wrote it; there is
+one now, keeping the form already stored.
+
+Also: five orphaned docblocks removed, two of which documented deleted methods
+while sitting above live ones; comments corrected where they described the
+opposite of what the code does, including the two admin buttons, which run the
+read inline on purpose. `DISABLE_WP_CRON` is true on the site this runs on and
+WP-Cron is driven hourly from outside, so a scheduled one-off would not fire for
+up to an hour and the button would appear to do nothing.
+
+One thing this release documents rather than changes: if the public coordinates
+route fails, the whole read is discarded and the previous snapshot kept, so a
+transient failure there costs that day's rows as well as its map. That trade
+made sense when rows were also written elsewhere in the same run.
+
+= 2.0.1 =
+
+Three faults the 2.0.0 review found, two of them reachable on a live site.
+
+The button inside the block notice, and `--clear-block`, could no longer clear
+anything except a credential block. Both had been pointed at the credential
+hook, which refuses a data-shaped block by design, so the volume guard, an HTTP
+403, five empty reports in a row and "every row was dropped for want of an ID"
+all became permanent, and the screen reported a successful read anyway. They now
+use a path that clears any kind and report honestly when nothing was blocked.
+
+`wp wcac status` and `wp wcac campus-connect --run` read the stored snapshot's
+rows without checking it was there, which is a fatal on PHP 8 on a site that has
+never stored one.
+
+The zero-write profile guard was dropped rather than re-pointed. It is the only
+check that catches a report regression sending 0 for every row: the row count
+does not move, so the volume guard, the row floor, the collapse ratio and the
+key-set check all pass, and the dashboard's figures would go to zero with
+nothing logged. It is back, measured against the last accepted run.
+
+Also: an upgrade now clears the three queue-era cron events, not only a
+deactivation, so a folder overwritten in place does not leave a five-minute
+event firing for ever against no listener. Uninstall deletes `wcac_refusing`,
+which it had missed.
+
+= 2.0.0 =
+* Airtable removed. This plugin reads WordCamp Central and stores the result on
+  this site; nothing is written to a third party and no Airtable credential is
+  kept. The stored snapshot and its hook are unchanged, so the dashboard reads
+  exactly what it read before.
+* Renamed from WordCamp Airtable Connector to Campus Connect Central Feed. The
+  option names are deliberately unchanged, so stored data survives the rename.
+* No longer reads WordCamps, Meetups, Sessions, Speakers or Sponsors. Sessions,
+  speakers and sponsors were never on Central; collecting them meant crawling
+  roughly 1,500 camp sites for a base nothing read.
+* The job queue, the per-tick time budget, the refusing-site back-off and the
+  camps cache are gone with the crawl. One daily hook reads one report.
+* Settings reduced to the Campus Connect switch, the approved Status options,
+  the source site and the Central credential.
+* Removed from the CLI: `sync`, `clear` and `campus-connect --preflight`.
+  `--dry-run` now reads Central fresh and reports what would be stored.
+* Removed from the settings screen: the backfill, drain and discard buttons,
+  the Airtable connection test, and the rows that reported a queue.
+
 
 = 1.1.17 =
 

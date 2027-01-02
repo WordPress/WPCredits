@@ -2,13 +2,13 @@
 /**
  * Rolling in-database log.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Keeps the most recent sync events so the admin screen can explain itself.
+ * Keeps the most recent events so the admin screen can explain itself.
  */
 class WCAC_Logger {
 

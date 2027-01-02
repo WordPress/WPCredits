@@ -1,8 +1,8 @@
 <?php
 /**
- * Translates WordCamp.org REST payloads into Airtable field arrays.
+ * Translates the Campus Connect report's rows into the dashboard's shape.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -13,120 +13,17 @@ defined( 'ABSPATH' ) || exit;
 class WCAC_Mapper {
 
 	/**
-	 * Flatten a rendered HTML string to a single line of plain text.
+	 * The stamp stored with a snapshot, saying when Central was read.
 	 *
-	 * @param mixed $value Raw value, possibly an array( 'rendered' => ... ).
-	 * @param int   $limit Maximum characters; 0 for no limit.
-	 * @return string
+	 * Separate from now() on purpose. now() stamps the Synced At field with a
+	 * trailing Z, and a test pins that shape. This one keeps the +00:00 offset
+	 * form, which is what every snapshot stored so far carries, so unifying the
+	 * two call sites did not rewrite the shape of data already on the site.
+	 *
+	 * @return string ISO-8601 time, UTC, with an explicit offset.
 	 */
-	public static function text( $value, $limit = 500 ) {
-		if ( is_array( $value ) && isset( $value['rendered'] ) ) {
-			$value = $value['rendered'];
-		}
-
-		if ( ! is_scalar( $value ) ) {
-			return '';
-		}
-
-		$out = html_entity_decode( wp_strip_all_tags( (string) $value, true ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$out = trim( preg_replace( '/\s+/u', ' ', $out ) );
-
-		return $limit > 0 ? mb_substr( $out, 0, $limit ) : $out;
-	}
-
-	/**
-	 * Flatten rendered HTML to plain text, preserving paragraph breaks.
-	 *
-	 * @param mixed $value Raw value, possibly an array( 'rendered' => ... ).
-	 * @param int   $limit Maximum characters.
-	 * @return string
-	 */
-	public static function block( $value, $limit = 20000 ) {
-		if ( is_array( $value ) && isset( $value['rendered'] ) ) {
-			$value = $value['rendered'];
-		}
-
-		if ( ! is_scalar( $value ) ) {
-			return '';
-		}
-
-		$out = html_entity_decode( wp_strip_all_tags( (string) $value, false ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$out = preg_replace( '/[ \t]+/u', ' ', $out );
-		$out = preg_replace( '/\n{3,}/u', "\n\n", $out );
-
-		return mb_substr( trim( $out ), 0, $limit );
-	}
-
-	/**
-	 * Coerce a value to an integer, or null when it is blank.
-	 *
-	 * Central returns empty strings rather than nulls for unset meta, and an
-	 * empty string in an Airtable number cell is an error even with typecast.
-	 *
-	 * @param mixed $value Raw value.
-	 * @return int|null
-	 */
-	public static function int_or_null( $value ) {
-		if ( is_array( $value ) || null === $value || '' === $value ) {
-			return null;
-		}
-
-		return (int) $value;
-	}
-
-	/**
-	 * Coerce a value to a float, or null when it is blank.
-	 *
-	 * @param mixed $value Raw value.
-	 * @return float|null
-	 */
-	public static function float_or_null( $value ) {
-		if ( is_array( $value ) || null === $value || '' === $value ) {
-			return null;
-		}
-
-		return (float) $value;
-	}
-
-	/**
-	 * A Unix timestamp as a Y-m-d date string, or null.
-	 *
-	 * The wcpt date meta is named "Start Date (YYYY-mm-dd)" but actually holds
-	 * a Unix timestamp -- an easy trap.
-	 *
-	 * @param mixed $value Raw meta value.
-	 * @return string|null
-	 */
-	public static function stamp_to_date( $value ) {
-		$stamp = self::int_or_null( $value );
-
-		return $stamp ? gmdate( 'Y-m-d', $stamp ) : null;
-	}
-
-	/**
-	 * A Unix timestamp as an ISO-8601 UTC datetime, or null.
-	 *
-	 * @param mixed $value Raw meta value.
-	 * @return string|null
-	 */
-	public static function stamp_to_datetime( $value ) {
-		$stamp = self::int_or_null( $value );
-
-		return $stamp ? gmdate( 'Y-m-d\TH:i:s\Z', $stamp ) : null;
-	}
-
-	/**
-	 * Central's modified_gmt (which carries no zone suffix) as ISO-8601 UTC.
-	 *
-	 * @param mixed $value Raw value.
-	 * @return string|null
-	 */
-	public static function gmt_to_datetime( $value ) {
-		if ( ! is_string( $value ) || '' === $value ) {
-			return null;
-		}
-
-		return $value . 'Z';
+	public static function read_stamp() {
+		return gmdate( 'c' );
 	}
 
 	/**
@@ -139,29 +36,6 @@ class WCAC_Mapper {
 	}
 
 	/**
-	 * Resolve a list of term IDs to a comma-separated list of names.
-	 *
-	 * @param mixed $ids  Array of term IDs.
-	 * @param array $map  Term ID => name.
-	 * @return string
-	 */
-	public static function terms( $ids, array $map ) {
-		if ( ! is_array( $ids ) ) {
-			return '';
-		}
-
-		$names = array();
-
-		foreach ( $ids as $id ) {
-			if ( isset( $map[ (int) $id ] ) ) {
-				$names[] = $map[ (int) $id ];
-			}
-		}
-
-		return implode( ', ', $names );
-	}
-
-	/**
 	 * wcpt post-status slug => the Campus Connect Events "Status" label.
 	 *
 	 * Slugs verbatim from WordCamp_Loader::get_post_statuses() (wcpt plugin,
@@ -170,7 +44,7 @@ class WCAC_Mapper {
 	 * them. It is not wcpt-needs-orientation, not wcpt-more-info-reqd, not
 	 * wcpt-needs-budget-review.
 	 *
-	 * Three labels intentionally differ from wcpt's own: the Airtable field says
+	 * Three labels intentionally differ from wcpt's own: the dashboard says
 	 * Scheduled / Closed / Needs to Fill Out Listing where wcpt says WordCamp
 	 * Scheduled / WordCamp Closed / Needs to Fill Out WordCamp Listing.
 	 *
@@ -190,11 +64,11 @@ class WCAC_Mapper {
 	 * resolves rather than being reported as unmapped.
 	 *
 	 * The labels below are wcpt's GLOBAL ones, and that is correct here: the
-	 * REST report emits raw slugs, so these strings are only ever Airtable
+	 * REST report emits raw slugs, so these strings are only ever report
 	 * option names. They are NOT what a Campus Connect post shows in wp-admin.
 	 * get_campus_connect_statuses() renames four of the nine -- Needs
 	 * Orientation, Approved For Pre-Planning, WordCamp Scheduled, WordCamp
-	 * Closed -- so rebuilding the Airtable options from that dropdown would put
+	 * Closed -- so rebuilding the approved list from that dropdown would put
 	 * four mappings outside CAMPUS_STATUS_PRESENT at once, and four columns
 	 * would quietly stop updating.
 	 */
@@ -221,18 +95,18 @@ class WCAC_Mapper {
 	);
 
 	/**
-	 * Report DISPLAY labels that differ in spelling from the Airtable choice
+	 * Report DISPLAY labels that differ in spelling from the approved choice
 	 * meaning the same thing.
 	 *
 	 * The report can hand back display labels rather than slugs, and those
 	 * labels are not guaranteed to match the curated singleSelect. On
-	 * 2026-10-07 the report began spelling it "Canceled" where Airtable has
+	 * 2026-10-07 the report began spelling it "Canceled" where the approved list has
 	 * "Cancelled", which sent 14 rows down the unmapped path and left their
 	 * Status unwritten.
 	 *
 	 * This is a spelling bridge only. The resolved label still has to appear
 	 * in the allowed list, so an alias cannot be used to smuggle in a choice
-	 * the destination does not hold, and adding a second spelling to Airtable
+	 * the approved list does not hold, and adding a second spelling to it
 	 * would split WPCC-Tracker's grouping across two options meaning the same
 	 * thing.
 	 */
@@ -264,7 +138,7 @@ class WCAC_Mapper {
 	);
 
 	/**
-	 * Labels approved to be written before the option exists in Airtable.
+	 * Labels approved even though the report has not yet sent them.
 	 *
 	 * Deliberately separate from CAMPUS_STATUS_PRESENT, which is a factual
 	 * snapshot of the live singleSelect. Adding an entry there that is not
@@ -343,7 +217,7 @@ class WCAC_Mapper {
 	 * are rendered HTML; the report's values are raw meta, so a venue named
 	 * "Class of <2020> Hall" would come out as "Class of Hall" -- non-empty, and
 	 * therefore written over the correct hand-imported value. Its 255/128 caps
-	 * are a wp/v2 convention too, not an Airtable constraint: singleLineText has
+	 * are a wp/v2 convention, not a constraint of this plugin's: a plain string has
 	 * no such limit, and truncating here would replace a fuller hand-imported
 	 * Institution Name with a shorter one.
 	 *
@@ -369,7 +243,7 @@ class WCAC_Mapper {
 		 * The report HTML-encodes what it returns, so "St. Xavier's" arrives as
 		 * "St. Xavier&#039;s" and would be stored that way. WPCC-Tracker decodes
 		 * on read, so the dashboard looked right either way, which is exactly
-		 * how the entities sat unnoticed in Airtable, where anyone reading the
+		 * how the entities sat unnoticed in the stored rows, where anyone reading
 		 * table sees them raw.
 		 *
 		 * Decoding also makes the write idempotent: an encoded value never
@@ -391,10 +265,10 @@ class WCAC_Mapper {
 	/**
 	 * A report number, or null when the value is not actually numeric.
 	 *
-	 * int_or_null() above casts, and (int) 'n/a', (int) 'TBD' and (int) '~300'
+	 * A plain (int) cast is not safe: (int) 'n/a', (int) 'TBD' and (int) '~300'
 	 * are all 0. Zero is neither null nor '', so the omit rule would KEEP the key
-	 * and Airtable would overwrite a hand-imported 300 with 0 -- a plausible
-	 * wrong number, which is worse than a blank. This returns null instead, so
+	 * and a hand-entered 300 would be overwritten with 0 -- a plausible wrong
+	 * number, which is worse than a blank. This returns null instead, so
 	 * the key is omitted and the cell is left alone.
 	 *
 	 * A genuine "0" IS numeric and returns int 0, which must still be written:
@@ -430,10 +304,9 @@ class WCAC_Mapper {
 	 * A report date that may arrive as a Unix timestamp, a Y-m-d string, or a
 	 * full ISO-8601 datetime with an offset.
 	 *
-	 * Neither existing helper is safe here. stamp_to_date() routes through
-	 * int_or_null() first, so the string '2026-05-14' casts to int 2026 and
-	 * gmdate('Y-m-d', 2026) silently returns 1970-01-01 on every row.
-	 * gmt_to_datetime() only appends 'Z'. Nothing in this repo settles which
+	 * A plain cast is not safe here either: the string '2026-05-14' casts to
+	 * int 2026, and gmdate('Y-m-d', 2026) silently returns 1970-01-01 on every
+	 * row. Nothing in this repo settles which
 	 * shape the report sends, so accept the three plausible ones -- and convert
 	 * an offset datetime to UTC rather than substr()ing it, because
 	 * 2026-05-15T00:30:00+02:00 is 2026-05-14 in UTC and a naive substr writes a
@@ -461,7 +334,7 @@ class WCAC_Mapper {
 		} elseif ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $parts ) ) {
 			// The sanity window below compares STRINGS, so it cannot see that
 			// 2026-02-30 or 2026-13-45 is not a real date -- both sort inside
-			// the window. With typecast on, Airtable's lenient parser rolls
+			// the window. A lenient parser downstream rolls
 			// 2026-02-30 forward to 2026-03-02, so a hand-imported Start Date
 			// is replaced by a wrong but entirely plausible one. Leaving $date
 			// null drops the key instead, and counts it into date_unparsed.
@@ -557,7 +430,7 @@ class WCAC_Mapper {
 	 * Default deny: anything this map does not know, and anything the
 	 * destination singleSelect has not been confirmed to hold, resolves to a
 	 * null label. campus_event() then omits the key entirely, which in a
-	 * PATCH-upsert leaves the cell untouched. Writing the raw slug instead would
+	 * omit-when-empty rule leaves the cell untouched. Writing the raw slug would
 	 * mint a new singleSelect option under typecast, and writing null would
 	 * clear a curated value.
 	 *
@@ -586,7 +459,7 @@ class WCAC_Mapper {
 			);
 		}
 
-		// A display label whose spelling differs from the Airtable choice. Still
+		// A display label whose spelling differs from the approved choice. Still
 		// default-deny: the alias only renames, and the result must be in the
 		// allowed list exactly as any other label must.
 		if ( isset( self::CAMPUS_STATUS_ALIAS[ $raw ] ) ) {
@@ -660,180 +533,10 @@ class WCAC_Mapper {
 	}
 
 	/**
-	 * Map a WordCamp post to the WordCamps table.
-	 *
-	 * @param array $post REST payload.
-	 * @return array
-	 */
-	public static function wordcamp( array $post ) {
-		$coords = isset( $post['_venue_coordinates'] ) && is_array( $post['_venue_coordinates'] )
-			? $post['_venue_coordinates']
-			: array();
-
-		return array(
-			'WordCamp ID'               => (int) $post['id'],
-			'Name'                      => self::text( isset( $post['title'] ) ? $post['title'] : '', 255 ),
-			'Slug'                      => self::text( isset( $post['slug'] ) ? $post['slug'] : '', 255 ),
-			'Status'                    => isset( $post['status'] ) ? (string) $post['status'] : '',
-			'Description'               => self::block( isset( $post['content'] ) ? $post['content'] : '', 20000 ),
-			'Start Date'                => self::stamp_to_date( self::pick( $post, 'Start Date (YYYY-mm-dd)' ) ),
-			'End Date'                  => self::stamp_to_date( self::pick( $post, 'End Date (YYYY-mm-dd)' ) ),
-			'Timezone'                  => self::text( self::pick( $post, 'Event Timezone' ), 64 ),
-			'Location'                  => self::text( self::pick( $post, 'Location' ), 255 ),
-			'City'                      => self::text( self::pick( $post, '_venue_city' ), 128 ),
-			'State'                     => self::text( self::pick( $post, '_venue_state' ), 128 ),
-			'Country'                   => self::text( self::pick( $post, '_venue_country_name' ), 128 ),
-			'Country Code'              => self::text( self::pick( $post, '_venue_country_code' ), 8 ),
-			'Latitude'                  => self::float_or_null( isset( $coords['latitude'] ) ? $coords['latitude'] : '' ),
-			'Longitude'                 => self::float_or_null( isset( $coords['longitude'] ) ? $coords['longitude'] : '' ),
-			'Site URL'                  => esc_url_raw( (string) self::pick( $post, 'URL' ) ),
-			'Central Link'              => esc_url_raw( isset( $post['link'] ) ? (string) $post['link'] : '' ),
-			'Hashtag'                   => self::text( self::pick( $post, 'WordCamp Hashtag' ), 64 ),
-			'Organizer'                 => self::text( self::pick( $post, 'Organizer Name' ), 255 ),
-			'Organizer WP.org Username' => self::text( self::pick( $post, 'WordPress.org Username' ), 128 ),
-			'Anticipated Attendees'     => self::int_or_null( self::pick( $post, 'Number of Anticipated Attendees' ) ),
-			'Max Capacity'              => self::int_or_null( self::pick( $post, 'Maximum Capacity' ) ),
-			'Venue Name'                => self::text( self::pick( $post, 'Venue Name' ), 255 ),
-			'Venue Address'             => self::block( self::pick( $post, 'Physical Address' ), 2000 ),
-			'Virtual Only'              => (bool) self::pick( $post, 'Virtual event only' ),
-			'Host Region'               => self::text( self::pick( $post, 'Host region' ), 128 ),
-			'Last Modified'             => self::gmt_to_datetime( isset( $post['modified_gmt'] ) ? $post['modified_gmt'] : '' ),
-			'Synced At'                 => self::now(),
-		);
-	}
-
-	/**
-	 * Map a Meetup post to the Meetups table.
-	 *
-	 * Central exposes no meta on this post type, so the row is deliberately thin.
-	 *
-	 * @param array $post REST payload.
-	 * @return array
-	 */
-	public static function meetup( array $post ) {
-		return array(
-			'Meetup ID'     => (int) $post['id'],
-			'Name'          => self::text( isset( $post['title'] ) ? $post['title'] : '', 255 ),
-			'Slug'          => self::text( isset( $post['slug'] ) ? $post['slug'] : '', 255 ),
-			'Status'        => isset( $post['status'] ) ? (string) $post['status'] : '',
-			'Central Link'  => esc_url_raw( isset( $post['link'] ) ? (string) $post['link'] : '' ),
-			'Last Modified' => self::gmt_to_datetime( isset( $post['modified_gmt'] ) ? $post['modified_gmt'] : '' ),
-			'Synced At'     => self::now(),
-		);
-	}
-
-	/**
-	 * Map a session post to the Sessions table.
-	 *
-	 * @param array       $post      REST payload from the camp's own site.
-	 * @param int         $wcid      Parent WordCamp post ID on Central.
-	 * @param string|null $camp_rec  Airtable record ID of the parent camp, if known.
-	 * @param array       $tracks    Term ID => name map for session_track.
-	 * @return array
-	 */
-	public static function session( array $post, $wcid, $camp_rec, array $tracks ) {
-		$meta      = isset( $post['meta'] ) && is_array( $post['meta'] ) ? $post['meta'] : array();
-		$speakers  = array();
-		$duration  = self::int_or_null( isset( $meta['_wcpt_session_duration'] ) ? $meta['_wcpt_session_duration'] : '' );
-
-		if ( isset( $post['session_speakers'] ) && is_array( $post['session_speakers'] ) ) {
-			foreach ( $post['session_speakers'] as $speaker ) {
-				if ( isset( $speaker['name'] ) ) {
-					$speakers[] = self::text( $speaker['name'], 128 );
-				}
-			}
-		}
-
-		$fields = array(
-			'Session Key'    => $wcid . ':' . (int) $post['id'],
-			'Title'          => self::text( isset( $post['title'] ) ? $post['title'] : '', 255 ),
-			'WordCamp ID'    => (int) $wcid,
-			'Session ID'     => (int) $post['id'],
-			'Session Time'   => self::stamp_to_datetime( isset( $meta['_wcpt_session_time'] ) ? $meta['_wcpt_session_time'] : '' ),
-			'Duration (min)' => null === $duration ? null : (int) round( $duration / 60 ),
-			'Type'           => isset( $meta['_wcpt_session_type'] ) ? (string) $meta['_wcpt_session_type'] : '',
-			'Track'          => self::terms( isset( $post['session_track'] ) ? $post['session_track'] : array(), $tracks ),
-			'Categories'     => self::text( isset( $post['session_cats_rendered'] ) ? $post['session_cats_rendered'] : '', 255 ),
-			'Speakers'       => mb_substr( implode( ', ', $speakers ), 0, 500 ),
-			'Slides URL'     => esc_url_raw( isset( $meta['_wcpt_session_slides'] ) ? (string) $meta['_wcpt_session_slides'] : '' ),
-			'Session URL'    => esc_url_raw( isset( $post['link'] ) ? (string) $post['link'] : '' ),
-			'Last Modified'  => self::gmt_to_datetime( isset( $post['modified_gmt'] ) ? $post['modified_gmt'] : '' ),
-			'Synced At'      => self::now(),
-		);
-
-		if ( $camp_rec ) {
-			$fields['WordCamp'] = array( $camp_rec );
-		}
-
-		return $fields;
-	}
-
-	/**
-	 * Map a speaker post to the Speakers table.
-	 *
-	 * @param array       $post     REST payload from the camp's own site.
-	 * @param int         $wcid     Parent WordCamp post ID on Central.
-	 * @param string|null $camp_rec Airtable record ID of the parent camp, if known.
-	 * @return array
-	 */
-	public static function speaker( array $post, $wcid, $camp_rec ) {
-		$meta = isset( $post['meta'] ) && is_array( $post['meta'] ) ? $post['meta'] : array();
-
-		$fields = array(
-			'Speaker Key'     => $wcid . ':' . (int) $post['id'],
-			'Name'            => self::text( isset( $post['title'] ) ? $post['title'] : '', 255 ),
-			'WordCamp ID'     => (int) $wcid,
-			'Speaker ID'      => (int) $post['id'],
-			'WP.org Username' => self::text( isset( $meta['_wcpt_user_name'] ) ? $meta['_wcpt_user_name'] : '', 128 ),
-			'Bio'             => self::block( isset( $post['excerpt'] ) ? $post['excerpt'] : '', 5000 ),
-			'Speaker URL'     => esc_url_raw( isset( $post['link'] ) ? (string) $post['link'] : '' ),
-			'Last Modified'   => self::gmt_to_datetime( isset( $post['modified_gmt'] ) ? $post['modified_gmt'] : '' ),
-			'Synced At'       => self::now(),
-		);
-
-		if ( $camp_rec ) {
-			$fields['WordCamp'] = array( $camp_rec );
-		}
-
-		return $fields;
-	}
-
-	/**
-	 * Map a sponsor post to the Sponsors table.
-	 *
-	 * @param array       $post     REST payload from the camp's own site.
-	 * @param int         $wcid     Parent WordCamp post ID on Central.
-	 * @param string|null $camp_rec Airtable record ID of the parent camp, if known.
-	 * @param array       $levels   Term ID => name map for sponsor_level.
-	 * @return array
-	 */
-	public static function sponsor( array $post, $wcid, $camp_rec, array $levels ) {
-		$meta = isset( $post['meta'] ) && is_array( $post['meta'] ) ? $post['meta'] : array();
-
-		$fields = array(
-			'Sponsor Key'   => $wcid . ':' . (int) $post['id'],
-			'Name'          => self::text( isset( $post['title'] ) ? $post['title'] : '', 255 ),
-			'WordCamp ID'   => (int) $wcid,
-			'Sponsor ID'    => (int) $post['id'],
-			'Level'         => self::terms( isset( $post['sponsor_level'] ) ? $post['sponsor_level'] : array(), $levels ),
-			'Website'       => esc_url_raw( isset( $meta['_wcpt_sponsor_website'] ) ? (string) $meta['_wcpt_sponsor_website'] : '' ),
-			'Sponsor URL'   => esc_url_raw( isset( $post['link'] ) ? (string) $post['link'] : '' ),
-			'Last Modified' => self::gmt_to_datetime( isset( $post['modified_gmt'] ) ? $post['modified_gmt'] : '' ),
-			'Synced At'     => self::now(),
-		);
-
-		if ( $camp_rec ) {
-			$fields['WordCamp'] = array( $camp_rec );
-		}
-
-		return $fields;
-	}
-
-	/**
 	 * Map one Campus Connect report row to the Campus Connect Events table.
 	 *
 	 * UNLIKE every other mapper in this file, this one emits a key ONLY when the
-	 * report carries a usable value. Airtable's PATCH-upsert leaves omitted
+	 * report carries a usable value. The consumer leaves omitted
 	 * fields untouched, so this payload cannot clear a cell -- which matters
 	 * because the 142 destination rows were imported by hand and hold curated
 	 * values the report does not have. Do not "normalise" it to match
@@ -841,8 +544,8 @@ class WCAC_Mapper {
 	 *
 	 * That guarantee is only as good as the coercers: campus_int() exists
 	 * because (int) 'n/a' is 0, which is neither null nor '' and would therefore
-	 * be WRITTEN. Route new numeric fields through campus_int(), never
-	 * int_or_null().
+	 * be WRITTEN. Route new numeric fields through campus_int(), never a plain
+	 * (int) cast.
 	 *
 	 * Synced At IS written here, unconditionally, and is the one deliberate
 	 * exception to the omit-unless-usable rule above: it is this plugin's own
@@ -854,12 +557,12 @@ class WCAC_Mapper {
 	 *
 	 * Last Modified is still absent: that field does not exist on this table,
 	 * and typecast forgives an unknown value but never an unknown field
-	 * NAME -- that is a 422 that kills the whole chunk.
+	 * NAME.
 	 *
 	 * @param array $row     One entry from the report's `data` list.
 	 * @param array $allowed Writable Status labels, from campus_allowed_status().
 	 * @return array array(
-	 *               'fields' => array,   Airtable field array; empty when unusable.
+	 *               'fields' => array,   The row's fields; empty when unusable.
 	 *               'id'     => int,     Merge value; 0 means "drop this row".
 	 *               'status' => string,  ''|'missing'|'unmapped'|'absent'
 	 *               'slug'   => string,  The raw Status value, for reporting.
@@ -960,21 +663,14 @@ class WCAC_Mapper {
 	}
 
 	/**
-	 * Read a key that may be absent from a _fields-trimmed response.
-	 *
-	 * @param array  $post Payload.
-	 * @param string $key  Key name.
-	 * @return mixed Empty string when absent.
-	 */
-	/**
-	 * The Airtable field name behind each Campus Connect report column.
+	 * The field name behind each Campus Connect report column.
 	 *
 	 * The snapshot handed to the tracker is keyed by the report's own column
 	 * names, because that is what WPCCT_Normalize consumes and what its frozen
-	 * fixtures are recorded in. campus_event() maps a report row to Airtable
-	 * field names, so this is the way back. The Airtable path in the tracker
-	 * performed exactly this translation by hand; keeping it in one named
-	 * constant means the two sources cannot drift apart silently.
+	 * fixtures are recorded in. campus_event() maps a report row to those field
+	 * names, so this is the way back. The tracker used to perform exactly this
+	 * translation by hand on its own side; keeping it in one named constant
+	 * means the two cannot drift apart silently.
 	 *
 	 * Order matters: it is the report's own column order, so a snapshot row
 	 * and a fixture row have identical key order and can be compared directly.
@@ -994,7 +690,7 @@ class WCAC_Mapper {
 	);
 
 	/**
-	 * Assemble the snapshot the tracker reads in place of Airtable.
+	 * Assemble the snapshot the tracker reads.
 	 *
 	 * Built from campus_event()'s mapped fields rather than from raw report
 	 * rows, deliberately: that is where a wcpt status slug becomes the label
@@ -1049,8 +745,8 @@ class WCAC_Mapper {
 	 *
 	 * wp/v2/wordcamps needs no credential and carries _venue_coordinates on
 	 * every public event, which is why the map does not have to go through
-	 * Airtable to be drawn. What it also carries is ~1,430 regular WordCamps,
-	 * so the subset has to be picked out by name. The Airtable base did that
+	 * the map to be drawn. What it also carries is ~1,430 regular WordCamps,
+	 * so the subset has to be picked out by name. The old base did that
 	 * with a formula field:
 	 *
 	 *     IF(FIND("campus connect", LOWER({Name})), "Campus Connect", ...)

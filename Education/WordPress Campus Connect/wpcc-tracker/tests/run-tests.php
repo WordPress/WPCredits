@@ -139,6 +139,11 @@ t_eq( WPCCT_Normalize::institution_key( array( 'Institution Name' => '  Sophia G
 t_eq( WPCCT_Normalize::institution_key( array( 'Institution Name' => '' ) ), '', 'blank institution has no key' );
 
 
+// The fixture's events completed in 2026, so pin the year the totals count
+// against. Left to the wall clock, `completed_this_year` correctly reports 0
+// from 1 January 2027 and this fixture's expectations go stale every new year.
+t_filter( 'wpcct_current_year', '2026' );
+
 $blob = WPCCT_Normalize::build(
 	wpcct_load_fixture(),
 	array( '11067837' => array( 'lat' => 0.4478, 'lng' => 33.2026, 'site' => 'https://events.wordpress.org/campusconnect/2025/jinja/' ) )
@@ -318,5 +323,6 @@ require __DIR__ . '/test-october-export.php';
    should be able to see those stubs. */
 require __DIR__ . '/test-provenance.php';
 require __DIR__ . '/test-rest.php';
+require __DIR__ . '/test-connector-only.php';
 
 t_report();

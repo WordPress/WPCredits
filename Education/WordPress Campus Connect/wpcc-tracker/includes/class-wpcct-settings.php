@@ -1,6 +1,6 @@
 <?php
 /**
- * Settings screen: Airtable connection fields, a manual sync trigger, a sync
+ * Settings screen: a manual sync trigger, a sync
  * status panel, and the unmapped-countries and unrecognised-statuses reports.
  *
  * @package WPCC_Tracker
@@ -12,7 +12,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WPCCT_Settings {
 
-	const OPTION_GROUP = 'wpcct_settings_group';
 	const PAGE_SLUG    = 'wpcct-settings';
 
 	/** Nonce action shared by the no-JS form and both AJAX endpoints. */
@@ -160,19 +159,13 @@ class WPCCT_Settings {
 	}
 
 	/**
-	 * Register the Settings API fields.
+	 * Register the one section this screen still shows.
+	 *
+	 * Nothing is registered for saving: with no source to choose and no token to
+	 * hold, this plugin stores no settings. The screen is a status page and a
+	 * manual trigger.
 	 */
 	public static function register_settings() {
-		register_setting(
-			self::OPTION_GROUP,
-			WPCCT_OPT_SETTINGS,
-			array(
-				'type'              => 'array',
-				'sanitize_callback' => array( __CLASS__, 'sanitize' ),
-				'default'           => array(),
-			)
-		);
-
 		add_settings_section(
 			'wpcct_source',
 			__( 'Where the figures come from', 'wpcc-tracker' ),
@@ -180,99 +173,11 @@ class WPCCT_Settings {
 			self::PAGE_SLUG
 		);
 
-		add_settings_field(
-			'wpcct_source',
-			__( 'Source', 'wpcc-tracker' ),
-			array( __CLASS__, 'field_source' ),
-			self::PAGE_SLUG,
-			'wpcct_source'
-		);
 
-		add_settings_section(
-			'wpcct_main',
-			__( 'Airtable connection', 'wpcc-tracker' ),
-			'__return_false',
-			self::PAGE_SLUG
-		);
-
-		add_settings_field(
-			'wpcct_airtable_pat',
-			__( 'Airtable personal access token', 'wpcc-tracker' ),
-			array( __CLASS__, 'field_pat' ),
-			self::PAGE_SLUG,
-			'wpcct_main'
-		);
-
-		add_settings_field(
-			'wpcct_base_id',
-			__( 'Base ID', 'wpcc-tracker' ),
-			array( __CLASS__, 'field_text' ),
-			self::PAGE_SLUG,
-			'wpcct_main',
-			array( 'key' => 'base_id' )
-		);
-
-		add_settings_field(
-			'wpcct_events_table',
-			__( 'Events table', 'wpcc-tracker' ),
-			array( __CLASS__, 'field_text' ),
-			self::PAGE_SLUG,
-			'wpcct_main',
-			array( 'key' => 'events_table' )
-		);
-
-		add_settings_field(
-			'wpcct_wordcamps_table',
-			__( 'WordCamps table', 'wpcc-tracker' ),
-			array( __CLASS__, 'field_text' ),
-			self::PAGE_SLUG,
-			'wpcct_main',
-			array( 'key' => 'wordcamps_table' )
-		);
 	}
 
 	/**
-	 * Sanitise the submitted settings.
-	 *
-	 * The Airtable token is the one sensitive field on this page: it is never
-	 * echoed back into the form (see field_pat()), so a blank submission is
-	 * indistinguishable from "leave it as it was" and is treated that way
-	 * - the stored token is preserved rather than being wiped out.
-	 *
-	 * @param mixed $input Raw submitted value.
-	 * @return array
-	 */
-	public static function sanitize( $input ) {
-		if ( ! is_array( $input ) ) {
-			$input = array();
-		}
-
-		$existing = WPCCT_Sync::settings();
-		$out      = array();
-
-		$pat = isset( $input['airtable_pat'] ) ? sanitize_text_field( wp_unslash( $input['airtable_pat'] ) ) : '';
-		$out['airtable_pat'] = ( '' === $pat ) ? $existing['airtable_pat'] : $pat;
-
-		foreach ( array( 'base_id', 'events_table', 'wordcamps_table' ) as $key ) {
-			$out[ $key ] = isset( $input[ $key ] )
-				? sanitize_text_field( wp_unslash( $input[ $key ] ) )
-				: $existing[ $key ];
-		}
-
-		/* Default-deny on an unrecognised value: only the two known sources
-		   are accepted, and anything else keeps the stored one rather than
-		   leaving the sync to decide what an unknown source means. */
-		$source = isset( $input['source'] ) ? sanitize_text_field( wp_unslash( $input['source'] ) ) : '';
-
-		$out['source'] = in_array( $source, array( WPCCT_Sync::SOURCE_CONNECTOR, WPCCT_Sync::SOURCE_AIRTABLE ), true )
-			? $source
-			: $existing['source'];
-
-		return $out;
-	}
-
-	/**
-	 * Explain the two sources above the choice.
+	 * Say where the figures come from, and whether a snapshot is on offer.
 	 *
 	 * @return void
 	 */
@@ -313,88 +218,10 @@ class WPCCT_Settings {
 			echo '<strong>';
 			esc_html_e( 'No connector is offering a snapshot on this site.', 'wpcc-tracker' );
 			echo '</strong> ';
-			esc_html_e( 'Until one does, the connector source would refuse every sync and keep the stored figures. The wordcamp-airtable-connector plugin provides it, and writes its first snapshot on its next Campus Connect run.', 'wpcc-tracker' );
+			esc_html_e( 'Until one does, the connector source would refuse every sync and keep the stored figures. The campus-connect-central-feed plugin provides it, and writes its first snapshot on its next Campus Connect run.', 'wpcc-tracker' );
 		}
 
 		echo '</p>';
-	}
-
-	/**
-	 * Render the source choice.
-	 *
-	 * @return void
-	 */
-	public static function field_source() {
-		$settings = WPCCT_Sync::settings();
-		$current  = $settings['source'];
-
-		$choices = array(
-			WPCCT_Sync::SOURCE_CONNECTOR => __( 'A connector on this site, which reads WordCamp Central directly. One hop, no Airtable, and no credential stored here.', 'wpcc-tracker' ),
-			WPCCT_Sync::SOURCE_AIRTABLE  => __( 'The Airtable base. Two hops, and the figures are as old as the last write into the base.', 'wpcc-tracker' ),
-		);
-
-		foreach ( $choices as $value => $label ) {
-			printf(
-				'<p><label><input type="radio" name="%1$s[source]" value="%2$s"%3$s /> %4$s</label></p>',
-				esc_attr( WPCCT_OPT_SETTINGS ),
-				esc_attr( $value ),
-				checked( $current, $value, false ),
-				esc_html( $label )
-			);
-		}
-
-		printf(
-			'<p class="description">%s</p>',
-			esc_html__( 'Switching source does not change the figures on its own. The next sync rebuilds them from the source chosen here, and a refused sync keeps whatever is already published.', 'wpcc-tracker' )
-		);
-	}
-
-	/**
-	 * Render the Airtable PAT field. The stored value is never echoed - only
-	 * a placeholder indicating whether a token is already saved.
-	 */
-	public static function field_pat() {
-		$settings  = WPCCT_Sync::settings();
-		$has_token = ! empty( $settings['airtable_pat'] );
-		$placeholder = $has_token
-			? '••••••••••••••••'
-			: __( 'e.g. patXXXXXXXXXXXXXX', 'wpcc-tracker' );
-		?>
-		<input
-			type="password"
-			id="wpcct_airtable_pat"
-			name="<?php echo esc_attr( WPCCT_OPT_SETTINGS ); ?>[airtable_pat]"
-			value=""
-			autocomplete="off"
-			placeholder="<?php echo esc_attr( $placeholder ); ?>"
-			class="regular-text"
-		/>
-		<?php if ( $has_token ) : ?>
-			<p class="description"><?php esc_html_e( 'A token is already stored. Leave this field blank to keep it unchanged.', 'wpcc-tracker' ); ?></p>
-		<?php else : ?>
-			<p class="description"><?php esc_html_e( 'No token is stored yet. Sync now will not work until one is saved.', 'wpcc-tracker' ); ?></p>
-		<?php endif; ?>
-		<?php
-	}
-
-	/**
-	 * Render a plain text settings field.
-	 *
-	 * @param array $args { 'key' => option key within WPCCT_OPT_SETTINGS }.
-	 */
-	public static function field_text( $args ) {
-		$key      = $args['key'];
-		$settings = WPCCT_Sync::settings();
-		$value    = isset( $settings[ $key ] ) ? $settings[ $key ] : '';
-		?>
-		<input
-			type="text"
-			id="wpcct_<?php echo esc_attr( $key ); ?>"
-			name="<?php echo esc_attr( WPCCT_OPT_SETTINGS ); ?>[<?php echo esc_attr( $key ); ?>]"
-			value="<?php echo esc_attr( $value ); ?>"
-			class="regular-text"
-		/>
-		<?php
 	}
 
 	/**
@@ -438,13 +265,11 @@ class WPCCT_Settings {
 
 			<?php self::render_sync_notice(); ?>
 
-			<form method="post" action="options.php">
-				<?php
-				settings_fields( self::OPTION_GROUP );
-				do_settings_sections( self::PAGE_SLUG );
-				submit_button( __( 'Save Settings', 'wpcc-tracker' ) );
-				?>
-			</form>
+			<?php
+			/* No form: there is nothing to save. The section below says where
+			   the figures come from and whether a snapshot is on offer. */
+			do_settings_sections( self::PAGE_SLUG );
+			?>
 
 			<h2><?php esc_html_e( 'Manual sync', 'wpcc-tracker' ); ?></h2>
 			<p><?php esc_html_e( 'Runs immediately. A daily sync also runs automatically in the background.', 'wpcc-tracker' ); ?></p>
@@ -515,12 +340,11 @@ class WPCCT_Settings {
 
 		$format = get_option( 'date_format' ) . ' ' . get_option( 'time_format' );
 
-		/* Two hops, shown separately and labelled so they cannot be read as
-		   one number. This plugin only performs the second. The front-end
-		   provenance line deliberately reports the first, because that is the
-		   age of the figures a reader sees; this screen is the only place the
-		   operator can see both. */
-		echo '<tr><th style="width:220px;">' . esc_html__( 'Central to Airtable', 'wpcc-tracker' ) . '</th><td>';
+		/* Two rows, labelled so they cannot be read as one number. The first is
+		   when Central was last read, which is the age of the figures a reader
+		   sees; the second is only when this plugin last rebuilt from it. The
+		   front-end provenance line deliberately reports the first. */
+		echo '<tr><th style="width:220px;">' . esc_html__( 'Central last read', 'wpcc-tracker' ) . '</th><td>';
 		$source_synced = empty( $data['source_synced'] ) ? 0 : strtotime( (string) $data['source_synced'] );
 		if ( $source_synced ) {
 			echo esc_html( wp_date( $format, $source_synced ) );
@@ -529,7 +353,7 @@ class WPCCT_Settings {
 			echo '<span style="color:#a00;">';
 			if ( $source_created ) {
 				printf(
-					/* translators: %s: date the Airtable rows were first created. */
+					/* translators: %s: date the stored rows were first created. */
 					esc_html__( 'Never. The rows are still the import of %s, so every figure below is that old.', 'wpcc-tracker' ),
 					esc_html( wp_date( get_option( 'date_format' ), $source_created ) )
 				);
@@ -537,12 +361,12 @@ class WPCCT_Settings {
 				esc_html_e( 'Never, and the age of the rows could not be established.', 'wpcc-tracker' );
 			}
 			echo '</span><br /><span class="description">';
-			esc_html_e( 'Written by the WordCamp Airtable Connector plugin, not by this one. Check: wp wcac central-check', 'wpcc-tracker' );
+			esc_html_e( 'Written by the Campus Connect Central Feed plugin, not by this one. Check: wp wcac central-check', 'wpcc-tracker' );
 			echo '</span>';
 		}
 		echo '</td></tr>';
 
-		echo '<tr><th>' . esc_html__( 'Airtable to dashboard', 'wpcc-tracker' ) . '</th><td>';
+		echo '<tr><th>' . esc_html__( 'Dashboard rebuilt', 'wpcc-tracker' ) . '</th><td>';
 		if ( $last_sync > 0 ) {
 			echo esc_html( wp_date( $format, $last_sync ) );
 			echo '<br /><span class="description">';

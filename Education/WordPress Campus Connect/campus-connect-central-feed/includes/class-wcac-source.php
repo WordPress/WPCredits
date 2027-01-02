@@ -1,32 +1,17 @@
 <?php
 /**
- * Read-only client for the public WordCamp.org REST API.
+ * Read-only client for WordCamp Central.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Fetches WordCamps and Meetups from Central, and the per-event post types
+ * Fetches the Campus Connect Details report and the public coordinates
  * (sessions, speakers, sponsors) from each camp's own site.
  */
 class WCAC_Source {
-
-	/**
-	 * Fields requested for the Meetups endpoint.
-	 *
-	 * Safe to trim here because every meetup field name is a single word --
-	 * see wordcamps() for why the camps endpoint cannot do the same.
-	 */
-	const MEETUP_FIELDS = 'id,slug,status,link,modified_gmt,title';
-
-	/**
-	 * Per-run cache of taxonomy term maps, keyed "{site}|{taxonomy}".
-	 *
-	 * @var array
-	 */
-	protected $term_cache = array();
 
 	/**
 	 * GET a JSON endpoint.
@@ -49,7 +34,7 @@ class WCAC_Source {
 					array( 'Accept' => 'application/json' ),
 					isset( $overrides['headers'] ) && is_array( $overrides['headers'] ) ? $overrides['headers'] : array()
 				),
-				'user-agent'  => 'WordCamp Airtable Connector/' . WCAC_VERSION . '; ' . home_url( '/' ),
+				'user-agent'  => 'Campus Connect Central Feed/' . WCAC_VERSION . '; ' . home_url( '/' ),
 			)
 		);
 
@@ -115,7 +100,7 @@ class WCAC_Source {
 	 * This is the one source in the plugin that needs no credential at all.
 	 * wp/v2/wordcamps is public, answers 200 to an anonymous request, and
 	 * carries _venue_coordinates on every event, which is why the map does not
-	 * have to be routed through Airtable and why a lapsed report credential
+	 * have to be routed through a second system, and why a lapsed report credential
 	 * cannot take the map down with it.
 	 *
 	 * `search` narrows ~1,500 public WordCamps to about a hundred candidates.
@@ -176,58 +161,6 @@ class WCAC_Source {
 	}
 
 	/**
-	 * Fetch one page of WordCamps from Central.
-	 *
-	 * @param int         $page  1-based page number.
-	 * @param string|null $since Optional ISO-8601 datetime; only newer records.
-	 * @return array|WP_Error
-	 */
-	public function wordcamps( $page = 1, $since = null ) {
-		// Deliberately no _fields here. Central exposes the wcpt meta under
-		// human-readable keys with spaces in them ("Start Date (YYYY-mm-dd)",
-		// "Organizer Name", "Event Timezone"), and WordPress parses _fields
-		// with wp_parse_list(), which splits on /[\s,]+/ -- whitespace as well
-		// as commas. Any name containing a space is shredded into tokens that
-		// match nothing, and the field is silently dropped from the response.
-		// Asking for the whole payload is the only way to get that meta.
-		$args = array(
-			'per_page' => 100,
-			'page'     => $page,
-			'orderby'  => 'modified',
-			'order'    => 'desc',
-		);
-
-		if ( $since ) {
-			$args['modified_after'] = $since;
-		}
-
-		return $this->get( $this->url( $this->central_root(), 'wordcamps', $args ) );
-	}
-
-	/**
-	 * Fetch one page of Meetups from Central.
-	 *
-	 * @param int         $page  1-based page number.
-	 * @param string|null $since Optional ISO-8601 datetime; only newer records.
-	 * @return array|WP_Error
-	 */
-	public function meetups( $page = 1, $since = null ) {
-		$args = array(
-			'per_page' => 100,
-			'page'     => $page,
-			'orderby'  => 'modified',
-			'order'    => 'desc',
-			'_fields'  => self::MEETUP_FIELDS,
-		);
-
-		if ( $since ) {
-			$args['modified_after'] = $since;
-		}
-
-		return $this->get( $this->url( $this->central_root(), 'meetups', $args ) );
-	}
-
-	/**
 	 * Fetch the Campus Connect details report from Central.
 	 *
 	 * Not a wp/v2 route, so url() (which hardcodes the namespace) is not used.
@@ -237,7 +170,7 @@ class WCAC_Source {
 	 * that is what makes the job safely re-runnable after a crash.
 	 *
 	 * Never add _fields: wp_parse_list() splits on whitespace as well as commas
-	 * (see the comment in wordcamps()) and eleven of the report's keys contain
+	 * (see the coordinates read below) and eleven of the report's keys contain
 	 * spaces.
 	 *
 	 * @return array|WP_Error The report's `data` list, or a WP_Error carrying
@@ -249,7 +182,7 @@ class WCAC_Source {
 		 * reasons no code here can fix: the credential authenticates but the
 		 * account holds no role on central.wordcamp.org, so the report route
 		 * answers 403. An operator can still run the report in a browser and
-		 * export it. Everything downstream -- the preflight gate, the volume
+		 * export it. Everything downstream -- the volume
 		 * and creation guards, the never-clobber mapper, the failure latch --
 		 * is identical either way, because only this one method changes.
 		 */
@@ -283,7 +216,7 @@ class WCAC_Source {
 		if ( ! is_array( $body ) ) {
 			return new WP_Error(
 				'wcac_central_envelope',
-				__( 'Campus Connect report returned an unexpected shape.', 'wordcamp-airtable-connector' )
+				__( 'Campus Connect report returned an unexpected shape.', 'campus-connect-central-feed' )
 			);
 		}
 
@@ -301,7 +234,7 @@ class WCAC_Source {
 		if ( ! isset( $body['data'] ) || ! is_array( $body['data'] ) ) {
 			return new WP_Error(
 				'wcac_central_envelope',
-				__( 'Campus Connect report returned no data list.', 'wordcamp-airtable-connector' )
+				__( 'Campus Connect report returned no data list.', 'campus-connect-central-feed' )
 			);
 		}
 
@@ -417,7 +350,7 @@ class WCAC_Source {
 		if ( ! in_array( 'ID', $header, true ) ) {
 			return new WP_Error(
 				'wcac_file_no_id',
-				sprintf( '%s has no ID column, so no row could be matched to an Airtable record.', $path )
+				sprintf( '%s has no ID column, so no row could be identified.', $path )
 			);
 		}
 
@@ -514,7 +447,7 @@ class WCAC_Source {
 	 * realistic -- but the admin "Process queue now" button runs through
 	 * admin-post.php, and a 45s remote wait under a 30s PHP-FPM
 	 * request_terminate_timeout is a hard kill that destroys the job with no
-	 * log line (run_slice() persists the shifted queue BEFORE running the job).
+	 * log line.
 	 * So: 45s only where there is no web request to lose.
 	 *
 	 * @return int Seconds.
@@ -543,7 +476,7 @@ class WCAC_Source {
 		if ( ! is_array( $cred ) || empty( $cred['source'] ) || 'none' === $cred['source'] ) {
 			return new WP_Error(
 				'wcac_central_no_credential',
-				__( 'No Central credential configured.', 'wordcamp-airtable-connector' ),
+				__( 'No Central credential configured.', 'campus-connect-central-feed' ),
 				array( 'status' => 401 )
 			);
 		}
@@ -553,7 +486,7 @@ class WCAC_Source {
 		if ( ! $this->central_scheme_ok() ) {
 			return new WP_Error(
 				'wcac_central_insecure',
-				__( 'Refusing to send credentials to a non-https source site.', 'wordcamp-airtable-connector' )
+				__( 'Refusing to send credentials to a non-https source site.', 'campus-connect-central-feed' )
 			);
 		}
 
@@ -605,91 +538,4 @@ class WCAC_Source {
 		return 'http' === $scheme && defined( 'WCAC_ALLOW_INSECURE_CENTRAL' ) && WCAC_ALLOW_INSECURE_CENTRAL;
 	}
 
-	/**
-	 * Fetch every page of a per-event collection from a camp's own site.
-	 *
-	 * Camp sites are small (a few hundred posts at most), so this walks the
-	 * whole collection rather than queueing per page.
-	 *
-	 * @param string $site       Camp site root, e.g. "https://europe.wordcamp.org/2026".
-	 * @param string $collection One of sessions|speakers|sponsors.
-	 * @return array|WP_Error Flat array of post arrays.
-	 */
-	public function event_posts( $site, $collection ) {
-		$out   = array();
-		$page  = 1;
-		$pages = 1;
-
-		do {
-			$result = $this->get(
-				$this->url(
-					$site,
-					$collection,
-					array(
-						'per_page' => 100,
-						'page'     => $page,
-						'status'   => 'publish',
-					)
-				)
-			);
-
-			if ( is_wp_error( $result ) ) {
-				// An empty collection 400s with rest_post_invalid_page_number
-				// once we walk past the end; anything on page 1 is a real error.
-				return 1 === $page ? $result : $out;
-			}
-
-			if ( ! is_array( $result['body'] ) ) {
-				return $out;
-			}
-
-			$out   = array_merge( $out, $result['body'] );
-			$pages = max( 1, $result['total_pages'] );
-			$page++;
-		} while ( $page <= $pages && $page <= 20 );
-
-		return $out;
-	}
-
-	/**
-	 * Term ID => term name map for one taxonomy on one camp site.
-	 *
-	 * Cached for the lifetime of the request so a camp's sessions and sponsors
-	 * do not each re-fetch it.
-	 *
-	 * @param string $site     Camp site root.
-	 * @param string $taxonomy Taxonomy REST base, e.g. "session_track".
-	 * @return array
-	 */
-	public function term_map( $site, $taxonomy ) {
-		$key = $site . '|' . $taxonomy;
-
-		if ( isset( $this->term_cache[ $key ] ) ) {
-			return $this->term_cache[ $key ];
-		}
-
-		$map    = array();
-		$result = $this->get(
-			$this->url(
-				$site,
-				$taxonomy,
-				array(
-					'per_page' => 100,
-					'_fields'  => 'id,name',
-				)
-			)
-		);
-
-		if ( ! is_wp_error( $result ) && is_array( $result['body'] ) ) {
-			foreach ( $result['body'] as $term ) {
-				if ( isset( $term['id'], $term['name'] ) ) {
-					$map[ (int) $term['id'] ] = (string) $term['name'];
-				}
-			}
-		}
-
-		$this->term_cache[ $key ] = $map;
-
-		return $map;
-	}
 }

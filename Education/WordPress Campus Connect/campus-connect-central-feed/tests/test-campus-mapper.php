@@ -7,7 +7,7 @@
  * stubbed below, which keeps this runnable as `php tests/test-campus-mapper.php`
  * from a clean checkout.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 define( 'ABSPATH', '/tmp/fake/' );
 define( 'MINUTE_IN_SECONDS', 60 );
@@ -23,6 +23,73 @@ function wp_check_invalid_utf8( $s, $strip = false ) { return (string) $s; }
 function esc_url_raw( $u ) { return (string) $u; }
 function wp_json_encode( $v, $flags = 0 ) { return json_encode( $v, $flags ); }
 function wp_http_validate_url( $u ) { return filter_var( $u, FILTER_VALIDATE_URL ) ? $u : false; }
+
+/* Options and transients, in memory. Without them nothing in WCAC_Sync can be
+   exercised at all: its state, its logger and its run lock all go through the
+   options table, which is why this suite could only ever grep its source. */
+$GLOBALS['wcac_options']    = array();
+$GLOBALS['wcac_transients'] = array();
+
+/**
+ * Merge defaults, as WordPress does. WCAC_Sync::state() leans on it.
+ *
+ * @param array $args     Supplied values.
+ * @param array $defaults Defaults.
+ * @return array
+ */
+/**
+ * Thin wrappers over t(), so an assertion can be written without threading the
+ * two counters through every call. They are top-level, so `global` reaches the
+ * same variables t() takes by reference.
+ *
+ * @param bool   $cond  What must hold.
+ * @param string $label What it says when it does not.
+ * @return void
+ */
+function t_ok( $cond, $label ) {
+	global $pass, $fail;
+
+	t( (bool) $cond, $label, $pass, $fail );
+}
+
+/**
+ * @param mixed  $actual   Value under test.
+ * @param mixed  $expected What it should be.
+ * @param string $label    What it says when it is not.
+ * @return void
+ */
+function t_eq( $actual, $expected, $label ) {
+	global $pass, $fail;
+
+	t( $actual === $expected, $label . ' (got ' . var_export( $actual, true ) . ')', $pass, $fail );
+}
+
+function wp_parse_args( $args, $defaults = array() ) {
+	return array_merge( (array) $defaults, (array) $args );
+}
+
+function get_option( $k, $default = false ) {
+	return array_key_exists( $k, $GLOBALS['wcac_options'] ) ? $GLOBALS['wcac_options'][ $k ] : $default;
+}
+function update_option( $k, $v, $autoload = null ) {
+	$GLOBALS['wcac_options'][ $k ] = $v;
+	return true;
+}
+function delete_option( $k ) {
+	unset( $GLOBALS['wcac_options'][ $k ] );
+	return true;
+}
+function get_transient( $k ) {
+	return array_key_exists( $k, $GLOBALS['wcac_transients'] ) ? $GLOBALS['wcac_transients'][ $k ] : false;
+}
+function set_transient( $k, $v, $ttl = 0 ) {
+	$GLOBALS['wcac_transients'][ $k ] = $v;
+	return true;
+}
+function delete_transient( $k ) {
+	unset( $GLOBALS['wcac_transients'][ $k ] );
+	return true;
+}
 
 /**
  * Minimal stand-in for WordPress's error object.
@@ -686,19 +753,7 @@ if ( ! function_exists( 'get_option' ) ) {
    instead and assert on the contract they encode. */
 $settings_src = file_get_contents( __DIR__ . '/../includes/class-wcac-settings.php' );
 
-t(
-    (bool) preg_match( "/'write_campus_connect'\s*=>\s*1,/", $settings_src ),
-    'the Airtable write defaults ON, so an upgrade changes nothing about what an install already does',
-    $pass,
-    $fail
-);
 
-t(
-    (bool) preg_match( "/'sync_campus_connect',\s*'write_campus_connect'/", $settings_src ),
-    'the write switch is sanitized as a checkbox alongside the other sync switches',
-    $pass,
-    $fail
-);
 
 /* The regression this release exists to prevent. campus_connect_ready() gates
    the whole job -- the Central read AND the snapshot the dashboards now read --
@@ -718,210 +773,53 @@ t(
     $fail
 );
 
-/* And the job itself: the snapshot must be written before the switch is
-   consulted, so turning the write off never costs a snapshot. */
+/* And the job itself: it reads Central, maps, and writes the snapshot. There is
+   no second destination any more, so the guarantee is no longer an ordering one
+   ("snapshot before the write switch") but an absence: nothing in this run
+   writes anywhere but the snapshot. */
 $sync_src = file_get_contents( __DIR__ . '/../includes/class-wcac-sync.php' );
 
-/* Scoped to campus_connect_run(): the file holds four upsert call sites, and
-   the WordCamps one sits hundreds of lines ABOVE this job, so an unscoped
-   search compares the switch against the wrong write and fails on correct
-   code. */
+/* Scoped to campus_connect_run(), which is now the last method in the class, so
+   the scope ends at the class brace as well as at any later method. */
 $run_src = '';
-if ( preg_match( '/protected function campus_connect_run\(\).*?(?=\n\tprotected function |\n\tpublic function )/s', $sync_src, $m ) ) {
+if ( preg_match( '/protected function campus_connect_run\(\).*?(?=\n\tprotected function |\n\tpublic function |\n\}\s*$)/s', $sync_src, $m ) ) {
     $run_src = $m[0];
 }
 
 t( '' !== $run_src, 'campus_connect_run() is there to inspect', $pass, $fail );
-
-$snap_at   = strpos( $run_src, '$this->write_campus_snapshot( $records );' );
-$skip_at   = strpos( $run_src, 'if ( ! $writing ) {' );
-$upsert_at = strpos( $run_src, '$sent = $this->airtable->upsert(' );
-
-t( false !== $snap_at && false !== $skip_at, 'the job writes a snapshot and has a write switch', $pass, $fail );
 t(
-    false !== $snap_at && false !== $skip_at && $snap_at < $skip_at,
-    'the snapshot is written BEFORE the write switch is consulted, so switching the write off never costs a snapshot',
+    '' !== $run_src && false !== strpos( $run_src, '$this->write_campus_snapshot( $records );' ),
+    'the run writes the snapshot',
     $pass,
     $fail
 );
 t(
-    false !== $skip_at && false !== $upsert_at && $skip_at < $upsert_at,
-    'the write switch is consulted BEFORE the Airtable upsert, so switching it off actually stops the write',
+    '' !== $run_src && false === strpos( $run_src, 'upsert(' ),
+    'and writes to no second destination',
     $pass,
     $fail
 );
-
-/* The preflight gate protects the destination rows from a blank or duplicated
-   merge value. With no destination write it has nothing to protect, and leaving
-   it in the way would stop the snapshot for a reason that no longer applies. */
 t(
-    (bool) preg_match( '/if \( \$writing && \( empty\( \$state\[.cc_preflight_ok.\]/', $sync_src ),
-    'the preflight gate only applies when the run is actually writing to Airtable',
+    '' !== $run_src && false === strpos( $run_src, '$writing' ),
+    'so there is no write switch left to strand a snapshot behind',
+    $pass,
+    $fail
+);
+
+/* The preflight gate checked that a destination row would accept a merge value.
+   With no destination it has nothing to protect, and left in the way it would
+   hold back the snapshot for a reason that no longer applies. */
+t(
+    false === strpos( $sync_src, 'cc_preflight' ),
+    'the preflight gate is gone, along with the state it kept',
     $pass,
     $fail
 );
 
 
-// --------------------------------------------------------------- queue hygiene
-echo "\nqueue hygiene:\n";
 
 require __DIR__ . '/../includes/class-wcac-sync.php';
 
-/*
- * Every enqueue appended its jobs blindly, so a site still waiting in the queue
- * was queued again the next day. Measured on the live queue on 13 Nov 2026: 81
- * jobs for 33 distinct sites, some queued four times. Only the Campus Connect
- * job was ever protected, by without_queued_duplicates(), because that one job
- * is expensive enough that somebody noticed.
- */
-$pending = array(
-    array( 'to' => 'kid', 'wcid' => 1, 'site' => 'https://a.wordcamp.org/2026/' ),
-    array( 'to' => 'wc', 'page' => 1, 'since' => '2026-11-10T00:00:00' ),
-);
-
-$incoming = array(
-    array( 'to' => 'kid', 'wcid' => 1, 'site' => 'https://a.wordcamp.org/2026/' ),
-    array( 'to' => 'kid', 'wcid' => 2, 'site' => 'https://b.wordcamp.org/2026/' ),
-);
-
-$kept = WCAC_Sync::new_jobs_only( $pending, $incoming );
-t( 1 === count( $kept ), 'a job already waiting in the queue is not queued again', $pass, $fail );
-t( isset( $kept[0]['wcid'] ) && 2 === $kept[0]['wcid'], 'and the genuinely new job is kept', $pass, $fail );
-
-$kept = WCAC_Sync::new_jobs_only( array(), array(
-    array( 'to' => 'kid', 'wcid' => 3, 'site' => 'https://c.wordcamp.org/2026/' ),
-    array( 'to' => 'kid', 'wcid' => 3, 'site' => 'https://c.wordcamp.org/2026/' ),
-) );
-t( 1 === count( $kept ), 'a batch that repeats a job itself is collapsed too', $pass, $fail );
-
-// Key order is an artefact of how a job was built, not part of its identity.
-$kept = WCAC_Sync::new_jobs_only(
-    array( array( 'to' => 'kid', 'wcid' => 4, 'site' => 'https://d.wordcamp.org/2026/' ) ),
-    array( array( 'site' => 'https://d.wordcamp.org/2026/', 'wcid' => 4, 'to' => 'kid' ) )
-);
-t( array() === $kept, 'the same job written with its keys in another order is still the same job', $pass, $fail );
-
-/* What must NOT be collapsed: pagination, and two reads over different
-   windows. Collapsing either would silently drop work. */
-$kept = WCAC_Sync::new_jobs_only(
-    array( array( 'to' => 'wc', 'page' => 1, 'since' => '2026-11-10T00:00:00' ) ),
-    array(
-        array( 'to' => 'wc', 'page' => 2, 'since' => '2026-11-10T00:00:00' ),
-        array( 'to' => 'wc', 'page' => 1, 'since' => '2026-11-11T00:00:00' ),
-    )
-);
-t( 2 === count( $kept ), 'a later page and a different window are both still queued', $pass, $fail );
-
-t( array() === WCAC_Sync::new_jobs_only( array(), array() ), 'nothing in, nothing out', $pass, $fail );
-$only = array( array( 'to' => 'cc' ) );
-t( $only === WCAC_Sync::new_jobs_only( array(), $only ), 'an empty queue keeps everything offered', $pass, $fail );
-t( array_values( WCAC_Sync::new_jobs_only( array(), $only ) ) === $only, 'and the result is a list, not a sparse array', $pass, $fail );
-
-// Order is preserved, because the queue is drained from the head.
-$kept = WCAC_Sync::new_jobs_only(
-    array(),
-    array(
-        array( 'to' => 'kid', 'wcid' => 10, 'site' => 'https://j.wordcamp.org/2026/' ),
-        array( 'to' => 'kid', 'wcid' => 11, 'site' => 'https://k.wordcamp.org/2026/' ),
-        array( 'to' => 'kid', 'wcid' => 12, 'site' => 'https://l.wordcamp.org/2026/' ),
-    )
-);
-t( array( 10, 11, 12 ) === array_column( $kept, 'wcid' ), 'the order jobs were offered in is kept', $pass, $fail );
-
-// -------------------------------------------------------- sites that refuse us
-echo "\nsites that refuse us:\n";
-
-/*
- * Three of the 33 sites in the live queue answer 403 on sessions, speakers and
- * sponsors: two 2026 Campus Connect events and one 2027 one. Ten OTHER Campus
- * Connect sites answer 200, and so do the regular WordCamps, so this is a
- * property of the individual site and not of Campus Connect. They were
- * re-queued every day and spent three requests each proving it again, and
- * between them they had eaten 108 of the log's 200 entries, which is the real
- * cost: the log is the only place a fault like this shows up.
- *
- * 403 only. A 404 here is the documented ordinary case -- camps with no
- * schedule yet, archived camps, non-camp event sites -- and backing off from
- * those would skip sites that are going to have a schedule later.
- */
-$now = 1794556800;
-
-t(
-    ! WCAC_Sync::site_is_refusing( array(), 99, $now ),
-    'a site nothing is known about is not skipped',
-    $pass,
-    $fail
-);
-
-$marked = WCAC_Sync::note_refusal( array(), 99, array( 403, 403, 403 ), $now );
-t( isset( $marked[99] ), 'a site that refused all three collections is marked', $pass, $fail );
-t( WCAC_Sync::site_is_refusing( $marked, 99, $now ), 'and is skipped from then on', $pass, $fail );
-t( WCAC_Sync::site_is_refusing( $marked, 99, $now + DAY_IN_SECONDS ), 'still skipped a day later', $pass, $fail );
-t( ! WCAC_Sync::site_is_refusing( $marked, 99, $now + ( 4 * DAY_IN_SECONDS ) ), 'and tried again once the cooldown is over, so a site that recovers is picked up', $pass, $fail );
-
-// One collection answering is enough to keep visiting the site.
-t( array() === WCAC_Sync::note_refusal( array(), 98, array( 403, 403, 200 ), $now ), 'a site that answered one of the three is not marked', $pass, $fail );
-t( array() === WCAC_Sync::note_refusal( array(), 98, array( 404, 404, 404 ), $now ), '404 is absence, not refusal, and is not marked', $pass, $fail );
-t( array() === WCAC_Sync::note_refusal( array(), 98, array( 403, 404, 403 ), $now ), 'a mix of refusal and absence is not marked', $pass, $fail );
-t( array() === WCAC_Sync::note_refusal( array(), 98, array(), $now ), 'no observations at all marks nothing', $pass, $fail );
-t( array() === WCAC_Sync::note_refusal( array(), 98, array( 403, 403 ), $now ), 'fewer than three observations marks nothing', $pass, $fail );
-
-// A site that starts answering again clears its mark immediately.
-$cleared = WCAC_Sync::note_refusal( $marked, 99, array( 200, 200, 200 ), $now + 100 );
-t( ! isset( $cleared[99] ), 'a site that answers again has its mark removed', $pass, $fail );
-t( ! WCAC_Sync::site_is_refusing( $cleared, 99, $now + 100 ), 'and is visited normally', $pass, $fail );
-
-$two = WCAC_Sync::note_refusal( $marked, 77, array( 403, 403, 403 ), $now );
-t( isset( $two[99], $two[77] ), 'marking one site does not disturb another', $pass, $fail );
-
-// The queue builder must consult it.
-t(
-    array() === WCAC_Sync::new_jobs_only( array(), array() ),
-    'the de-duplicator and the refusal list are independent of each other',
-    $pass,
-    $fail
-);
-
-
-/*
- * The link the refusal logic hangs on: a refusal has to arrive as a status
- * that note_refusal() can read. If get() ever stopped putting the code in the
- * error's data, sites would simply never be marked and nothing would say so.
- */
-wcac_reset_http();
-$GLOBALS['wcac_http']['queue'][] = array( 'code' => 403, 'body' => '', 'headers' => array() );
-$refused = $source->event_posts( 'https://events.wordpress.org/campusconnect/2026/example/', 'sessions' );
-t( is_wp_error( $refused ), 'a 403 from a camp site comes back as an error', $pass, $fail );
-$data = is_wp_error( $refused ) ? $refused->get_error_data() : array();
-t(
-    is_array( $data ) && isset( $data['status'] ) && 403 === (int) $data['status'],
-    'and carries the status, which is what marks a site as refusing',
-    $pass,
-    $fail
-);
-
-wcac_reset_http();
-$GLOBALS['wcac_http']['queue'][] = array( 'code' => 404, 'body' => '', 'headers' => array() );
-$absent = $source->event_posts( 'https://example.wordcamp.org/2026/', 'sponsors' );
-$data   = is_wp_error( $absent ) ? $absent->get_error_data() : array();
-t(
-    is_array( $data ) && isset( $data['status'] ) && 404 === (int) $data['status'],
-    'an absent collection reports 404, which must not mark the site',
-    $pass,
-    $fail
-);
-t(
-    array() === WCAC_Sync::note_refusal( array(), 5, array( 404, 404, 404 ), 1794556800 ),
-    'and end to end, three 404s leave the site unmarked',
-    $pass,
-    $fail
-);
-t(
-    isset( WCAC_Sync::note_refusal( array(), 5, array( 403, 403, 403 ), 1794556800 )[5] ),
-    'while three 403s mark it',
-    $pass,
-    $fail
-);
 
 
 // ------------------------------------------------- the snapshot-updated signal
@@ -960,6 +858,782 @@ t(
     'and nowhere fires it as a hardcoded string, which would dodge the constant',
     $pass,
     $fail
+);
+
+/**
+ * Count how often a string appears in the plugin's own PHP, excluding tests.
+ *
+ * Several of this feed's guarantees are about what the code no longer contains,
+ * which no behavioural test can show. Globs rather than naming the main file, so
+ * it survives the rename.
+ */
+function wcac_grep_count( $needle, $file = null ) {
+    $root  = dirname( __DIR__ );
+    $files = null === $file
+        ? array_merge( glob( $root . '/*.php' ), glob( $root . '/includes/*.php' ) )
+        : array( $root . '/' . $file );
+    $n = 0;
+
+    foreach ( $files as $path ) {
+        if ( is_readable( $path ) ) {
+            $n += substr_count( (string) file_get_contents( $path ), $needle );
+        }
+    }
+
+    return $n;
+}
+
+
+function wcac_method_body( $src, $name ) {
+	if ( ! preg_match( '/function ' . preg_quote( $name, '/' ) . '\s*\([^)]*\)\s*\{/', $src, $m, PREG_OFFSET_CAPTURE ) ) {
+		return '';
+	}
+
+	$i     = $m[0][1] + strlen( $m[0][0] );
+	$start = $i;
+	$depth = 1;
+
+	for ( $n = strlen( $src ); $i < $n && $depth > 0; $i++ ) {
+		if ( '{' === $src[ $i ] ) {
+			++$depth;
+		} elseif ( '}' === $src[ $i ] ) {
+			--$depth;
+		}
+	}
+
+	return substr( $src, $start, $i - $start - 1 );
+}
+
+/* ---------------------------------------------------------------------------
+   The feed reads Campus Connect and nothing else.
+   --------------------------------------------------------------------------- */
+
+echo "\nCampus-only surface:\n";
+
+/* The allow-list is default-deny. Seven mapped labels sit outside the allowed
+   set, so they resolve to no label and the reader drops the row. That is
+   deliberate, and it outlives the Airtable field it was built to protect, so it
+   is pinned here: nothing in the strip may move a published figure. */
+/* Built from the constants, not campus_allowed_status(), which reaches
+   WCAC_Settings and so needs WordPress. */
+$allowed_now = array_merge(
+    WCAC_Mapper::CAMPUS_STATUS_PRESENT,
+    WCAC_Mapper::CAMPUS_STATUS_PREAPPROVED
+);
+$denied      = WCAC_Mapper::campus_status( 'wcpt-needs-site', $allowed_now );
+t( null === $denied['label'], 'a mapped but unallowed status resolves to no label', $pass, $fail );
+t( 'absent' === $denied['why'], 'and says why, so the run can report the gap', $pass, $fail );
+
+$kept = WCAC_Mapper::campus_status( 'wcpt-closed', $allowed_now );
+t( 'Closed' === $kept['label'], 'an allowed status still resolves', $pass, $fail );
+
+/* The name. Option names are deliberately NOT renamed: the stored snapshot has
+   to survive the swap or the dashboard loses its figures for a day. */
+
+echo "\nthe plugin's name:\n";
+
+$wcac_main = dirname( __DIR__ ) . '/campus-connect-central-feed.php';
+
+t( file_exists( $wcac_main ), 'the main file is campus-connect-central-feed.php', $pass, $fail );
+
+$wcac_header = file_exists( $wcac_main ) ? (string) file_get_contents( $wcac_main ) : '';
+
+t(
+    (bool) preg_match( '/Plugin Name:\s+Campus Connect Central Feed/', $wcac_header ),
+    'and it names the plugin Campus Connect Central Feed',
+    $pass,
+    $fail
+);
+t(
+    (bool) preg_match( '/Text Domain:\s+campus-connect-central-feed/', $wcac_header ),
+    'and declares the new text domain',
+    $pass,
+    $fail
+);
+
+/* Assembled rather than written out: a search-and-replace over the rename would
+   otherwise rewrite the needle here too and the check would pass vacuously --
+   which is exactly what happened the first time this ran. */
+$wcac_old_slug    = 'wordcamp' . '-airtable-' . 'connector';
+$wcac_old_package = 'WordCamp' . '_Airtable_' . 'Connector';
+
+t(
+    0 === wcac_grep_count( $wcac_old_slug ),
+    'no file still carries the old text domain or slug',
+    $pass,
+    $fail
+);
+t(
+    0 === wcac_grep_count( $wcac_old_package ),
+    'nor the old package name',
+    $pass,
+    $fail
+);
+
+/* Uninstall takes the snapshot with it. It is the one piece of stored data with
+   an option row of its own, and it was never in the uninstall list: uninstalling
+   left the whole report behind in wp_options. */
+$wcac_uninstall = (string) file_get_contents( dirname( __DIR__ ) . '/uninstall.php' );
+
+t(
+    false !== strpos( $wcac_uninstall, WCAC_Campus_Snapshot::OPTION ),
+    'uninstall deletes the stored snapshot',
+    $pass,
+    $fail
+);
+
+/* The option names the stored data lives under, unchanged on purpose. */
+foreach ( array( 'wcac_settings', 'wcac_state', 'wcac_log' ) as $kept_option ) {
+    t(
+        wcac_grep_count( "'" . $kept_option . "'" ) > 0,
+        sprintf( 'the %s option name is unchanged, so stored data survives the swap', $kept_option ),
+        $pass,
+        $fail
+    );
+}
+
+/* The settings keep only what a Central read needs. Everything that addressed
+   an Airtable base, or paced a crawl, goes: a stored key nobody reads is a
+   credential nobody rotates and a number nobody can act on. */
+/* Read from source, not by calling defaults(): this suite declares its own
+   WCAC_Settings stand-in above, so the real class cannot be loaded beside it. */
+echo "\nsettings:\n";
+
+$wcac_keys = array();
+if ( preg_match(
+    '/public static function defaults\(\) \{\s*return array\((.*?)\n\t\t\);/s',
+    (string) file_get_contents( __DIR__ . '/../includes/class-wcac-settings.php' ),
+    $m
+) ) {
+    preg_match_all( "/'(\\w+)'\s*=>/", $m[1], $k );
+    $wcac_keys = $k[1];
+}
+
+t( ! empty( $wcac_keys ), 'the settings defaults are there to inspect', $pass, $fail );
+
+foreach ( array(
+    'api_key', 'base_id',
+    'tbl_wordcamps', 'tbl_meetups', 'tbl_sessions', 'tbl_speakers', 'tbl_sponsors', 'tbl_campus_connect',
+    'sync_wordcamps', 'sync_meetups', 'sync_children',
+    'write_campus_connect', 'lookback_hours', 'time_budget',
+) as $gone_key ) {
+    t(
+        ! in_array( $gone_key, $wcac_keys, true ),
+        sprintf( 'the %s setting is gone', $gone_key ),
+        $pass,
+        $fail
+    );
+}
+
+foreach ( array( 'sync_campus_connect', 'campus_extra_status', 'source_root', 'central_user', 'central_app_password' ) as $kept_key ) {
+    t(
+        in_array( $kept_key, $wcac_keys, true ),
+        sprintf( 'the %s setting stays', $kept_key ),
+        $pass,
+        $fail
+    );
+}
+
+/* Every call resolves to a method that exists.
+   A strip of this size removes methods that other files still call, and PHP says
+   nothing until the line runs: `php -l` passes, the unit tests pass, and the
+   admin screen or a CLI command fatals in front of whoever opened it. This
+   caught two such calls ($this->airtable->upsert() and $this->id_list()) that
+   every other check in this suite missed. */
+
+echo "\nevery call resolves:\n";
+
+$wcac_root  = dirname( __DIR__ );
+$wcac_files = array_merge( glob( $wcac_root . '/*.php' ), glob( $wcac_root . '/includes/*.php' ) );
+$wcac_defs  = array();
+
+foreach ( $wcac_files as $path ) {
+    $src = (string) file_get_contents( $path );
+
+    if ( preg_match( '/\nclass (\w+)/', $src, $m ) ) {
+        preg_match_all( '/function (\w+)\(/', $src, $fns );
+        preg_match_all( '/const (\w+)/', $src, $consts );
+        $wcac_defs[ $m[1] ] = array_merge( $fns[1], $consts[1] );
+    }
+}
+
+$wcac_unresolved = array();
+
+foreach ( $wcac_files as $path ) {
+    $src = (string) file_get_contents( $path );
+    $own = preg_match( '/\nclass (\w+)/', $src, $m ) ? $m[1] : '';
+
+    if ( '' !== $own && preg_match_all( '/\$this->(\w+)\(/', $src, $calls ) ) {
+        foreach ( $calls[1] as $call ) {
+            if ( ! in_array( $call, $wcac_defs[ $own ], true ) ) {
+                $wcac_unresolved[] = sprintf( '%s::%s()', $own, $call );
+            }
+        }
+    }
+
+    if ( preg_match_all( '/\$sync->(\w+)\(/', $src, $calls ) ) {
+        foreach ( $calls[1] as $call ) {
+            if ( ! in_array( $call, $wcac_defs['WCAC_Sync'], true ) ) {
+                $wcac_unresolved[] = sprintf( 'WCAC_Sync::%s()', $call );
+            }
+        }
+    }
+
+    if ( preg_match_all( '/(WCAC_\w+)::(\w+)\(/', $src, $calls, PREG_SET_ORDER ) ) {
+        foreach ( $calls as $call ) {
+            if ( isset( $wcac_defs[ $call[1] ] ) && ! in_array( $call[2], $wcac_defs[ $call[1] ], true ) ) {
+                $wcac_unresolved[] = sprintf( '%s::%s()', $call[1], $call[2] );
+            }
+        }
+    }
+}
+
+$wcac_unresolved = array_unique( $wcac_unresolved );
+
+t(
+    empty( $wcac_unresolved ),
+    empty( $wcac_unresolved )
+        ? 'every call in the plugin resolves to a method that exists'
+        : 'unresolved calls: ' . implode( ', ', $wcac_unresolved ),
+    $pass,
+    $fail
+);
+
+/* One daily run, and it will not start on top of another. The lock was read by
+   cc_running() but set by run_slice(), so removing the queue left the guard
+   reading a transient nothing writes: a tick that overlapped a slow run would
+   have read Central twice and written the snapshot twice. */
+require_once __DIR__ . '/../includes/class-wcac-logger.php';
+
+echo "\nthe daily run:\n";
+
+$GLOBALS['wcac_transients'] = array( WCAC_Sync::CC_LOCK => 1 );
+
+$locked_out = ( new WCAC_Sync() )->run_daily();
+t( false === $locked_out, 'a run refuses to start while another holds the lock', $pass, $fail );
+t(
+    1 === $GLOBALS['wcac_transients'][ WCAC_Sync::CC_LOCK ],
+    'and leaves the running lock alone rather than clearing it',
+    $pass,
+    $fail
+);
+
+/* The queue and the per-site crawl go with the collections they fed. One read of
+   one report does not need a job queue, a time budget or a refusal back-off. */
+$gone_queue = array(
+    'queue', 'set_queue', 'push', 'pending', 'clear_queue', 'without_queued_duplicates',
+    'job_key', 'new_jobs_only', 'campus_job_pending', 'queue_campus_now',
+    'enqueue_full', 'enqueue_incremental', 'run_slice', 'run_job',
+    'job_wordcamps', 'job_meetups', 'job_campus_connect', 'job_event_data',
+    'record_event_data_outcome', 'sync_collection',
+    'refusing', 'set_refusing', 'site_is_refusing', 'note_refusal',
+    'camps', 'remember_camps',
+);
+
+foreach ( $gone_queue as $gone_method ) {
+    t(
+        ! method_exists( 'WCAC_Sync', $gone_method ),
+        sprintf( 'WCAC_Sync::%s() is removed', $gone_method ),
+        $pass,
+        $fail
+    );
+}
+
+/* What the one daily run still needs. */
+foreach ( array( 'state', 'campus_connect_run', 'write_campus_snapshot', 'clear_campus_block' ) as $kept_method ) {
+    t(
+        method_exists( 'WCAC_Sync', $kept_method ),
+        sprintf( 'WCAC_Sync::%s() stays', $kept_method ),
+        $pass,
+        $fail
+    );
+}
+
+/* No Airtable code remains anywhere in the plugin. */
+t( 0 === wcac_grep_count( 'WCAC_Airtable' ), 'the Airtable client is gone', $pass, $fail );
+t( 0 === wcac_grep_count( 'api.airtable.com' ), 'no Airtable endpoint remains', $pass, $fail );
+t( ! file_exists( dirname( __DIR__ ) . '/includes/class-wcac-airtable.php' ), 'and its file is deleted', $pass, $fail );
+
+/* The source no longer reaches each camp's own site, nor lists every camp:
+   Central holds no sessions, speakers or sponsors, so that crawl existed only
+   to fill Airtable. */
+foreach ( array( 'wordcamps', 'meetups', 'event_posts', 'term_map' ) as $gone_fetch ) {
+    t(
+        ! method_exists( 'WCAC_Source', $gone_fetch ),
+        sprintf( 'WCAC_Source::%s() is removed', $gone_fetch ),
+        $pass,
+        $fail
+    );
+}
+
+t( method_exists( 'WCAC_Source', 'campus_connect' ), 'the Campus Connect report fetch stays', $pass, $fail );
+t( method_exists( 'WCAC_Source', 'campus_coords' ), 'and the public coordinates read stays', $pass, $fail );
+
+/* The general collections go: they existed only to fill an Airtable base. */
+foreach ( array( 'wordcamp', 'meetup', 'session', 'speaker', 'sponsor' ) as $gone_method ) {
+    t(
+        ! method_exists( 'WCAC_Mapper', $gone_method ),
+        sprintf( 'WCAC_Mapper::%s() is removed', $gone_method ),
+        $pass,
+        $fail
+    );
+}
+
+
+/* ---------------------------------------------------------------------
+ * The acknowledged block override, the fresh-install status read, and the
+ * zero-write profile. All three came from the whole-branch review.
+ * ------------------------------------------------------------------ */
+
+/* A data-shaped block is the ordinary kind: the volume guard, an HTTP 403, five
+   empty reports in a row. Before the strip, both acknowledged surfaces went
+   through a path that cleared any kind. They were re-pointed at
+   clear_campus_block(), whose whole job is the opposite -- it is the credential
+   hook and refuses anything data-shaped -- so every data block became permanent
+   and the admin printed success anyway. */
+$GLOBALS['wcac_options']['wcac_state'] = array(
+	'cc_block'      => 1,
+	'cc_block_why'  => 'The report grew past the ceiling.',
+	'cc_block_kind' => 'data',
+	'cc_fails'      => 3,
+);
+
+$wcac_block_sync = new WCAC_Sync();
+
+t(
+	false === $wcac_block_sync->clear_campus_block(),
+	'the credential hook still refuses to clear a data-shaped block',
+	$pass,
+	$fail
+);
+
+t(
+	WCAC_Sync::cc_block_active( $wcac_block_sync->state() ),
+	'and leaves it standing',
+	$pass,
+	$fail
+);
+
+t(
+	method_exists( 'WCAC_Sync', 'discard_campus_block' ),
+	'the acknowledged surfaces have a path that clears any kind of block',
+	$pass,
+	$fail
+);
+
+if ( method_exists( 'WCAC_Sync', 'discard_campus_block' ) ) {
+	t_ok(
+		true === $wcac_block_sync->discard_campus_block(),
+		'and it reports that it cleared one'
+	);
+
+	t_ok(
+		! WCAC_Sync::cc_block_active( $wcac_block_sync->state() ),
+		'and the data-shaped block is gone'
+	);
+}
+
+/* Both acknowledged surfaces must use it, and the admin must not print success
+   when the clear failed. */
+t_ok(
+	false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/class-wcac-admin.php' ), 'discard_campus_block' ),
+	'the admin button discards rather than asking the credential hook',
+	$pass,
+	$fail
+);
+
+t(
+	false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/class-wcac-cli.php' ), 'discard_campus_block' ),
+	'and so does --clear-block',
+	$pass,
+	$fail
+);
+
+/* Reading ['rows'] straight off get() is count( null ) on a site with no
+   snapshot stored, which is a fatal on PHP 8 -- on exactly the fresh-install
+   path the deploy steps walk. */
+t(
+	wcac_grep_count( "WCAC_Campus_Snapshot::get()['rows']" ) === 0,
+	'no caller subscripts the snapshot without checking it is there',
+	$pass,
+	$fail
+);
+
+/* The zero-write profile. The design keeps it: it is the only check that
+   catches a report regression sending 0 for every row, which passes the volume
+   guard, the row floor, the collapse ratio and the key-set check, and would
+   blank the dashboard with nothing logged. */
+t(
+	method_exists( 'WCAC_Sync', 'zero_profile_trips' ),
+	'the zero-write profile guard exists',
+	$pass,
+	$fail
+);
+
+if ( method_exists( 'WCAC_Sync', 'zero_profile_trips' ) ) {
+	t_ok(
+		false === WCAC_Sync::zero_profile_trips( array( 'Actual Attendees' => 2 ), array( 'Actual Attendees' => 2 ), true ),
+		'a profile that has not moved is not the alarm'
+	);
+
+	t_ok(
+		true === WCAC_Sync::zero_profile_trips( array( 'Actual Attendees' => 198 ), array( 'Actual Attendees' => 2 ), true ),
+		'a field whose zero count has risen is'
+	);
+
+	t_ok(
+		true === WCAC_Sync::zero_profile_trips( array( 'Organizers' => 5 ), array( 'Actual Attendees' => 2 ), true ),
+		'and so is a field that was not in the baseline at all'
+	);
+
+	t_ok(
+		false === WCAC_Sync::zero_profile_trips( array( 'Actual Attendees' => 198 ), array(), false ),
+		'but the first run of an install has no baseline, so it cannot be the alarm'
+	);
+
+	t_ok(
+		false === WCAC_Sync::zero_profile_trips( array( 'Actual Attendees' => 2 ), array( 'Actual Attendees' => 198 ), true ),
+		'and a count that has fallen is not the alarm either'
+	);
+}
+
+/* The three retired cron events. Deactivation clears them, but an upgrade does
+   not run deactivation, and the vendored copy is upgraded rather than swapped. */
+/* Anchored to the function body, braces counted. With /s and .*? the obvious
+   needle matches from the function name to the first WCAC_RETIRED_HOOKS
+   anywhere later in the file, which the deactivation block supplies, so it
+   passed while the upgrade path did nothing. The other review caught this exact
+   shape of toothless assertion in the companion plugin. */
+$wcac_main = (string) file_get_contents( __DIR__ . '/../campus-connect-central-feed.php' );
+$wcac_body = '';
+
+if ( preg_match( '/function wcac_maybe_upgrade\s*\([^)]*\)\s*\{/', $wcac_main, $wcac_m, PREG_OFFSET_CAPTURE ) ) {
+	$wcac_i     = $wcac_m[0][1] + strlen( $wcac_m[0][0] );
+	$wcac_start = $wcac_i;
+	$wcac_depth = 1;
+
+	for ( $wcac_n = strlen( $wcac_main ); $wcac_i < $wcac_n && $wcac_depth > 0; $wcac_i++ ) {
+		if ( '{' === $wcac_main[ $wcac_i ] ) {
+			++$wcac_depth;
+		} elseif ( '}' === $wcac_main[ $wcac_i ] ) {
+			--$wcac_depth;
+		}
+	}
+
+	$wcac_body = substr( $wcac_main, $wcac_start, $wcac_i - $wcac_start - 1 );
+}
+
+t_ok(
+	false !== strpos( $wcac_body, 'WCAC_RETIRED_HOOKS' ),
+	'an upgrade clears the three retired cron events, not only a deactivation'
+);
+
+t_ok(
+	false !== strpos( $wcac_body, 'wcac_cron_version' ),
+	'and it does that once, gated on a stored version, not on every request'
+);
+
+
+/* ---------------------------------------------------------------------
+ * The cleanup sweep: dead identifiers, and copy that describes a plugin
+ * this no longer is. All from the whole-branch review.
+ * ------------------------------------------------------------------ */
+
+/* Dead since the strip. Each was the last trace of a machine that is gone, and
+   each reads as live to someone auditing the guards or the options. */
+foreach (
+	array(
+		'cc_creates_ok'    => 'the creates guard',
+		'CC_MAX_CREATES'   => 'its ceiling',
+		'OPT_QUEUE'        => 'the queue option',
+		'OPT_CAMPS'        => 'the camp cache option',
+		'OPT_REFUSING'     => 'the refusal option',
+		'REFUSAL_COOLDOWN' => 'the refusal cooldown',
+		'MEETUP_FIELDS'    => 'the meetup field list',
+		'term_cache'       => 'the term cache',
+		'int_or_null'      => 'the integer cast nothing calls',
+	) as $wcac_dead => $wcac_what
+) {
+	t_eq(
+		wcac_grep_count( $wcac_dead ),
+		0,
+		sprintf( '%s is gone, not left reading as live', $wcac_what )
+	);
+}
+
+/* State keys no surviving path writes. The screen rendered two of them, so they
+   could only ever show empty. */
+$wcac_state_src = (string) file_get_contents( __DIR__ . '/../includes/class-wcac-sync.php' );
+$wcac_defaults  = '';
+
+if ( preg_match( '/function state\s*\([^)]*\)\s*\{/', $wcac_state_src, $wcac_sm, PREG_OFFSET_CAPTURE ) ) {
+	$wcac_si = $wcac_sm[0][1] + strlen( $wcac_sm[0][0] );
+	$wcac_sd = 1;
+	$wcac_s0 = $wcac_si;
+
+	for ( $wcac_sn = strlen( $wcac_state_src ); $wcac_si < $wcac_sn && $wcac_sd > 0; $wcac_si++ ) {
+		if ( '{' === $wcac_state_src[ $wcac_si ] ) {
+			++$wcac_sd;
+		} elseif ( '}' === $wcac_state_src[ $wcac_si ] ) {
+			--$wcac_sd;
+		}
+	}
+
+	$wcac_defaults = substr( $wcac_state_src, $wcac_s0, $wcac_si - $wcac_s0 - 1 );
+}
+
+foreach ( array( 'mode', 'started', 'last_run', 'finished', 'last_sync', 'cc_last_created', 'cc_last_written' ) as $wcac_key ) {
+	t_ok(
+		false === strpos( $wcac_defaults, "'" . $wcac_key . "'" ),
+		sprintf( 'the state no longer defines %s, which nothing writes', $wcac_key )
+	);
+}
+
+/* Copy an administrator or operator reads. Not comments: strings on a screen,
+   in CLI help, and in an error they are shown. */
+foreach ( array( 'class-wcac-admin.php', 'class-wcac-cli.php', 'class-wcac-source.php' ) as $wcac_file ) {
+	$wcac_text = (string) file_get_contents( __DIR__ . '/../includes/' . $wcac_file );
+	$wcac_said = array();
+
+	if ( preg_match_all( "/(?:esc_html_e|esc_html__|__|_e|WP_CLI::(?:log|error|warning|success))\(\s*'([^']{8,})'/", $wcac_text, $wcac_mm ) ) {
+		foreach ( $wcac_mm[1] as $wcac_str ) {
+			if ( false !== stripos( $wcac_str, 'airtable' ) ) {
+				$wcac_said[] = substr( $wcac_str, 0, 60 );
+			}
+		}
+	}
+
+	t_ok(
+		empty( $wcac_said ),
+		sprintf( '%s shows no string naming Airtable%s', $wcac_file, empty( $wcac_said ) ? '' : ' (' . implode( ' | ', $wcac_said ) . ')' )
+	);
+}
+
+/* The CLI's own help text, which is the contract the operator reads before
+   typing the command. */
+$wcac_cli_src = (string) file_get_contents( __DIR__ . '/../includes/class-wcac-cli.php' );
+
+t_ok(
+	false === stripos( $wcac_cli_src, 'Queue and drain' ),
+	'--run no longer offers to queue and drain a job'
+);
+
+t_ok(
+	false === stripos( $wcac_cli_src, 'the creates guard' ),
+	'--accept-growth no longer claims to waive a guard that does not exist'
+);
+
+/* The readme. Task 7 named this assertion and it was never added -- but it
+   named it as zero occurrences in the whole file, which fights the rule that
+   the changelog holds the history. Scoped to the descriptive half instead:
+   everything a reader meets before the changelog describes what the plugin is
+   now, and the entries below it describe what it was. */
+$wcac_readme = (string) file_get_contents( __DIR__ . '/../readme.txt' );
+$wcac_describes = false === strpos( $wcac_readme, '== Changelog ==' )
+	? $wcac_readme
+	: substr( $wcac_readme, 0, strpos( $wcac_readme, '== Changelog ==' ) );
+
+t_ok(
+	false === stripos( $wcac_describes, 'airtable' ),
+	'nothing above the changelog describes an Airtable plugin'
+);
+
+t_ok(
+	false === strpos( (string) file_get_contents( __DIR__ . '/../readme.txt' ), 'Settings > WordCamp Sync' ),
+	'and it does not send the operator to a Settings submenu that was never there'
+);
+
+/* The menu label. The project's rule is full product names. */
+$wcac_admin_src = (string) file_get_contents( __DIR__ . '/../includes/class-wcac-admin.php' );
+
+t_ok(
+	false === strpos( $wcac_admin_src, "'WordCamp Sync'" ),
+	'the menu is labelled with the product name, not the old one'
+);
+
+/* Review Focus item 4 was only half covered: a second run backing off was
+   pinned, a first run taking the lock was not, so deleting set_transient()
+   would have kept the suite green. */
+$wcac_daily = '';
+
+if ( preg_match( '/function run_daily\s*\([^)]*\)\s*\{/', $wcac_state_src, $wcac_rm, PREG_OFFSET_CAPTURE ) ) {
+	$wcac_ri = $wcac_rm[0][1] + strlen( $wcac_rm[0][0] );
+	$wcac_rd = 1;
+	$wcac_r0 = $wcac_ri;
+
+	for ( $wcac_rn = strlen( $wcac_state_src ); $wcac_ri < $wcac_rn && $wcac_rd > 0; $wcac_ri++ ) {
+		if ( '{' === $wcac_state_src[ $wcac_ri ] ) {
+			++$wcac_rd;
+		} elseif ( '}' === $wcac_state_src[ $wcac_ri ] ) {
+			--$wcac_rd;
+		}
+	}
+
+	$wcac_daily = substr( $wcac_state_src, $wcac_r0, $wcac_ri - $wcac_r0 - 1 );
+}
+
+t_ok(
+	false !== strpos( $wcac_daily, 'set_transient( self::CC_LOCK' ),
+	'a first run takes the lock, not only backs off when one is held'
+);
+
+t_ok(
+	false !== strpos( $wcac_daily, 'delete_transient( self::CC_LOCK' ),
+	'and releases it'
+);
+
+/* The snapshot's own stamp had two producers: the scheduled read used
+   gmdate('c') and --snapshot used now(), whose Z form is pinned by the
+   Synced At tests above. Both parse, but the stored stamp differed by the path
+   that wrote it, which is a needless difference in data the tracker reads. */
+t_ok(
+	method_exists( 'WCAC_Mapper', 'read_stamp' ),
+	'there is one producer for the snapshot stamp'
+);
+
+if ( method_exists( 'WCAC_Mapper', 'read_stamp' ) ) {
+	t_ok(
+		(bool) preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/', WCAC_Mapper::read_stamp() ),
+		'and it keeps the offset form already stored on the live site'
+	);
+}
+
+foreach ( array( 'class-wcac-sync.php', 'class-wcac-cli.php' ) as $wcac_caller ) {
+	$wcac_text = (string) file_get_contents( __DIR__ . '/../includes/' . $wcac_caller );
+
+	preg_match_all( '/WCAC_Mapper::campus_snapshot\(([^;]*);/', $wcac_text, $wcac_calls );
+
+	foreach ( $wcac_calls[1] as $wcac_call ) {
+		t_ok(
+			false !== strpos( $wcac_call, 'read_stamp()' ),
+			sprintf( '%s stamps the snapshot through that one producer', $wcac_caller )
+		);
+	}
+}
+
+/* The notice map's first element is interpolated into class="notice notice-%s",
+   so it has to be a bare WordPress severity. One entry was written as
+   'notice-warning', which rendered class="notice notice-notice-warning": no
+   such class, so that notice printed with no colour and no border at all. */
+$wcac_notice_src = (string) file_get_contents( __DIR__ . '/../includes/class-wcac-admin.php' );
+
+preg_match_all( "/'(\w+)'\s*=> array\(\s*'([a-z-]+)'/", $wcac_notice_src, $wcac_nm, PREG_SET_ORDER );
+
+t_ok(
+	count( $wcac_nm ) > 8,
+	'the notice map was found to check'
+);
+
+foreach ( $wcac_nm as $wcac_entry ) {
+	t_ok(
+		in_array( $wcac_entry[2], array( 'success', 'error', 'warning', 'info' ), true ),
+		sprintf( 'the %s notice carries a severity WordPress styles (%s)', $wcac_entry[1], $wcac_entry[2] )
+	);
+}
+
+/* Dropping a key from state()'s defaults stops the code reading or writing it,
+   but does not remove it from the stored option: state() runs the stored array
+   through wp_parse_args, where stored keys win and unknown stored keys are
+   carried straight through, and set_state() writes that result back. So on a
+   site that has run an older version, all eight retired keys sit in the option
+   for ever. Nothing reads them, but the changelog says they are gone, and a
+   later reader auditing the stored state would find them and wonder. */
+$wcac_upgrade_src = (string) file_get_contents( __DIR__ . '/../campus-connect-central-feed.php' );
+
+t_ok(
+	false !== strpos( $wcac_upgrade_src, 'WCAC_RETIRED_STATE' ),
+	'the retired state keys are named somewhere the upgrade can reach them'
+);
+
+if ( preg_match( "/define\( 'WCAC_RETIRED_STATE', '([^']*)' \)/", $wcac_upgrade_src, $wcac_rs ) ) {
+	$wcac_listed = array_map( 'trim', explode( ',', $wcac_rs[1] ) );
+
+	foreach ( array( 'mode', 'started', 'last_run', 'finished', 'last_sync', 'cc_last_created', 'cc_last_written', 'cc_partial' ) as $wcac_key ) {
+		t_ok(
+			in_array( $wcac_key, $wcac_listed, true ),
+			sprintf( '%s is listed for removal from the stored state', $wcac_key )
+		);
+	}
+
+	foreach ( $wcac_listed as $wcac_key ) {
+		t_ok(
+			false === strpos( $wcac_defaults, "'" . $wcac_key . "'" ),
+			sprintf( 'and %s really is retired, not still a live default', $wcac_key )
+		);
+	}
+}
+
+/* Behavioural, because the grep above is satisfied by code that computes the
+   pruned array and never stores it -- proved by deleting the update_option()
+   call and watching this file still pass. Runs the real function against the
+   stubbed options, so only a write makes it green. */
+if ( ! defined( 'WCAC_RETIRED_STATE' ) ) {
+	preg_match( "/define\( 'WCAC_RETIRED_STATE', '([^']*)' \)/", $wcac_upgrade_src, $wcac_def );
+	define( 'WCAC_RETIRED_STATE', isset( $wcac_def[1] ) ? $wcac_def[1] : '' );
+}
+
+if ( ! defined( 'WCAC_RETIRED_HOOKS' ) ) {
+	preg_match( "/define\( 'WCAC_RETIRED_HOOKS', '([^']*)' \)/", $wcac_upgrade_src, $wcac_defh );
+	define( 'WCAC_RETIRED_HOOKS', isset( $wcac_defh[1] ) ? $wcac_defh[1] : '' );
+}
+
+if ( ! defined( 'WCAC_VERSION' ) ) {
+	preg_match( "/define\( 'WCAC_VERSION', '([^']*)' \)/", $wcac_upgrade_src, $wcac_defv );
+	define( 'WCAC_VERSION', isset( $wcac_defv[1] ) ? $wcac_defv[1] : '0' );
+}
+
+if ( ! function_exists( 'wp_clear_scheduled_hook' ) ) {
+	function wp_clear_scheduled_hook( $hook ) { // phpcs:ignore
+		$GLOBALS['wcac_cleared'][] = $hook;
+	}
+}
+
+/* The settings migration on its first line is a different concern with its own
+   tests and is not loaded here, so it is dropped from the copy under test. */
+$wcac_body = str_replace( 'WCAC_Settings::maybe_upgrade();', '', wcac_method_body( $wcac_upgrade_src, 'wcac_maybe_upgrade' ) );
+
+eval( 'function wcac_upgrade_under_test() {' . $wcac_body . '}' );
+
+$GLOBALS['wcac_cleared'] = array();
+$GLOBALS['wcac_options']['wcac_state'] = array(
+	'errors'          => 3,
+	'cc_fails'        => 1,
+	'mode'            => 'incremental',
+	'started'         => 1760000000,
+	'last_run'        => 1760000001,
+	'finished'        => 1760000002,
+	'last_sync'       => 1760000003,
+	'cc_last_created' => 7,
+	'cc_last_written' => 198,
+	'cc_partial'      => 2,
+);
+unset( $GLOBALS['wcac_options']['wcac_cron_version'] );
+
+wcac_upgrade_under_test();
+
+$wcac_after = (array) $GLOBALS['wcac_options']['wcac_state'];
+
+t_ok(
+	array( 'errors', 'cc_fails' ) === array_keys( $wcac_after ),
+	'running the upgrade strips every retired key from the stored state and keeps the rest'
+);
+
+t_eq( $wcac_after['errors'], 3, 'the live values it keeps are untouched' );
+
+t_ok(
+	count( $GLOBALS['wcac_cleared'] ) > 0,
+	'and it still clears the retired cron events'
+);
+
+/* Once per version, not on every request: state() and set_state() would
+   otherwise re-add nothing, but the option write itself would repeat for ever. */
+$GLOBALS['wcac_options']['wcac_state']['mode'] = 'put back by hand';
+
+wcac_upgrade_under_test();
+
+t_ok(
+	isset( $GLOBALS['wcac_options']['wcac_state']['mode'] ),
+	'a second run on the same version does not write again'
 );
 
 printf( "\n%d passed, %d failed\n", $pass, $fail );

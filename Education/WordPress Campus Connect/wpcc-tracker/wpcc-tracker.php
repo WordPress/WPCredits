@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       WPCC-Tracker
  * Plugin URI:        https://nisabareportingp2.wpcomstaging.com/
- * Description:       WordPress Campus Connect programme data - events, regions, pipeline, attendance and a world map - rendered as native blocks. Synced daily from Airtable.
- * Version:           1.3.0
+ * Description:       WordPress Campus Connect programme data - events, regions, pipeline, attendance and a world map - rendered as native blocks. Built daily from the Campus Connect snapshot this site holds.
+ * Version:           2.0.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Maciej (Matt) Pilarski
@@ -19,12 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'WPCCT_VERSION', '1.3.0' );
+define( 'WPCCT_VERSION', '2.0.0' );
 define( 'WPCCT_FILE', __FILE__ );
 define( 'WPCCT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCCT_URL', plugin_dir_url( __FILE__ ) );
 
-define( 'WPCCT_OPT_SETTINGS', 'wpcct_settings' );
 define( 'WPCCT_OPT_DATA', 'wpcct_data' );
 define( 'WPCCT_OPT_LASTSYNC', 'wpcct_last_sync' );
 define( 'WPCCT_OPT_LASTERR', 'wpcct_last_error' );

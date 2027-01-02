@@ -4,7 +4,7 @@ Tags: campus connect, wordpress, education, events, statistics
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.3.0
+Stable tag: 2.0.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,8 +13,9 @@ WordPress Campus Connect programme data rendered as native blocks.
 == Description ==
 
 Six standalone blocks plus a combined one, covering scale, regions, a world map,
-a timeline, the organiser pipeline and an event list. Data is synced daily from
-Airtable, which mirrors the Campus Connect Details report on WordCamp Central.
+a timeline, the organiser pipeline and an event list. The figures come from the
+Campus Connect Details report on WordCamp Central, read by the Campus Connect
+Central Feed plugin and stored on this site. This plugin reads that snapshot.
 
 = Shortcode =
 
@@ -23,18 +24,37 @@ followed by the provenance line - in a classic editor, a widget, or a theme
 template. It takes no attributes and is identical to the "WPCC-Tracker (full)"
 block. For a single section, use that section's own block.
 
-= Settings =
+= The screen =
 
 The plugin adds a top-level **WPCC-Tracker** menu in wp-admin (requires the
-`manage_options` capability). There you enter the Airtable personal access
-token, base ID and the two table names; the stored token is never displayed
-again, and leaving the field blank on save keeps it unchanged. The same screen
-has a "Sync now" button with a live progress bar, the time of the last sync,
-the last sync error if any, the current headline totals, and a report of any
-event countries that could not be matched to one of the five reporting regions.
-Until the first successful sync the blocks render bundled seed data.
+`manage_options` capability). There is nothing to configure: it shows whether a
+snapshot is on offer and how big it is, a "Sync now" button with a live progress
+bar, when Central was last read, when this plugin last rebuilt from it, the last
+sync error if any, the current headline totals, and a report of any event
+countries that could not be matched to one of the five reporting regions. Until
+the first successful sync the blocks render bundled seed data.
 
 == Changelog ==
+
+= 2.0.0 =
+
+The Airtable source is gone. Nothing writes to that base any more: the plugin
+that filled it now reads WordCamp Central and stores the result on this site, so
+a second source could only go stale without saying so.
+
+With one source and no token, there is nothing left to configure. The settings
+registration and the save form go with the fields, and a one-time upgrade
+deletes the stored `wpcct_settings` option on first load after the update. That
+option held any Airtable personal access token ever saved through the old form,
+and nothing reads it any more: leaving it would mean a credential sitting in the
+database with no screen left that could show or clear it.
+
+An install that still had "airtable" stored as its source would have stopped
+rebuilding when the snapshot changed, because the guard on that signal compared
+the stored value against the connector; the value is no longer read at all.
+
+The two age rows on the screen are now "Central last read" and "Dashboard
+rebuilt". They were "Central to Airtable" and "Airtable to dashboard".
 
 = 1.3.0 =
 

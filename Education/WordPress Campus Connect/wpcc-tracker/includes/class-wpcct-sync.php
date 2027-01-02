@@ -1,6 +1,6 @@
 <?php
 /**
- * Daily Airtable sync. Reads the Campus Connect Events table for the reporting
+ * Daily sync. Reads the Campus Connect snapshot this site holds for the reporting
  * spine and the WordCamps table for coordinates, joins them on WordCamp ID, and
  * stores the normalised blob in wpcct_data.
  *
@@ -13,23 +13,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WPCCT_Sync {
 
-	const API_URL = 'https://api.airtable.com/v0';
-
 	/**
 	 * Where the reporting spine is read from.
 	 *
-	 * 'connector' asks a plugin on this site for a snapshot it has already
-	 * read from WordCamp Central. 'airtable' is the original two-hop path and
-	 * stays as the fallback, and as the only path that can see the
-	 * hand-curated columns in the base.
+	 * The only place: a plugin on this site is asked for a snapshot it has
+	 * already read from WordCamp Central. There used to be a second path, two
+	 * hops through an Airtable base; that base has no writer left, so 2.0.0
+	 * removed it. The constant stays because the blob records which path built
+	 * it, and a blob built before the switch truthfully says the other one.
 	 */
 	const SOURCE_CONNECTOR = 'connector';
-	const SOURCE_AIRTABLE  = 'airtable';
 
 	/**
 	 * Filter a provider answers with its Campus Connect snapshot.
 	 *
-	 * Owned by wordcamp-airtable-connector, which documents the contract. A
+	 * Owned by campus-connect-central-feed, which documents the contract. A
 	 * filter rather than a class call so this plugin does not depend on that
 	 * one being loaded, or loaded first.
 	 */
@@ -43,7 +41,7 @@ class WPCCT_Sync {
 	 * daily run, and on a site whose cron only runs when something asks it to,
 	 * that can be the best part of a day later.
 	 *
-	 * Owned by wordcamp-airtable-connector as WCAC_Campus_Snapshot::UPDATED_ACTION.
+	 * Owned by campus-connect-central-feed as WCAC_Campus_Snapshot::UPDATED_ACTION.
 	 * The name is a contract between two plugins that cannot see each other's
 	 * code, so both sides assert the literal in their own suite: a rename that
 	 * slipped through would stop the dashboard updating and report nothing.
@@ -81,6 +79,23 @@ class WPCCT_Sync {
 	const OPT_LOCK = 'wpcct_sync_lock';
 
 	/**
+	 * The settings option versions before 2.0.0 stored.
+	 *
+	 * Nothing reads it any more. It is named here only so the upgrade can
+	 * delete it.
+	 *
+	 * @var string
+	 */
+	const OPT_SETTINGS = 'wpcct_settings';
+
+	/**
+	 * The plugin version the last upgrade ran for.
+	 *
+	 * @var string
+	 */
+	const OPT_VERSION = 'wpcct_version';
+
+	/**
 	 * Seconds after which a held lock is treated as abandoned. A sync that
 	 * dies hard (fatal, worker killed) never reaches release_lock(), so the
 	 * lock must expire on its own or manual sync is wedged forever. Well
@@ -90,13 +105,6 @@ class WPCCT_Sync {
 
 	/** Ordered stage keys, used to compute a discrete step position. */
 	const STAGES = array( 'starting', 'events', 'coords', 'saving', 'done' );
-
-	/** Campus Connect subset of the WordCamps table. */
-	const WC_EVENT_TYPE_FIELD = 'fldy8KgSynQemzN1P';
-	const WC_ID_FIELD         = 'fldLuWFoqkTj4fwtM';
-	const WC_LAT_FIELD        = 'fldatbggVWCplyNBR';
-	const WC_LNG_FIELD        = 'fldUmzvFHhXrXGF1P';
-	const WC_SITE_FIELD       = 'fldLFLMaxNa4WFnF5';
 
 	/** @var WPCCT_Sync|null */
 	private static $instance = null;
@@ -110,6 +118,7 @@ class WPCCT_Sync {
 
 	private function __construct() {
 		add_action( WPCCT_CRON_SYNC, array( __CLASS__, 'run' ) );
+		add_action( 'init', array( __CLASS__, 'maybe_upgrade' ) );
 		add_action( 'init', array( __CLASS__, 'maybe_schedule' ) );
 		add_action( self::PROVIDER_UPDATED_ACTION, array( __CLASS__, 'on_provider_update' ) );
 	}
@@ -133,46 +142,10 @@ class WPCCT_Sync {
 	 * @return void
 	 */
 	public static function on_provider_update( $summary = array() ) {
-		$settings = self::settings();
-
-		/* The Airtable source ignores this. Rebuilding from Airtable inside the
-		   provider's own request would mean a pile of third-party HTTP nobody
-		   asked for, on a path that has its own schedule and its own guards. */
-		if ( self::SOURCE_CONNECTOR !== $settings['source'] ) {
-			return;
-		}
-
 		// Deliberately not reported on failure beyond what run() already does:
 		// it sets the last-error option and the progress record, which the
 		// settings screen renders, and a second channel would only disagree.
 		self::run();
-	}
-
-	/**
-	 * Stored settings, with defaults.
-	 *
-	 * @return array
-	 */
-	public static function settings() {
-		$saved = get_option( WPCCT_OPT_SETTINGS, array() );
-		if ( ! is_array( $saved ) ) {
-			$saved = array();
-		}
-
-		return array_merge(
-			array(
-				/* Defaults to the Airtable path, which is where every existing
-				   install already is. Moving to the connector is an explicit
-				   change, so an upgrade cannot switch a live dashboard's source
-				   underneath it before anyone has confirmed a snapshot exists. */
-				'source'          => self::SOURCE_AIRTABLE,
-				'airtable_pat'    => '',
-				'base_id'         => 'appoiPJkMFdnJEmfa',
-				'events_table'    => 'Campus Connect Events',
-				'wordcamps_table' => 'tblLBVsO4rU2oj2Ki',
-			),
-			$saved
-		);
 	}
 
 	/**
@@ -288,11 +261,7 @@ class WPCCT_Sync {
 		self::clear_progress();
 		self::set_progress( 'starting', __( 'Validating settings…', 'wpcc-tracker' ) );
 
-		$settings = self::settings();
-
-		$read = ( self::SOURCE_CONNECTOR === $settings['source'] )
-			? self::read_from_connector()
-			: self::read_from_airtable( $settings );
+		$read = self::read_from_connector();
 
 		// Every refusal inside a reader has already gone through fail(), which
 		// owns the error option, the progress record and the lock. Nothing is
@@ -322,13 +291,7 @@ class WPCCT_Sync {
 			   WPCCT_Normalize::is_plausible() for exactly what it does and does
 			   not catch. */
 			return self::fail(
-				sprintf(
-					/* translators: %s: the source the records came from. */
-					__( 'The %s returned records, but the normalised result is empty: either no event has a recognised Status, or no event country maps to a region. The Status or Country field has most likely been renamed upstream. Refusing to overwrite good data.', 'wpcc-tracker' ),
-					self::SOURCE_CONNECTOR === $settings['source']
-						? __( 'connector snapshot', 'wpcc-tracker' )
-						: __( 'Airtable base', 'wpcc-tracker' )
-				),
+				__( 'The connector snapshot returned records, but the normalised result is empty: either no event has a recognised Status, or no event country maps to a region.', 'wpcc-tracker' ),
 				'saving'
 			);
 		}
@@ -426,120 +389,6 @@ class WPCCT_Sync {
 	}
 
 	/**
-	 * Read the spine and the coordinates from Airtable.
-	 *
-	 * The original path, kept whole. It is still the fallback when the
-	 * connector is unavailable, and it is the only path that can see the
-	 * hand-curated columns in the base.
-	 *
-	 * @param array $settings Settings.
-	 * @return array|WP_Error array( rows, coords, source ) or a refusal.
-	 */
-	private static function read_from_airtable( $settings ) {
-		$settings = self::settings();
-		if ( empty( $settings['airtable_pat'] ) ) {
-			return self::fail( __( 'No Airtable token configured.', 'wpcc-tracker' ), 'starting' );
-		}
-
-		$events = self::fetch_all( $settings, $settings['events_table'], array(), 'events' );
-		if ( is_wp_error( $events ) ) {
-			return self::fail( $events->get_error_message(), 'events' );
-		}
-
-		self::set_progress(
-			'coords',
-			__( 'Reading coordinates from the WordCamps table…', 'wpcc-tracker' ),
-			array( 'events' => count( $events ) )
-		);
-
-		$coords = self::fetch_coords( $settings );
-		if ( is_wp_error( $coords ) ) {
-			return self::fail( $coords->get_error_message(), 'coords' );
-		}
-
-		if ( empty( $coords ) ) {
-			/* A healthy filter returns ~71 coordinate rows. An empty result means
-			   the Event Type field was renamed or its value changed, not that the
-			   programme has no completed/scheduled events with coordinates. An
-			   empty result is unambiguous, unlike a merely small one - keep the
-			   old blob rather than silently blanking the map. */
-			return self::fail( __( 'Airtable returned no coordinates from the WordCamps table; refusing to overwrite good data.', 'wpcc-tracker' ), 'coords' );
-		}
-
-		$rows = array();
-
-		/* Two ages, and the one a reader needs is the second. This sync is the
-		   Airtable-to-tracker hop; 'Synced At' is stamped by
-		   wordcamp-airtable-connector on the Central-to-Airtable hop, so the
-		   newest value across these rows is when Central was last read. Both
-		   are tracked as timestamps rather than compared as strings, so a
-		   change in Airtable's datetime formatting cannot silently pick the
-		   wrong maximum. */
-		$synced_ts  = 0;
-		$created_ts = 0;
-
-		foreach ( $events as $record ) {
-			$f = isset( $record['fields'] ) ? $record['fields'] : array();
-
-			if ( ! empty( $f['Synced At'] ) && is_scalar( $f['Synced At'] ) ) {
-				$ts = strtotime( (string) $f['Synced At'] );
-				if ( $ts && $ts > $synced_ts ) {
-					$synced_ts = $ts;
-				}
-			}
-
-			/* Airtable's own, and only evidence of when a row first appeared.
-			   It does not move on update, so it is a fallback for the case
-			   that matters right now: no row has ever been synced, and without
-			   this the footer could say nothing at all about the data's age. */
-			if ( ! empty( $record['createdTime'] ) && is_scalar( $record['createdTime'] ) ) {
-				$ts = strtotime( (string) $record['createdTime'] );
-				if ( $ts && $ts > $created_ts ) {
-					$created_ts = $ts;
-				}
-			}
-
-			$rows[] = array(
-				'Start Date (YYYY-mm-dd)'         => isset( $f['Start Date'] ) ? $f['Start Date'] : '',
-				'End Date (YYYY-mm-dd)'           => isset( $f['End Date'] ) ? $f['End Date'] : '',
-				'Status'                          => isset( $f['Status'] ) ? $f['Status'] : '',
-				'Name'                            => isset( $f['Name'] ) ? $f['Name'] : '',
-				'Institution Name'                => isset( $f['Institution Name'] ) ? $f['Institution Name'] : '',
-				'City'                            => isset( $f['City'] ) ? $f['City'] : '',
-				'Country'                         => isset( $f['Country'] ) ? $f['Country'] : '',
-				'Number of Anticipated Attendees' => isset( $f['Anticipated Attendees'] ) ? $f['Anticipated Attendees'] : '',
-				'Actual Attendees'                => isset( $f['Actual Attendees'] ) ? $f['Actual Attendees'] : '',
-				'URL'                             => isset( $f['URL'] ) ? $f['URL'] : '',
-				'ID'                              => isset( $f['WordCamp ID'] ) ? (string) $f['WordCamp ID'] : '',
-			);
-		}
-
-		if ( count( $rows ) < self::MIN_ROWS ) {
-			/* A healthy export is ~142 rows. A tiny result means a filter or a
-			   renamed field, not a shrunken programme - keep the old blob. */
-			return self::fail(
-				sprintf(
-					/* translators: 1: number of records returned. 2: the floor. */
-					__( 'Airtable returned only %1$d events, against a floor of %2$d; refusing to overwrite good data.', 'wpcc-tracker' ),
-					count( $rows ),
-					self::MIN_ROWS
-				),
-				'events'
-			);
-		}
-
-		return array(
-			'rows'   => $rows,
-			'coords' => $coords,
-			'source' => array(
-				'synced'  => $synced_ts ? gmdate( 'c', $synced_ts ) : '',
-				'created' => $created_ts ? gmdate( 'c', $created_ts ) : '',
-				'via'     => 'airtable',
-			),
-		);
-	}
-
-	/**
 	 * Read the spine and the coordinates from a connector on this site.
 	 *
 	 * One hop instead of two. The provider has already read Central, mapped
@@ -599,130 +448,6 @@ class WPCCT_Sync {
 	}
 
 	/**
-	 * Coordinates for the Campus Connect subset of the WordCamps table.
-	 *
-	 * @param array $settings Settings.
-	 * @return array|WP_Error WordCamp ID => array( lat, lng, site ).
-	 */
-	private static function fetch_coords( $settings ) {
-		$records = self::fetch_all(
-			$settings,
-			$settings['wordcamps_table'],
-			array(
-				'returnFieldsByFieldId' => 'true',
-				'filterByFormula'       => "{" . self::WC_EVENT_TYPE_FIELD . "}='Campus Connect'",
-			),
-			'coords'
-		);
-		if ( is_wp_error( $records ) ) {
-			return $records;
-		}
-
-		$out = array();
-		foreach ( $records as $record ) {
-			$f = isset( $record['fields'] ) ? $record['fields'] : array();
-			if ( empty( $f[ self::WC_ID_FIELD ] ) || ! isset( $f[ self::WC_LAT_FIELD ], $f[ self::WC_LNG_FIELD ] ) ) {
-				continue;
-			}
-			$out[ (string) $f[ self::WC_ID_FIELD ] ] = array(
-				'lat'  => (float) $f[ self::WC_LAT_FIELD ],
-				'lng'  => (float) $f[ self::WC_LNG_FIELD ],
-				'site' => isset( $f[ self::WC_SITE_FIELD ] ) ? $f[ self::WC_SITE_FIELD ] : '',
-			);
-		}
-
-		return $out;
-	}
-
-	/**
-	 * Fetch every record from a table, following Airtable's offset pagination.
-	 *
-	 * @param array  $settings       Settings.
-	 * @param string $table          Table id or name.
-	 * @param array  $extra          Extra query args.
-	 * @param string $progress_stage When non-empty, one of 'events'/'coords';
-	 *                               reports a records-so-far count after each
-	 *                               page arrives, under that stage.
-	 * @return array|WP_Error
-	 */
-	private static function fetch_all( $settings, $table, $extra = array(), $progress_stage = '' ) {
-		$records = array();
-		$offset  = '';
-		$guard   = 0;
-
-		do {
-			if ( ++$guard > 50 ) {
-				return new WP_Error( 'wpcct_pagination', __( 'Airtable pagination did not terminate.', 'wpcc-tracker' ) );
-			}
-
-			$args = array_merge( array( 'pageSize' => 100 ), $extra );
-			if ( $offset ) {
-				$args['offset'] = $offset;
-			}
-
-			$url = self::API_URL . '/' . rawurlencode( $settings['base_id'] ) . '/' . rawurlencode( $table )
-				. '?' . http_build_query( $args );
-
-			$resp = wp_remote_get(
-				$url,
-				array(
-					'timeout' => 20,
-					'headers' => array( 'Authorization' => 'Bearer ' . $settings['airtable_pat'] ),
-				)
-			);
-
-			if ( is_wp_error( $resp ) ) {
-				return new WP_Error( 'wpcct_http', $resp->get_error_message() );
-			}
-
-			$code = (int) wp_remote_retrieve_response_code( $resp );
-			$body = json_decode( wp_remote_retrieve_body( $resp ), true );
-
-			if ( 200 !== $code ) {
-				$msg = isset( $body['error']['message'] ) ? $body['error']['message'] : 'HTTP ' . $code;
-				return new WP_Error( 'wpcct_api', sprintf( 'Airtable (%s): %s', $table, $msg ) );
-			}
-
-			if ( ! is_array( $body ) ) {
-				return new WP_Error( 'wpcct_api', sprintf( 'Airtable (%s): malformed response body.', $table ) );
-			}
-
-			if ( ! empty( $body['records'] ) ) {
-				$records = array_merge( $records, $body['records'] );
-			}
-
-			if ( '' !== $progress_stage ) {
-				$count = count( $records );
-				if ( 'events' === $progress_stage ) {
-					self::set_progress(
-						'events',
-						sprintf(
-							/* translators: %d: number of event records fetched so far. */
-							__( 'Reading events from Airtable… %d so far.', 'wpcc-tracker' ),
-							$count
-						),
-						array( 'events_so_far' => $count )
-					);
-				} else {
-					self::set_progress(
-						'coords',
-						sprintf(
-							/* translators: %d: number of coordinate records fetched so far. */
-							__( 'Reading coordinates from the WordCamps table… %d so far.', 'wpcc-tracker' ),
-							$count
-						),
-						array( 'coords_so_far' => $count )
-					);
-				}
-			}
-
-			$offset = isset( $body['offset'] ) ? $body['offset'] : '';
-		} while ( $offset );
-
-		return $records;
-	}
-
-	/**
 	 * Record a failure without disturbing the last good blob, and surface it
 	 * through the progress store so a poller sees exactly which stage failed
 	 * and stops - it must never sit waiting on a stage that has died.
@@ -751,6 +476,29 @@ class WPCCT_Sync {
 	 * into nothing forever.
 	 */
 	const LEGACY_CRON_HOOK = 'wpcct_cron_weekly';
+
+	/**
+	 * Clear what an older version left behind, once per version.
+	 *
+	 * This cannot live in activate() or deactivate(). An in-place upgrade keeps
+	 * the same folder, so WordPress runs neither: the new files simply replace
+	 * the old ones and the plugin stays active. Without this, wpcct_settings
+	 * survives for ever, and with it any Airtable personal access token ever
+	 * saved through the form 2.0.0 removed -- autoloaded on every request, with
+	 * no screen left that can show it and no code left that will read it. A
+	 * credential nobody can see is worse than one on a form.
+	 *
+	 * @return void
+	 */
+	public static function maybe_upgrade() {
+		if ( WPCCT_VERSION === get_option( self::OPT_VERSION ) ) {
+			return;
+		}
+
+		delete_option( self::OPT_SETTINGS );
+
+		update_option( self::OPT_VERSION, WPCCT_VERSION, false );
+	}
 
 	/**
 	 * Make sure the recurring sync is scheduled, once a day.

@@ -19,7 +19,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 }
 
 $wpcct_options = array(
-	'wpcct_settings',      // Airtable PAT, base id and table names.
+	'wpcct_settings',      // Settings an install from before 2.0.0 stored.
 	'wpcct_data',          // The normalised dashboard blob.
 	'wpcct_last_sync',     // Timestamp of the last successful sync.
 	'wpcct_last_error',    // Message from the last failed sync.

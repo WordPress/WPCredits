@@ -1,7 +1,7 @@
 <?php
 /**
  * The connector source: reading the in-process snapshot that
- * wordcamp-airtable-connector offers, instead of reading Airtable.
+ * campus-connect-central-feed offers.
  *
  * WPCCT_Normalize::from_snapshot() is the gate between a payload this plugin
  * did not build and the rows it publishes. It is pure, so every refusal is
@@ -66,7 +66,7 @@ t_eq( WPCCT_Normalize::from_snapshot( $payload )['rows'][0], $payload['rows'][0]
    because the cause is on the other plugin and nothing here can fix it. */
 $none = WPCCT_Normalize::from_snapshot( null );
 t_ok( ! $none['ok'], 'a null payload means no provider answered' );
-t_ok( false !== strpos( $none['error'], 'wordcamp-airtable-connector' ), 'and the error names the plugin that provides it' );
+t_ok( false !== strpos( $none['error'], 'campus-connect-central-feed' ), 'and the error names the plugin that provides it' );
 t_eq( $none['rows'], array(), 'and yields no rows' );
 
 t_ok( ! WPCCT_Normalize::from_snapshot( 'nope' )['ok'], 'a non-array payload is refused' );
@@ -193,11 +193,13 @@ t_ok(
 	'registered through the constant rather than a hardcoded string'
 );
 
-/* The Airtable source must ignore the signal. Rebuilding from Airtable inside
-   the provider's own request would do a pile of third-party HTTP nobody asked
-   for, and on a path that has its own schedule. */
+/* The guard that used to sit here compared a stored source against the
+   connector, to hold the Airtable path back from rebuilding inside the
+   provider's own request. There is no other path, and the stored value it read
+   is gone, so the handler rebuilds whenever the provider says there is
+   something new. */
 t_ok(
-	1 === preg_match( '/function on_provider_update.*?SOURCE_CONNECTOR/s', $sync_src ),
-	'the handler checks the source before rebuilding, so the Airtable path ignores it'
+	false !== strpos( wpcct_method_body( $sync_src, 'on_provider_update' ), 'self::run(' ),
+	'the handler rebuilds when the provider signals a new snapshot'
 );
 

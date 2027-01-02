@@ -5,7 +5,7 @@
 	"title": "WPCC-Tracker (full)",
 	"category": "wpcc-tracker",
 	"icon": "chart-area",
-	"description": "The Campus Connect events tracker: scale, regions, event map, timeline, pipeline, and events - synced from Airtable.",
+	"description": "The Campus Connect events tracker: scale, regions, event map, timeline, pipeline, and events - built from the snapshot this site holds.",
 	"keywords": [ "campus connect", "events", "wordcamp", "map", "timeline", "stats" ],
 	"textdomain": "wpcc-tracker",
 	"supports": {

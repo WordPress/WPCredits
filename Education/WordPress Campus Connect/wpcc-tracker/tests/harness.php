@@ -79,3 +79,55 @@ function wpcct_load_fixture( $name = 'campus-connect-details-2026-08-27.tsv' ) {
 
 	return $rows;
 }
+
+/**
+ * A filter stub, so tests can pin values the plugin reads through
+ * `WPCCT_Normalize::filter()`. Without it that helper falls through to its
+ * default, which for `wpcct_current_year` is the wall clock, making any
+ * assertion about a fixture's year fail once the year turns over.
+ *
+ * Returns the value unchanged unless a test has set an override, so every
+ * other filtered value behaves exactly as it did before.
+ */
+$GLOBALS['wpcct_test_filters'] = array();
+
+function apply_filters( $hook, $value ) {
+	return array_key_exists( $hook, $GLOBALS['wpcct_test_filters'] )
+		? $GLOBALS['wpcct_test_filters'][ $hook ]
+		: $value;
+}
+
+/**
+ * Pin one filtered value for the assertions that follow.
+ */
+function t_filter( $hook, $value ) {
+	$GLOBALS['wpcct_test_filters'][ $hook ] = $value;
+}
+
+/**
+ * The body of one method, braces counted, so an assertion about a method's
+ * insides cannot be satisfied by a match somewhere else in the file.
+ *
+ * @param string $src  File contents.
+ * @param string $name Method name.
+ * @return string Body, or '' when the method is not there.
+ */
+function wpcct_method_body( $src, $name ) {
+	if ( ! preg_match( '/function\s+' . preg_quote( $name, '/' ) . '\s*\([^)]*\)[^{]*\{/', $src, $m, PREG_OFFSET_CAPTURE ) ) {
+		return '';
+	}
+
+	$i     = $m[0][1] + strlen( $m[0][0] );
+	$depth = 1;
+	$start = $i;
+
+	for ( $n = strlen( $src ); $i < $n && $depth > 0; $i++ ) {
+		if ( '{' === $src[ $i ] ) {
+			++$depth;
+		} elseif ( '}' === $src[ $i ] ) {
+			--$depth;
+		}
+	}
+
+	return substr( $src, $start, $i - $start - 1 );
+}

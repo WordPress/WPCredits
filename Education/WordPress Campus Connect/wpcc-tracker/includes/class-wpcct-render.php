@@ -135,11 +135,13 @@ class WPCCT_Render {
 	 * Provenance line: where the data came from and how old it actually is.
 	 *
 	 * The age reported here is the SOURCE data's, never this plugin's own last
-	 * run. There are two hops - Central to Airtable, written by
-	 * wordcamp-airtable-connector, then Airtable to here - and only the first
-	 * one tells a reader how old the numbers are. Reporting the second put a
-	 * one-day-old date over a six-week-old event list, which is exactly the
-	 * false confidence this dashboard exists to remove. The operator's own
+	 * run. Central is read by campus-connect-central-feed, and that read is
+	 * what tells a reader how old the numbers are. Reporting this plugin's own
+	 * run instead put a one-day-old date over a six-week-old event list, which
+	 * is exactly the false confidence this dashboard exists to remove. There
+	 * used to be a second hop through Airtable; there is not any more, and the
+	 * rule is unchanged because it was never about the number of hops. The
+	 * operator's own
 	 * view of when this plugin last ran is on the settings screen.
 	 *
 	 * @return string Plain text (not escaped).
@@ -247,7 +249,7 @@ class WPCCT_Render {
 
 		if ( current_user_can( 'manage_options' ) && class_exists( 'WPCCT_Settings' ) ) {
 			$url   = esc_url( admin_url( 'admin.php?page=' . WPCCT_Settings::PAGE_SLUG ) );
-			$html .= ' <a href="' . $url . '">' . esc_html__( 'Add your Airtable token and run a sync.', 'wpcc-tracker' ) . '</a>';
+			$html .= ' <a href="' . $url . '">' . esc_html__( 'Run a sync.', 'wpcc-tracker' ) . '</a>';
 		}
 
 		$html .= '</p></div>';

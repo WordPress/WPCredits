@@ -356,7 +356,7 @@ class WPCCT_Normalize {
 		if ( ! is_array( $payload ) || empty( $payload ) ) {
 			// The one failure whose cause is entirely in another plugin, so it
 			// has to say which plugin and what to look at.
-			return $fail( 'No plugin on this site offered Campus Connect data. The wordcamp-airtable-connector plugin provides it; check that it is active and that a Campus Connect sync has run at least once.' );
+			return $fail( 'No plugin on this site offered Campus Connect data. The campus-connect-central-feed plugin provides it; check that it is active and that a Campus Connect sync has run at least once.' );
 		}
 
 		$rows = isset( $payload['rows'] ) && is_array( $payload['rows'] ) ? $payload['rows'] : null;

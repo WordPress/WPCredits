@@ -2,15 +2,16 @@
 /**
  * WP-CLI commands.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Drive the WordCamp Airtable Connector from the command line.
+ * Drive the Campus Connect Central Feed from the command line.
  *
- * The full backfill crawls ~1,500 camp sites. Through WP-Cron that takes many
+ * One command group. An earlier version drove a backfill that crawled ~1,500
+ * camp sites, which through WP-Cron took many
  * hours of five-minute slices; run it here instead and it finishes in one go.
  */
 class WCAC_CLI {
@@ -35,81 +36,18 @@ class WCAC_CLI {
 	}
 
 	/**
-	 * Run a sync to completion.
+	 * How many rows the stored snapshot holds.
 	 *
-	 * ## OPTIONS
+	 * get() answers array() when nothing is stored, so subscripting ['rows']
+	 * straight off it is count( null ) -- a fatal on PHP 8, on exactly the
+	 * fresh-install path the deploy steps walk.
 	 *
-	 * [--full]
-	 * : Queue a complete backfill instead of an incremental sync.
-	 *
-	 * [--resume]
-	 * : Do not queue anything new; just drain whatever is already pending.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp wcac sync
-	 *     wp wcac sync --full
-	 *     wp wcac sync --resume
-	 *
-	 * @param array $args       Positional arguments.
-	 * @param array $assoc_args Flags.
-	 * @return void
+	 * @return int
 	 */
-	public function sync( $args, $assoc_args ) {
-		if ( ! WCAC_Settings::is_configured() ) {
-			WP_CLI::error( 'No Airtable token or base ID configured. Set them on the WordCamp Sync screen first.' );
-		}
+	private function snapshot_rows() {
+		$snap = WCAC_Campus_Snapshot::get();
 
-		$sync = new WCAC_Sync();
-
-		if ( ! empty( $assoc_args['resume'] ) ) {
-			WP_CLI::log( sprintf( 'Resuming: %d jobs pending.', $sync->pending() ) );
-		} elseif ( ! empty( $assoc_args['full'] ) ) {
-			$sync->enqueue_full();
-			WP_CLI::log( 'Queued a full backfill.' );
-		} else {
-			$sync->enqueue_incremental();
-			WP_CLI::log( 'Queued an incremental sync.' );
-		}
-
-		$slices = 0;
-
-		while ( $sync->pending() > 0 ) {
-			// A generous budget per slice: there is no web request to time out
-			// here, and each slice re-reads the queue from the database.
-			$result  = $sync->run_slice( 60 );
-			$slices++;
-
-			$state = $sync->state();
-
-			WP_CLI::log(
-				sprintf(
-					'  slice %d: %d jobs done, %d pending, %d created, %d updated, %d errors',
-					$slices,
-					$result['processed'],
-					$result['remaining'],
-					$state['created'],
-					$state['updated'],
-					$state['errors']
-				)
-			);
-
-			if ( 0 === $result['processed'] && $result['remaining'] > 0 ) {
-				WP_CLI::warning( 'A slice made no progress -- is another run holding the lock? Stopping.' );
-				break;
-			}
-		}
-
-		$state = $sync->state();
-
-		WP_CLI::success(
-			sprintf(
-				'Done. %d created, %d updated, %d errors.',
-				$state['created'],
-				$state['updated'],
-				$state['errors']
-			)
-		);
+		return isset( $snap['rows'] ) && is_array( $snap['rows'] ) ? count( $snap['rows'] ) : 0;
 	}
 
 	/**
@@ -135,33 +73,17 @@ class WCAC_CLI {
 		$print   = WCAC_Settings::credential_fingerprint();
 		$blocked = $this->campus_blocked( $state );
 
-		$stamped = (int) $this->cc( $state, 'cc_preflight_ok', 0 );
-		$table   = WCAC_Settings::table_for( 'campus_connect' );
-		$stale   = $stamped > 0 && ( (string) $this->cc( $state, 'cc_preflight_table', '' ) !== (string) $table );
-
-		// The same four-way verdict the settings screen renders, in the same
-		// order and the same words, because an operator reads one surface and
-		// acts on the other. A configured site whose preflight has not passed
-		// is not "ready": the job returns immediately without that gate, so
-		// saying "ready" here sent people hunting for a fault elsewhere.
+		// The same verdict the settings screen renders, in the same order and
+		// the same words, because an operator reads one surface and acts on the
+		// other.
 		if ( $blocked ) {
 			$campus = 'blocked';
 		} elseif ( ! WCAC_Settings::campus_connect_ready() ) {
-			// "off" alone read as "nothing works". The scheduled run is what
+			// "off" alone read as "nothing works". The scheduled read is what
 			// the toggle stops; an attended --from-file import is unaffected.
-			$campus = 'scheduled run off; import with --from-file still works';
-		} elseif ( $stamped > 0 && ! $stale ) {
+			$campus = 'scheduled read off; import with --from-file still works';
+		} else {
 			$campus = 'ready';
-		} else {
-			$campus = 'configured, but the preflight below has not passed';
-		}
-
-		if ( ! $stamped ) {
-			$preflight = 'not run';
-		} elseif ( $stale ) {
-			$preflight = 'stale: the table ID changed since it was run';
-		} else {
-			$preflight = 'ok ' . $this->stamp( $stamped );
 		}
 
 		$gaps = array_merge(
@@ -173,147 +95,20 @@ class WCAC_CLI {
 			'table',
 			array(
 				array( 'key' => 'configured', 'value' => WCAC_Settings::is_configured() ? 'yes' : 'no' ),
-				array( 'key' => 'base', 'value' => WCAC_Settings::get( 'base_id' ) ),
-				array( 'key' => 'jobs pending', 'value' => $sync->pending() ),
-				array( 'key' => 'camps cached', 'value' => count( $sync->camps() ) ),
-				array( 'key' => 'sites skipped', 'value' => $this->refusing_summary( $sync ) ),
-				array( 'key' => 'mode', 'value' => $state['mode'] ? $state['mode'] : '-' ),
-				array( 'key' => 'created', 'value' => $state['created'] ),
-				array( 'key' => 'updated', 'value' => $state['updated'] ),
-				array( 'key' => 'errors', 'value' => $state['errors'] ),
-				array( 'key' => 'last slice', 'value' => $this->stamp( $state['last_run'] ) ),
 				array( 'key' => 'campus connect', 'value' => $campus ),
-				array( 'key' => 'campus airtable write', 'value' => WCAC_Settings::get( 'write_campus_connect' ) ? 'on' : 'off (snapshot only)' ),
 				array( 'key' => 'central credential', 'value' => 'none' === $cred['source'] ? 'missing' : $cred['source'] ),
 				array( 'key' => 'credential fingerprint', 'value' => '' === $print ? '-' : $print ),
 				array( 'key' => 'campus blocked', 'value' => $this->block_text( $state, $blocked ) ),
 				array( 'key' => 'campus consecutive failures', 'value' => $this->fails_text( $state ) ),
-				array( 'key' => 'campus preflight', 'value' => $preflight ),
 				array( 'key' => 'campus last run', 'value' => $this->stamp( $this->cc( $state, 'cc_last_ok', 0 ) ) ),
-				array( 'key' => 'campus rows', 'value' => sprintf( '%s / %d read', $this->written_text( $state ), (int) $this->cc( $state, 'cc_last_rows', 0 ) ) ),
+				array( 'key' => 'campus rows read', 'value' => (int) $this->cc( $state, 'cc_last_rows', 0 ) ),
+				array( 'key' => 'snapshot rows', 'value' => $this->snapshot_rows() ),
 				array( 'key' => 'campus status gaps', 'value' => $gaps ? implode( ', ', $gaps ) : 'none' ),
 				array( 'key' => 'campus series-event', 'value' => $this->cc( $state, 'cc_series', 0 ) ? 'syncing' : 'not returned by this credential' ),
 				array( 'key' => 'campus last error', 'value' => $this->cc( $state, 'cc_last_error', '' ) ? $this->cc( $state, 'cc_last_error', '' ) : '-' ),
 			),
 			array( 'key', 'value' )
 		);
-	}
-
-	/**
-	 * Discard the pending queue.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp wcac clear
-	 *
-	 * @return void
-	 */
-	public function clear() {
-		$sync    = new WCAC_Sync();
-		$pending = $sync->pending();
-
-		$sync->clear_queue();
-
-		WP_CLI::success( sprintf( 'Discarded %d pending jobs.', $pending ) );
-	}
-
-	/**
-	 * Check that the configured token can reach the configured base.
-	 *
-	 * When a Central credential is stored it is probed too, against the identity
-	 * route rather than the report -- the report generates every Campus Connect
-	 * event server-side and this command is meant to be quick. A successful
-	 * probe clears a credential-shaped Campus Connect latch and nothing else: a
-	 * volume, creates, partial-write or contract block is evidence about rows,
-	 * not about the credential, and stands until an operator clears it by hand.
-	 * Use central-check for the full picture.
-	 *
-	 * The exit code reports Airtable and nothing else. A Central credential that
-	 * Central rejects is a warning here, not an error: this command predates
-	 * Campus Connect and is wired into monitoring that watches whether the five
-	 * original syncs can still write, which a revoked application password does
-	 * not affect. central-check is the command that exits non-zero for Central.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp wcac test
-	 *
-	 * @return void
-	 *
-	 * The identity probe proves the credential authenticates. It does NOT prove
-	 * the report route answers: a 403 there means the account authenticates but
-	 * holds neither the campus_connect_viewer subrole nor view_wordcamp_reports,
-	 * and reporting that as success is how an operator concludes they are
-	 * finished when Campus Connect cannot read a thing. The default therefore says plainly what was not checked, and
-	 * --deep fetches the report so monitoring can opt in to the expensive
-	 * answer rather than paying for it on every run.
-	 *
-	 * ## OPTIONS
-	 *
-	 * [--deep]
-	 * : Also fetch the Campus Connect report. Generates the whole report on
-	 *   Central, so it is slow; do not put it in a frequent cron.
-	 *
-	 * ## EXAMPLES
-	 *
-	 *     wp wcac test
-	 *     wp wcac test --deep
-	 */
-	public function test( $args = array(), $assoc_args = array() ) {
-		$result = ( new WCAC_Airtable() )->ping( WCAC_Settings::table_for( 'wordcamps' ) );
-
-		if ( is_wp_error( $result ) ) {
-			WP_CLI::error( $result->get_error_message() );
-		}
-
-		if ( ! WCAC_Settings::central_ready() ) {
-			WP_CLI::success( 'Airtable responded. No Central credential is stored, so Campus Connect was not probed.' );
-			return;
-		}
-
-		$probe = ( new WCAC_Source() )->central_identity_probe();
-
-		if ( ! $probe['authenticated'] ) {
-			WP_CLI::warning(
-				sprintf(
-					'Airtable responded, but Central rejected the credential (HTTP %d). Run: wp wcac central-check',
-					$probe['status']
-				)
-			);
-
-			WP_CLI::success( 'Airtable responded. Campus Connect cannot authenticate, which leaves the other five syncs unaffected.' );
-			return;
-		}
-
-		if ( ! ( new WCAC_Sync() )->clear_campus_block() ) {
-			WP_CLI::warning( 'A Campus Connect block is still in force; it was not set by the credential and this command does not clear it. See: wp wcac status' );
-		}
-
-		if ( ! empty( $assoc_args['deep'] ) ) {
-			$report = ( new WCAC_Source() )->campus_connect();
-
-			if ( is_wp_error( $report ) ) {
-				$status = $this->error_status( $report );
-
-				WP_CLI::warning(
-					sprintf(
-						'The credential authenticates, but the Campus Connect report route did not answer%s: %s Run: wp wcac central-check',
-						$status ? sprintf( ' (HTTP %d)', $status ) : '',
-						$report->get_error_message()
-					)
-				);
-
-				WP_CLI::success( 'Airtable responded and Central accepted the credential, but Campus Connect cannot read the report. The other five syncs are unaffected.' );
-
-				return;
-			}
-
-			WP_CLI::success( sprintf( 'Airtable responded, Central accepted the credential, and the report returned %d Campus Connect event(s).', count( $report ) ) );
-
-			return;
-		}
-
-		WP_CLI::success( 'Airtable responded and Central accepted the credential. The report route itself was not probed -- run "wp wcac test --deep" or "wp wcac central-check" to confirm Campus Connect can actually read it.' );
 	}
 
 	/**
@@ -326,19 +121,15 @@ class WCAC_CLI {
 	 * ## OPTIONS
 	 *
 	 * [--statuses]
-	 * : Reconcile every Status slug the report returns against the Airtable
+	 * : Reconcile every Status slug the report returns against the approved
 	 *   field. Exits non-zero if anything is ABSENT or UNMAPPED.
 	 *
-	 * [--preflight]
-	 * : Read back the WordCamp ID column and prove it is present and unique on
-	 *   every existing row. Stamps the gate the sync job requires.
-	 *
 	 * [--dry-run]
-	 * : Show a real before/after diff for the cells that would change. Writes
-	 *   nothing.
+	 * : Read the report and show what it holds, without storing it. Reports the
+	 *   row and coordinate counts, any unmapped keys and any dropped rows.
 	 *
 	 * [--run]
-	 * : Queue and drain a single Campus Connect job.
+	 * : Read the Campus Connect report and store the result.
 	 *
 	 * [--accept-growth]
 	 * : With --run, accept a report that has grown past the volume guard.
@@ -365,14 +156,13 @@ class WCAC_CLI {
 	 *   comma-separated export with its header row. Every guard still applies,
 	 *   because only the source of the rows changes. Lasts for this command
 	 *   only: a later cron run goes back to the network. Not valid with
-	 *   --preflight, which reads Airtable and never the report.
+	 *   --snapshot or --coords, neither of which reads the report.
 	 *
 	 * ## EXAMPLES
 	 *
 	 *     wp wcac campus-connect --snapshot
 	 *     wp wcac campus-connect --coords
 	 *     wp wcac campus-connect --statuses
-	 *     wp wcac campus-connect --preflight
 	 *     wp wcac campus-connect --dry-run
 	 *     wp wcac campus-connect --run
 	 *     wp wcac campus-connect --run --clear-block
@@ -390,7 +180,6 @@ class WCAC_CLI {
 			array_filter(
 				array(
 					'statuses'  => ! empty( $assoc_args['statuses'] ),
-					'preflight' => ! empty( $assoc_args['preflight'] ),
 					'dry-run'   => ! empty( $assoc_args['dry-run'] ),
 					'run'       => ! empty( $assoc_args['run'] ),
 					'snapshot'  => ! empty( $assoc_args['snapshot'] ),
@@ -400,7 +189,7 @@ class WCAC_CLI {
 		);
 
 		if ( 1 !== count( $modes ) ) {
-			WP_CLI::error( 'Choose exactly one of --statuses, --preflight, --dry-run, --run, --snapshot or --coords. (--accept-growth and --clear-block are modifiers for --run.)' );
+			WP_CLI::error( 'Choose exactly one of --statuses, --dry-run, --run, --snapshot or --coords. (--accept-growth and --clear-block are modifiers for --run.)' );
 		}
 
 		// A modifier silently ignored is worse than a refusal here: --clear-block
@@ -413,12 +202,6 @@ class WCAC_CLI {
 		$from_file = isset( $assoc_args['from-file'] ) ? trim( (string) $assoc_args['from-file'] ) : '';
 
 		if ( '' !== $from_file ) {
-			// Refused rather than ignored: --preflight reads the Airtable table
-			// and never the report, so accepting a file here would tell the
-			// operator their export had been checked when it had not.
-			if ( 'preflight' === $modes[0] ) {
-				WP_CLI::error( '--from-file has no effect on --preflight, which reads Airtable and never the report. Run --preflight on its own.' );
-			}
 
 			// Same reasoning: neither mode reads the report, so accepting a
 			// file would report on something the file had no part in.
@@ -451,8 +234,8 @@ class WCAC_CLI {
 		 * scheduled job needs. campus_connect_ready() answers "will the cron
 		 * run this", which folds together three unrelated things: a Central
 		 * credential, the operator's toggle, and a destination table. A
-		 * file-sourced import needs only the table, and --preflight reads
-		 * Airtable and never the report, so requiring all three turned
+		 * file-sourced import needs only the table, and the snapshot modes read
+		 * the base and never the report, so requiring all three turned
 		 * "stop the cron reaching for Central" into "stop importing at all".
 		 */
 		/*
@@ -461,7 +244,7 @@ class WCAC_CLI {
 		 * would make the two commands that diagnose a credential problem
 		 * unavailable exactly when it exists.
 		 */
-		$needs_central = '' === $from_file && ! in_array( $modes[0], array( 'preflight', 'snapshot', 'coords' ), true );
+		$needs_central = '' === $from_file && ! in_array( $modes[0], array( 'snapshot', 'coords' ), true );
 		$this->require_campus_ready( $needs_central );
 
 		switch ( $modes[0] ) {
@@ -469,9 +252,6 @@ class WCAC_CLI {
 				$this->campus_statuses();
 				break;
 
-			case 'preflight':
-				$this->campus_preflight();
-				break;
 
 			case 'dry-run':
 				$this->campus_dry_run();
@@ -675,18 +455,11 @@ class WCAC_CLI {
 	 * not "refuse an attended import I am running myself".
 	 *
 	 * @param bool $needs_central Whether this invocation will read the report
-	 *                            over the network. False for --preflight, which
-	 *                            reads Airtable, and for any --from-file run.
+	 *                            and for any --from-file run.
 	 * @return void
 	 */
 	private function require_campus_ready( $needs_central ) {
 		$missing = array();
-
-		// Needed by every mode: there is nothing to read from or write to
-		// without it.
-		if ( '' === WCAC_Settings::table_for( 'campus_connect' ) ) {
-			$missing[] = 'no Campus Connect Events table ID is configured';
-		}
 
 		if ( $needs_central ) {
 			if ( ! WCAC_Settings::central_ready() ) {
@@ -694,7 +467,7 @@ class WCAC_CLI {
 			}
 
 			if ( empty( WCAC_Settings::get( 'sync_campus_connect' ) ) ) {
-				$missing[] = 'the Campus Connect sync is switched off on the WordCamp Sync screen, so this command will not reach for Central. Pass --from-file=<path> to import an export instead';
+				$missing[] = 'the Campus Connect sync is switched off on the Campus Connect Feed screen, so this command will not reach for Central. Pass --from-file=<path> to import an export instead';
 			}
 		}
 
@@ -704,23 +477,7 @@ class WCAC_CLI {
 	}
 
 	/**
-	 * Stop early when the plugin has no Airtable credentials at all.
-	 *
-	 * @return void
-	 */
-	private function require_airtable() {
-		if ( ! WCAC_Settings::is_configured() ) {
-			WP_CLI::error( 'No Airtable token or base ID configured. Set them on the WordCamp Sync screen first.' );
-		}
-	}
-
-	/**
-	 * Fetch the report, or stop with a message that names the HTTP status.
-	 *
-	 * @return array The report's data list.
-	 */
-	/**
-	 * Show the stored snapshot the dashboard reads in place of Airtable.
+	 * Show the stored snapshot the dashboard reads.
 	 *
 	 * @return void
 	 */
@@ -823,41 +580,6 @@ class WCAC_CLI {
 		if ( ! empty( $stored['coords'] ) ) {
 			WP_CLI::log( sprintf( 'In the stored snapshot:                 %d', count( $stored['coords'] ) ) );
 		}
-	}
-
-	/**
-	 * One line naming the sites whose child collections are being skipped.
-	 *
-	 * Visible on purpose. A site quietly dropped from the queue for three days
-	 * is the same shape of fault as a queue nothing drains: correct behaviour
-	 * that looks like nothing happening.
-	 *
-	 * @param WCAC_Sync $sync Sync instance.
-	 * @return string
-	 */
-	private function refusing_summary( WCAC_Sync $sync ) {
-		$refusing = $sync->refusing();
-		$now      = time();
-		$live     = array();
-
-		foreach ( $refusing as $wcid => $record ) {
-			if ( ! WCAC_Sync::site_is_refusing( $refusing, $wcid, $now ) ) {
-				continue;
-			}
-
-			$hours = (int) ceil( ( (int) $record['until'] - $now ) / HOUR_IN_SECONDS );
-			$live[] = sprintf( '%d (%dh left)', (int) $wcid, max( 0, $hours ) );
-		}
-
-		if ( empty( $live ) ) {
-			return 'none';
-		}
-
-		return sprintf(
-			'%d refusing all 3 collections: %s',
-			count( $live ),
-			implode( ', ', array_slice( $live, 0, 6 ) ) . ( count( $live ) > 6 ? ', …' : '' )
-		);
 	}
 
 	private function campus_rows() {
@@ -1067,7 +789,7 @@ class WCAC_CLI {
 
 		if ( ! empty( $add ) ) {
 			WP_CLI::log( '' );
-			WP_CLI::log( 'Add these option(s) to the Status field in Airtable with exactly this spelling,' );
+			WP_CLI::log( 'Add these option(s) to Approved Status options with exactly this spelling,' );
 			WP_CLI::log( 'then paste the same text into Approved Status options on the settings screen:' );
 
 			foreach ( array_keys( $add ) as $label ) {
@@ -1104,497 +826,10 @@ class WCAC_CLI {
 	}
 
 	/**
-	 * --preflight: prove the merge column is present and unique, and stamp the
-	 * gate the sync job refuses to run without.
+	 * A comma list of IDs, truncated so one bad read cannot fill the terminal.
 	 *
-	 * A blank merge value is invisible to the write path: the upsert matches
-	 * nothing, so the curated blank-ID row stays exactly where it is and a fresh
-	 * synced row appears beside it, permanently, because this plugin has no
-	 * delete verb. A duplicated value is worse -- Airtable fails the whole
-	 * ten-record chunk it lands in.
-	 *
-	 * @return void
-	 */
-	private function campus_preflight() {
-		$this->require_airtable();
-
-		$table = WCAC_Settings::table_for( 'campus_connect' );
-		$sync  = new WCAC_Sync();
-		$cells = ( new WCAC_Airtable() )->list_records( $table, array( 'WordCamp ID' ) );
-
-		if ( is_wp_error( $cells ) ) {
-			$sync->set_campus_preflight( false, '' );
-			WP_CLI::error( sprintf( 'Could not read %s: %s', $table, $cells->get_error_message() ) );
-		}
-
-		$blank = array();
-		$odd   = array();
-		$byid  = array();
-
-		foreach ( $cells as $record_id => $row ) {
-			$value = isset( $row['WordCamp ID'] ) ? $row['WordCamp ID'] : null;
-
-			if ( null === $value || '' === $value ) {
-				$blank[] = $record_id;
-				continue;
-			}
-
-			if ( ! is_scalar( $value ) || ! is_numeric( trim( (string) $value ) ) ) {
-				$odd[] = $record_id;
-				continue;
-			}
-
-			$id = (string) (int) trim( (string) $value );
-
-			$byid[ $id ][] = $record_id;
-		}
-
-		$dupes = array();
-
-		foreach ( $byid as $id => $records ) {
-			if ( count( $records ) > 1 ) {
-				$dupes[ $id ] = $records;
-			}
-		}
-
-		WP_CLI\Utils\format_items(
-			'table',
-			array(
-				array( 'key' => 'table', 'value' => $table ),
-				array( 'key' => 'rows read', 'value' => count( $cells ) ),
-				array( 'key' => 'blank WordCamp ID', 'value' => count( $blank ) ),
-				array( 'key' => 'non-numeric WordCamp ID', 'value' => count( $odd ) ),
-				array( 'key' => 'duplicated WordCamp ID', 'value' => count( $dupes ) ),
-			),
-			array( 'key', 'value' )
-		);
-
-		if ( ! empty( $blank ) ) {
-			WP_CLI::log( 'Blank merge value on record(s): ' . $this->id_list( $blank ) );
-		}
-
-		if ( ! empty( $odd ) ) {
-			WP_CLI::log( 'Non-numeric merge value on record(s): ' . $this->id_list( $odd ) );
-		}
-
-		foreach ( $dupes as $id => $records ) {
-			WP_CLI::log( sprintf( 'WordCamp ID %s is on %d records: %s', $id, count( $records ), $this->id_list( $records ) ) );
-		}
-
-		$this->preflight_drift( $byid );
-
-		if ( ! empty( $blank ) || ! empty( $odd ) || ! empty( $dupes ) ) {
-			$sync->set_campus_preflight( false, '' );
-
-			WP_CLI::error(
-				sprintf(
-					'%d blank, %d non-numeric and %d duplicated merge value(s). Fix them in Airtable, then run this again.',
-					count( $blank ),
-					count( $odd ),
-					count( $dupes )
-				)
-			);
-		}
-
-		$sync->set_campus_preflight( true, $table );
-
-		// What the stamp actually unblocks depends on whether the scheduled run
-		// is switched on. Saying "the sync job will now run" to an operator who
-		// has deliberately switched it off is how a gate gets blamed for
-		// silence it is not causing.
-		$unblocks = WCAC_Settings::campus_connect_ready()
-			? 'the scheduled sync will now run'
-			: 'the scheduled sync is switched off, so this unblocks an attended run only (--run, with --from-file while Central is unreachable)';
-
-		WP_CLI::success(
-			sprintf(
-				'%d row(s) in %s carry a present, unique WordCamp ID. Preflight stamped; %s.',
-				count( $cells ),
-				$table,
-				$unblocks
-			)
-		);
-	}
-
-	/**
-	 * Name the drift in BOTH directions, destructive one first.
-	 *
-	 * Airtable rows the report no longer mentions are harmless: nothing here
-	 * deletes them. Report IDs with no Airtable row are not, because that is
-	 * exactly the set performUpsert would CREATE on the next run -- one new
-	 * permanent row each, beside the curated ones, on a table this plugin has
-	 * no verb to delete from. Reporting only the harmless direction told an
-	 * operator "drift: none" on the run before 142 orphans appeared.
-	 *
-	 * Still informational: a genuinely new camp upstream is an ordinary create,
-	 * so this names the set and does not fail the preflight.
-	 *
-	 * @param array $byid Merge value => Airtable record IDs.
-	 * @return void
-	 */
-	private function preflight_drift( array $byid ) {
-		$rows = ( new WCAC_Source() )->campus_connect();
-
-		if ( is_wp_error( $rows ) ) {
-			WP_CLI::warning( 'Could not read the report, so drift was not checked: ' . $rows->get_error_message() );
-			return;
-		}
-
-		$live = array();
-
-		foreach ( $rows as $row ) {
-			if ( ! is_array( $row ) ) {
-				continue;
-			}
-
-			$id = WCAC_Mapper::campus_int( isset( $row['ID'] ) ? $row['ID'] : null );
-
-			if ( null !== $id && $id > 0 ) {
-				$live[ (string) $id ] = true;
-			}
-		}
-
-		$gone   = array_values( array_diff( array_keys( $byid ), array_keys( $live ) ) );
-		$unseen = array_values( array_diff( array_keys( $live ), array_keys( $byid ) ) );
-
-		if ( empty( $gone ) && empty( $unseen ) ) {
-			WP_CLI::log(
-				sprintf(
-					'Drift: none in either direction. Every one of the %d report row(s) has an Airtable row, and every Airtable row is in the report.',
-					count( $live )
-				)
-			);
-			return;
-		}
-
-		// The direction that writes. Named first, and as a warning, because it
-		// is the only one of the two an operator has to act on before a run.
-		if ( ! empty( $unseen ) ) {
-			WP_CLI::warning(
-				sprintf(
-					'Drift: %d report ID(s) have no Airtable row, so the next run would CREATE %d row(s): %s. A created row is permanent -- this plugin has no delete verb. Check them against the table before running: an edited or cleared WordCamp ID cell reaches here as a create, and looks identical to a genuinely new camp.',
-					count( $unseen ),
-					count( $unseen ),
-					$this->id_list( $unseen )
-				)
-			);
-		}
-
-		if ( ! empty( $gone ) ) {
-			WP_CLI::log(
-				sprintf(
-					'Drift: %d Airtable row(s) whose WordCamp ID is not in the report: %s. Nothing deletes them.',
-					count( $gone ),
-					$this->id_list( $gone )
-				)
-			);
-		}
-
-		WP_CLI::log( sprintf( 'Drift checked against %d report row(s) and %d Airtable merge value(s).', count( $live ), count( $byid ) ) );
-	}
-
-	/**
-	 * --dry-run: the only review the 142 hand-curated rows get.
-	 *
-	 * Prints a real before/after for every cell that would change, not the
-	 * computed payload: a payload tells you what would be sent, and what matters
-	 * here is which curated cell would be overwritten with what.
-	 *
-	 * @return void
-	 */
-	private function campus_dry_run() {
-		$this->require_airtable();
-
-		$rows   = $this->campus_rows();
-		$mapped = $this->campus_map( $rows );
-		$table  = WCAC_Settings::table_for( 'campus_connect' );
-
-		// Synced At is deliberately absent. The sync stamps it on every row on
-		// every run, so including it here would report 142 changed cells for
-		// ever and bury the handful that actually matter. The comparison loop
-		// below skips any field missing from this list, so leaving it out is
-		// all that is needed.
-		$fields = array(
-			'WordCamp ID',
-			'Name',
-			'Status',
-			'Institution Name',
-			'Start Date',
-			'End Date',
-			'City',
-			'Country',
-			'Anticipated Attendees',
-			'Actual Attendees',
-			'Series Event',
-			'Created',
-			'URL',
-		);
-
-		$client = new WCAC_Airtable();
-		$series = true;
-		$cells  = $client->list_records( $table, $fields );
-
-		if ( is_wp_error( $cells ) && 422 === $this->error_status( $cells ) ) {
-			// Series Event is the one field in that list the sync writes only
-			// when the report carries it, so it is the one that may not exist
-			// as a column -- and Airtable answers an unknown name in fields[]
-			// with a 422 for the whole read. Losing the only review these rows
-			// get over one column would be the worse failure, so drop it and
-			// read once more. Only a 422 is retried: a 401, a 429 or a 5xx
-			// would fail again and does not deserve a second request.
-			$first  = $cells;
-			$fields = array_values( array_diff( $fields, array( 'Series Event' ) ) );
-			$cells  = $client->list_records( $table, $fields );
-
-			if ( is_wp_error( $cells ) ) {
-				WP_CLI::error( sprintf( 'Could not read %s: %s', $table, $first->get_error_message() ) );
-			}
-
-			$series = false;
-
-			WP_CLI::warning(
-				sprintf(
-					'Reading %s with Series Event failed (%s), so it was read without that column and Series Event is not in this diff -- the sync still writes it.',
-					$table,
-					$first->get_error_message()
-				)
-			);
-		}
-
-		if ( is_wp_error( $cells ) ) {
-			WP_CLI::error( sprintf( 'Could not read %s: %s', $table, $cells->get_error_message() ) );
-		}
-
-		$current = array();
-		$dupes   = array();
-		$unjoin  = 0;
-
-		foreach ( $cells as $row ) {
-			$value = isset( $row['WordCamp ID'] ) ? $row['WordCamp ID'] : null;
-
-			if ( null === $value || '' === $value || ! is_scalar( $value ) || ! is_numeric( trim( (string) $value ) ) ) {
-				$unjoin++;
-				continue;
-			}
-
-			$id = (int) trim( (string) $value );
-
-			if ( isset( $current[ $id ] ) ) {
-				$dupes[ $id ] = true;
-				continue;
-			}
-
-			$current[ $id ] = $row;
-		}
-
-		$changes  = array();
-		$creates  = array();
-		$touched  = array();
-		$by_field = array();
-
-		foreach ( $mapped['records'] as $id => $payload ) {
-			if ( ! isset( $current[ $id ] ) ) {
-				$creates[] = $id;
-				continue;
-			}
-
-			if ( isset( $dupes[ $id ] ) ) {
-				continue;
-			}
-
-			foreach ( $payload as $field => $value ) {
-				if ( 'WordCamp ID' === $field ) {
-					continue;
-				}
-
-				if ( ! in_array( $field, $fields, true ) ) {
-					continue;
-				}
-
-				$now = array_key_exists( $field, $current[ $id ] ) ? $current[ $id ][ $field ] : null;
-
-				if ( ! $this->cell_differs( $now, $value ) ) {
-					continue;
-				}
-
-				$changes[] = array(
-					'WordCamp ID' => $id,
-					'field'       => $field,
-					'current'     => $this->cell_text( $now ),
-					'new'         => $this->cell_text( $value ),
-				);
-
-				$touched[ $id ]     = true;
-				$by_field[ $field ] = isset( $by_field[ $field ] ) ? $by_field[ $field ] + 1 : 1;
-			}
-		}
-
-		if ( empty( $changes ) ) {
-			WP_CLI::log( 'No existing cell would change.' );
-		} else {
-			WP_CLI\Utils\format_items(
-				'table',
-				$changes,
-				array( 'WordCamp ID', 'field', 'current', 'new' )
-			);
-
-			WP_CLI::log( 'Values longer than 120 characters are shortened for display only.' );
-		}
-
-		if ( ! empty( $by_field ) ) {
-			arsort( $by_field );
-
-			$summary = array();
-
-			foreach ( $by_field as $field => $count ) {
-				$summary[] = array( 'field' => $field, 'cells' => $count );
-			}
-
-			WP_CLI\Utils\format_items( 'table', $summary, array( 'field', 'cells' ) );
-		}
-
-		WP_CLI\Utils\format_items(
-			'table',
-			array(
-				array( 'key' => 'report rows', 'value' => $mapped['read'] ),
-				array( 'key' => 'rows to send', 'value' => count( $mapped['records'] ) ),
-				array( 'key' => 'would create', 'value' => count( $creates ) ),
-				array( 'key' => 'would update', 'value' => count( $touched ) ),
-				array( 'key' => 'cells changed', 'value' => count( $changes ) ),
-				array( 'key' => 'dropped, no usable ID', 'value' => $mapped['skipped'] ),
-				array( 'key' => 'duplicate IDs in report', 'value' => count( $mapped['collisions'] ) ),
-				array( 'key' => 'Airtable rows not joinable', 'value' => $unjoin ),
-				array( 'key' => 'Airtable duplicate IDs', 'value' => count( $dupes ) ),
-				array( 'key' => 'status missing', 'value' => $mapped['missing'] ),
-				array( 'key' => 'status unmapped', 'value' => array_sum( $mapped['unmapped'] ) ),
-				array( 'key' => 'status option absent', 'value' => array_sum( $mapped['absent'] ) ),
-				array( 'key' => 'dates not parsed', 'value' => $mapped['date_unparsed'] ),
-				array( 'key' => 'numbers not numeric', 'value' => $mapped['int_unparsed'] ),
-			),
-			array( 'key', 'value' )
-		);
-
-		if ( ! empty( $creates ) ) {
-			WP_CLI::warning(
-				sprintf(
-					'Would CREATE %d row(s), WordCamp ID(s): %s. Each is a new permanent row beside the curated ones; this plugin has no delete verb.',
-					count( $creates ),
-					$this->id_list( $creates )
-				)
-			);
-		}
-
-		if ( ! empty( $mapped['collisions'] ) ) {
-			WP_CLI::warning( 'The report carries the same WordCamp ID more than once: ' . $this->id_list( array_values( array_unique( $mapped['collisions'] ) ) ) . '. Only the last one would be sent.' );
-		}
-
-		if ( ! empty( $dupes ) || $unjoin > 0 ) {
-			WP_CLI::warning( 'Some Airtable rows could not be joined on WordCamp ID, so their cells are not in this diff. Run: wp wcac campus-connect --preflight' );
-		}
-
-		foreach ( array( 'unmapped', 'absent' ) as $bucket ) {
-			if ( empty( $mapped[ $bucket ] ) ) {
-				continue;
-			}
-
-			WP_CLI::warning(
-				sprintf(
-					'Status %s on %d row(s): %s. Those cells would be left untouched. Run: wp wcac campus-connect --statuses',
-					$bucket,
-					array_sum( $mapped[ $bucket ] ),
-					implode( ', ', array_keys( $mapped[ $bucket ] ) )
-				)
-			);
-		}
-
-		if ( $series ) {
-			$sends = false;
-
-			foreach ( $mapped['records'] as $payload ) {
-				if ( array_key_exists( 'Series Event', $payload ) ) {
-					$sends = true;
-					break;
-				}
-			}
-
-			if ( ! $sends ) {
-				WP_CLI::log( 'Series Event is in this diff, but the report did not send that key, so no Series Event cell would change.' );
-			}
-		}
-
-		WP_CLI::success( 'Dry run only. Nothing was written to Airtable and no gate was stamped.' );
-	}
-
-	/**
-	 * Whether a stored cell and a computed value actually differ.
-	 *
-	 * @param mixed $current Value Airtable holds; null when the cell is empty.
-	 * @param mixed $new     Value the mapper produced.
-	 * @return bool
-	 */
-	private function cell_differs( $current, $new ) {
-		if ( null === $current ) {
-			return true;
-		}
-
-		if ( is_array( $current ) || is_array( $new ) ) {
-			return wp_json_encode( $current ) !== wp_json_encode( $new );
-		}
-
-		if ( is_bool( $current ) ) {
-			$current = $current ? 1 : 0;
-		}
-
-		$now  = trim( (string) $current );
-		$next = trim( (string) $new );
-
-		if ( is_numeric( $now ) && is_numeric( $next ) ) {
-			return (float) $now !== (float) $next;
-		}
-
-		// A date field configured as date-time comes back as an ISO datetime.
-		// Without this every date would read as changed on every row, which
-		// would bury the diffs that matter.
-		if ( preg_match( '/^\d{4}-\d{2}-\d{2}$/', $next ) && 0 === strpos( $now, $next . 'T' ) ) {
-			return false;
-		}
-
-		return $now !== $next;
-	}
-
-	/**
-	 * A cell rendered for a terminal column.
-	 *
-	 * @param mixed $value Cell value.
-	 * @return string
-	 */
-	private function cell_text( $value ) {
-		if ( null === $value ) {
-			return '(blank)';
-		}
-
-		if ( is_bool( $value ) ) {
-			return $value ? 'true' : 'false';
-		}
-
-		if ( ! is_scalar( $value ) ) {
-			$value = wp_json_encode( $value );
-		}
-
-		$text = trim( preg_replace( '/\s+/u', ' ', (string) $value ) );
-
-		if ( '' === $text ) {
-			return '(blank)';
-		}
-
-		return mb_strlen( $text ) > 120 ? mb_substr( $text, 0, 117 ) . '...' : $text;
-	}
-
-	/**
-	 * A capped, comma-separated list of identifiers.
-	 *
-	 * @param array $ids  Identifiers.
-	 * @param int   $show How many to name.
+	 * @param array $ids  The IDs.
+	 * @param int   $show How many to name before summarising the rest.
 	 * @return string
 	 */
 	private function id_list( array $ids, $show = 20 ) {
@@ -1607,32 +842,65 @@ class WCAC_CLI {
 		return implode( ', ', array_slice( $ids, 0, $show ) ) . sprintf( ' and %d more', count( $ids ) - $show );
 	}
 
+	private function campus_dry_run() {
+		$rows   = $this->campus_rows();
+		$mapped = $this->campus_map( $rows );
+
+		$source = new WCAC_Source();
+		$coords = $source->campus_coords();
+
+		if ( is_wp_error( $coords ) ) {
+			WP_CLI::error( 'Could not read venue coordinates: ' . $coords->get_error_message() );
+		}
+
+		$next = WCAC_Mapper::campus_snapshot( $mapped['records'], $coords, WCAC_Mapper::read_stamp() );
+		$why  = WCAC_Campus_Snapshot::refuse_reason( $next, WCAC_Campus_Snapshot::get() );
+
+		WP_CLI::log( sprintf( 'Report rows:   %d', (int) $mapped['read'] ) );
+		WP_CLI::log( sprintf( 'Event rows:    %d', count( $next['rows'] ) ) );
+		WP_CLI::log( sprintf( 'Coordinates:   %d', count( $next['coords'] ) ) );
+		WP_CLI::log( sprintf( 'Skipped rows:  %d', (int) $mapped['skipped'] ) );
+
+		foreach ( array( 'unmapped', 'absent' ) as $bucket ) {
+			if ( ! empty( $mapped[ $bucket ] ) ) {
+				WP_CLI::log( sprintf(
+					'%s statuses: %s',
+					'unmapped' === $bucket ? 'Unmapped' : 'Not allowed',
+					implode( ', ', array_keys( $mapped[ $bucket ] ) )
+				) );
+			}
+		}
+
+		if ( ! empty( $mapped['collisions'] ) ) {
+			WP_CLI::warning( sprintf( 'Two report rows share one ID: %s', $this->id_list( $mapped['collisions'] ) ) );
+		}
+
+		if ( '' === $why ) {
+			WP_CLI::success( 'Dry run only. This read would be stored. Nothing was written.' );
+		} else {
+			WP_CLI::warning( 'This read would be refused: ' . $why );
+			WP_CLI::success( 'Dry run only. Nothing was written and the stored snapshot stands.' );
+		}
+	}
+
 	/**
-	 * --run: queue one Campus Connect job and drain just that job.
+	 * --run: read Campus Connect now.
 	 *
-	 * The lock check is not politeness. The cron keeps running while an operator
-	 * works through the runbook, and two independent writers against one 5 req/s
-	 * per-base limit makes Airtable answer 429 -- which this plugin absorbs with
-	 * a 30 second sleep, up to three times, in a slice that did not cause it.
-	 *
-	 * A standing failure latch stops this command dead. Queueing is not evidence
-	 * that anything was put right, so --run on its own no longer clears one: it
+	 * A standing failure latch stops this command dead. Running is not evidence
+	 * that anything was put right, so --run on its own does not clear one: it
 	 * prints the reason and exits non-zero, which is what makes the natural
 	 * crontab line safe. --clear-block is the operator saying they read that
 	 * reason and chose to discard it, and it prompts on the terminal, so cron
 	 * cannot answer it even if the flag is pasted into the crontab.
+	 *
+	 * The lock is not checked here: run_daily() owns it, and checking it twice
+	 * invites the two checks to disagree.
 	 *
 	 * @param bool $accept_growth Waive the volume guard for this run.
 	 * @param bool $clear_block   Discard a standing latch, on acknowledgement.
 	 * @return void
 	 */
 	private function campus_run( $accept_growth, $clear_block = false ) {
-		$this->require_airtable();
-
-		if ( get_transient( WCAC_Sync::LOCK ) ) {
-			WP_CLI::error( 'Another sync slice holds the lock. Wait for it to finish, or press Discard queue first.' );
-		}
-
 		$sync   = new WCAC_Sync();
 		$before = $sync->state();
 
@@ -1666,59 +934,22 @@ class WCAC_CLI {
 			 * one argument, so there is no --yes escape hatch, and under cron
 			 * STDIN is /dev/null and WP-CLI halts non-zero.
 			 */
-			WP_CLI::log( 'This waives the volume guard, the creates guard and the zero-write alarm for this run. Those guards are what stop a report regression writing rows that cannot be deleted.' );
+			WP_CLI::log( 'This waives the volume guard and the zero-write alarm for this run. Those guards are what stop a report regression replacing a good snapshot with a bad one.' );
 			WP_CLI::confirm( 'Waive them for this run?' );
 
 			$sync->allow_campus_growth_once();
 			WP_CLI::log( 'Volume guard waived for this run.' );
 		}
 
-		if ( $sync->queue_campus_now( $clear_block ) ) {
-			WP_CLI::log( 'Queued a Campus Connect job at the head of the queue.' );
-		} else {
-			WP_CLI::log( 'A Campus Connect job was already pending; it was moved to the head of the queue.' );
+		if ( $clear_block ) {
+			// The queue used to clear the latch as it queued the job. With no
+			// queue the command clears it itself, or --clear-block would confirm
+			// and then change nothing.
+			WP_CLI::log( $sync->discard_campus_block() ? 'Block cleared.' : 'Nothing was blocked.' );
 		}
 
-		$slices  = 0;
-		$jobs    = 0;
-		$drained = array();
-
-		while ( $this->campus_queued( $sync ) ) {
-			// run_slice() shifts jobs off the head one at a time and push()
-			// only ever appends, so the jobs a slice ran are the first
-			// "processed" entries of the queue as it stood before the slice.
-			$queued = $sync->queue();
-
-			// A one second budget runs at most one SLOW job: run_slice() tests
-			// the budget between jobs and never inside one. It is not a
-			// guarantee of one job, though -- the Campus Connect job returns
-			// instantly when the preflight gate is unstamped, which leaves the
-			// budget on the clock for whatever sits behind it. Hence the tally
-			// below, and the warning that names what else ran.
-			$result = $sync->run_slice( 1, 'cc' );
-			$slices++;
-			$jobs += (int) $result['processed'];
-
-			foreach ( array_slice( $queued, 0, (int) $result['processed'] ) as $job ) {
-				$to = is_array( $job ) && isset( $job['to'] ) && is_scalar( $job['to'] ) ? (string) $job['to'] : '';
-
-				if ( 'cc' === $to ) {
-					continue;
-				}
-
-				$name             = $this->job_name( $to );
-				$drained[ $name ] = isset( $drained[ $name ] ) ? $drained[ $name ] + 1 : 1;
-			}
-
-			if ( 0 === $result['processed'] ) {
-				WP_CLI::warning( 'A slice made no progress -- is another run holding the lock? Stopping.' );
-				break;
-			}
-
-			if ( $slices >= 50 ) {
-				WP_CLI::warning( sprintf( 'Stopped after 50 slices (%d job(s)) with a Campus Connect job still pending.', $jobs ) );
-				break;
-			}
+		if ( ! $sync->run_daily() ) {
+			WP_CLI::error( 'Another read holds the lock. Wait for it to finish, then run this again.' );
 		}
 
 		$state = $sync->state();
@@ -1726,11 +957,8 @@ class WCAC_CLI {
 		WP_CLI\Utils\format_items(
 			'table',
 			array(
-				array( 'key' => 'jobs run', 'value' => $jobs ),
-				array( 'key' => 'slices', 'value' => $slices ),
-				array( 'key' => 'other jobs run', 'value' => empty( $drained ) ? 'none' : $this->job_summary( $drained ) ),
 				array( 'key' => 'rows read', 'value' => $this->cc( $state, 'cc_last_rows', 0 ) ),
-				array( 'key' => 'rows written', 'value' => $this->written_text( $state ) ),
+				array( 'key' => 'snapshot rows', 'value' => $this->snapshot_rows() ),
 				array( 'key' => 'consecutive failures', 'value' => $this->fails_text( $state ) ),
 				array( 'key' => 'blocked', 'value' => $this->block_text( $state, $this->campus_blocked( $state ) ) ),
 				array( 'key' => 'last ok', 'value' => $this->stamp( $this->cc( $state, 'cc_last_ok', 0 ) ) ),
@@ -1739,49 +967,21 @@ class WCAC_CLI {
 			array( 'key', 'value' )
 		);
 
-		WP_CLI::log( 'Per-row detail is in the log: wp wcac status, or the WordCamp Sync screen.' );
+		WP_CLI::log( 'Per-row detail is in the log: wp wcac status, or the Campus Connect Feed screen.' );
 
-		if ( ! empty( $drained ) ) {
-			WP_CLI::warning(
-				sprintf(
-					'This run also advanced %d queued job(s) that are not Campus Connect: %s. They fetched from wordcamp.org and wrote to their own Airtable tables.',
-					array_sum( $drained ),
-					$this->job_summary( $drained )
-				)
-			);
-		}
 
 		if ( $this->campus_blocked( $state ) ) {
 			WP_CLI::error( 'Campus Connect is blocked: ' . $this->cc( $state, 'cc_block_why', 'no reason recorded' ) );
 		}
 
 		if ( (int) $this->cc( $state, 'cc_last_ok', 0 ) > (int) $this->cc( $before, 'cc_last_ok', 0 ) ) {
-			$split = $this->cc_written( $state );
-
-			// A create is the one outcome that cannot be undone from here, so
-			// it is said out loud rather than folded into a total. On a table
-			// of hand-curated rows the expected number is zero except when a
-			// genuinely new camp has appeared upstream.
-			if ( null !== $split['created'] && $split['created'] > 0 ) {
-				WP_CLI::warning(
-					sprintf(
-						'%d row(s) were CREATED in %s, not updated. A created row is permanent: this plugin has no delete verb. Run "wp wcac campus-connect --preflight" to see which report IDs have no row of their own.',
-						$split['created'],
-						WCAC_Settings::table_for( 'campus_connect' )
-					)
-				);
-			}
-
 			WP_CLI::success(
 				sprintf(
-					'%d of %d row(s) written: %s.',
-					$split['written'],
-					(int) $this->cc( $state, 'cc_last_rows', 0 ),
-					null === $split['created']
-						? 'that run did not record how many were created'
-						: sprintf( '%d created, %d updated', $split['created'], $split['updated'] )
+					'%d row(s) read and stored in the snapshot.',
+					(int) $this->cc( $state, 'cc_last_rows', 0 )
 				)
 			);
+
 			return;
 		}
 
@@ -1795,59 +995,6 @@ class WCAC_CLI {
 	}
 
 	/**
-	 * The operator-facing name of a queue job kind.
-	 *
-	 * @param string $to Job code.
-	 * @return string
-	 */
-	private function job_name( $to ) {
-		$map = array(
-			'wc'  => 'WordCamps',
-			'mu'  => 'Meetups',
-			'kid' => 'sessions/speakers/sponsors',
-			'cc'  => 'Campus Connect',
-		);
-
-		if ( isset( $map[ $to ] ) ) {
-			return $map[ $to ];
-		}
-
-		return '' === $to ? 'unrecognised job' : $to;
-	}
-
-	/**
-	 * A "name (count)" list of the jobs a run advanced.
-	 *
-	 * @param array $jobs Job name => count.
-	 * @return string
-	 */
-	private function job_summary( array $jobs ) {
-		$out = array();
-
-		foreach ( $jobs as $name => $count ) {
-			$out[] = sprintf( '%s (%d)', $name, $count );
-		}
-
-		return implode( ', ', $out );
-	}
-
-	/**
-	 * Is a Campus Connect job still sitting in the queue?
-	 *
-	 * @param WCAC_Sync $sync Sync instance.
-	 * @return bool
-	 */
-	private function campus_queued( WCAC_Sync $sync ) {
-		foreach ( $sync->queue() as $job ) {
-			if ( isset( $job['to'] ) && 'cc' === $job['to'] ) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	/**
 	 * Read a state key that an older stored state may not carry yet.
 	 *
 	 * @param array  $state   Run state.
@@ -1857,74 +1004,6 @@ class WCAC_CLI {
 	 */
 	private function cc( array $state, $key, $default = '' ) {
 		return array_key_exists( $key, $state ) ? $state[ $key ] : $default;
-	}
-
-	/**
-	 * Split the last Campus Connect write into rows created and rows updated.
-	 *
-	 * cc_last_written is created PLUS updated, and those are not the same
-	 * event. An update overwrites a curated cell; a create adds a row beside
-	 * the curated ones that nothing here can remove, because this plugin has no
-	 * delete verb. One combined number cannot tell 142 ordinary updates from
-	 * 142 orphans, which is why every surface that shows the total shows the
-	 * split beside it.
-	 *
-	 * created is null when the run state does not carry the split -- a state
-	 * written before the split was recorded, or an install that has never run
-	 * the job. Callers say so rather than printing a zero they cannot stand
-	 * behind.
-	 *
-	 * @param array $state Run state.
-	 * @return array written, created and updated; created and updated are null
-	 *               together when the split was not recorded.
-	 */
-	private function cc_written( array $state ) {
-		$written = (int) $this->cc( $state, 'cc_last_written', 0 );
-		$created = $this->cc( $state, 'cc_last_created', null );
-		$updated = $this->cc( $state, 'cc_last_updated', null );
-
-		if ( null === $created && null === $updated ) {
-			return array(
-				'written' => $written,
-				'created' => null,
-				'updated' => null,
-			);
-		}
-
-		// Either half is enough: the other is the remainder of the total.
-		$created = null === $created ? max( 0, $written - (int) $updated ) : (int) $created;
-		$updated = null === $updated ? max( 0, $written - $created ) : (int) $updated;
-
-		return array(
-			'written' => $written,
-			'created' => $created,
-			'updated' => $updated,
-		);
-	}
-
-	/**
-	 * The last write as a table cell: total, then the created/updated split.
-	 *
-	 * @param array $state Run state.
-	 * @return string
-	 */
-	private function written_text( array $state ) {
-		$split = $this->cc_written( $state );
-
-		if ( null !== $split['created'] ) {
-			return sprintf(
-				'%d written (%d created, %d updated)',
-				$split['written'],
-				$split['created'],
-				$split['updated']
-			);
-		}
-
-		if ( $split['written'] < 1 ) {
-			return '0 written';
-		}
-
-		return sprintf( '%d written (created/updated not recorded by that run)', $split['written'] );
 	}
 
 	/**

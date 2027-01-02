@@ -1,0 +1,7 @@
+# Keep the design and audit record, and the test harness, out of the installable
+# zip. `git archive` honours these, so bin-free zip builds stay reproducible:
+#   git archive --prefix=campus-connect-central-feed/ -o ../campus-connect-central-feed.zip HEAD
+docs/           export-ignore
+tests/          export-ignore
+.gitattributes  export-ignore
+.gitignore      export-ignore

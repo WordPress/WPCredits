@@ -1,21 +1,21 @@
 <?php
 /**
  * The Campus Connect snapshot: what this plugin hands the dashboard in place
- * of a round trip through Airtable.
+ * of a round trip through a second system.
  *
  * Both halves of the Campus Connect reporting spine exist upstream. The event
  * rows come from wordcamp-reports/v1/campus-connect-details, which needs the
  * campus_connect_viewer subrole, and the coordinates come from wp/v2/wordcamps,
- * which needs nothing at all. Airtable was in the middle only because this
+ * which needs nothing at all. A second system was in the middle only because this
  * plugin had no way to hand the rows to a reader on the same site. That is what
  * this class is.
  *
- * Nothing here talks to Airtable, and nothing here holds a credential. The
+ * Nothing here talks to another service, and nothing here holds a credential. The
  * reader asks through a filter, so a dashboard plugin need not know this class
  * exists, need not load in any particular order, and keeps working unchanged
  * if this plugin is deactivated - it simply finds no provider and says so.
  *
- * @package WordCamp_Airtable_Connector
+ * @package Campus_Connect_Central_Feed
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -144,7 +144,7 @@ class WCAC_Campus_Snapshot {
 	 * Why this snapshot must not replace the stored one, or '' to accept it.
 	 *
 	 * Pure, so the rules that decide whether the dashboard gets new figures
-	 * are testable without WordPress, Central or Airtable.
+	 * are testable without WordPress or Central.
 	 *
 	 * @param array $next     Candidate snapshot.
 	 * @param array $previous Currently stored snapshot, if any.
